@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { readDataBranch, pushData } from '../../scanner/gitdata.mjs';
 import { makeFakeGit } from '../helpers/fake-git.mjs';
 
@@ -54,7 +55,7 @@ test('push failing twice then succeeding retries with 2s/4s waits', async () => 
   const g = await makeFakeGit();
   try {
     const src = g.tmp('src');
-    put(src, 'manifest.json', '{}');
+    put(src, 'state/tcbs-token.enc', 'x');
     g.failNextPushes(2);
     const sleep = noSleep();
     await pushData({ repoDir: g.repoDir, srcDir: src, message: 'm', sleep });
@@ -67,11 +68,51 @@ test('push failing every time throws after 4 retries (2/4/8/16 s)', async () => 
   const g = await makeFakeGit();
   try {
     const src = g.tmp('src');
-    put(src, 'manifest.json', '{}');
+    put(src, 'state/tcbs-token.enc', 'x');
     g.failNextPushes(99);
     const sleep = noSleep();
     await assert.rejects(pushData({ repoDir: g.repoDir, srcDir: src, message: 'm', sleep }));
     assert.deepEqual(sleep.waits, [2000, 4000, 8000, 16000]);
     assert.equal(g.commitCount(), 0);
+  } finally { g.cleanup(); }
+});
+
+test('pushData refuses a srcDir without the token and leaves data branch untouched', async () => {
+  const g = await makeFakeGit();
+  try {
+    const good = g.tmp('src');
+    put(good, 'state/tcbs-token.enc', 'tok-keep');
+    await pushData({ repoDir: g.repoDir, srcDir: good, message: 'm', sleep: noSleep() });
+    const bad = g.tmp('bad');
+    put(bad, 'manifest.json', '{}');
+    await assert.rejects(pushData({ repoDir: g.repoDir, srcDir: bad, message: 'm', sleep: noSleep() }), /tcbs-token\.enc/);
+    const empty = g.tmp('empty');
+    put(empty, 'state/tcbs-token.enc', '');
+    await assert.rejects(pushData({ repoDir: g.repoDir, srcDir: empty, message: 'm', sleep: noSleep() }), /tcbs-token\.enc/);
+    assert.equal(g.show('state/tcbs-token.enc'), 'tok-keep');
+    assert.equal(g.commitCount(), 1);
+  } finally { g.cleanup(); }
+});
+
+test('failing push error message contains no URL or path', async () => {
+  const g = await makeFakeGit();
+  try {
+    const src = g.tmp('src');
+    put(src, 'state/tcbs-token.enc', 'x');
+    g.failNextPushes(99);
+    await assert.rejects(pushData({ repoDir: g.repoDir, srcDir: src, message: 'm', retries: 0, sleep: noSleep() }), (e) => {
+      assert.match(e.message, /^git push failed \(exit \d+\)/);
+      assert.doesNotMatch(e.message, /:\/\/|origin\.git|fake-git-/);
+      assert.equal(e.cause, undefined);
+      return true;
+    });
+  } finally { g.cleanup(); }
+});
+
+test('readDataBranch rethrows fetch errors other than a missing ref', async () => {
+  const g = await makeFakeGit();
+  try {
+    execFileSync('git', ['remote', 'set-url', 'origin', join(g.tmp('nope'), 'missing.git')], { cwd: g.repoDir });
+    await assert.rejects(readDataBranch({ repoDir: g.repoDir, dest: g.tmp('dest') }), /^Error: git fetch failed/);
   } finally { g.cleanup(); }
 });

@@ -3,25 +3,37 @@
 // Auth is whatever the checkout already configured in repoDir; no credentials are handled here.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const execFileP = promisify(execFile);
 const BOT = ['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com'];
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Strips URLs (which may embed credentials) from text that ends up in thrown errors / public logs.
+const redact = (t) => String(t || '').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '<url>').replace(/\S*[\/@]\S*/g, '<redacted>').trim();
+
+// Errors carry only the subcommand, exit code and redacted stderr; never the command line or the original error.
 async function git(args, { cwd, env } = {}) {
-  const { stdout } = await execFileP('git', args, { cwd, env: { ...process.env, ...env }, maxBuffer: 64 * 1024 * 1024 });
-  return stdout.trim();
+  try {
+    const { stdout } = await execFileP('git', args, { cwd, env: { ...process.env, LC_ALL: 'C', ...env }, maxBuffer: 64 * 1024 * 1024 });
+    return stdout.trim();
+  } catch (e) {
+    const sub = args.filter((a) => !a.startsWith('-') && !a.startsWith('user.'))[0];
+    const err = new Error(`git ${sub} failed (exit ${e.code ?? 'unknown'})${e.stderr ? `: ${redact(e.stderr)}` : ''}`);
+    err.stderr = String(e.stderr || '');
+    throw err;
+  }
 }
 
 // Fetches origin/data and copies its files into dest. Returns false when the branch does not exist yet.
 export async function readDataBranch({ repoDir, dest }) {
+  dest = resolve(dest);
   try {
     await git(['fetch', '--quiet', 'origin', 'data'], { cwd: repoDir });
   } catch (e) {
-    if (/couldn't find remote ref/i.test(String(e.stderr || e.message))) return false;
+    if (/couldn't find remote ref/i.test(e.stderr)) return false;
     throw e;
   }
   const tmp = mkdtempSync(join(tmpdir(), 'gitdata-idx-'));
@@ -38,6 +50,10 @@ export async function readDataBranch({ repoDir, dest }) {
 
 // Commits everything under srcDir as one orphan commit and force-pushes it to origin/data.
 export async function pushData({ repoDir, srcDir, message, retries = 4, sleep = defaultSleep }) {
+  srcDir = resolve(srcDir);
+  let tokenSize = 0;
+  try { tokenSize = statSync(join(srcDir, 'state/tcbs-token.enc')).size; } catch { /* missing */ }
+  if (!tokenSize) throw new Error('refusing to push: state/tcbs-token.enc missing or empty');
   const tmp = mkdtempSync(join(tmpdir(), 'gitdata-idx-'));
   try {
     const env = { GIT_INDEX_FILE: join(tmp, 'index'), GIT_WORK_TREE: srcDir };
