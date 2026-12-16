@@ -48,16 +48,20 @@ Cập nhật lần cuối: 16/12/2026.
 | 16–17 | Trang lọc | Xong (đã qua 1 vòng sửa sau kiểm tra chéo) |
 | 18 | Kiểm thử trình duyệt với dữ liệu giả | Xong (10 kịch bản; đã qua 1 vòng sửa sau kiểm tra chéo; sửa lỗi nút bộ lọc mẫu bỏ qua sàn/GTGD) |
 | 19 | Trang tạo mật khẩu dữ liệu | Xong |
-| 20 | Chuyển mã TCBS, dọn bản thử, nghiệm thu | Đang làm (20a: README + sổ vận hành trên nhánh; dọn file cũ trên main sau lượt chạy thật) |
+| 20 | Chuyển mã TCBS, dọn bản thử, nghiệm thu | 20a xong (README + sổ vận hành `docs/van-hanh.md`, đã kiểm chéo và sửa); 20b (dọn file bản thử trên main) làm sau lượt chạy thật |
 
 Mỗi task: một người viết, một người kiểm tra độc lập; phần khó (Task 3, 7, 13, 14) có thêm lượt kiểm tra chéo; Task 15, 16–17 cũng đã được kiểm tra chéo bổ sung.
 
 ## Việc còn lại
 
-- Task 13–20 như bảng trên, rồi một lượt kiểm tra toàn nhánh.
-- Việc chủ dự án tự làm khi xong:
-  - Thêm secret `DATA_PASSPHRASE` (ít nhất 12 ký tự).
-  - Chạy tay workflow `scan.yml` với `mode=all` lần đầu.
+- Đang làm: kiểm tra toàn nhánh (một lượt rà soát lớn trước khi gộp vào main), sửa những gì nó tìm ra.
+- Sau đó: hỏi chủ dự án duyệt gộp nhánh `phase3-github-scanner` vào main. Nên gộp trước khoảng 23/12/2026 (mã TCBS đang nằm trên main hết hạn khoảng ngày đó; trễ hơn thì phải đăng nhập lại và cập nhật đủ 3 secret TCBS).
+- Việc chủ dự án tự làm sau khi gộp (chi tiết trong README):
+  - Kiểm secret `TELEGRAM_CHAT_ID` đã có.
+  - Thêm secret `DATA_PASSPHRASE` (tạo trên trang đăng nhập).
+  - Chạy tay workflow "Quet co phieu" với `mode=all` (sau 15:00 ngày giao dịch hoặc cuối tuần).
+  - Kiểm nhánh `data`, phần tóm tắt, tin Telegram, trang lọc trên điện thoại.
+- Task 20b (sau lượt chạy thật đạt): xoá `spike.yml`, `spike/`, `state/tcbs-token.enc` trên main, sửa test liên quan, chạy `mode=daily` một lần.
 - Chưa kiểm: quy định T+2 và biên độ giá (thiết kế mục 6.8) còn đúng ở thời điểm làm.
 - Để sau: 4 dashboard.
 - Khi chạy thử GitHub xong: viết file bàn giao để mở phiên mới.
