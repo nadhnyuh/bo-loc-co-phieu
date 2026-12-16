@@ -18,6 +18,11 @@ Cập nhật lần cuối: 16/12/2026.
 - TCBS không có CASA, CAR, ROIC, DCF. Chỉ số ngân hàng còn lại có đủ: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng.
 - Tỉ suất cổ tức tự tính: tổng cổ tức tiền mặt 365 ngày gần nhất ÷ giá đóng cửa.
 - Artifact claude.ai bản 2b giữ làm dự phòng.
+- Mã TCBS mới được lưu trên mọi đường thoát sau khi gia hạn (kể cả khi quét lỗi); lưu hỏng thì thử lại và báo Telegram.
+- Khi test hỏng: vẫn gia hạn và lưu mã TCBS, báo Telegram, không quét.
+- Quét hỏng nặng mà dữ liệu mới ít hơn bản cũ thì giữ bản cũ.
+- Lịch sử nến: khi TCBS điều chỉnh giá vì cổ tức/chia tách, phần nến cũ được nhân lại theo tỉ lệ (không tốn thêm lượt gọi) để không sinh cú rơi giá giả.
+- Backtest: mỗi mã chỉ giữ một lệnh cùng lúc; nhóm đối chứng cùng khoảng thời gian và cùng điều kiện VN-Index > MA50; ngày nằm sàn trắng bên mua thì dời lệnh bán sang phiên sau.
 
 ## Tiến độ
 
@@ -35,8 +40,8 @@ Cập nhật lần cuối: 16/12/2026.
 | 10 | Lịch chạy, quét nến hằng ngày | Xong |
 | 11 | Lịch sử nến dài, quét cơ bản hằng tuần | Xong |
 | 12 | Telegram | Xong |
-| 13 | Điều phối và workflow | Đang làm |
-| 14 | Backtest bộ Breakout | Chưa |
+| 13 | Điều phối và workflow | Đang kiểm lượt sửa 1 |
+| 14 | Backtest bộ Breakout | Đang sửa lượt 1 |
 | 15 | Theo dõi tín hiệu, thống kê | Chưa |
 | 16–17 | Trang lọc | Chưa |
 | 18 | Kiểm thử trình duyệt với dữ liệu giả | Chưa |
