@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { renew } from '../../scanner/auth.mjs';
+import { load, fingerprint } from '../../scanner/token-store.mjs';
+import { startFakeTcbs } from '../helpers/fake-tcbs.mjs';
+
+const KEY = 'fake-key';
+async function setup(refreshTokens) {
+  const fake = await startFakeTcbs({ refreshTokens });
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'auth-'));
+  const tokenFile = path.join(dir, 'state', 'tcbs-token.enc');
+  const mk = (over = {}) => ({
+    env: { TCBS_CLIENT_ID: 'cid', TCBS_CLIENT_SECRET: 'csec', TCBS_REFRESH_TOKEN: 'seed-rt', TOKEN_KEY: KEY, ...over },
+    tokenFile, tmpDir: dir, tokenEndpoint: fake.url + '/token',
+  });
+  return { fake, dir, tokenFile, mk };
+}
+async function captureStdout(fn) {
+  const lines = []; const orig = console.log;
+  console.log = (...a) => lines.push(a.join(' '));
+  try { return { result: await fn(), lines }; } finally { console.log = orig; }
+}
+
+test('first run uses the secret, saves the new token, writes access file (600)', async () => {
+  const { fake, tokenFile, mk } = await setup(['seed-rt']);
+  try {
+    const { result: r, lines } = await captureStdout(() => renew(mk()));
+    assert.equal(r.source, 'secret');
+    assert.equal(fake.tokenRequests.length, 1);
+    assert.equal(fake.tokenRequests[0].grant_type, 'refresh_token');
+    assert.equal(fake.tokenRequests[0].client_id, 'cid');
+    assert.equal(fake.tokenRequests[0].client_secret, 'csec');
+    assert.deepEqual(load(tokenFile, KEY), { rt: fake.issuedRefreshTokens[0], seed: fingerprint('seed-rt') });
+    assert.equal(((await fs.stat(r.accessPath)).mode & 0o777), 0o600);
+    const access = await fs.readFile(r.accessPath, 'utf8');
+    assert.equal(access.split('.').length, 3);
+    // masks come first and cover both tokens; no token value appears otherwise
+    assert.equal(lines[0], `::add-mask::${access}`);
+    assert.equal(lines[1], `::add-mask::${fake.issuedRefreshTokens[0]}`);
+    for (const l of lines.slice(2)) assert.ok(!l.includes(access) && !l.includes(fake.issuedRefreshTokens[0]));
+  } finally { await fake.close(); }
+});
+
+test('second run with same secret uses the saved (rotated) token', async () => {
+  const { fake, tokenFile, mk } = await setup(['seed-rt']);
+  try {
+    await captureStdout(() => renew(mk()));
+    const { result: r } = await captureStdout(() => renew(mk()));
+    assert.equal(r.source, 'saved');
+    assert.equal(fake.tokenRequests[1].refresh_token, fake.issuedRefreshTokens[0]);
+    assert.equal(load(tokenFile, KEY).rt, fake.issuedRefreshTokens[1]);
+    assert.equal(load(tokenFile, KEY).seed, fingerprint('seed-rt'));
+  } finally { await fake.close(); }
+});
+
+test('changed secret (re-login) wins over the saved token', async () => {
+  const { fake, tokenFile, mk } = await setup(['seed-rt', 'new-seed']);
+  try {
+    await captureStdout(() => renew(mk()));
+    const { result: r } = await captureStdout(() => renew(mk({ TCBS_REFRESH_TOKEN: 'new-seed' })));
+    assert.equal(r.source, 'secret');
+    assert.equal(fake.tokenRequests[1].refresh_token, 'new-seed');
+    assert.equal(load(tokenFile, KEY).seed, fingerprint('new-seed'));
+  } finally { await fake.close(); }
+});
+
+test('saved token works without the refresh-token secret', async () => {
+  const { fake, mk } = await setup(['seed-rt']);
+  try {
+    await captureStdout(() => renew(mk()));
+    const { result: r } = await captureStdout(() => renew(mk({ TCBS_REFRESH_TOKEN: undefined })));
+    assert.equal(r.source, 'saved');
+  } finally { await fake.close(); }
+});
+
+test('rejected token -> renew_failed with status, exactly one /token call, nothing saved', async () => {
+  const { fake, tokenFile, mk } = await setup([]);
+  try {
+    await assert.rejects(() => renew(mk()), (e) => e.code === 'renew_failed' && e.status === 502 && !e.message.includes('seed-rt'));
+    assert.equal(fake.tokenRequests.length, 1);
+    assert.equal(load(tokenFile, KEY), null);
+  } finally { await fake.close(); }
+});
+
+test('missing secrets -> missing_secret before any network call, message names the variable', async () => {
+  const { fake, mk } = await setup(['seed-rt']);
+  try {
+    for (const name of ['TOKEN_KEY', 'TCBS_CLIENT_ID', 'TCBS_CLIENT_SECRET', 'TCBS_REFRESH_TOKEN']) {
+      await assert.rejects(() => renew(mk({ [name]: undefined })), (e) => e.code === 'missing_secret' && e.message.includes(name));
+    }
+    assert.equal(fake.tokenRequests.length, 0);
+  } finally { await fake.close(); }
+});
+
+test('save failure after a good /token call -> save_failed, no access file', async () => {
+  const { fake, dir, mk } = await setup(['seed-rt']);
+  try {
+    const blocker = path.join(dir, 'blocker');
+    await fs.writeFile(blocker, 'x');
+    const opts = { ...mk(), tokenFile: path.join(blocker, 'sub', 't.enc') }; // parent is a file -> mkdir fails
+    await assert.rejects(() => captureStdout(() => renew(opts)), (e) => e.code === 'save_failed' && !e.message.includes(fake.issuedRefreshTokens[0]));
+    await assert.rejects(fs.stat(path.join(dir, 'tcbs-access')));
+  } finally { await fake.close(); }
+});
