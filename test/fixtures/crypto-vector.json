@@ -1,0 +1,14 @@
+{
+  "pass": "mat-khau-gia-de-test",
+  "iter": 1000,
+  "salt": "AAECAwQFBgcICQoLDA0ODw==",
+  "expected": {
+    "ten": "Cổ phiếu thử",
+    "ma": [
+      "AAA",
+      "BBB"
+    ],
+    "n": 42
+  },
+  "data": "AaChoqOkpaanqKmqq44yzLH4M/PZJ4i6eBtLLNqVvD4OvzVnAIciz3jNTO2n1ws28vud21ZzEsUKqq1p1xuEMURmXKzk25xwOy5H0npP3g5VoU+jey2kiB6weao8cOqi4G3NOSg2i3Q="
+}
