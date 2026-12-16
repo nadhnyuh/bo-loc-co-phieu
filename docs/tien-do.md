@@ -40,9 +40,9 @@ Cập nhật lần cuối: 16/12/2026.
 | 10 | Lịch chạy, quét nến hằng ngày | Xong |
 | 11 | Lịch sử nến dài, quét cơ bản hằng tuần | Xong |
 | 12 | Telegram | Xong |
-| 13 | Điều phối và workflow | Đang kiểm lượt sửa 1 |
-| 14 | Backtest bộ Breakout | Đang sửa lượt 1 |
-| 15 | Theo dõi tín hiệu, thống kê | Chưa |
+| 13 | Điều phối và workflow | Xong |
+| 14 | Backtest bộ Breakout | Xong |
+| 15 | Theo dõi tín hiệu, thống kê | Đang kiểm (400 test đạt) |
 | 16–17 | Trang lọc | Chưa |
 | 18 | Kiểm thử trình duyệt với dữ liệu giả | Chưa |
 | 19 | Trang tạo mật khẩu dữ liệu | Chưa |
