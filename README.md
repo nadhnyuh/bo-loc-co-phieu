@@ -43,9 +43,17 @@ Secret là chỗ GitHub cất giá trị bí mật. Vào repo trên GitHub, ch�
 | `TOKEN_KEY` | Khoá để mã hoá mã gia hạn trước khi lưu | Trang `login.html` tạo sẵn một giá trị, chỉ lấy ở lần cài đầu tiên. Đã có rồi thì **đừng thay** |
 | `DATA_PASSPHRASE` | Mật khẩu mã hoá dữ liệu và mở trang bộ lọc. Tối thiểu 12 ký tự | Nút "Tạo mật khẩu" trong `login.html`. Cất vào trình quản lý mật khẩu |
 | `TELEGRAM_BOT_TOKEN` | Mã của bot Telegram sẽ nhắn cho bạn | Nhắn BotFather trên Telegram để tạo bot |
-| `TELEGRAM_CHAT_ID` | Số nhận dạng cuộc trò chuyện giữa bạn và bot | Nhắn bot một tin trước. Nếu để trống, máy quét tự dò, nhưng đặt sẵn thì ổn định hơn |
+| `TELEGRAM_CHAT_ID` | Số nhận dạng cuộc trò chuyện giữa bạn và bot. **Bắt buộc đặt** | Xem hướng dẫn ngay dưới bảng |
 
 Không bao giờ dán giá trị thật của các secret này vào chat, issue, commit hay file trong repo.
+
+**Lấy `TELEGRAM_CHAT_ID`** (phải đặt, không để trống):
+1. Nhắn cho bot của bạn một tin bất kỳ (ví dụ `/start`).
+2. Trên trình duyệt điện thoại của chính bạn, mở `https://api.telegram.org/bot<BOT_TOKEN>/getUpdates`, thay `<BOT_TOKEN>` bằng mã bot.
+3. Tìm đoạn `"chat":{"id":` và chép con số ngay sau đó (có thể có dấu `-`). Dán số đó vào secret.
+4. Địa chỉ ở bước 2 chứa mã bot: chỉ mở trên máy của bạn, đừng chụp màn hình hay gửi cho ai.
+
+Vì sao không để trống: nếu trống, máy quét tự đoán người nhắn bot gần nhất. Telegram chỉ giữ tin khoảng 24 giờ, nên sau 24 giờ không ai nhắn bot thì mọi tin (kể cả cảnh báo mất kết nối) không đến nữa. Và ai nhắn bot gần nhất có thể nhận kết quả lọc của bạn.
 
 ## Khi TCBS đăng nhập hết hạn
 
@@ -53,31 +61,36 @@ Dấu hiệu: Telegram báo "Mất kết nối TCBS" hoặc "Mã gia hạn TCBS 
 
 1. Mở trang `login.html`.
 2. Bấm "Đăng nhập TCBS" và làm theo hai bước trên trang.
-3. Chép mã gia hạn mới vào secret `TCBS_REFRESH_TOKEN` (Settings → Secrets and variables → Actions → bấm tên secret → Update). Nếu trang cho `TCBS_CLIENT_ID` hoặc `TCBS_CLIENT_SECRET` khác giá trị cũ thì cập nhật luôn hai secret đó. Không đổi `TOKEN_KEY`.
-4. Vào **Actions → Quet co phieu (scan.yml) → Run workflow**, chọn mode `daily`, bấm chạy.
+3. Mỗi lần đăng nhập, trang tạo một bộ mã TCBS mới. Hãy cập nhật **cả ba** secret `TCBS_CLIENT_ID`, `TCBS_CLIENT_SECRET`, `TCBS_REFRESH_TOKEN` (Settings → Secrets and variables → Actions → biểu tượng bút chì cạnh tên secret → dán → Update secret), kể cả khi trông giống cũ. **Không** đổi `TOKEN_KEY`. Sửa xong cả ba rồi mới chạy, và tránh sửa đúng lúc 15:47 hoặc 19:07.
+4. Vào **Actions → Quet co phieu → Run workflow** (file `scan.yml`; đừng chọn "Thu ket noi TCBS (ban thu)", đó là workflow thử cũ), chọn mode `daily`, bấm chạy. (Riêng lần chạy đầu tiên của cả dự án, dùng `all`.)
 
 Giải thích: mã gia hạn sống khoảng 7 ngày tính từ lần gia hạn gần nhất. Mỗi lượt chạy (kể cả thứ 7, chủ nhật, ngày lễ) tự gia hạn và kéo dài thêm. Nếu hơn khoảng 7 ngày không có lượt nào chạy (ví dụ GitHub tắt lịch), mã chết và bạn phải đăng nhập lại như trên.
+
+Nếu GitHub đã tắt lịch chạy (xem `docs/van-hanh.md`, mục 60 ngày): vào Actions → Quet co phieu → **Enable workflow**. Nếu đã quá khoảng 7 ngày không chạy, đăng nhập lại trước, rồi chạy tay `daily`.
 
 ## Đổi mật khẩu dữ liệu
 
 1. Mở `login.html`, bấm "Tạo mật khẩu", chép mật khẩu mới.
 2. Cập nhật secret `DATA_PASSPHRASE`.
-3. Chạy **scan.yml** với mode `all`.
+3. Chạy **Quet co phieu** với mode `all` (cách chạy ở mục dưới).
 
 Hậu quả (theo đúng cách mã đang làm):
 - Máy quét thấy mật khẩu mới không mở được gói cũ nên xoá toàn bộ gói cũ và quét lại từ đầu. Gói cũ không đọc được nữa.
 - Bạn nhận một tin Telegram báo mật khẩu đã đổi.
 - Lịch sử tín hiệu và thống kê hiệu quả bắt đầu lại từ đầu.
 - Trang bộ lọc hỏi lại mật khẩu. Ai bạn đã chia sẻ phải nhận mật khẩu mới.
-- Gõ nhầm mật khẩu trong secret cũng bị coi là "đổi mật khẩu" và xoá gói cũ. Hãy dán cẩn thận.
+- Gõ nhầm mật khẩu trong secret cũng bị coi là "đổi mật khẩu" và xoá gói cũ. GitHub không cho xem lại secret nên bạn không biết mật khẩu đang dùng là gì. Cách gỡ: tạo mật khẩu mới ở `login.html` và ghi lại, dán vào `DATA_PASSPHRASE`, chạy `all`.
+- Các dấu "đã gửi Telegram" và mốc thời gian quét cơ bản bị xoá. Bạn có thể nhận lại tin kết quả của phiên vừa gửi, và trang có thể báo "Chưa có chỉ số cơ bản" cho tới khi quét cơ bản đủ.
 
 ## Chạy tay
 
-Vào **Actions → scan.yml → Run workflow**, chọn mode:
+Vào **Actions → Quet co phieu → Run workflow** (file `scan.yml`; đừng chọn "Thu ket noi TCBS (ban thu)", đó là workflow thử cũ), chọn mode:
 
-- `daily`: quét giá ngày, tuần, tháng (như lượt 15:47). Gửi Telegram nếu phiên đã đóng cửa và chưa gửi cho phiên đó.
+- `daily`: quét giá ngày, tuần, tháng (như lượt 15:47). Gửi Telegram nếu phiên đã đóng cửa (từ 15:00), chưa gửi cho phiên đó và đã quét đủ từ 98% số mã.
 - `fund`: chỉ quét chỉ số cơ bản. Cần đã có dữ liệu giá từ trước.
 - `all`: quét giá, quét cơ bản, tải lại toàn bộ lịch sử nến dài và đo hiệu quả. Lâu nhất (tối đa 5 giờ). Dùng cho lần chạy đầu tiên và sau khi đổi mật khẩu.
+
+Lần chạy đầu tiên của cả dự án: dùng `all`, bấm sau 15:00 ngày giao dịch hoặc vào cuối tuần. Mã đăng nhập cũ lưu trên nhánh `main` chỉ sống tới khoảng 23/12/2026. Nếu chạy sau ngày đó, hoặc lượt đầu báo "Mất kết nối TCBS", hãy đăng nhập lại (cập nhật cả ba secret TCBS) rồi chạy lại `all`.
 
 ## Chia sẻ cho bạn bè
 
@@ -91,7 +104,7 @@ Tick từng ô khi xong.
 - [ ] Lượt chạy kết thúc xanh.
 - [ ] Nhánh `data` có `state/tcbs-token.enc`, `manifest.json` và 6 file `.bin`: `d`, `wm`, `f`, `hist`, `signals`, `stats`.
 - [ ] Tóm tắt lượt chạy chỉ có số đếm, thời gian, OK hoặc lỗi. Không có secret, không có danh sách mã.
-- [ ] Nhận được tin Telegram.
+- [ ] Nhận được tin kết quả bộ lọc trên Telegram. Chỉ có khi bấm chạy sau 15:00 ngày giao dịch (hoặc cuối tuần) và quét đủ từ 98% số mã.
 - [ ] Trang bộ lọc mở được trên điện thoại bằng mật khẩu.
 
 **Ba phiên giao dịch liên tiếp**
@@ -101,7 +114,7 @@ Tick từng ô khi xong.
 
 **Một cuối tuần**
 - [ ] Thứ 7: lượt quét cơ bản chạy xong.
-- [ ] Chủ nhật: lượt chạy xong và có tin thống kê hiệu quả (tin này chỉ gửi khi đã có kết quả để báo, xem `docs/van-hanh.md`).
+- [ ] Chủ nhật: lượt chạy xong và có tin thống kê hiệu quả. Tin chỉ gửi một lần cho mỗi phiên: nếu lượt `all` đầu tiên đã gửi tin thống kê cho cùng phiên thứ 6 thì chủ nhật đó không gửi lại. Khi đó tick ô này vào chủ nhật của tuần sau. Xem `docs/van-hanh.md`.
 
 **Đối chiếu**
 - [ ] Cùng một phiên, số mã khớp trên trang bằng số mã trong tin Telegram (tin Telegram liệt kê tối đa 15 mã).

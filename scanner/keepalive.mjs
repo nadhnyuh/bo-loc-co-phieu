@@ -8,7 +8,7 @@ const execFileP = promisify(execFile);
 const DAY_MS = 86400000;
 export const EMPTY_COMMIT_AFTER_MS = 45 * DAY_MS;
 export const REMIND_AFTER_MS = 50 * DAY_MS;
-export const REMIND_TEXT = '⏰ Mở bộ lọc, bấm Gửi Telegram rồi lưu file cấu hình (hoặc sửa một dòng README) để GitHub không tắt lịch chạy.';
+export const REMIND_TEXT = '⏰ Để GitHub không tắt lịch chạy: vào repo trên GitHub, sửa một dòng bất kỳ trong README rồi lưu (Commit directly to the main branch).';
 const BOT_IDENTITY = ['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com'];
 const isBot = (name, email) => /\[bot\]/i.test(`${name} ${email}`);
 

@@ -467,7 +467,7 @@ test('keepalive noi vao run: KEEPALIVE_BRANCH rong -> khong goi; co -> commit ro
     assert.equal(r2.code, 0);
     assert.equal(count(), 2);
     assert.equal(remote(), '2');
-    assert.ok(t.tg.some((m) => m.text.includes('Mở bộ lọc, bấm Gửi Telegram')));
+    assert.ok(t.tg.some((m) => m.text.includes('sửa một dòng bất kỳ trong README')));
     assertNoSecrets([...r1.lines, ...r2.lines]);
   } finally { await t.close(); }
 });

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Đăng nhập TCBS cho máy quét tự động (bản thử)</title>
+<title>Đăng nhập TCBS cho máy quét tự động</title>
 <style>
   body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; color: #222; }
   h1 { font-size: 20px; } h2 { font-size: 17px; margin-top: 28px; }
@@ -22,7 +22,7 @@
 </style>
 </head>
 <body>
-<h1>Đăng nhập TCBS cho máy quét tự động (bản thử)</h1>
+<h1>Đăng nhập TCBS cho máy quét tự động</h1>
 <p>Trang này chạy hoàn toàn trên trình duyệt của bạn. Nó chỉ nói chuyện với máy chủ MCP của TCBS
 (<code>mcp.tcbs.com.vn</code>), không gửi gì đi nơi khác. Đây không phải sản phẩm của TCBS.</p>
 
@@ -165,17 +165,14 @@ $('finish').onclick = async () => {
     out.innerHTML = `
       <h2>Kết quả</h2>
       <div class="box">${info.map(([k, v]) => `<div><b>${k}:</b> ${v}</div>`).join('')}</div>
-      <div class="box">Chép 3 dòng sau dán cho Claude (không có gì bí mật):<br>
-        <code>gia_han=co; doi_moi=${rotated ? 'co' : 'khong'}; het_han_ma_gia_han=${info[2][1]}; het_han_truy_cap=${info[1][1]}; mcp_trinh_duyet=${tools ? 'duoc' : 'khong'}</code>
-        ${tools ? `<br>Công cụ: <code>${tools.join(', ')}</code>` : ''}</div>
       <h2>Bước 3. Lưu vào GitHub Secrets</h2>
       <div class="box warn"><b>Các giá trị dưới đây là chìa khoá vào dữ liệu TCBS của bạn.</b>
         Chỉ dán vào mục <b>Settings → Secrets and variables → Actions → New repository secret</b> của repo.
-        <b>Không gửi cho ai, kể cả dán vào khung chat với Claude.</b></div>
+        <b>Không gửi cho ai, kể cả dán vào khung chat.</b></div>
       ${[['TCBS_CLIENT_ID', saved.client_id], ['TCBS_CLIENT_SECRET', saved.client_secret], ['TCBS_REFRESH_TOKEN', finalRefresh],
          ['TOKEN_KEY', rand(32), 'Chỉ cần lần đầu. Đã có secret TOKEN_KEY rồi thì bỏ qua dòng này, đừng thay.']]
         .map(([n, v, note]) => `<div class="secret"><b>${n}</b><code>${v.slice(0, 6)}…(${v.length} ký tự)</code><button data-v="${encodeURIComponent(v)}">Chép</button>${note ? `<br><small>${note}</small>` : ''}</div>`).join('')}
-      <p>Lưu xong thì đóng trang này. Mỗi lần đăng nhập lại chỉ cần cập nhật <b>TCBS_REFRESH_TOKEN</b> (hai mục TCBS_CLIENT_ID, TCBS_CLIENT_SECRET thường giữ nguyên; nếu khác thì cập nhật luôn).</p>`;
+      <p>Lưu xong thì đóng trang này. Mỗi lần đăng nhập lại, trang tạo bộ mã TCBS mới: hãy cập nhật <b>cả ba</b> secret TCBS_CLIENT_ID, TCBS_CLIENT_SECRET, TCBS_REFRESH_TOKEN. Giữ nguyên TOKEN_KEY.</p>`;
     out.querySelectorAll('button[data-v]').forEach((b) => b.onclick = async () => {
       await navigator.clipboard.writeText(decodeURIComponent(b.dataset.v)); b.textContent = 'Đã chép';
     });
