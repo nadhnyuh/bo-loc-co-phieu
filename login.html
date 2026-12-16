@@ -17,6 +17,8 @@
   .secret { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
   .secret code { flex: 1; max-height: 3.2em; overflow: hidden; }
   #log { white-space: pre-wrap; font: 13px monospace; }
+  #pass-val { display: block; font: 18px monospace; padding: 10px; user-select: all; word-break: break-all; }
+  #pass-val:empty { display: none; }
 </style>
 </head>
 <body>
@@ -33,6 +35,25 @@
 <h2>Bước 2. Dán địa chỉ vừa chép</h2>
 <textarea id="cb" rows="3" placeholder="http://127.0.0.1:53682/callback?code=...&state=..."></textarea>
 <p><button class="primary" id="finish">Hoàn tất</button></p>
+
+<h2>Mật khẩu dữ liệu (DATA_PASSPHRASE)</h2>
+<div class="box" id="passgen">
+  <p>Mật khẩu này dùng để mã hoá dữ liệu mà máy quét đưa lên GitHub, và để mở trang bộ lọc. Phần này độc lập với việc đăng nhập TCBS ở trên.
+  Mật khẩu được tạo ngay trên máy bạn, không gửi đi đâu.</p>
+  <p><button class="primary" id="pass-gen">Tạo mật khẩu</button>
+     <button id="pass-copy" disabled>Chép</button></p>
+  <code id="pass-val" aria-live="polite"></code>
+  <p id="pass-msg"></p>
+  <ol>
+    <li>Dán vào <b>Settings → Secrets and variables → Actions → New repository secret</b>, đặt tên là <code>DATA_PASSPHRASE</code>.
+      Sau đó vào <b>Actions → scan.yml → Run workflow</b>, chọn mode <code>all</code>.</li>
+    <li>Cất ở nơi an toàn (ví dụ trình quản lý mật khẩu): bạn cần nó để mở trang bộ lọc trên mỗi thiết bị hoặc trình duyệt mới.</li>
+  </ol>
+  <div class="box warn"><b>Cảnh báo.</b> Đưa mật khẩu này cho bạn bè nghĩa là chia sẻ dữ liệu TCBS với họ, và bạn tự chịu rủi ro.
+    Điều khoản của TCBS chưa được kiểm tra. Mã hoá chỉ giảm rủi ro, không phải là sự cho phép.</div>
+  <p><b>Đổi mật khẩu về sau:</b> trang bộ lọc sẽ hỏi lại mật khẩu, ai đang giữ mật khẩu cũ phải nhận mật khẩu mới,
+    và lịch sử tín hiệu sẽ bắt đầu lại từ đầu (tín hiệu đã mã hoá bằng mật khẩu cũ không đọc được nữa).</p>
+</div>
 
 <div id="out"></div>
 <div class="box"><b>Nhật ký</b><div id="log"></div></div>
@@ -160,6 +181,28 @@ $('finish').onclick = async () => {
     });
     log('Xong.');
   } catch (e) { log('LỖI: ' + e.message); out.innerHTML = `<p class="bad">${e.message}</p>`; }
+};
+</script>
+<script type="module">
+import { genPassphrase } from './src/shared/passgen.js';
+// Mật khẩu chỉ nằm trong #pass-val: không ghi vào nhật ký, console hay yêu cầu mạng nào.
+const val = document.getElementById('pass-val');
+const msg = document.getElementById('pass-msg');
+const copyBtn = document.getElementById('pass-copy');
+document.getElementById('pass-gen').onclick = () => {
+  val.textContent = genPassphrase();
+  copyBtn.disabled = false; copyBtn.textContent = 'Chép';
+  msg.textContent = '';
+};
+copyBtn.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(val.textContent);
+    copyBtn.textContent = 'Đã chép'; msg.textContent = '';
+  } catch {
+    const r = document.createRange(); r.selectNodeContents(val);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    msg.textContent = 'Không chép tự động được. Mật khẩu đã được bôi đen, hãy chép thủ công (Ctrl+C hoặc giữ lâu rồi chọn Sao chép).';
+  }
 };
 </script>
 </body>

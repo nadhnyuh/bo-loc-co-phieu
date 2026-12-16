@@ -288,6 +288,20 @@ try {
       assert.deepEqual(await tickers(page), ['AAA']);
       await done();
     }],
+    ['login.html generates a data passphrase (format, new value each click, no external request)', async () => {
+      const { page, done } = await newPage();
+      await page.goto(`${origin}/login.html`);
+      await page.getByRole('button', { name: 'Tạo mật khẩu', exact: true }).click();
+      const re = /^[a-km-z2-9]{4}(-[a-km-z2-9]{4}){3}$/;
+      const a = (await page.locator('#pass-val').textContent()).trim();
+      assert.match(a, re);
+      await page.getByRole('button', { name: 'Tạo mật khẩu', exact: true }).click();
+      const b = (await page.locator('#pass-val').textContent()).trim();
+      assert.match(b, re);
+      assert.notEqual(a, b);
+      assert.equal(await page.locator('#log').textContent(), '', 'passphrase must not reach the log');
+      await done();
+    }],
   ];
 
   total = scenarios.length;
@@ -307,5 +321,5 @@ try {
   if (server) await new Promise((done) => { server.close(done); server.closeAllConnections?.(); });
   if (tmp) await rm(tmp, { recursive: true, force: true });
 }
-console.log(`e2e: ${ok}/${total || 10} ok`);
+console.log(`e2e: ${ok}/${total || 11} ok`);
 process.exit(total > 0 && ok === total ? 0 : 1);
