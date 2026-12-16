@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { inspect } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { readDataBranch, pushData } from '../../scanner/gitdata.mjs';
 import { makeFakeGit } from '../helpers/fake-git.mjs';
@@ -104,6 +105,8 @@ test('failing push error message contains no URL or path', async () => {
       assert.match(e.message, /^git push failed \(exit \d+\)/);
       assert.doesNotMatch(e.message, /:\/\/|origin\.git|fake-git-/);
       assert.equal(e.cause, undefined);
+      assert.ok(!Object.keys(e).some((k) => /stderr|stdout|cmd/i.test(k)), Object.keys(e).join());
+      assert.doesNotMatch(inspect(e).replace(/file:\/\/\S+/g, ''), /:\/\/|origin\.git|fake-git-/);
       return true;
     });
   } finally { g.cleanup(); }
@@ -114,5 +117,31 @@ test('readDataBranch rethrows fetch errors other than a missing ref', async () =
   try {
     execFileSync('git', ['remote', 'set-url', 'origin', join(g.tmp('nope'), 'missing.git')], { cwd: g.repoDir });
     await assert.rejects(readDataBranch({ repoDir: g.repoDir, dest: g.tmp('dest') }), /^Error: git fetch failed/);
+  } finally { g.cleanup(); }
+});
+
+test('credentials embedded in the remote URL never appear in error message or inspect output', async () => {
+  const g = await makeFakeGit();
+  try {
+    execFileSync('git', ['remote', 'set-url', 'origin', 'https://user:FAKE_SECRET@127.0.0.1:1/x.git'], { cwd: g.repoDir });
+    const src = g.tmp('src');
+    put(src, 'state/tcbs-token.enc', 'x');
+    for (const p of [readDataBranch({ repoDir: g.repoDir, dest: g.tmp('dest') }), pushData({ repoDir: g.repoDir, srcDir: src, message: 'm', retries: 0, sleep: noSleep() })]) {
+      await assert.rejects(p, (e) => {
+        assert.doesNotMatch(e.message, /FAKE_SECRET/);
+        assert.doesNotMatch(inspect(e), /FAKE_SECRET|user:/);
+        assert.ok(!Object.keys(e).some((k) => /stderr|stdout|cmd/i.test(k)));
+        return true;
+      });
+    }
+  } finally { g.cleanup(); }
+});
+
+test('token path being a directory is refused', async () => {
+  const g = await makeFakeGit();
+  try {
+    const src = g.tmp('src');
+    mkdirSync(join(src, 'state/tcbs-token.enc'), { recursive: true });
+    await assert.rejects(pushData({ repoDir: g.repoDir, srcDir: src, message: 'm', sleep: noSleep() }), /tcbs-token\.enc/);
   } finally { g.cleanup(); }
 });

@@ -12,7 +12,11 @@ const BOT = ['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+g
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Strips URLs (which may embed credentials) from text that ends up in thrown errors / public logs.
-const redact = (t) => String(t || '').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '<url>').replace(/\S*[\/@]\S*/g, '<redacted>').trim();
+const redact = (t) => String(t || '')
+  .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '<url>')
+  .replace(/\S+@\S+/g, '<redacted>')
+  .replace(/(^|[\s'"(])\/[^\s'")]*/g, '$1<path>')
+  .trim();
 
 // Errors carry only the subcommand, exit code and redacted stderr; never the command line or the original error.
 async function git(args, { cwd, env } = {}) {
@@ -22,7 +26,7 @@ async function git(args, { cwd, env } = {}) {
   } catch (e) {
     const sub = args.filter((a) => !a.startsWith('-') && !a.startsWith('user.'))[0];
     const err = new Error(`git ${sub} failed (exit ${e.code ?? 'unknown'})${e.stderr ? `: ${redact(e.stderr)}` : ''}`);
-    err.stderr = String(e.stderr || '');
+    err.missingRef = /couldn't find remote ref/i.test(String(e.stderr || ''));
     throw err;
   }
 }
@@ -33,7 +37,7 @@ export async function readDataBranch({ repoDir, dest }) {
   try {
     await git(['fetch', '--quiet', 'origin', 'data'], { cwd: repoDir });
   } catch (e) {
-    if (/couldn't find remote ref/i.test(e.stderr)) return false;
+    if (e.missingRef) return false;
     throw e;
   }
   const tmp = mkdtempSync(join(tmpdir(), 'gitdata-idx-'));
@@ -52,7 +56,7 @@ export async function readDataBranch({ repoDir, dest }) {
 export async function pushData({ repoDir, srcDir, message, retries = 4, sleep = defaultSleep }) {
   srcDir = resolve(srcDir);
   let tokenSize = 0;
-  try { tokenSize = statSync(join(srcDir, 'state/tcbs-token.enc')).size; } catch { /* missing */ }
+  try { const st = statSync(join(srcDir, 'state/tcbs-token.enc')); if (st.isFile()) tokenSize = st.size; } catch { /* missing */ }
   if (!tokenSize) throw new Error('refusing to push: state/tcbs-token.enc missing or empty');
   const tmp = mkdtempSync(join(tmpdir(), 'gitdata-idx-'));
   try {
