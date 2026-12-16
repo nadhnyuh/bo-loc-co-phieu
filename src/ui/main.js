@@ -1,8 +1,10 @@
 // Filter page: loads the encrypted package (loader), screens it in the browser and renders. Never calls TCBS.
-import { PRESETS, DEFAULT_BASE, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
+import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
 import { screen, evalCondition } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield } from '../shared/fund.js';
+import { listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig } from './presets.js';
+import { renderStats } from './stats-view.js';
 import { createLoader } from './loader.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState } from './persist.js';
@@ -26,6 +28,11 @@ let loading = false;
 let sort = { key: 'rs', dir: 'desc' };
 let selected = null;
 let lastRows = [];
+let statsLoaded = false;
+
+const store = (() => { try { return localStorage; } catch { return null; } })();
+const memory = new Map();
+const safeStore = store ?? { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, String(v)); } };
 
 function loadState() {
   try { Object.assign(state, parseState(JSON.parse(localStorage.getItem(STORE_KEY)))); } catch { Object.assign(state, parseState(null)); }
@@ -104,7 +111,8 @@ async function unlock(ev) {
 
 async function forget() {
   await loader.forget();
-  dataset = null; manifest = null; haveWM = false; selected = null;
+  dataset = null; manifest = null; haveWM = false; selected = null; statsLoaded = false;
+  $('stats-body').replaceChildren();
   $('btn-forget').hidden = true;
   showMsg(null);
   showLock('Đã quên mật khẩu trên máy này. Nhập lại để dùng tiếp.');
@@ -282,13 +290,121 @@ function buildStaticUi() {
   mv.addEventListener('change', () => { state.base.minValueBn = parseNum(mv.value); clearTimeout(minValueTimer); afterEdit(); });
   $('btn-reload').addEventListener('click', async () => {
     if (!(await loader.hasKey())) { showLock(); return; }
+    statsLoaded = false;
     doLoad();
   });
   $('btn-forget').addEventListener('click', forget);
+  $('tab-btn-filter').addEventListener('click', () => openTab('filter'));
+  $('tab-btn-stats').addEventListener('click', () => openTab('stats'));
+  buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);
   const setTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ } };
   try { const t = localStorage.getItem(THEME_KEY); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch { /* ignore */ }
   $('btn-theme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+}
+
+
+// ---------- saved filters, export/import, Telegram ----------
+function presetMsg(text) { const m = $('preset-msg'); m.textContent = text ?? ''; m.hidden = !text; }
+function applyPreset(p) {
+  state.base = structuredClone(p.base);
+  state.conditions = structuredClone(p.conditions);
+  syncBaseInputs();
+  renderConds();
+  afterEdit();
+}
+function syncBaseInputs() {
+  document.querySelectorAll('[data-ex]').forEach((cb) => { cb.checked = state.base.exchanges.includes(cb.dataset.ex); });
+  $('min-value').value = String(state.base.minValueBn).replace('.', ',');
+}
+function renderUserPresets() {
+  const mine = listPresets(safeStore).filter((p) => !p.builtIn);
+  $('userpresets').replaceChildren(...mine.map((p) => h('div', { class: 'userpreset' },
+    h('button', { class: 'btn preset', type: 'button', onclick: () => applyPreset(p) }, p.name),
+    h('button', { class: 'btn', type: 'button', 'aria-label': `Đổi tên ${p.name}`, onclick: () => {
+      const name = window.prompt('Tên mới cho bộ lọc', p.name);
+      if (name === null) return;
+      try { renamePreset(safeStore, p.id, name); presetMsg(null); } catch (e) { presetMsg(e.message); }
+      refreshPresetUi();
+    } }, 'Đổi tên'),
+    h('button', { class: 'btn', type: 'button', 'aria-label': `Xoá ${p.name}`, onclick: () => {
+      if (!window.confirm(`Xoá bộ lọc "${p.name}"?`)) return;
+      try { deletePreset(safeStore, p.id); presetMsg(null); } catch (e) { presetMsg(e.message); }
+      refreshPresetUi();
+    } }, 'Xoá'))));
+}
+function renderTelegramPanel() {
+  const all = listPresets(safeStore);
+  const list = $('tg-list');
+  const checked = new Set([...list.querySelectorAll('input:checked')].map((i) => i.value));
+  const first = list.children.length === 0;
+  list.replaceChildren(...all.map((p) => h('label', { class: 'chk' },
+    h('input', { type: 'checkbox', value: p.id, ...((first ? TELEGRAM_DEFAULTS.includes(p.id) : checked.has(p.id)) ? { checked: true } : {}) }),
+    p.name)));
+  list.querySelectorAll('input').forEach((i) => i.addEventListener('change', updateTelegramText));
+  updateTelegramText();
+}
+function updateTelegramText() {
+  const ids = new Set([...$('tg-list').querySelectorAll('input:checked')].map((i) => i.value));
+  $('tg-text').value = telegramConfig(listPresets(safeStore).filter((p) => ids.has(p.id)));
+}
+function refreshPresetUi() { renderUserPresets(); if (!$('tg-panel').hidden) renderTelegramPanel(); }
+
+function buildPresetTools() {
+  $('btn-save').addEventListener('click', () => {
+    const name = window.prompt('Tên bộ lọc muốn lưu');
+    if (name === null) return;
+    try { savePreset(safeStore, name, state); presetMsg(`Đã lưu bộ lọc "${name.trim()}".`); } catch (e) { presetMsg(e.message); }
+    refreshPresetUi();
+  });
+  $('btn-export').addEventListener('click', () => {
+    const text = exportPresets(safeStore);
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = h('a', { href: url, download: 'bo-loc-cua-toi.json' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    presetMsg('Đã xuất các bộ lọc của bạn (không gồm bộ có sẵn).');
+  });
+  $('btn-import').addEventListener('click', () => $('import-file').click());
+  $('import-file').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const { added, dropped } = importPresets(safeStore, await file.text());
+      presetMsg(`Đã nhập ${added} bộ lọc${dropped ? `, bỏ qua ${dropped} bộ bị lỗi` : ''}.`);
+    } catch (err) { presetMsg(err.message); }
+    refreshPresetUi();
+  });
+  $('btn-telegram').addEventListener('click', () => {
+    const p = $('tg-panel');
+    p.hidden = !p.hidden;
+    if (!p.hidden) renderTelegramPanel();
+  });
+  $('btn-tg-copy').addEventListener('click', async () => {
+    const ta = $('tg-text');
+    try { await navigator.clipboard.writeText(ta.value); presetMsg('Đã chép. Dán vào config/telegram.json trên GitHub rồi lưu.'); } catch { ta.select(); presetMsg('Chọn toàn bộ văn bản và chép thủ công.'); }
+  });
+  renderUserPresets();
+}
+
+// ---------- tabs ----------
+async function openTab(name) {
+  const stats = name === 'stats';
+  $('tab-filter').hidden = stats;
+  $('tab-stats').hidden = !stats;
+  $('tab-btn-filter').setAttribute('aria-selected', String(!stats));
+  $('tab-btn-stats').setAttribute('aria-selected', String(stats));
+  if (stats && !statsLoaded) {
+    $('stats-msg').hidden = false;
+    $('stats-msg').textContent = 'Đang tải thống kê…';
+    try {
+      if (!(await loader.hasKey())) { $('stats-msg').textContent = 'Nhập mật khẩu ở tab Bộ lọc trước.'; return; }
+      $('stats-body').replaceChildren(renderStats(await loader.loadStats()));
+      statsLoaded = true;
+      $('stats-msg').hidden = true;
+    } catch { $('stats-msg').textContent = 'Không tải được thống kê — thử lại sau.'; }
+  }
 }
 
 // ---------- startup ----------

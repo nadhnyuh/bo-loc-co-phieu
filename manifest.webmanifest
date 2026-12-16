@@ -1,0 +1,14 @@
+{
+  "name": "Bộ lọc cổ phiếu",
+  "short_name": "Bộ lọc",
+  "description": "Lọc cổ phiếu Việt Nam trên điện thoại từ gói dữ liệu đã mã hoá.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1f2a37",
+  "theme_color": "#1f2a37",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

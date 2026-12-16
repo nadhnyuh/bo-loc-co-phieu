@@ -1,0 +1,134 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL,
+} from '../../src/ui/presets.js';
+import { PRESETS, DEFAULT_BASE, validateCondition } from '../../src/screener/model.js';
+import { parseState } from '../../src/ui/persist.js';
+import { loadTelegramConfig } from '../../scanner/telegram.mjs';
+
+const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, m }; };
+const stateOf = (i = 0, minValueBn = 2) => ({ base: { exchanges: ['HOSE'], minValueBn }, conditions: structuredClone(PRESETS[i].conditions) });
+const strip = (p) => ({ name: p.name, base: p.base, conditions: p.conditions });
+
+test('listPresets: built-ins first, then saved ones', () => {
+  const s = memStore();
+  const base = listPresets(s);
+  assert.deepEqual(base.map((p) => p.id), PRESETS.map((p) => p.id));
+  assert.ok(base.every((p) => p.builtIn === true));
+  const id = savePreset(s, 'Bộ của tôi', stateOf());
+  const all = listPresets(s);
+  assert.equal(all.length, PRESETS.length + 1);
+  const mine = all.at(-1);
+  assert.deepEqual([mine.id, mine.name, mine.builtIn], [id, 'Bộ của tôi', false]);
+  assert.deepEqual(mine.base, { exchanges: ['HOSE'], minValueBn: 2 });
+});
+
+test('built-in presets cannot be deleted or renamed', () => {
+  const s = memStore();
+  const id = PRESETS[0].id;
+  assert.throws(() => deletePreset(s, id), { code: 'builtin' });
+  assert.throws(() => renamePreset(s, id, 'Tên khác'), { code: 'builtin' });
+  assert.equal(listPresets(s).find((p) => p.id === id).name, PRESETS[0].name);
+  assert.equal(s.m.size, 0); // nothing was written
+});
+
+test('save, rename, delete a saved preset; names are trimmed and unique', () => {
+  const s = memStore();
+  const a = savePreset(s, '  Bộ A  ', stateOf());
+  assert.equal(listPresets(s).at(-1).name, 'Bộ A');
+  assert.throws(() => savePreset(s, '', stateOf()), { code: 'empty' });
+  assert.throws(() => savePreset(s, PRESETS[0].name, stateOf()), { code: 'exists' });
+  const b = savePreset(s, 'Bộ B', stateOf(1));
+  assert.throws(() => renamePreset(s, b, 'Bộ A'), { code: 'exists' });
+  renamePreset(s, b, 'Bộ C');
+  assert.deepEqual(listPresets(s).filter((p) => !p.builtIn).map((p) => p.name), ['Bộ A', 'Bộ C']);
+  deletePreset(s, a);
+  assert.deepEqual(listPresets(s).filter((p) => !p.builtIn).map((p) => p.name), ['Bộ C']);
+  assert.throws(() => deletePreset(s, 'khong-co'), { code: 'notfound' });
+});
+
+test('saved preset reads back as the same state (parseState keeps its meaning)', () => {
+  const s = memStore();
+  const st = stateOf(2, 3.5);
+  savePreset(s, 'Giữ nguyên', st);
+  const p = listPresets(s).at(-1);
+  assert.deepEqual(parseState({ base: p.base, conditions: p.conditions }), parseState(st));
+});
+
+test('a broken stored blob is ignored, built-ins still listed', () => {
+  const s = memStore();
+  s.setItem('bo-loc:presets:v1', '{not json');
+  assert.equal(listPresets(s).length, PRESETS.length);
+  s.setItem('bo-loc:presets:v1', JSON.stringify({ v: 1, presets: 'x' }));
+  assert.equal(listPresets(s).length, PRESETS.length);
+});
+
+test('export then import gives back the same presets; exports only the user ones', () => {
+  const a = memStore();
+  savePreset(a, 'Bộ 1', stateOf(0));
+  savePreset(a, 'Bộ 2', stateOf(3, 0.5));
+  const text = exportPresets(a);
+  const parsed = JSON.parse(text);
+  assert.equal(parsed.v, 1);
+  assert.deepEqual(parsed.presets.map((p) => p.name), ['Bộ 1', 'Bộ 2']);
+  const b = memStore();
+  assert.deepEqual(importPresets(b, text), { added: 2, dropped: 0 });
+  assert.deepEqual(listPresets(b).filter((p) => !p.builtIn).map(strip), listPresets(a).filter((p) => !p.builtIn).map(strip));
+  assert.equal(JSON.parse(exportPresets(memStore())).presets.length, 0);
+});
+
+test('import 3 presets with 1 broken -> added 2, dropped 1', () => {
+  const good = (name, i) => ({ name, base: { exchanges: ['HOSE', 'HNX'], minValueBn: 1 }, conditions: structuredClone(PRESETS[i].conditions) });
+  const bad = good('Hỏng', 0);
+  bad.conditions[0] = { ...bad.conditions[0], n: -5, type: 'priceMa' };
+  assert.notEqual(validateCondition(bad.conditions[0]), null);
+  const s = memStore();
+  const r = importPresets(s, JSON.stringify({ v: 1, presets: [good('Một', 0), bad, good('Hai', 1)] }));
+  assert.deepEqual(r, { added: 2, dropped: 1 });
+  assert.deepEqual(listPresets(s).filter((p) => !p.builtIn).map((p) => p.name), ['Một', 'Hai']);
+});
+
+test('import drops: all-off conditions, empty exchanges, bad minValueBn, non-objects; unreadable text throws', () => {
+  const c = structuredClone(PRESETS[0].conditions);
+  const off = c.map((x) => ({ ...x, on: false }));
+  const list = [
+    { name: 'Tắt hết', base: DEFAULT_BASE, conditions: off },
+    { name: 'Không sàn', base: { exchanges: [], minValueBn: 1 }, conditions: c },
+    { name: 'GTGD âm', base: { exchanges: ['HOSE'], minValueBn: -1 }, conditions: c },
+    { name: '', base: DEFAULT_BASE, conditions: c },
+    'rác', null,
+  ];
+  const s = memStore();
+  assert.deepEqual(importPresets(s, JSON.stringify({ v: 1, presets: list })), { added: 0, dropped: 6 });
+  assert.throws(() => importPresets(s, 'không phải json'), { code: 'bad_format' });
+  assert.throws(() => importPresets(s, JSON.stringify({ v: 2, presets: [] })), { code: 'bad_format' });
+});
+
+test('import never overwrites: a clashing name gets a suffix', () => {
+  const s = memStore();
+  savePreset(s, 'Bộ A', stateOf());
+  const one = { name: 'Bộ A', base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: structuredClone(PRESETS[0].conditions) };
+  const builtin = { ...one, name: PRESETS[0].name };
+  assert.deepEqual(importPresets(s, JSON.stringify({ v: 1, presets: [one, builtin] })), { added: 2, dropped: 0 });
+  const names = listPresets(s).filter((p) => !p.builtIn).map((p) => p.name);
+  assert.equal(new Set(names).size, 3);
+  assert.ok(names.includes('Bộ A') && names.includes('Bộ A (2)'));
+});
+
+test('telegramConfig is read back by loadTelegramConfig without warnings', () => {
+  const s = memStore();
+  savePreset(s, 'Của tôi', stateOf(0));
+  const selected = [listPresets(s).find((p) => p.id === PRESETS[1].id), listPresets(s).at(-1)];
+  const text = telegramConfig(selected);
+  assert.equal(JSON.parse(text).v, 1);
+  const cfg = loadTelegramConfig(text);
+  assert.deepEqual(cfg.warnings, []);
+  assert.deepEqual(cfg.presets.map((p) => p.name), [PRESETS[1].name, 'Của tôi']);
+  assert.deepEqual(cfg.presets[0].conditions, PRESETS[1].conditions);
+  assert.ok(!text.includes('"builtIn"') && !text.includes('"id": "u'));
+});
+
+test('GITHUB_EDIT_URL', () => {
+  assert.equal(GITHUB_EDIT_URL, 'https://github.com/nadhnyuh/bo-loc-co-phieu/edit/main/config/telegram.json');
+});

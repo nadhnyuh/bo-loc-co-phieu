@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bộ lọc cổ phiếu</title>
+<meta name="theme-color" content="#1f2a37">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
 <meta name="description" content="Bộ lọc cổ phiếu Việt Nam chạy trên điện thoại: tải gói dữ liệu đã mã hoá do GitHub Actions quét mỗi ngày, giải mã và lọc ngay trong trình duyệt.">
 <style>
 :root{
@@ -112,9 +116,21 @@ td.tk button{border:0;background:transparent;padding:0 4px;min-height:32px;font-
 .lock .row input{flex:1 1 220px;width:auto}
 .fund-note{color:var(--muted);font-size:13px;margin:0}
 footer{max-width:1100px;margin:0 auto;padding:0 12px 24px;color:var(--muted);font-size:13px}
-.tabs{display:flex;gap:8px}
+.tabs{display:flex;gap:8px;max-width:1100px;margin:12px auto 0;padding:0 12px}
 .tabs .btn[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 :root[data-theme="dark"] .tabs .btn[aria-selected="true"]{color:#04201c}
+.tag{display:inline-block;margin:0 6px 4px 0;padding:2px 8px;border-radius:10px;background:#ffd166;color:#3b2f00;font-size:12px;font-weight:700}
+.stat-row{padding:8px 0;border-top:1px solid var(--line)}
+.stat-row:first-of-type{border-top:0}
+.stat-row h3{display:inline;font-size:16px;margin:0 8px 0 0}
+.foot-list{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
+.userpresets{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.userpreset{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.userpreset .btn.preset{flex:1 1 140px;text-align:left}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);padding:8px}
+.tgl label{display:flex;align-items:center;gap:8px;min-height:44px}
+.hint{color:var(--muted);font-size:13px;margin:4px 0}
 </style>
 </head>
 <body>
@@ -128,7 +144,11 @@ footer{max-width:1100px;margin:0 auto;padding:0 12px 24px;color:var(--muted);fon
   <p id="freshness"></p>
   <p id="market" hidden></p>
 </div></header>
-<main>
+<nav class="tabs" role="tablist" aria-label="Chuyển tab" id="tabs">
+  <button class="btn" type="button" role="tab" id="tab-btn-filter" aria-selected="true">Bộ lọc</button>
+  <button class="btn" type="button" role="tab" id="tab-btn-stats" aria-selected="false">Hiệu quả</button>
+</nav>
+<main id="tab-filter">
   <section class="panel lock" id="lock" aria-label="Mật khẩu dữ liệu" hidden>
     <h2 class="sec-title">Mật khẩu dữ liệu</h2>
     <p id="lock-text">Nhập mật khẩu dữ liệu một lần; máy này sẽ nhớ khoá giải mã (không lưu mật khẩu).</p>
@@ -152,6 +172,22 @@ footer{max-width:1100px;margin:0 auto;padding:0 12px 24px;color:var(--muted);fon
   <section class="panel" aria-label="Điều kiện lọc">
     <h2 class="sec-title">Mẫu có sẵn</h2>
     <div class="row" id="presets"></div>
+    <div class="userpresets" id="userpresets"></div>
+    <div class="tools">
+      <button class="btn" id="btn-save" type="button">Lưu bộ lọc hiện tại</button>
+      <button class="btn" id="btn-export" type="button">Xuất bộ lọc</button>
+      <button class="btn" id="btn-import" type="button">Nhập bộ lọc</button>
+      <button class="btn" id="btn-telegram" type="button">Cấu hình Telegram</button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+    </div>
+    <p class="hint" id="preset-msg" hidden></p>
+    <div id="tg-panel" hidden>
+      <h2 class="sec-title" style="margin-top:14px">Bộ lọc gửi Telegram</h2>
+      <p class="hint">Chọn các bộ lọc, chép văn bản bên dưới rồi dán vào <a id="tg-link" href="https://github.com/nadhnyuh/bo-loc-co-phieu/edit/main/config/telegram.json" target="_blank" rel="noopener">config/telegram.json</a> trên GitHub. Lượt quét sau sẽ dùng cấu hình mới.</p>
+      <div class="tgl" id="tg-list"></div>
+      <textarea id="tg-text" readonly aria-label="Nội dung config/telegram.json"></textarea>
+      <div class="tools"><button class="btn primary" id="btn-tg-copy" type="button">Chép</button></div>
+    </div>
     <h2 class="sec-title" style="margin-top:14px">Điều kiện (tất cả phải đúng)</h2>
     <div id="conds"></div>
     <div class="add">
@@ -173,6 +209,10 @@ footer{max-width:1100px;margin:0 auto;padding:0 12px 24px;color:var(--muted);fon
     <div class="scroll"><table id="tbl"><thead></thead><tbody></tbody></table></div>
     <p class="foot">RS = chỉ số sức mạnh giá (0–98) lấy từ dữ liệu thị trường công khai</p>
   </section>
+</main>
+<main id="tab-stats" hidden>
+  <p class="msg" id="stats-msg" hidden></p>
+  <div id="stats-body"></div>
 </main>
 <aside id="detail" role="dialog" aria-label="Chi tiết mã" tabindex="-1" hidden></aside>
 <footer>
