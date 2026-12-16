@@ -31,14 +31,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node --test test/unit/*.test.js
+      - id: test
+        continue-on-error: true
+        run: node --test test/unit/*.test.js
       - run: node scanner/run.mjs
+        if: ${{ always() }}
         env:
+          TESTS_OK: ${{ steps.test.outcome == 'success' }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           SCAN_CRON: ${{ github.event.schedule }}
           SCAN_MODE: ${{ inputs.mode }}
           SCAN_BUDGET_MIN: '170'
-          KEEPALIVE_BRANCH: ${{ github.event.repository.default_branch }}
+          KEEPALIVE_BRANCH: ${{ github.event_name == 'schedule' && github.ref_name || '' }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
           TCBS_CLIENT_ID: ${{ secrets.TCBS_CLIENT_ID }}
           TCBS_CLIENT_SECRET: ${{ secrets.TCBS_CLIENT_SECRET }}
           TCBS_REFRESH_TOKEN: ${{ secrets.TCBS_REFRESH_TOKEN }}
@@ -57,14 +62,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node --test test/unit/*.test.js
+      - id: test
+        continue-on-error: true
+        run: node --test test/unit/*.test.js
       - run: node scanner/run.mjs
+        if: ${{ always() }}
         env:
+          TESTS_OK: ${{ steps.test.outcome == 'success' }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           SCAN_CRON: ${{ github.event.schedule }}
           SCAN_MODE: ${{ inputs.mode }}
           SCAN_BUDGET_MIN: '290'
-          KEEPALIVE_BRANCH: ${{ github.event.repository.default_branch }}
+          KEEPALIVE_BRANCH: ${{ github.event_name == 'schedule' && github.ref_name || '' }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
           TCBS_CLIENT_ID: ${{ secrets.TCBS_CLIENT_ID }}
           TCBS_CLIENT_SECRET: ${{ secrets.TCBS_CLIENT_SECRET }}
           TCBS_REFRESH_TOKEN: ${{ secrets.TCBS_REFRESH_TOKEN }}

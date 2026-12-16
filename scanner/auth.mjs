@@ -8,7 +8,7 @@ import { fingerprint, jwtExpiry, load, save } from './token-store.mjs';
 
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
 
-export async function renew({ env, tokenFile, tokenEndpoint = AS + '/token', fetchImpl = fetch, tmpDir }) {
+export async function renew({ env, tokenFile, tokenEndpoint = AS + '/token', fetchImpl = fetch, tmpDir, timeoutMs = 60000 }) {
   const { TCBS_CLIENT_ID: id, TCBS_CLIENT_SECRET: clientSecret, TCBS_REFRESH_TOKEN: secret, TOKEN_KEY: key } = env;
   if (!tmpDir) throw fail('missing_input', 'Thiếu tmpDir');
   if (!key) throw fail('missing_secret', 'Thiếu secret TOKEN_KEY');
@@ -25,6 +25,7 @@ export async function renew({ env, tokenFile, tokenEndpoint = AS + '/token', fet
   try {
     res = await fetchImpl(tokenEndpoint, {
       method: 'POST',
+      signal: AbortSignal.timeout(timeoutMs), // dung mot lan, khong thu lai: het gio van tinh la da dung ma
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: id, client_secret: clientSecret }),
     });

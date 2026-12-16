@@ -3,6 +3,9 @@
 //   mo goi -> quet (ngay / co ban / lich su / do) -> ghi goi -> day -> Telegram -> tom tat.
 // Repo cong khai: log chi co so dem va ma loi; moi bi mat deu qua ::add-mask::.
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -27,9 +30,27 @@ const SECRET_KEYS = ['TCBS_CLIENT_ID', 'TCBS_CLIENT_SECRET', 'TCBS_REFRESH_TOKEN
 const MIN_PASSPHRASE = 12;
 const BUDGET_DAILY_MIN = 170; // job 180 phut: chua 10 phut cho dong goi va day
 const BUDGET_LONG_MIN = 290; // job 300 phut
+const execFileP = promisify(execFile);
+const LONG_PUSH_RETRIES = 7; // backoff 2s doubling: ~4 phut
+const ALERT = {
+  token_push_failed: '⚠️ Mã gia hạn TCBS mới chưa lưu được lên nhánh data — bấm chạy lại workflow ngay để tránh mất mã.',
+  renew_step_failed: '⚠️ Gia hạn TCBS đã đổi mã nhưng bước sau đó lỗi; mã mới đã được lưu. Kiểm tra lượt chạy rồi chạy lại.',
+  tests_failed: '⚠️ Bộ kiểm thử lỗi: chỉ gia hạn và lưu mã, không quét. Cần sửa mã nguồn.',
+  run_failed: '⚠️ Lượt quét gặp lỗi không mong đợi (xem nhật ký Actions).',
+};
 const FATAL_TCBS = ['unauthorized', 'needs_reauth', 'not_granted'];
 
 const errCode = (e) => (typeof e?.code === 'string' ? e.code : 'unexpected');
+const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+const fileHash = async (file) => { try { return sha(await fs.readFile(file)); } catch { return null; } };
+// Doc file ma tren origin/<nhanh mac dinh> (khong doc ban dang checkout, co the la nhanh khac).
+async function readMainToken({ repoDir, branch }) {
+  if (!/^[A-Za-z0-9._/-]+$/.test(branch)) return null;
+  try {
+    const { stdout } = await execFileP('git', ['show', `origin/${branch}:${TOKEN_FILE}`], { cwd: repoDir, encoding: 'buffer', timeout: 120000, maxBuffer: 1 << 20 });
+    return stdout.length > 0 ? stdout : null;
+  } catch { return null; }
+}
 const readJson = async (file) => { try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch { return null; } };
 
 // Cho T15 noi vao: do hieu qua bo loc (chu nhat). Hien chua lam gi.
@@ -37,16 +58,18 @@ const readJson = async (file) => { try { return JSON.parse(await fs.readFile(fil
 async function runMeasure(ctx) { return null; }
 
 export async function main({
-  env = process.env, nowMs = Date.now(), fetchImpl = fetch, repoDir, tmpDir, sleep, clock = Date.now, budgetMs, kdfIter,
+  env = process.env, nowMs = Date.now(), fetchImpl = fetch, repoDir, tmpDir, sleep, clock = Date.now, budgetMs, kdfIter, readMainToken: readMain = readMainToken,
 } = {}) {
   const startClock = clock();
   const log = (...a) => console.log(...a);
   const summary = [];
   const note = (line) => summary.push(`- ${line}`);
   let exitCode = 0;
-  const fail = () => { exitCode = 1; };
+  const fail = (code = 1) => { exitCode = Math.max(exitCode, code); };
+  // Gia tri nhieu dong: che tung dong khong rong.
+  const mask = (v) => { for (const line of String(v).split(/\r?\n/)) if (line.trim()) log(`::add-mask::${line}`); };
 
-  for (const k of SECRET_KEYS) if (env[k]) log(`::add-mask::${env[k]}`);
+  for (const k of SECRET_KEYS) if (env[k]) mask(env[k]);
 
   // --- Telegram (loi chi ghi ::warning:: chung, khong lam hong luot chay) ---
   const botToken = env.TELEGRAM_BOT_TOKEN;
@@ -54,7 +77,7 @@ export async function main({
   let chatTried = false;
   const send = async (text) => {
     if (!botToken) { log('::warning::Chưa cấu hình Telegram'); return false; }
-    if (!chatId && !chatTried) { chatTried = true; chatId = await resolveChatId({ token: botToken, fetchImpl }); }
+    if (!chatId && !chatTried) { chatTried = true; chatId = await resolveChatId({ token: botToken, fetchImpl }); if (chatId) mask(chatId); }
     if (!chatId) { log('::warning::Không xác định được chat Telegram'); return false; }
     return sendTelegram({ token: botToken, chatId, text, fetchImpl });
   };
@@ -68,9 +91,19 @@ export async function main({
     return exitCode;
   };
 
-  try {
-    const dataDir = path.join(tmpDir, 'data');
-    const tokenFile = path.join(dataDir, TOKEN_FILE);
+  const dataDir = path.join(tmpDir, 'data');
+  const tokenFile = path.join(dataDir, TOKEN_FILE);
+  let tokenDirty = false; // da co ma moi trong dataDir can duoc day len
+  let tokenPushed = false;
+  const pushToken = async (retries) => {
+    try {
+      await pushData({ repoDir, srcDir: dataDir, message: 'Cap nhat ma gia han TCBS (da ma hoa)', retries, sleep });
+      tokenPushed = true;
+    } catch { /* caller decides */ }
+    return tokenPushed;
+  };
+
+  const scan = async () => {
     await fs.rm(dataDir, { recursive: true, force: true });
     await fs.mkdir(dataDir, { recursive: true });
 
@@ -78,25 +111,39 @@ export async function main({
     let hasBranch;
     try { hasBranch = await readDataBranch({ repoDir, dest: dataDir }); } catch {
       log('::error::data_branch_read_failed');
-      fail(); return await finish();
+      fail(); return;
     }
     // Chuyen ma mot lan: chua co file ma tren nhanh data thi lay ban tren main.
     let migrated = false;
     try { await fs.access(tokenFile); } catch {
       try {
-        await fs.mkdir(path.dirname(tokenFile), { recursive: true });
-        await fs.copyFile(path.join(repoDir, TOKEN_FILE), tokenFile);
-        migrated = true;
+        const buf = await readMain({ repoDir, branch: env.DEFAULT_BRANCH || 'main' });
+        if (buf && buf.length > 0) {
+          await fs.mkdir(path.dirname(tokenFile), { recursive: true });
+          await fs.writeFile(tokenFile, buf);
+          migrated = true;
+        }
       } catch { /* chua co o dau ca: dung secret */ }
     }
     log(`data branch: ${hasBranch ? 'found' : 'none'}${migrated ? ', token migrated from main' : ''}`);
 
     // 2. Gia han ma: dung mot lan goi /token. Thieu secret thi renew dung truoc khi goi.
     let renewed;
+    const hashBefore = await fileHash(tokenFile);
     try {
       renewed = await renew({ env, tokenFile, fetchImpl, tmpDir });
     } catch (e) {
       const code = errCode(e);
+      const hashAfter = await fileHash(tokenFile);
+      if (hashAfter && hashAfter !== hashBefore) {
+        // Ma da xoay va da luu vao file, nhung buoc sau do loi: van phai day ma moi len.
+        tokenDirty = true;
+        log(`::error::renew_step_failed_token_saved code=${code}`);
+        if (!(await pushToken()) && !(await pushToken())) log('::warning::token_push_failed');
+        await send(ALERT.renew_step_failed);
+        note(`Gia hạn đổi mã nhưng bước sau lỗi (${code}); mã mới ${tokenPushed ? 'đã' : 'CHƯA'} được lưu`);
+        fail(2); return;
+      }
       log(`::error::${code}${Number.isInteger(e?.status) ? ` http=${e.status}` : ''}`);
       if (code === 'missing_secret') {
         const names = ['TOKEN_KEY', 'TCBS_CLIENT_ID', 'TCBS_CLIENT_SECRET'].filter((k) => !env[k]);
@@ -105,17 +152,27 @@ export async function main({
         await alert('renew_failed');
       }
       note(`Gia hạn mã thất bại (${code}): không quét, gói dữ liệu giữ nguyên`);
-      fail(); return await finish();
+      fail(); return;
     }
 
     // 3. Day ma moi len NGAY (chi file ma doi; phan con lai cua nhanh giu nguyen), truoc moi lan quet dai.
-    let tokenPushed = true;
-    try {
-      await pushData({ repoDir, srcDir: dataDir, message: 'Cap nhat ma gia han TCBS (da ma hoa)', sleep });
-    } catch { tokenPushed = false; log('::warning::token_push_failed'); }
+    tokenDirty = true;
+    if (!(await pushToken())) {
+      log('::warning::token_push_failed');
+      await send(ALERT.token_push_failed);
+      await pushToken(); // thu lai mot lan truoc khi bat dau quet dai
+    }
     if (renewed.refreshExpiry) {
       const daysLeft = (renewed.refreshExpiry.getTime() - nowMs) / 86400000;
       if (daysLeft < 2) await alert('refresh_expiring', { daysLeft });
+    }
+
+    // Bo kiem thu loi (workflow cho chay run.mjs voi if: always()): chi gia han + luu ma + bao, khong quet.
+    if (env.TESTS_OK === 'false') {
+      log('::error::tests_failed');
+      await send(ALERT.tests_failed);
+      note('Bộ kiểm thử lỗi: chỉ gia hạn mã, không quét');
+      fail(); return;
     }
 
     // 4. Phien tu VNINDEX (loi -> phien chua biet, khong anh huong viec da luu ma).
@@ -144,24 +201,14 @@ export async function main({
     note(`${plan.late ? 'Trễ giờ so với lịch' : (env.GITHUB_EVENT_NAME === 'schedule' ? 'Đúng giờ' : 'Chạy tay')} — kế hoạch: ${plan.reason}`);
     log(`plan: ${plan.reason}${plan.late ? ' (late)' : ''}`);
 
-    const wrapUp = async () => {
-      try {
-        const k = await keepalive({ repoDir, nowMs, pushBranch: env.KEEPALIVE_BRANCH || null });
-        if (k.emptyCommit) note('Đã tạo commit rỗng giữ lịch chạy');
-        if (k.remind && env.SCAN_CRON === CRON_MAIN) await send(REMIND_TEXT);
-      } catch { log('::warning::keepalive_failed'); }
-      if (!tokenPushed) fail();
-      return await finish();
-    };
-
-    if (plan.renewOnly) { note('Chỉ gia hạn mã, không quét'); return await wrapUp(); }
+    if (plan.renewOnly) { note('Chỉ gia hạn mã, không quét'); return; }
 
     // 6. Mo goi (can mat khau du dai).
     const pass = env.DATA_PASSPHRASE;
     if (!pass || pass.normalize('NFC').trim().length < MIN_PASSPHRASE) {
       await alert('missing_secret', { names: ['DATA_PASSPHRASE'] });
       log('::error::missing_secret');
-      fail(); return await wrapUp();
+      fail(); return;
     }
     const pkg = await openPackage({ dir: dataDir, passphrase: pass, iter: kdfIter });
     if (pkg.rotated) {
@@ -184,6 +231,7 @@ export async function main({
 
     // 7. Quet nen ngay.
     let daily = null;
+    let dailyFatal = null;
     if (plan.doDaily) {
       let prev = null;
       if (dOld && manifest0 && !pkg.rotated) {
@@ -198,8 +246,16 @@ export async function main({
       } catch (e) { log(`::error::daily_failed code=${errCode(e)}`); fail(); }
       if (daily) {
         log(`daily: universe=${daily.universe} loaded=${daily.loaded} failed=${daily.failed.length} aborted=${daily.aborted}`);
-        if (daily.fatal) { log(`::error::tcbs_fatal code=${daily.fatal.code}`); fail(); }
-        if (daily.universe > 0) {
+        if (daily.fatal) { log(`::error::tcbs_fatal code=${daily.fatal.code}`); fail(); dailyFatal = daily.fatal; }
+        const prevLoaded = Number(mf.loaded) || 0;
+        if (daily.universe > 0 && mf.session && mf.session !== daily.session.date
+          && (daily.fatal || daily.aborted) && daily.loaded < prevLoaded) {
+          // Phien moi nhung quet hong/ngat som: giu goi tot cua phien truoc, khong thay bang goi gan rong.
+          log(`::warning::daily_not_applied loaded=${daily.loaded} previous=${prevLoaded}`);
+          note(`Quét phiên mới chưa đủ (${daily.loaded}/${daily.universe}), giữ gói phiên trước`);
+          dailyFatal = daily.fatal;
+          daily = null;
+        } else if (daily.universe > 0) {
           changed.d = packStocks(daily.stocks, ['d'], daily.market);
           changed.wm = packStocks(daily.stocks, ['w', 'm']);
           Object.assign(mf, { session: daily.session.date, closed: daily.session.closed, scannedAt: nowMs, universe: daily.universe, loaded: daily.loaded });
@@ -311,14 +367,29 @@ export async function main({
     if (plan.catchUp && daily && daily.universe > 0 && daily.loaded / daily.universe < COMPLETE_RATIO) {
       await alert('catchup_incomplete', { loaded: daily.loaded, universe: daily.universe });
     }
-    if (daily?.fatal && FATAL_TCBS.includes(daily.fatal.code)) await alert('renew_failed');
-
-    return await wrapUp();
+    if (dailyFatal && FATAL_TCBS.includes(dailyFatal.code)) await alert('renew_failed');
+  };
+  try {
+    await scan();
   } catch (e) {
     log(`::error::run_failed code=${errCode(e)}`);
     fail();
-    return await finish();
+    await send(ALERT.run_failed);
   }
+
+  // Moi duong thoat: ma moi chua len nhanh data thi thu day lai (backoff dai hon).
+  if (tokenDirty && !tokenPushed) {
+    if (!(await pushToken(LONG_PUSH_RETRIES))) { log('::error::token_push_failed'); fail(); }
+  }
+  // Giu lich chay chi o luot theo lich (HEAD = nhanh mac dinh); workflow dat KEEPALIVE_BRANCH.
+  if (env.KEEPALIVE_BRANCH) {
+    try {
+      const k = await keepalive({ repoDir, nowMs, pushBranch: env.KEEPALIVE_BRANCH });
+      if (k.emptyCommit) note('Đã tạo commit rỗng giữ lịch chạy');
+      if (k.remind && env.SCAN_CRON === CRON_MAIN) await send(REMIND_TEXT);
+    } catch { log('::warning::keepalive_failed'); }
+  }
+  return await finish();
 }
 
 // Diem vao tren Actions: repo la thu muc lam viec, tmp la $RUNNER_TEMP.

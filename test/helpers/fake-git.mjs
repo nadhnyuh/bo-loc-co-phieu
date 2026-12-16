@@ -23,7 +23,7 @@ export async function makeFakeGit() {
   run(['remote', 'add', 'origin', bare], repoDir);
   let n = 0;
   return {
-    repoDir,
+    repoDir, bare,
     tmp: (name = 'd') => { const d = join(root, `${name}-${n++}`); mkdirSync(d, { recursive: true }); return d; },
     commitCount: () => { try { return Number(run(['rev-list', '--count', 'data'], bare)); } catch { return 0; } },
     show: (path) => run(['show', `data:${path}`], bare),

@@ -68,6 +68,37 @@ export async function fetchHistAll({
   return out;
 }
 
+// Nen TCBS da dieu chinh co tuc/chia tach theo ngay tai ve; luot ngay chi tai lai 250 nen cuoi nen nen cu hon
+// van o co so gia cu (nhay gia gia). So close moi/cu tren cac ngay trung (bo 2 ngay cu gan nhat: nen cuoi co the la gia tam),
+// du >= 5 ngay va |trung vi - 1| > 0.5% thi doi gia nen chi co o ban cu theo ti so do (khong goi them API).
+const MIN_OVERLAP = 5;
+const ADJ_TOLERANCE = 0.005;
+function rescaleOldBars(byDate, old, today) {
+  const oldDates = old?.d?.date || [];
+  const nd = today?.d?.date || [];
+  if (oldDates.length === 0 || nd.length === 0) return;
+  const skip = new Set(oldDates.slice(-2));
+  const newClose = new Map(nd.map((dt, i) => [dt, today.d.close?.[i]]));
+  const ratios = [];
+  for (const [i, dt] of oldDates.entries()) {
+    if (skip.has(dt) || !newClose.has(dt)) continue;
+    const o = old.d.close?.[i];
+    const n = newClose.get(dt);
+    if (Number.isFinite(o) && o > 0 && Number.isFinite(n) && n > 0) ratios.push(n / o);
+  }
+  if (ratios.length < MIN_OVERLAP) return;
+  ratios.sort((x, y) => x - y);
+  const mid = ratios.length >> 1;
+  const median = ratios.length % 2 ? ratios[mid] : (ratios[mid - 1] + ratios[mid]) / 2;
+  if (!(Math.abs(median - 1) > ADJ_TOLERANCE)) return;
+  const newDates = new Set(nd);
+  for (const [dt, e] of byDate) {
+    if (newDates.has(dt)) continue;
+    for (const k of ['open', 'high', 'low', 'close']) if (Number.isFinite(e.bar[k])) e.bar[k] = Math.round(e.bar[k] * median);
+    if (Number.isFinite(e.bar.volume)) e.bar.volume /= median;
+  }
+}
+
 // HistStock = { t, ex, d: Series, rs: [] } voi rs song song voi d.date (avgrs theo ngay, null khi chua biet).
 // today = { t, ex?, d: Series (nen moi), avgrs? (cua nen cuoi) | rs? (mang song song voi d) }. Trung ngay: ban moi thang.
 export function mergeHist(old, today, max = HIST_MAX) {
@@ -77,6 +108,7 @@ export function mergeHist(old, today, max = HIST_MAX) {
     byDate.set(date, { bar, rs: old.rs?.[i] ?? null });
   }
   const nd = today?.d?.date || [];
+  rescaleOldBars(byDate, old, today);
   for (const [i, date] of nd.entries()) {
     const bar = Object.fromEntries(KEYS.map((k) => [k, today.d[k]?.[i] ?? null]));
     let rs;

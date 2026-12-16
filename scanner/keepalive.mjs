@@ -12,7 +12,7 @@ export const REMIND_TEXT = '⏰ Mở bộ lọc, bấm Gửi Telegram rồi lưu
 const BOT_IDENTITY = ['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com'];
 const isBot = (name, email) => /\[bot\]/i.test(`${name} ${email}`);
 
-const git = async (args, cwd) => (await execFileP('git', args, { cwd, env: { ...process.env, LC_ALL: 'C' }, maxBuffer: 16 * 1024 * 1024 })).stdout.trim();
+const git = async (args, cwd) => (await execFileP('git', args, { cwd, env: { ...process.env, LC_ALL: 'C' }, maxBuffer: 16 * 1024 * 1024, timeout: 120000 })).stdout.trim();
 
 // ref: nhanh/commit de xem lich su (mac dinh HEAD cua checkout). pushBranch: neu co thi day commit rong len nhanh do.
 // Khong bao gio nem loi: repo chua co commit hoac git loi thi coi nhu khong can lam gi.
@@ -25,10 +25,11 @@ export async function keepalive({ repoDir, nowMs, ref = 'HEAD', pushBranch = nul
   } catch { return out; }
   if (commits.length === 0) return out;
 
-  if (nowMs - commits[0].ms > EMPTY_COMMIT_AFTER_MS) {
+  // Chi tao commit rong khi co nhanh dich de day; emptyCommit = true chi sau khi day thanh cong.
+  if (pushBranch && nowMs - commits[0].ms > EMPTY_COMMIT_AFTER_MS) {
     try {
-      await git([...BOT_IDENTITY, 'commit', '--allow-empty', '-q', '-m', 'Giu lich chay (commit rong)'], repoDir);
-      if (pushBranch) await git(['push', '--quiet', 'origin', `HEAD:refs/heads/${pushBranch}`], repoDir);
+      await git([...BOT_IDENTITY, 'commit', '--allow-empty', '-q', '-m', 'Giữ lịch chạy (commit rỗng)'], repoDir);
+      await git(['push', '--quiet', 'origin', `HEAD:refs/heads/${pushBranch}`], repoDir);
       out.emptyCommit = true;
     } catch { console.log('::warning::Không tạo/đẩy được commit giữ lịch chạy'); }
   }

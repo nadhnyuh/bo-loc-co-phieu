@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const execFileP = promisify(execFile);
+const GIT_TIMEOUT_MS = 120000; // git treo thi bi giet de vong thu lai con chay
 const BOT = ['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com'];
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -21,7 +22,7 @@ const redact = (t) => String(t || '')
 // Errors carry only the subcommand, exit code and redacted stderr; never the command line or the original error.
 async function git(args, { cwd, env } = {}) {
   try {
-    const { stdout } = await execFileP('git', args, { cwd, env: { ...process.env, LC_ALL: 'C', ...env }, maxBuffer: 64 * 1024 * 1024 });
+    const { stdout } = await execFileP('git', args, { cwd, env: { ...process.env, LC_ALL: 'C', ...env }, maxBuffer: 64 * 1024 * 1024, timeout: GIT_TIMEOUT_MS });
     return stdout.trim();
   } catch (e) {
     const sub = args.filter((a) => !a.startsWith('-') && !a.startsWith('user.'))[0];

@@ -119,3 +119,38 @@ test('fetchHistPaged: type duoc chuyen cho client.candles (mac dinh stock)', asy
   await fetchHistPaged(client, 'AAA', '2026-12-16');
   assert.deepEqual(types, ['index', 'stock']);
 });
+
+// Chuoi n nen ket thuc o `end`, close(i) tinh theo chi so ngay (0 = cu nhat), volume 1000.
+const seriesF = (end, n, f) => {
+  const s = series(end, n);
+  for (let i = 0; i < n; i++) { const p = f(i); s.open[i] = p; s.high[i] = p; s.low[i] = p; s.close[i] = p; s.volume[i] = 1000; }
+  return s;
+};
+
+test('mergeHist: chia co tuc 20% -> nen cu chi-co-o-ban-cu duoc doi ve co so moi, lien tuc', () => {
+  // cu: 100 nen gia 1200 (co so cu); moi: 30 nen cuoi gia 1000 (da dieu chinh = cu / 1.2)
+  const old = { t: 'AAA', ex: 'HOSE', d: seriesF('2026-12-15', 100, () => 1200), rs: Array(100).fill(1) };
+  const m = mergeHist(old, { t: 'AAA', d: seriesF('2026-12-16', 31, () => 1000) });
+  assert.equal(m.d.date.length, 101);
+  assert.ok(m.d.close.every((c) => c === 1000), 'khong con buoc nhay gia');
+  assert.equal(m.d.volume[0], 1200); // volume chia ti so (1000 / (1000/1200))
+  assert.equal(m.d.open[0], 1000);
+});
+
+test('mergeHist: chenh lech nho o nen cuoi (gia tam) khong kich hoat doi gia', () => {
+  const old = { t: 'AAA', d: seriesF('2026-12-15', 60, () => 1000), rs: Array(60).fill(null) };
+  old.d.close[59] = 1100; old.d.close[58] = 1100; // 2 nen cu gan nhat khac (bi bo qua)
+  const m = mergeHist(old, { t: 'AAA', d: seriesF('2026-12-16', 31, () => 1000) });
+  assert.ok(m.d.close.slice(0, 29).every((c) => c === 1000));
+  // chenh nho (<0.5%) tren cac ngay trung cung khong kich hoat
+  const old2 = { t: 'AAA', d: seriesF('2026-12-15', 60, () => 1000), rs: Array(60).fill(null) };
+  const m2 = mergeHist(old2, { t: 'AAA', d: seriesF('2026-12-16', 31, () => 1003) });
+  assert.ok(m2.d.close.slice(0, 29).every((c) => c === 1000));
+});
+
+test('mergeHist: it hon 5 ngay trung -> khong doi gia', () => {
+  const old = { t: 'AAA', d: seriesF('2026-12-15', 10, () => 1200), rs: Array(10).fill(null) };
+  // moi chi phu 6 nen cuoi cua cu + 1 nen moi: trung = 6 ngay, tru 2 ngay cu gan nhat = 4 < 5
+  const m = mergeHist(old, { t: 'AAA', d: seriesF('2026-12-16', 7, () => 1000) });
+  assert.deepEqual(m.d.close.slice(0, 4), [1200, 1200, 1200, 1200]);
+});

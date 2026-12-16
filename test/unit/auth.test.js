@@ -124,3 +124,14 @@ test('missing tmpDir -> error before any /token call', async () => {
     assert.equal(fake.tokenRequests.length, 0);
   } finally { await fake.close(); }
 });
+
+test('endpoint /token treo: het gio, loi renew_failed, dung mot lan goi, khong thu lai', async () => {
+  const { fake, tokenFile, mk, dir } = await setup(['seed-rt']);
+  let calls = 0;
+  const fetchImpl = (_u, init) => { calls++; return new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason))); };
+  await assert.rejects(renew({ ...mk(), fetchImpl, timeoutMs: 30 }), (e) => e.code === 'renew_failed');
+  assert.equal(calls, 1);
+  assert.equal(load(tokenFile, KEY), null);
+  await fake.close();
+  await fs.rm(dir, { recursive: true, force: true });
+});
