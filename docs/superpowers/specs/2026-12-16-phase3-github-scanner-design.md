@@ -67,6 +67,9 @@ Hiện tại bộ lọc chỉ chạy trong artifact. Muốn có kết quả ph�
 - `fromYear = năm nay − 1` trả đủ ít nhất 5 quý.
 - `fromSale` và `investCost` tính bằng tỉ đồng.
 - Công ty chứng khoán và bảo hiểm gọi `ForNonBank` có thể trả rỗng.
+- `getLongTermCandleChart` cho `countBack` tối đa bao nhiêu nến ngày (mục 12.1 cần 750).
+- Thang và phân bố của `avgrs` (giả định 0–100), để ngưỡng `rs` ở mục 6.8 có nghĩa.
+- Quy định T+2 và biên độ giá ở mục 6.8 còn đúng ở thời điểm làm.
 
 ## 3. Phạm vi
 
@@ -81,6 +84,7 @@ Hiện tại bộ lọc chỉ chạy trong artifact. Muốn có kết quả ph�
 5. Bộ lọc tự lưu (preset riêng), kèm xuất và nhập để chuyển giữa các máy.
 6. Tin Telegram gửi kết quả của các bộ lọc được chọn, cùng các cảnh báo vận hành.
 7. Định dạng số kiểu Việt Nam ở mọi nơi: giá 48.350; phần trăm +1,2%.
+8. Bộ lọc mẫu chỉnh lại theo thị trường Việt Nam (mục 6.8) và phần đo tỷ lệ thắng, lãi/lỗ của từng bộ lọc (mục 12).
 
 **Không làm (non-goals):**
 - Nguồn ngoài TCBS (Vietcap và các nguồn khác).
@@ -206,9 +210,88 @@ Doanh nghiệp không phải ngân hàng có các chỉ số này là null, nên
 - Mỗi chỉ số có sẵn một ngưỡng mặc định hợp lý (mình chọn), ví dụ NPL ≤ 2, bao phủ ≥ 100, biên gộp ≥ 20, nợ vay/vốn chủ ≤ 1, CFO/lợi nhuận ≥ 0,8, FCF ≥ 0.
 - Bảng chi tiết của mỗi mã hiện đủ nhóm chỉ số. Ngân hàng hiện nhóm ngân hàng; doanh nghiệp khác hiện nhóm biên lợi nhuận và dòng tiền.
 
-**Hai bộ lọc mẫu mới** (mình đề xuất):
-- **Ngân hàng chất lượng:** NPL ≤ 2; bao phủ ≥ 100; ROE ≥ 15; P/B ≤ 2; giá trên MA50.
-- **Cổ tức tiền mặt bền:** tỉ suất cổ tức ≥ 5; CFO/lợi nhuận ≥ 0,8; FCF ≥ 0; nợ vay/vốn chủ ≤ 1.
+### 6.7 Điều kiện mới: VN-Index so với MA
+
+`vnindexMa {op: 'above'|'below', n, unit: 'D'}`: đúng khi giá đóng cửa VN-Index ở phiên cuối nằm trên (hoặc dưới) SMA n ngày của nó.
+- Đây là bộ lọc thị trường: cùng một kết quả cho mọi mã trong phiên. Sai thì bộ lọc trả 0 mã.
+- Dữ liệu: nến ngày VNINDEX mà bước 7.4.1 đã tải, lưu thêm vào `d.bin` ở `market.vnindex` (dạng `Series`). Không tốn thêm lời gọi.
+- Thiếu dữ liệu VNINDEX thì điều kiện tính là "thiếu dữ liệu" như các điều kiện khác của 2b, không tính là đúng.
+- Tin Telegram khi bộ lọc trả 0 mã vì điều kiện này ghi rõ: "không có mã — VN-Index dưới MA50".
+
+### 6.8 Bộ lọc mẫu (chỉnh sau khi hai chuyên gia bàn)
+
+Hai "chuyên gia" (một nhà đầu cơ, một nhà đầu tư, đều đóng vai theo thị trường Việt Nam) viết đề xuất riêng rồi phản biện chéo nhau một vòng. Phần dưới là bản mình chốt. Ngưỡng chọn bằng lập luận, **chưa đo trên dữ liệu**: mục 12 là cách đo, và sau 2–4 tuần ghi số mã khớp mỗi ngày mới nới hoặc siết.
+
+Cơ sở chung của hai nhóm (giả định, chưa đối chiếu văn bản chính thức trong phiên này): hàng mua về tài khoản chiều T+2, nên mua xong phải giữ tối thiểu khoảng 2,5 phiên; biên độ HOSE ±7%, HNX ±10%, UPCOM ±15%.
+
+**Breakout T+** (thay bản 2b; mặc định gửi Telegram). Sàn HOSE + HNX, GTGD tối thiểu 5 tỉ/ngày.
+1. `vnindexMa above 50 D`
+2. `priceMa above 50 D`
+3. `maMa 50 > 200 D`
+4. `rs min 60`
+5. `breakHL high, scope n, n 20, k 1, D`
+6. `volSpike >= 1,5, n 20`
+7. `closeNearHigh min 75`
+8. `priceMaDist n 20 D, 0..8`
+9. `priceChange n 1 D, 0..6` (loại phiên tím trần: hôm sau thường không mua được, hoặc mua đúng đỉnh rồi kẹt 2,5 phiên)
+10. `rsiRange 50..75`
+
+**Breakout T+ A+** (mới; chỉ trên trang, ít mã, chất lượng cao hơn). Sàn HOSE + HNX, GTGD tối thiểu 5 tỉ/ngày.
+1. `vnindexMa above 50 D`
+2. `priceMa above 50 D`
+3. `maMa 50 > 200 D`
+4. `maMa 20 > 50 D`
+5. `maRising n 200, lookback 20, D`
+6. `rs min 70`
+7. `breakHL high, scope n, n 50, k 1, D` (nền giá 10 tuần, ít phá vỡ giả hơn 20 phiên)
+8. `volSpike >= 2, n 20`
+9. `closeNearHigh min 80`
+10. `priceChange n 1 D, 2..6`
+11. `priceMaDist n 20 D, 0..8`
+12. `priceMaDist n 50 D, 0..15`
+13. `priceChange n 5 D, −3..12`
+14. `rsiRange 55..75`
+
+**Quy tắc giao dịch cho hai bộ Breakout** (trang hiện dưới bộ lọc; mục 12 mô phỏng đúng các quy tắc này):
+- Vào lệnh phiên kế tiếp, giá mở cửa hoặc giới hạn tối đa +1,5% trên giá đóng cửa phiên tín hiệu. Bỏ qua nếu mở cửa cao hơn +3% hoặc mở cửa ở giá trần.
+- Cắt lỗ: mức thấp hơn trong hai mức "đáy phiên tín hiệu" và "giá mua −6%". Chỉ bán được từ chiều T+2, nên lỗ thực có thể sâu hơn: mỗi lệnh chỉ để mất tối đa 1% vốn nếu giá trượt −10%.
+- Chốt một nửa khi lãi +10%. Sau đó phần còn lại bán khi giá đóng cửa dưới MA10. Trước mốc +10% chỉ áp dụng cắt lỗ và thời gian giữ tối đa.
+- Giữ tối đa 15 phiên.
+- Tối đa khoảng 5 mã cùng lúc, vì các tín hiệu breakout hay đến dồn cùng một nhịp thị trường.
+
+**Tăng trưởng chất lượng** (thay bản 2b; mặc định gửi Telegram). Sàn HOSE + HNX, GTGD tối thiểu 3 tỉ/ngày. Ngân hàng tự rơi khỏi bộ này vì không có CFO/lợi nhuận.
+1. `capBn min 3000`
+2. `roe min 15`
+3. `growth5y min 12`
+4. `epsGrowth min 10`
+5. `cfoProfit min 0,8`
+6. `cfo min 0`
+7. `debtEq max 2`
+8. `ebitInt min 4`
+9. `pe 5..20`
+10. `maMa 50 > 200 D`
+11. `maRising n 200, lookback 20, D`
+12. `priceMaDist n 50 D, −5..20`
+13. `rs min 55`
+
+Nếu thường dưới 3 mã thì nới theo thứ tự: CFO/lợi nhuận 0,8 → 0,6; P/E tối đa 20 → 25 và bỏ mức tối thiểu; tăng trưởng 5 năm 12 → 8; vốn hoá 3.000 → 1.500 tỉ. Giữ nguyên ROE, EPS, CFO và nợ vay: đó là lõi của bộ lọc.
+
+**Ngân hàng chất lượng.** Sàn HOSE + HNX, GTGD tối thiểu 3 tỉ/ngày.
+- `npl max 2`; `coverage min 100`; `roe min 15`; `cir max 45`; `nim min 3`; `loanGrowth 8..30`; `pb max 2`; `capBn min 15000`; `priceMa above 50 D`; `maMa 50 > 200 D`.
+- Không dùng LDR: mức trần do Ngân hàng Nhà nước quy định, nên ít phân biệt được ngân hàng tốt và xấu (nhận định, chưa kiểm chứng).
+- NPL và bao phủ công bố có thể chưa phản ánh hết nợ tái cơ cấu, nên đây chỉ là điều kiện cần, chưa đủ.
+
+**Cổ tức tiền mặt bền:** tỉ suất cổ tức ≥ 5; CFO/lợi nhuận ≥ 0,8; FCF ≥ 0; nợ vay/vốn chủ ≤ 1.
+
+**Giữ cổ phiếu của hai bộ đầu tư** (ghi trên trang, không phải điều kiện lọc): 6–12 tháng. Xem lại mỗi quý khi có báo cáo. Bán khi cơ bản xấu đi (CFO/lợi nhuận dưới 0,6, EPS âm 2 quý, nợ vay tăng vọt, ý kiến kiểm toán ngoại trừ), kèm giá đóng cửa tuần dưới MA40 tuần.
+
+**Về "tỷ lệ thắng 80%":**
+- Cả hai chuyên gia đều kết luận: breakout có rủi ro đúng mức thì thường không thắng 80% lệnh. Theo trí nhớ của họ (chưa kiểm chứng), tỷ lệ thắng thường vào khoảng 35–55%; hệ thống có lãi là nhờ lệnh thắng lớn hơn lệnh thua.
+- Muốn thắng 80% thì phải chốt lời rất ngắn và cắt lỗ rất xa, ví dụ +3% / −8%. Khi đó cần thắng khoảng 73% mới hoà vốn, chưa tính phí. Chỉ một phiên giảm sàn xuyên qua mức cắt lỗ là mất hết lãi của nhiều lệnh thắng.
+- Vì vậy mục tiêu được đổi thành: **kỳ vọng mỗi lệnh dương sau phí**, tỷ lệ thắng khoảng 45–60%, lãi trung bình ít nhất 1,5 lần lỗ trung bình. Tỷ lệ thắng vẫn được đo và báo đúng số thật (mục 12), không chọn định nghĩa sau khi đã xem kết quả.
+- Bộ lọc đầu tư dùng chỉ số cơ bản hiện tại, không có lịch sử, nên không chạy backtest trung thực được. Chỉ đo được từ nay về sau.
+
+**Giới hạn của từ vựng điều kiện:** không có phép "hoặc", ví dụ "P/E ≤ 25 nếu EPS tăng ≥ 25%". Phase này không thêm.
 
 ## 7. Scanner trên GitHub
 
@@ -221,7 +304,7 @@ Giờ cron tính theo UTC, đã đổi sang giờ Việt Nam. Phút được l�
 | Chính | `47 8 * * 1-5` | 15:47, thứ 2–6 | Quét nến D/W/M, gửi Telegram nếu dữ liệu đủ |
 | Bù | `7 12 * * 1-5` | 19:07, thứ 2–6 | Nếu phiên hôm nay đã đủ và đã gửi Telegram: chỉ gia hạn mã rồi dừng. Nếu chưa: quét phần còn thiếu và gửi Telegram (ghi rõ số mã thiếu nếu vẫn chưa đủ) |
 | Cơ bản | `23 2 * * 6` | 9:23 thứ 7 | Tải chỉ số cơ bản và lịch sử cổ tức cho mọi mã |
-| Cơ bản bù | `23 2 * * 0` | 9:23 chủ nhật | Chỉ tải các mã còn thiếu hoặc có dữ liệu cũ hơn 6 ngày |
+| Cơ bản bù | `23 2 * * 0` | 9:23 chủ nhật | Chỉ tải các mã còn thiếu hoặc có dữ liệu cũ hơn 6 ngày, rồi chạy phần đo hiệu quả (mục 12) và gửi tin thống kê |
 
 - Có thêm nút chạy tay (`workflow_dispatch`) với lựa chọn `daily`, `fund` hoặc `all`.
 - Mọi lượt chạy dùng chung `concurrency: tcbs-token` và không huỷ lượt đang chạy, vì hai lượt chạy cùng lúc sẽ cùng tiêu một mã gia hạn.
@@ -340,8 +423,9 @@ Ghi chú:
 { "v": 1, "session": "2026-12-16", "closed": true, "scannedAt": 1797360000000,
   "universe": 452, "loaded": 450, "fundAt": 1797000000000, "fundLoaded": 447,
   "kdf": { "salt": "<base64>", "iter": 600000 }, "check": "<base64>",
-  "files": { "d": { "bytes": 1200000 }, "wm": { "bytes": 1500000 }, "f": { "bytes": 90000 } },
-  "telegramSentFor": "2026-12-16" }
+  "files": { "d": { "bytes": 1200000 }, "wm": { "bytes": 1500000 }, "f": { "bytes": 90000 },
+             "hist": { "bytes": 4000000 }, "signals": { "bytes": 20000 }, "stats": { "bytes": 10000 } },
+  "telegramSentFor": "2026-12-16", "histMax": 750, "statsAt": 1797400000000 }
 ```
 
 **Mỗi file `.bin`:** byte phiên bản (1), 12 byte IV ngẫu nhiên, rồi phần mã hoá AES-256-GCM của `gzip(JSON)`.
@@ -380,7 +464,7 @@ Mỗi phiên chỉ gửi một lần; `telegramSentFor` trong manifest dùng đ�
 
 ```json
 { "v": 1, "presets": [
-  { "name": "Breakout T+", "base": { "exchanges": ["HOSE","HNX","UPCOM"], "minValueBn": 0.5 },
+  { "name": "Breakout T+", "base": { "exchanges": ["HOSE","HNX"], "minValueBn": 5 },
     "conditions": [ { "type": "breakHL", "...": "..." } ] } ] }
 ```
 
@@ -407,7 +491,7 @@ Mở bộ lọc: https://nadhnyuh.github.io/bo-loc-co-phieu/
 - Định dạng số theo `vi-VN`: giá có dấu chấm ngăn hàng nghìn, phần thập phân dùng dấu phẩy.
 - Dữ liệu chưa đủ thì thêm dòng "⚠️ Thiếu dữ liệu 12/452 mã".
 
-**Mặc định của `config/telegram.json`:** Breakout T+ và Tăng trưởng chất lượng. Người dùng đổi được qua trang (mục 8.4).
+**Mặc định của `config/telegram.json`:** Breakout T+ và Tăng trưởng chất lượng, đúng bản ở mục 6.8. Người dùng đổi được qua trang (mục 8.4).
 
 **Cảnh báo vận hành** (gửi vào cùng chat):
 - Gia hạn TCBS thất bại: "Mất kết nối TCBS — mở login.html đăng nhập lại, rồi cập nhật secret TCBS_REFRESH_TOKEN", kèm link.
@@ -456,7 +540,69 @@ Chat id lấy từ secret `TELEGRAM_CHAT_ID`. Nếu thiếu, dò bằng `getUpda
 
 **Quyền của workflow:** chỉ `contents: write`. Không dùng action bên thứ ba nào ngoài `actions/checkout` và `actions/setup-node`.
 
-## 12. Kiểm thử
+## 12. Đo hiệu quả bộ lọc
+
+Mục đích: người dùng thấy tỷ lệ thắng và lãi/lỗ thật của từng bộ lọc, thay vì tin vào con số hứa hẹn. Toàn bộ chạy trên GitHub, không tốn lượt Claude.
+
+### 12.1 Lịch sử nến dài
+
+- Nến ngày 250 phiên không đủ để thử: MA200 và `maRising 200` đã cần khoảng 220 phiên, nên chỉ còn khoảng 30 phiên để sinh tín hiệu.
+- Thêm file `hist.bin` trên nhánh `data`: tối đa 750 nến ngày mỗi mã (khoảng 3 năm), cùng định dạng mã hoá ở mục 9.
+- Lượt `all` đầu tiên tải nến ngày với `countBack` 750. Task đầu của kế hoạch thử xem TCBS cho tối đa bao nhiêu; nếu thấp hơn thì lấy mức tối đa đó và ghi vào manifest (`histMax`).
+- Lượt `daily` không tải thêm: nó ghép nến ngày vừa tải vào `hist.bin` theo ngày, rồi cắt còn 750.
+- Mã mới vào tập quét chỉ có 250 nến cho tới lượt `all` kế tiếp. Chấp nhận.
+
+### 12.2 Backtest bộ Breakout (chạy hằng tuần, cuối lượt chủ nhật)
+
+Phần này không gọi TCBS, chỉ tính trên dữ liệu đã có. Người làm tự chọn cách tính chỉ báo một lần cho cả chuỗi để không phải tính lại ở từng phiên, miễn kết quả trùng với `screen()` trên chuỗi đã cắt (có kiểm thử đối chiếu).
+
+Chạy hai bộ Breakout T+ và Breakout T+ A+ trên `hist.bin`. Ở mỗi phiên t, chỉ dùng dữ liệu tới t: chạy chính `screen()` trên chuỗi đã cắt tới t. Điều kiện `rs` dùng `avgrs` lấy từ snapshot của TCBS, không có lịch sử và không tự tính lại được. Vì vậy:
+- Backtest chạy hai bộ **bỏ điều kiện `rs`**, và báo cáo ghi rõ "chưa tính RS".
+- Từ lượt `daily` đầu tiên, `hist.bin` lưu thêm `avgrs` của từng mã theo ngày. Phiên nào đã có `avgrs` thì backtest dùng đủ điều kiện.
+- Phần 12.3 (theo dõi từ nay) luôn dùng đủ điều kiện.
+
+Mô phỏng một lệnh từ tín hiệu ở phiên t:
+- Mua ở giá mở cửa phiên t+1. Bỏ lệnh nếu mở cửa > đóng cửa t × 1,03, hoặc mở cửa đúng giá trần.
+- Sớm nhất bán ở **giá đóng cửa phiên t+3** (hàng về chiều T+2 tính từ ngày mua).
+- Đóng cửa t+1 hoặc t+2 đã dưới mức cắt lỗ thì bán ở giá đóng cửa t+3. Từ t+3 trở đi: đóng cửa dưới mức cắt lỗ thì bán ở giá mở cửa phiên kế tiếp. Không có dữ liệu trong phiên, nên cách tính này phản ánh đúng rủi ro giảm sàn xuyên mức cắt lỗ.
+- Chốt một nửa ở giá đóng cửa phiên đầu tiên từ t+3 có lãi ≥ 10%. Sau mốc đó, nửa còn lại bán ở giá đóng cửa khi đóng cửa dưới MA10 (mức cắt lỗ vẫn giữ). Còn lại sau phiên giữ thứ 15 thì bán ở giá đóng cửa phiên đó.
+- Phí cả mua lẫn bán: 0,5% (giả định; người dùng đổi được trong `config/backtest.json`). Báo thêm kết quả với 0,3% và 0,8%.
+- Mỗi phiên tín hiệu tính tất cả mã khớp. Báo cáo ghi rõ các lệnh cùng ngày tương quan với nhau.
+
+Ba cách tính "thắng", luôn báo cạnh nhau và cố định từ trước:
+- **W1:** lệnh đóng theo các quy tắc trên, lãi ròng sau phí > 0. Đây là con số chính.
+- **W2:** lãi ròng sau phí nếu bán ở giá đóng cửa phiên t+5 > 0.
+- **W3:** chạm +5% trước khi chạm −5% trong 10 phiên, tính trên giá đóng cửa.
+
+Báo cáo cho mỗi bộ:
+- số tín hiệu và số phiên có tín hiệu;
+- tỷ lệ thắng W1, W2, W3; lãi trung bình, lỗ trung bình, tỉ lệ lãi/lỗ, kỳ vọng mỗi lệnh sau phí, profit factor;
+- lệnh lỗ nặng nhất, tỷ lệ lệnh bị giảm xuyên mức cắt lỗ, số phiên giữ trung vị;
+- kết quả chia theo sàn, và theo nửa đầu / nửa sau của giai đoạn thử;
+- **nhóm đối chứng:** cùng quy tắc vào/ra, áp cho mọi mã trên MA50 ở cùng phiên. Bộ lọc chỉ có giá trị nếu tốt hơn nhóm này.
+
+Cảnh báo luôn đi kèm báo cáo:
+- dưới 30 lệnh thì ghi "mẫu nhỏ, chưa kết luận được";
+- chỉ có mã còn niêm yết hiện nay, nên kết quả đẹp hơn thực tế (thiếu mã đã huỷ niêm yết);
+- giai đoạn 3 năm có thể chỉ gồm một hai trạng thái thị trường.
+
+**Không dò ngưỡng trên dữ liệu backtest.** Ngưỡng ở mục 6.8 cố định. Chỉ đổi khi cả nửa đầu lẫn nửa sau cùng cho thấy cần đổi, và mỗi lần đổi ghi vào báo cáo.
+
+### 12.3 Theo dõi tín hiệu từ nay về sau (mọi bộ trong `config/telegram.json`)
+
+- Mỗi phiên đã gửi Telegram, ghi vào `signals.bin` (mã hoá): ngày, tên bộ lọc, các mã khớp và giá đóng cửa.
+- Bộ Breakout: chấm theo đúng quy tắc 12.2 khi đã đủ 15 phiên.
+- Bộ đầu tư: ghi lợi nhuận sau 3, 6 và 12 tháng so với VN-Index cùng kỳ. "Thắng" = hơn VN-Index.
+- Đây là con số trung thực duy nhất cho bộ đầu tư, vì chỉ số cơ bản không có lịch sử. Cần khoảng 30–50 tín hiệu mới đáng tin.
+
+### 12.4 Hiển thị
+
+- Kết quả ghi vào `stats.bin` (mã hoá) và thêm một dòng `statsAt` vào manifest.
+- Trang có thẻ "Hiệu quả" hiện bảng của 12.2 và 12.3.
+- Chủ nhật gửi một tin Telegram: mỗi bộ một dòng, gồm số lệnh, tỷ lệ thắng W1, lãi TB / lỗ TB, kỳ vọng mỗi lệnh, kèm cảnh báo mẫu nhỏ nếu có.
+- Nhật ký Actions chỉ in số đếm, không in mã cổ phiếu hay giá.
+
+## 13. Kiểm thử
 
 **Kiểm thử đơn vị, chạy bằng `node --test`:**
 - `fund.js`: mỗi metric ở mục 6 có ca bình thường, ca thiếu quý cho kết quả null, ca lợi nhuận ≤ 0 cho kết quả null, và ca ngân hàng/không phải ngân hàng. Dùng số thật của FPT/VCB ở mục 2.
@@ -466,6 +612,10 @@ Chat id lấy từ secret `TELEGRAM_CHAT_ID`. Nếu thiếu, dò bằng `getUpda
 - Đọc tham số lịch chạy: ngày nghỉ lễ, lượt bù khi đã đủ, chạy tiếp từ gói cũ.
 - Bộ lọc đã lưu ở bản 2b vẫn đọc được và giữ nguyên nghĩa.
 - Telegram: định dạng tin, giới hạn 15 mã, ca không có mã nào khớp, thứ tự giống trang.
+- `vnindexMa`: trên/dưới MA, thiếu dữ liệu VNINDEX.
+- Bộ lọc mẫu mục 6.8: mỗi bộ qua được `validateCondition`; một bộ dữ liệu giả có mã khớp và mã trượt đúng từng điều kiện.
+- Backtest (chuỗi giá tự dựng): bỏ lệnh khi mở cửa vượt +3% hoặc ở giá trần; không bán trước t+3; cắt lỗ xét từ t+3 và bán ở giá mở cửa kế tiếp; chốt một nửa ở +10%; bán khi dưới MA10; giữ tối đa 15 phiên; trừ phí; tín hiệu ở phiên t không nhìn thấy dữ liệu sau t.
+- Ghép `hist.bin`: thêm nến mới theo ngày, không trùng ngày, cắt còn 750.
 
 **Scanner với TCBS giả:** dựng lại mô hình mock của spike.
 - Mỗi mã gia hạn chỉ dùng được một lần, bị từ chối thì trả 502.
@@ -481,7 +631,7 @@ Chat id lấy từ secret `TELEGRAM_CHAT_ID`. Nếu thiếu, dò bằng `getUpda
 - Một lượt `all` chạy tay.
 - Theo dõi 3 ngày giao dịch liên tiếp và một cuối tuần.
 
-## 13. Phần để người làm tự quyết
+## 14. Phần để người làm tự quyết
 
 - Cách chia file trong `src/ui/` khi thay phần dữ liệu.
 - Cách gọn nhất để lưu `Series` trong gói.
