@@ -402,8 +402,11 @@ test('workflow: spike chan truoc moi buoc; scan.yml dat KEEPALIVE_BRANCH chi khi
   assert.equal(scan.split("KEEPALIVE_BRANCH: ${{ github.event_name == 'schedule' && github.ref_name || '' }}").length, 3);
   assert.equal(scan.split('continue-on-error: true').length, 3);
   assert.equal(scan.split('TESTS_OUTCOME: ${{ steps.test.outcome }}').length, 3);
-  assert.equal(scan.split('if: ${{ !cancelled() }}').length, 3);
-  assert.ok(!scan.includes('always()'));
+  assert.equal(scan.split("if: ${{ always() && steps.test.outcome != 'cancelled' }}").length, 3);
+  // no bare always() / !cancelled() condition anywhere
+  for (const l of scan.split('\n').filter((x) => /^\s*if:/.test(x))) {
+    assert.ok(!/if:\s*(\$\{\{\s*)?(always\(\)|!cancelled\(\))\s*(\}\})?\s*$/.test(l), l);
+  }
   const uses = [...scan.matchAll(/uses: (\S+)/g)].map((m) => m[1]);
   assert.ok(uses.every((u) => u === 'actions/checkout@v4' || u === 'actions/setup-node@v4'));
 });

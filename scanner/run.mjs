@@ -171,7 +171,7 @@ export async function main({
       if (daysLeft < 2) await alert('refresh_expiring', { daysLeft });
     }
 
-    // Bo kiem thu loi (workflow cho chay run.mjs voi if: always()): chi gia han + luu ma + bao, khong quet.
+    // Bo kiem thu loi (workflow cho chay run.mjs khi test loi/skipped, tru khi test bi huy: if always() && steps.test.outcome != 'cancelled'): chi gia han + luu ma + bao, khong quet.
     // TESTS_OUTCOME (ket qua buoc test): failure -> bao loi; skipped -> khong ro, khong quet, khong bao loi test.
     if (env.TESTS_OK === 'false' || env.TESTS_OUTCOME === 'failure') {
       log('::error::tests_failed');

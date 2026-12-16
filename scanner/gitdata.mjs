@@ -62,7 +62,7 @@ export async function pushData({ repoDir, srcDir, message, retries = 4, sleep = 
   const tmp = mkdtempSync(join(tmpdir(), 'gitdata-idx-'));
   try {
     const env = { GIT_INDEX_FILE: join(tmp, 'index'), GIT_WORK_TREE: srcDir };
-    await git(['add', '-A', '--force', '.'], { cwd: srcDir, env: { ...env, GIT_DIR: await gitDir(repoDir) } });
+    await git(['add', '-A', '--force', '--', '.', ':(exclude)*.tmp'], { cwd: srcDir, env: { ...env, GIT_DIR: await gitDir(repoDir) } });
     const tree = await git(['write-tree'], { cwd: repoDir, env });
     const commit = await git([...BOT, 'commit-tree', tree, '-m', message], { cwd: repoDir });
     let wait = 2000;

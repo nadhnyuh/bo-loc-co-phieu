@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encrypt, decrypt, load, save, jwtExpiry, fingerprint, TOKEN_FILE } from '../../scanner/token-store.mjs';
@@ -46,11 +46,17 @@ test('save ghi qua file tam roi doi ten: khong de lai file tam, ban cu con nguye
   save(p, { rt: 'tok-1', seed: 's' }, 'k');
   assert.deepEqual(readdirSync(dir), ['t.enc']);
   const before = readFileSync(p, 'utf8');
-  // thu muc dich la thu muc that: rename that bai, file cu khong bi cut
-  const bad = join(dir, 'sub');
-  mkdirSync(join(bad, 't.enc'), { recursive: true });
-  assert.throws(() => save(join(bad, 't.enc'), { rt: 'x', seed: 's' }, 'k'));
+  // ghi file tam hong (tmp la thu muc): save nem loi, file dich con nguyen ban cu
+  mkdirSync(`${p}.tmp`);
+  assert.throws(() => save(p, { rt: 'x', seed: 's' }, 'k'));
   assert.equal(readFileSync(p, 'utf8'), before);
+  rmSync(`${p}.tmp`, { recursive: true });
+  // rename hong (dich la thu muc): save nem loi, khong de lai file tam
+  const dir2 = mkdtempSync(join(tmpdir(), 'tok-'));
+  const q = join(dir2, 't.enc');
+  mkdirSync(join(q, 'x'), { recursive: true });
+  assert.throws(() => save(q, { rt: 'x', seed: 's' }, 'k'));
+  assert.deepEqual(readdirSync(dir2), ['t.enc']);
 });
 
 test('jwtExpiry reads exp, null for non-JWT', () => {

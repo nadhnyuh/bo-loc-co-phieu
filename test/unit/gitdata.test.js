@@ -52,6 +52,21 @@ test('token-only push then full push keeps the latest state/tcbs-token.enc; read
   } finally { g.cleanup(); }
 });
 
+test('stray *.tmp (e.g. state/tcbs-token.enc.tmp) is not pushed to the data branch', async () => {
+  const g = await makeFakeGit();
+  try {
+    const src = g.tmp('src');
+    put(src, 'state/tcbs-token.enc', 'tok-A');
+    put(src, 'state/tcbs-token.enc.tmp', 'partial');
+    await pushData({ repoDir: g.repoDir, srcDir: src, message: 'm', sleep: noSleep() });
+    assert.equal(g.show('state/tcbs-token.enc'), 'tok-A');
+    const dest = g.tmp('dest');
+    assert.equal(await readDataBranch({ repoDir: g.repoDir, dest }), true);
+    assert.ok(existsSync(join(dest, 'state/tcbs-token.enc')));
+    assert.ok(!existsSync(join(dest, 'state/tcbs-token.enc.tmp')));
+  } finally { g.cleanup(); }
+});
+
 test('push failing twice then succeeding retries with 2s/4s waits', async () => {
   const g = await makeFakeGit();
   try {

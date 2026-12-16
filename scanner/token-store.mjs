@@ -3,7 +3,7 @@
 // save the new one. It is stored AES-256-GCM encrypted in the (public) repo; the key is the
 // TOKEN_KEY secret. Without the key the file is useless, and every token in it expires within days.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const keyOf = (secret) => createHash('sha256').update(String(secret)).digest();
@@ -40,8 +40,13 @@ export function load(path, secret) {
 export function save(path, { rt, seed }, secret) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.tmp`; // ghi file tam cung thu muc roi doi ten: file ma khong bao gio bi cut
-  writeFileSync(tmp, encrypt(JSON.stringify({ rt, seed }), secret) + '\n');
-  renameSync(tmp, path);
+  try {
+    writeFileSync(tmp, encrypt(JSON.stringify({ rt, seed }), secret) + '\n');
+    renameSync(tmp, path);
+  } catch (e) {
+    try { unlinkSync(tmp); } catch { /* best effort */ }
+    throw e;
+  }
 }
 
 // Expiry date of a JWT (not secret), or null when the token is not a JWT.

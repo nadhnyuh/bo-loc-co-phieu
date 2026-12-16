@@ -22,7 +22,7 @@ Các tin dưới đây do `scanner/run.mjs` và `scanner/telegram.mjs` gửi. T�
 
 | Khoá | Tin báo | Ý nghĩa | Bạn làm gì |
 |---|---|---|---|
-| `renew_failed` | Mất kết nối TCBS | Gia hạn mã đăng nhập thất bại, hoặc TCBS từ chối khi quét | Đăng nhập lại ở `login.html`, cập nhật cả ba secret `TCBS_CLIENT_ID`, `TCBS_CLIENT_SECRET`, `TCBS_REFRESH_TOKEN`, rồi chạy `daily` (xem README) |
+| `renew_failed` | Mất kết nối TCBS | Gia hạn mã đăng nhập thất bại, hoặc TCBS từ chối khi quét, hoặc không lưu được mã mới lên nhánh data sau nhiều lần thử | Đăng nhập lại ở `login.html`, cập nhật cả ba secret `TCBS_CLIENT_ID`, `TCBS_CLIENT_SECRET`, `TCBS_REFRESH_TOKEN`, rồi chạy `daily` (xem README) |
 | `refresh_expiring` | Mã gia hạn TCBS còn dưới 2 ngày | Mã sắp hết hạn | Như trên |
 | `missing_secret` | Thiếu secret ... | Tin nêu tên secret thiếu. Cũng dùng khi `DATA_PASSPHRASE` ngắn hơn 12 ký tự | Thêm hoặc sửa secret, chạy lại |
 | `token_push_failed` | Mã gia hạn mới chưa lưu được lên nhánh data | Lần đẩy mã mới lên nhánh `data` đầu tiên bị lỗi. Lượt chạy tự thử lại nhiều lần, kể cả lúc kết thúc | Đợi lượt đó chạy xong, **đừng huỷ và đừng chạy lại** (chạy lại chỉ dùng mã cũ đã chết, không lấy được mã mới trên máy chạy). Nếu không có tin nào khác thì không cần làm gì. Nếu sau đó nhận tin "Mất kết nối TCBS" thì mã đã mất: đăng nhập lại, cập nhật cả ba secret (README) |
