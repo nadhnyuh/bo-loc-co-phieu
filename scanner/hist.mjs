@@ -22,12 +22,12 @@ function mergePages(pages, max) {
 }
 
 // Tai toi da HIST_MAX nen ngay cho mot ma bang cach lat trang lui ve truoc.
-export async function fetchHistPaged(client, t, toDate, max = HIST_MAX) {
+export async function fetchHistPaged(client, t, toDate, max = HIST_MAX, type = 'stock') {
   const pages = [];
   let to = toDate;
   while (pages.length * PAGE < max) {
     let page;
-    try { page = await client.candles(t, 'D', to, PAGE, 'stock'); } catch (e) {
+    try { page = await client.candles(t, 'D', to, PAGE, type); } catch (e) {
       if (e?.code === 'empty' && pages.length > 0) break;
       throw e;
     }

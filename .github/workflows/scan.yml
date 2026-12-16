@@ -1,0 +1,74 @@
+name: Quet co phieu
+on:
+  schedule:
+    - cron: '47 8 * * 1-5'   # 15:47 VN, thu 2-6: quet nen D/W/M
+    - cron: '7 12 * * 1-5'   # 19:07 VN, thu 2-6: bu
+    - cron: '23 2 * * 6'     # 9:23 thu 7: chi so co ban
+    - cron: '23 2 * * 0'     # 9:23 chu nhat: co ban bu + do hieu qua
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Che do chay tay'
+        type: choice
+        options: [daily, fund, all]
+        default: daily
+permissions:
+  contents: write
+# TCBS cap ma gia han moi o moi lan dung: hai luot cung luc se cung tieu mot ma.
+# GitHub chi giu mot luot cho moi nhom; huy luot dang chay se mat ma nen khong huy.
+concurrency:
+  group: tcbs-token
+  cancel-in-progress: false
+jobs:
+  scan-daily:
+    if: ${{ (github.event_name == 'schedule' && (github.event.schedule == '47 8 * * 1-5' || github.event.schedule == '7 12 * * 1-5')) || (github.event_name == 'workflow_dispatch' && inputs.mode == 'daily') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test test/unit/*.test.js
+      - run: node scanner/run.mjs
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          SCAN_CRON: ${{ github.event.schedule }}
+          SCAN_MODE: ${{ inputs.mode }}
+          SCAN_BUDGET_MIN: '170'
+          KEEPALIVE_BRANCH: ${{ github.event.repository.default_branch }}
+          TCBS_CLIENT_ID: ${{ secrets.TCBS_CLIENT_ID }}
+          TCBS_CLIENT_SECRET: ${{ secrets.TCBS_CLIENT_SECRET }}
+          TCBS_REFRESH_TOKEN: ${{ secrets.TCBS_REFRESH_TOKEN }}
+          TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
+          DATA_PASSPHRASE: ${{ secrets.DATA_PASSPHRASE }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+  scan-long:
+    if: ${{ (github.event_name == 'schedule' && (github.event.schedule == '23 2 * * 6' || github.event.schedule == '23 2 * * 0')) || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'fund' || inputs.mode == 'all')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test test/unit/*.test.js
+      - run: node scanner/run.mjs
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          SCAN_CRON: ${{ github.event.schedule }}
+          SCAN_MODE: ${{ inputs.mode }}
+          SCAN_BUDGET_MIN: '290'
+          KEEPALIVE_BRANCH: ${{ github.event.repository.default_branch }}
+          TCBS_CLIENT_ID: ${{ secrets.TCBS_CLIENT_ID }}
+          TCBS_CLIENT_SECRET: ${{ secrets.TCBS_CLIENT_SECRET }}
+          TCBS_REFRESH_TOKEN: ${{ secrets.TCBS_REFRESH_TOKEN }}
+          TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
+          DATA_PASSPHRASE: ${{ secrets.DATA_PASSPHRASE }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

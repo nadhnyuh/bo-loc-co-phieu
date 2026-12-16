@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HIST_MAX, mergeHist, fetchHistAll } from '../../scanner/hist.mjs';
+import { HIST_MAX, mergeHist, fetchHistAll, fetchHistPaged } from '../../scanner/hist.mjs';
 
 const NOW = Date.parse('2026-12-16T09:00:00Z');
 const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -110,4 +110,12 @@ test('fetchHistAll: qua han -> khong goi, skipped', async () => {
   assert.equal(log.length, 0);
   assert.deepEqual(r.skipped, ['AAA', 'BBB']);
   assert.equal(r.aborted, true);
+});
+
+test('fetchHistPaged: type duoc chuyen cho client.candles (mac dinh stock)', async () => {
+  const types = [];
+  const client = { candles: async (t, res, to, n, type) => { types.push(type); return series('2026-12-15', 10); } };
+  await fetchHistPaged(client, 'VNINDEX', '2026-12-16', HIST_MAX, 'index');
+  await fetchHistPaged(client, 'AAA', '2026-12-16');
+  assert.deepEqual(types, ['index', 'stock']);
 });
