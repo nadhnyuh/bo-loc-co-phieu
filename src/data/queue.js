@@ -5,6 +5,7 @@ export const FATAL_CODES = [
   'needs_reauth', 'server_not_connected', 'selection_required', 'not_granted',
   'capability_disabled', 'capability_removed', 'held_export', 'not_in_manifest',
   'blocked_by_policy', 'approval_required', 'user_changed', 'consent_required',
+  'unauthorized',
 ];
 
 const MAX_BACKOFF_MS = 30000;

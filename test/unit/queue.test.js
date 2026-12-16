@@ -13,7 +13,8 @@ const base = (extra = {}) => ({ ...mkSleep(), random: () => 0.5, ...extra });
 test('FATAL_CODES lists the connector-lost codes', () => {
   assert.ok(FATAL_CODES.includes('needs_reauth'));
   assert.ok(FATAL_CODES.includes('server_not_connected'));
-  assert.equal(FATAL_CODES.length, 12);
+  assert.ok(FATAL_CODES.includes('unauthorized'));
+  assert.equal(FATAL_CODES.length, 13);
 });
 
 test('concurrency is bounded and all results present', async () => {
@@ -340,4 +341,11 @@ test('every item finished: aborted stays false even if the signal fires after th
   }));
   assert.equal(r.results.size, 3);
   assert.equal(r.aborted, false);
+});
+
+test('unauthorized error is fatal: no retry, resolves with fatal', async () => {
+  let calls = 0;
+  const r = await runQueue(['a', 'b'], async () => { calls++; throw Object.assign(new Error('x'), { code: 'unauthorized' }); }, base({ concurrency: 1 }));
+  assert.equal(r.fatal.code, 'unauthorized');
+  assert.equal(calls, 1);
 });
