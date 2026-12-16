@@ -113,7 +113,7 @@ test('luot dau (khong co nhanh data, che do all): token luu truoc khi quet, goi 
     assert.equal(r.code, 0);
     assert.equal(t.fake.tokenRequests.length, 1);
     assert.deepEqual(atFirstCandle, { commits: 1, token: true, hasManifest: false });
-    assert.deepEqual(t.branchFiles(), ['d.bin', 'f.bin', 'hist.bin', 'manifest.json', 'state/tcbs-token.enc', 'wm.bin']);
+    assert.deepEqual(t.branchFiles(), ['d.bin', 'f.bin', 'hist.bin', 'manifest.json', 'signals.bin', 'state/tcbs-token.enc', 'stats.bin', 'wm.bin']);
     assert.equal(t.g.commitCount(), 1);
     const m = t.manifest();
     assert.equal(m.session, SESSION);
@@ -579,5 +579,91 @@ test('mask: chat id lay tu getUpdates va gia tri nhieu dong deu duoc che tung do
     for (const m of ['555123777', 'csecLINEone', 'csecLINEtwo']) assert.ok(r.lines.includes(`::add-mask::${m}`), m);
     assert.ok(r.lines.indexOf('::add-mask::555123777') > r.lines.indexOf('::add-mask::csecLINEone'));
     assertNoSecrets(r.lines, ['555123777', 'csecLINEone', 'csecLINEtwo']);
+  } finally { await t.close(); }
+});
+
+// ---------- Task 15: tin hieu thuc te + thong ke chu nhat ----------
+
+const LOOSE = { name: 'Rong', base: { exchanges: ['HOSE', 'HNX', 'UPCOM'], minValueBn: 0 }, conditions: [{ id: 'r1', on: true, type: 'rs', min: 50 }] };
+const writeTg = (t, presets) => {
+  fs.mkdirSync(path.join(t.g.repoDir, 'config'), { recursive: true });
+  fs.writeFileSync(path.join(t.g.repoDir, 'config', 'telegram.json'), JSON.stringify({ v: 1, presets }));
+};
+const SUN = { GITHUB_EVENT_NAME: 'workflow_dispatch', SCAN_MODE: 'all' };
+const pkgOf = async (t) => openPackage({ dir: dumpBranch(t), passphrase: SECRETS.DATA_PASSPHRASE });
+
+test('T15: ghi tin hieu o diem gui Telegram; trung phien khong ghi lai; log chi co so dem', async () => {
+  const t = await setup();
+  try {
+    writeTg(t, [LOOSE]);
+    const r = await t.run({ env: ALL });
+    assert.equal(r.code, 0);
+    assert.equal(t.manifest().telegramSentFor, SESSION);
+    const f = (await pkgOf(t)).files.signals;
+    assert.equal(f.list.length, 6);
+    assert.deepEqual(Object.keys(f.list[0]).sort(), ['c', 'p', 't', 's'].sort());
+    assert.equal(f.list[0].s, SESSION);
+    assert.equal(f.list[0].p, 'Rong');
+    assert.ok(r.lines.some((l) => l === 'signals: recorded=6 overlap=0'));
+    for (const tk of TICKERS) assert.ok(!r.lines.some((l) => !l.startsWith('::add-mask::') && l.includes(tk)), 'log lo ma');
+    assertNoSecrets(r.lines);
+    // Luot bu cung phien da gui: khong gui lai, khong ghi lai
+    const sent = t.tg.length;
+    await t.run({ env: DAILY });
+    assert.equal(t.tg.length, sent);
+    assert.equal((await pkgOf(t)).files.signals.list.length, 6);
+  } finally { await t.close(); }
+});
+
+// Gia theo ngay (khong phu thuoc cua so 40 nen) o muc du lon de buoc gia khong lam vuong tran.
+const byDay = (a, end) => ({ ticker: a.ticker, data: bars(40, end()).map((b) => {
+  const px = 20000 + Math.round(Date.parse(b.tradingDate) / 86400000 - 20800) * 100;
+  return { ...b, open: px, high: px * 1.01, low: px * 0.99, close: px };
+}) });
+
+test('T15: chu nhat do hieu qua: cham tin hieu, ghi signals+stats, statsAt, gui dung mot tin', async () => {
+  let t;
+  t = await setup({ fixtures: { getLongTermCandleChart: (a) => byDay(a, () => t.state.end) } });
+  try {
+    writeTg(t, [LOOSE]);
+    t.state.end = '2026-12-01';
+    await t.run({ env: ALL, nowMs: Date.parse('2026-12-01T09:00:00Z') });
+    assert.equal((await pkgOf(t)).files.signals.list.length, 6);
+    t.state.end = SESSION;
+    const r = await t.run({ env: SUN });
+    assert.equal(r.code, 0);
+    const m = t.manifest();
+    assert.equal(m.statsAt, NOW);
+    assert.equal(m.statsSentFor, SESSION);
+    assert.ok(m.files.stats.bytes > 0 && m.files.signals.bytes > 0);
+    const p = await pkgOf(t);
+    const scored = p.files.signals.list.filter((x) => x.s === '2026-12-01');
+    assert.ok(scored.every((x) => x.r !== undefined || ['ceiling', 'gap'].includes(x.k)), 'tin hieu 12/01 da du 15 phien phai duoc cham');
+    assert.equal(p.files.stats.v, 1);
+    assert.ok(p.files.stats.live.Rong);
+    const stat = r.text.filter((x) => x.startsWith('📊 Hiệu quả bộ lọc'));
+    assert.equal(stat.length, 1);
+    assert.ok(stat[0].includes('Theo dõi thực tế:'));
+    assert.ok(stat[0].includes('(tuần đến 16/12/2026)'));
+    assert.ok(r.lines.some((l) => /^measure: scored=\d+ open=\d+ noData=\d+ signals=\d+$/.test(l)));
+    for (const tk of TICKERS) assert.ok(!r.lines.some((l) => !l.startsWith('::add-mask::') && l.includes(tk)));
+    // Chay lai cung phien: khong gui thong ke lan hai
+    await t.run({ env: SUN });
+    assert.equal(t.tg.filter((x) => x.text.startsWith('📊 Hiệu quả bộ lọc')).length, 1);
+  } finally { await t.close(); }
+});
+
+test('T15: do hieu qua loi: tin measure_failed, goi ngay van duoc ghi, exit khong doi', async () => {
+  const t = await setup();
+  try {
+    const r = await t.run({ env: ALL, measureImpl: () => { throw Object.assign(new Error('boom-SECRET'), { code: 'boom' }); } });
+    assert.equal(r.code, 0);
+    assert.equal(t.manifest().telegramSentFor, SESSION);
+    assert.equal(t.manifest().statsAt, undefined);
+    assert.equal(t.manifest().loaded, 6);
+    assert.ok(r.text.some((x) => x.includes('đo hiệu quả')));
+    assert.ok(r.lines.some((l) => l === '::warning::measure_failed code=boom'));
+    assert.ok(!r.lines.some((l) => l.includes('boom-SECRET')));
+    assert.equal(t.fake.tokenRequests.length, 1);
   } finally { await t.close(); }
 });

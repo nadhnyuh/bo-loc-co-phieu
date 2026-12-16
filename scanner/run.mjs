@@ -20,6 +20,7 @@ import { runFund } from './fundscan.mjs';
 import { fetchHistAll, fetchHistPaged, mergeHist, HIST_MAX } from './hist.mjs';
 import { loadTelegramConfig, formatPresetMessage, shouldSend, sendTelegram, resolveChatId, alertText } from './telegram.mjs';
 import { keepalive, REMIND_TEXT } from './keepalive.mjs';
+import { measure as measureSignals, recordSignals, statsLines, statsHasContent } from './signals.mjs';
 import { ictToday, resolveSession } from '../src/data/session.js';
 import { packStocks, unpackStocks, packSeries, unpackSeries } from '../src/shared/pack.js';
 import { screen } from '../src/screener/evaluate.js';
@@ -53,12 +54,11 @@ async function readMainToken({ repoDir, branch }) {
 }
 const readJson = async (file) => { try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch { return null; } };
 
-// Cho T15 noi vao: do hieu qua bo loc (chu nhat). Hien chua lam gi.
-// eslint-disable-next-line no-unused-vars
-async function runMeasure(ctx) { return null; }
+// Giai nen hist.bin thanh dang runBacktest/scoreSignals can: market.vnindex la Series.
+const histView = (h) => (h ? { stocks: h.stocks || [], market: { vnindex: h.market?.vnindex ? unpackSeries(h.market.vnindex) : null } } : null);
 
 export async function main({
-  env = process.env, nowMs = Date.now(), fetchImpl = fetch, repoDir, tmpDir, sleep, clock = Date.now, budgetMs, kdfIter, readMainToken: readMain = readMainToken,
+  env = process.env, nowMs = Date.now(), fetchImpl = fetch, repoDir, tmpDir, sleep, clock = Date.now, budgetMs, kdfIter, readMainToken: readMain = readMainToken, measureImpl = measureSignals,
 } = {}) {
   const startClock = clock();
   const log = (...a) => console.log(...a);
@@ -315,8 +315,35 @@ export async function main({
       note(`Lịch sử: ${stocks.length} mã, tối đa ${mf.histMax} nến${full ? ' (tải đầy đủ)' : ''}`);
     }
 
-    // 10. Do hieu qua (T15 noi vao day).
-    if (plan.doMeasure) await runMeasure({ files, changed, mf, nowMs });
+    // 10. Do hieu qua (chu nhat): cham tin hieu da ghi, chay backtest, ghi signals.bin + stats.bin.
+    // Moi loi o day chi thanh canh bao + tin measure_failed; khong lam hong ma, goi ngay, hay ma thoat.
+    let stats = null;
+    const tgCfgText = async () => fs.readFile(path.join(repoDir, 'config', 'telegram.json'), 'utf8').catch(() => null);
+    if (plan.doMeasure) {
+      try {
+        const hist = histView(changed.hist ?? files.hist);
+        if (!hist) { log('measure: skipped no_hist'); } else {
+          const { presets } = loadTelegramConfig(await tgCfgText());
+          const bt = await readJson(path.join(repoDir, 'config', 'backtest.json'));
+          const m = measureImpl({
+            file: files.signals ?? null, hist, presets, feePct: bt?.feePct, sensitivity: bt?.sensitivity,
+            session: mf.session ?? session?.date ?? null, at: nowMs,
+          });
+          if (m.backtestFailed) log('::warning::backtest_failed');
+          stats = { ...m.stats, session: mf.session ?? session?.date ?? null };
+          changed.signals = m.file;
+          changed.stats = stats;
+          mf.statsAt = nowMs;
+          log(`measure: scored=${m.counts.scored} open=${m.counts.open} noData=${m.counts.noData} signals=${m.file.list.length}`);
+          note(`Đo hiệu quả: chấm ${m.counts.scored}, còn mở ${m.counts.open}, thiếu dữ liệu ${m.counts.noData}`);
+        }
+      } catch (e) {
+        stats = null;
+        log(`::warning::measure_failed code=${errCode(e)}`);
+        note('Đo hiệu quả lỗi (đã bỏ qua)');
+        try { await alert('measure_failed'); } catch { /* alert is best effort */ }
+      }
+    }
 
     // 11. Ghi goi va day len.
     let written = null;
@@ -347,8 +374,9 @@ export async function main({
       };
       const cfgText = await fs.readFile(path.join(repoDir, 'config', 'telegram.json'), 'utf8').catch(() => null);
       const { presets, warnings } = loadTelegramConfig(cfgText);
-      const texts = presets.map((preset) => formatPresetMessage({
-        preset, result: screen(dataset, preset.conditions, preset.base), dataset, session: daily.session.date, pageUrl: PAGE_URL,
+      const results = presets.map((preset) => screen(dataset, preset.conditions, preset.base));
+      const texts = presets.map((preset, i) => formatPresetMessage({
+        preset, result: results[i], dataset, session: daily.session.date, pageUrl: PAGE_URL,
       }));
       for (let i = 0; i < warnings.length; i++) log('::warning::Một bộ lọc Telegram bị bỏ qua (cấu hình lỗi)');
       if (warnings.length) {
@@ -358,11 +386,40 @@ export async function main({
       for (const text of texts) { if (await send(text)) telegramSent++; else all = false; }
       note(`Telegram: ${telegramSent}/${texts.length} tin`);
       if (all && packagePushed) {
+        // Ghi tin hieu dung luc danh dau da gui, tu chinh ket qua screen() vua dung (khong quet lai).
+        let recFile = null;
         try {
-          const next = await writePackage({ dir: dataDir, key: pkg.key, salt: pkg.salt, manifest: { ...written, telegramSentFor: daily.session.date }, files: {} });
+          const vn = histView(changed.hist ?? files.hist)?.market.vnindex ?? null;
+          let cur = changed.signals ?? files.signals ?? null;
+          let recorded = 0;
+          let overlap = 0;
+          presets.forEach((preset, i) => {
+            const r = recordSignals(cur, { session: daily.session.date, preset, rows: results[i].rows, vnindex: vn });
+            cur = r.file; recorded += r.recorded; overlap += r.overlap;
+          });
+          recFile = cur;
+          log(`signals: recorded=${recorded} overlap=${overlap}`);
+          note(`Tín hiệu theo dõi: ghi ${recorded}, trùng ${overlap}`);
+        } catch (e) { log(`::warning::signals_record_failed code=${errCode(e)}`); }
+        try {
+          const next = await writePackage({ dir: dataDir, key: pkg.key, salt: pkg.salt, manifest: { ...written, telegramSentFor: daily.session.date }, files: recFile ? { signals: recFile } : {} });
           await pushData({ repoDir, srcDir: dataDir, message: `Danh dau da gui Telegram ${next.telegramSentFor}`, sleep });
+          written = next;
         } catch { log('::warning::telegram_mark_failed'); }
       }
+    }
+    // 13. Tin thong ke chu nhat: mot lan moi phien, danh dau chi sau khi gui duoc.
+    if (stats && packagePushed && written && stats.session && statsHasContent(stats) && written.statsSentFor !== stats.session) {
+      try {
+        const ok = await send(statsLines(stats).join('\n'));
+        log(`stats: sent=${ok ? 1 : 0}`);
+        if (ok) {
+          telegramSent++;
+          const next = await writePackage({ dir: dataDir, key: pkg.key, salt: pkg.salt, manifest: { ...written, statsSentFor: stats.session }, files: {} });
+          await pushData({ repoDir, srcDir: dataDir, message: `Danh dau da gui thong ke ${stats.session}`, sleep });
+          written = next;
+        }
+      } catch { log('::warning::stats_send_failed'); }
     }
     if (plan.catchUp && daily && daily.universe > 0 && daily.loaded / daily.universe < COMPLETE_RATIO) {
       await alert('catchup_incomplete', { loaded: daily.loaded, universe: daily.universe });
