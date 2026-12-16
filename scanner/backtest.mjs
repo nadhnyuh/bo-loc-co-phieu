@@ -35,23 +35,47 @@ const resolveLimits = (limits) => {
   return { ex, band: fin(limits?.band) ? limits.band : (BAND[ex] ?? BAND.HOSE) };
 };
 
+// Gia san = dong cua phien truoc * (1 - bien), lam tron LEN theo buoc gia.
+export function floorPrice(prevClose, limits) {
+  const raw = prevClose * (1 - limits.band);
+  const tick = tickOf(limits.ex, raw);
+  return Math.ceil(raw / tick - 1e-9) * tick;
+}
+
 // Ket qua rong cua mot nua vi the: (ban*(1-phi) - mua*(1+phi)) / (mua*(1+phi)).
 const legNet = (buy, sell, fee) => (sell * (1 - fee) - buy * (1 + fee)) / (buy * (1 + fee));
 
-// Mo phong mot lenh tu tin hieu o phien t. `ma10` (tuy chon) la sma(close,10) tinh san de khoi tinh lai.
+// SMA10 an toan: nen hong (khong huu han) trong cua so cho null thay vi lam hong ca chuoi.
+export function sma10Safe(close) {
+  const out = new Array(close.length).fill(null);
+  for (let i = 9; i < close.length; i++) {
+    let sum = 0;
+    let ok = true;
+    for (let j = i - 9; j <= i; j++) { if (!fin(close[j])) { ok = false; break; } sum += close[j]; }
+    if (ok) out[i] = sum / 10;
+  }
+  return out;
+}
+
+const NODATA = Object.freeze({ entered: false, reason: 'noData' });
+
+// Mo phong mot lenh tu tin hieu o phien t. `ma10` (tuy chon) la sma10Safe(close) tinh san de khoi tinh lai.
+// Moi lenh ban (mo cua hoac dong cua) o nen bi khoa san (high <= gia san) khong khop duoc:
+// chuyen sang gia mo cua cua nen ke tiep chua khoa san; neu chuoi het thi lenh con mo.
+// gapThroughStop chi bat cho lenh cat lo khop o gia mo cua phien sau (khong bat cho lenh ban dong cua t+3).
 export function simulateTrade({ series, t, feePct, limits, ma10 }) {
   const lim = resolveLimits(limits);
   const fee = (feePct ?? 0) / 100;
-  const { open, low, close } = series;
+  const { open, high, low, close } = series;
   const n = close.length;
   const b = t + 1;
-  if (b >= n || !fin(open[b]) || !fin(close[t])) return { entered: false, reason: 'noData' };
+  if (b >= n || !fin(open[b]) || !fin(close[t])) return NODATA;
   const buy = open[b];
   if (buy >= ceilingPrice(close[t], lim)) return { entered: false, reason: 'ceiling' };
   if (buy > close[t] * 1.03 * (1 + EPS)) return { entered: false, reason: 'gap' };
 
   const stop = fin(low[t]) ? Math.min(low[t], buy * 0.94) : buy * 0.94;
-  const ma = ma10 ?? sma(close, 10);
+  const ma = ma10 ?? sma10Safe(close);
   const out = { entered: true, buyIdx: b, buy, stop };
 
   // W2 / W3 chi phu thuoc gia mua va cac nen dong cua, khong phu thuoc duong di cua lenh.
@@ -60,42 +84,69 @@ export function simulateTrade({ series, t, feePct, limits, ma10 }) {
   out.w3 = null;
   let seen = 0;
   for (let j = t + 1; j <= t + 10 && j < n; j++) {
+    if (!fin(close[j])) continue; // nen hong khong tinh la da quan sat
     seen++;
     if (close[j] >= buy * 1.05 * (1 - EPS)) { out.w3 = true; break; }
     if (close[j] <= buy * 0.95 * (1 + EPS)) { out.w3 = false; break; }
   }
   if (out.w3 === null && seen === 10) out.w3 = false;
 
+  const bad = (j) => !(fin(open[j]) && fin(high[j]) && fin(low[j]) && fin(close[j]));
+  const locked = (j) => fin(close[j - 1]) && high[j] <= floorPrice(close[j - 1], lim) + 1e-9;
+  // Khop o gia mo cua cua nen m, hoac nen ke tiep chua khoa san. { open:true } khi het chuoi.
+  const fillAtOpen = (m0, moved) => {
+    for (let m = m0; ; m++) {
+      if (m >= n) return { open: true };
+      if (bad(m) || !fin(close[m - 1])) return { noData: true };
+      if (!locked(m)) return { idx: m, px: open[m], moved: moved || m !== m0 };
+    }
+  };
+  const fillAtClose = (j) => (locked(j) ? fillAtOpen(j + 1, true) : { idx: j, px: close[j], moved: false });
+
   const sells = []; // { w, px, idx }
+  let sold = 0;
   let half = false;
   let early = false;
   let gap = false;
-  let sold = 0;
+  let movedAny = false;
+  const sell = (w, f) => { sells.push({ w, px: f.px, idx: f.idx }); sold += w; if (f.moved) movedAny = true; };
   for (let j = b; j <= t + MAX_HOLD && sold < 1 - EPS; j++) {
-    if (j >= n || !fin(close[j])) break; // chuoi het (hoac nen hong) truoc khi lenh dong
+    if (j >= n) break; // chuoi het truoc khi lenh dong
+    if (bad(j)) return NODATA;
     const k = j - t;
     if (k <= 2) { if (close[j] < stop) early = true; continue; }
-    if (early) { sells.push({ w: 1 - sold, px: close[j], idx: j }); sold = 1; break; }
-    if (k === MAX_HOLD) { sells.push({ w: 1 - sold, px: close[j], idx: j }); sold = 1; break; }
+    if (early || k === MAX_HOLD) {
+      const f = fillAtClose(j);
+      if (f.noData) return NODATA;
+      if (!f.open) sell(1 - sold, f);
+      break;
+    }
     if (close[j] < stop) {
-      if (j + 1 >= n || !fin(open[j + 1])) break;
-      gap = open[j + 1] < stop;
-      sells.push({ w: 1 - sold, px: open[j + 1], idx: j + 1 });
-      sold = 1;
+      const f = fillAtOpen(j + 1, false);
+      if (f.noData) return NODATA;
+      if (!f.open) { gap = f.px < stop; sell(1 - sold, f); }
       break;
     }
     if (half) {
-      if (fin(ma[j]) && close[j] < ma[j]) { sells.push({ w: 1 - sold, px: close[j], idx: j }); sold = 1; break; }
+      if (ma[j] === null || ma[j] === undefined) { if (j >= 9) return NODATA; continue; }
+      if (close[j] < ma[j]) {
+        const f = fillAtClose(j);
+        if (f.noData) return NODATA;
+        if (!f.open) sell(1 - sold, f);
+        break;
+      }
     } else if (close[j] >= buy * 1.1 * (1 - EPS)) {
-      sells.push({ w: 0.5, px: close[j], idx: j });
-      sold = 0.5;
+      const f = fillAtClose(j);
+      if (f.noData) return NODATA;
+      if (f.open) break;
+      sell(0.5, f);
       half = true;
     }
   }
-  if (sold < 1 - EPS) return { ...out, open: true, net: null, w1: null, exitIdx: null, hold: null, gapThroughStop: false };
-  const net = sells.reduce((a, s) => a + s.w * legNet(buy, s.px, fee), 0);
-  const exitIdx = Math.max(...sells.map((s) => s.idx));
-  return { ...out, open: false, net, w1: net > 0, exitIdx, hold: exitIdx - b + 1, gapThroughStop: gap };
+  if (sold < 1 - EPS) return { ...out, open: true, net: null, w1: null, exitIdx: null, hold: null, gapThroughStop: false, floorLocked: movedAny };
+  const net = sells.reduce((a, x) => a + x.w * legNet(buy, x.px, fee), 0);
+  const exitIdx = Math.max(...sells.map((x) => x.idx));
+  return { ...out, open: false, net, w1: net > 0, exitIdx, hold: exitIdx - b + 1, gapThroughStop: gap, floorLocked: movedAny };
 }
 
 // ---------- Tin hieu ----------
@@ -131,19 +182,18 @@ function gateConds(conds) {
     .filter((c) => c.type === 'priceMa' && c.op === 'above' && c.unit === 'D');
 }
 
-// Tra ve [{ t, noRs }]: cac phien tin hieu cua mot ma.
-export function findSignals(stock, marketAt, preset) {
+// Quet cac phien tin hieu cua mot ma: { signals: [{ t, noRs }], noRsBars }.
+// noRsBars = so phien da chay screen() ma phai bo dieu kien rs (rs[t] khong phai so). `minT`: phien dau duoc xet.
+export function scanSignals(stock, marketAt, preset, minT = 0) {
   const base = preset.base;
-  if (!stock.d || !base.exchanges.includes(stock.ex)) return [];
+  const res = { signals: [], noRsBars: 0 };
+  if (!stock.d || !base.exchanges.includes(stock.ex)) return res;
   const d = stock.d;
   const n = d.close.length;
-  const active = preset.conditions.filter((c) => c.on && validateCondition(c) === null);
   const hasRs = preset.conditions.some((c) => c.on && c.type === 'rs');
   const noRsConds = preset.conditions.filter((c) => c.type !== 'rs');
-  const need = Math.max(20, ...active.map(barsNeeded));
   const gates = gateConds(preset.conditions).map((c) => ({ ma: sma(d.close, c.n) }));
-  const out = [];
-  for (let t = need - 1; t < n; t++) {
+  for (let t = Math.max(warmupOf(preset) - 1, minT); t < n; t++) {
     let pass = true;
     for (const g of gates) if (!(fin(g.ma[t]) && d.close[t] > g.ma[t])) { pass = false; break; }
     if (!pass) continue;
@@ -154,9 +204,18 @@ export function findSignals(stock, marketAt, preset) {
       stocks: [{ t: stock.t, ex: stock.ex, d: sliceSeries(d, t + 1), avgrs: useRs ? rv : null }],
       market: marketAt(d.date[t]),
     };
-    if (screen(ds, conds, base).rows.length === 1) out.push({ t, noRs: hasRs && !useRs });
+    if (hasRs && !useRs) res.noRsBars++;
+    if (screen(ds, conds, base).rows.length === 1) res.signals.push({ t, noRs: hasRs && !useRs });
   }
-  return out;
+  return res;
+}
+
+export const findSignals = (stock, marketAt, preset, minT = 0) => scanSignals(stock, marketAt, preset, minT).signals;
+
+// So nen toi thieu truoc khi bo co the cho tin hieu (do dieu kien dai nhat, toi thieu 20 cho GTGD).
+export function warmupOf(preset) {
+  const active = preset.conditions.filter((c) => c.on && validateCondition(c) === null);
+  return Math.max(20, ...active.map(barsNeeded));
 }
 
 // ---------- Thong ke ----------
@@ -199,37 +258,61 @@ export function summarize(trades) {
 
 // ---------- Backtest ----------
 
-const CONTROL_COND = { id: 'control-1', on: true, type: 'priceMa', op: 'above', n: 50, unit: 'D', k: 3 };
-const medianDate = (dates) => {
+// Nhom doi chung: giong dieu kien thi truong va thanh khoan cua bo, chi can gia > MA50 va VN-Index > MA50.
+export const controlPreset = (base) => ({
+  id: 'control',
+  name: 'control',
+  base,
+  conditions: [
+    { id: 'control-1', on: true, type: 'priceMa', op: 'above', n: 50, unit: 'D', k: 3 },
+    { id: 'control-2', on: true, type: 'vnindexMa', op: 'above', n: 50, unit: 'D' },
+  ],
+});
+
+// Phien giua cua cac ngay tin hieu (trung vi tren; chan -> phan tu thu n/2). Cac tin hieu dung ngay nay
+// thuoc NUA SAU (nua dau: ngay < moc; nua sau: ngay >= moc), nen tach luon xac dinh.
+export const medianDate = (dates) => {
   if (!dates.length) return null;
   const s = [...dates].sort();
   return s[s.length >> 1];
 };
 
-// Mo phong moi tin hieu o moi muc phi; tra ve { signals, days, noRsSignals, sims: [{ex,date,byFee}] }.
-function runGroup(stocks, marketAt, preset, fees, ma10Of) {
+// Mo phong moi tin hieu, moi ma chi giu mot vi the: tin hieu nam trong [t, nen thoat cuoi] cua lenh dang mo
+// bi bo va dem la overlap. Lenh khong vao duoc (tran/gap/noData) khong chan tin hieu sau.
+// Tra ve { signals, signalDays, overlap, noRsSignals, noRsBars, sims: [{ex,date,byFee}] }.
+function runGroup(stocks, marketAt, preset, fees, ma10Of, minT = 0) {
   const sims = [];
   let signals = 0;
+  let overlap = 0;
   let noRsSignals = 0;
+  let noRsBars = 0;
   const days = new Set();
   for (const st of stocks) {
-    const sig = findSignals(st, marketAt, preset);
-    if (!sig.length) continue;
+    const scan = scanSignals(st, marketAt, preset, minT);
+    noRsBars += scan.noRsBars;
+    if (!scan.signals.length) continue;
     const ma10 = ma10Of(st);
     const limits = limitsFor(st.ex);
-    for (const s of sig) {
+    let blockedUntil = -1;
+    for (const s of scan.signals) {
       signals++;
       if (s.noRs) noRsSignals++;
       const date = st.d.date[s.t];
       days.add(date);
-      const byFee = fees.map((f) => simulateTrade({ series: st.d, t: s.t, feePct: f, limits, ma10 }));
-      sims.push({ ex: st.ex, date, byFee });
+      if (s.t <= blockedUntil) { overlap++; continue; }
+      const first = simulateTrade({ series: st.d, t: s.t, feePct: fees[0], limits, ma10 });
+      if (first.entered) blockedUntil = first.open ? Infinity : first.exitIdx;
+      const rest = first.entered
+        ? fees.slice(1).map((f) => simulateTrade({ series: st.d, t: s.t, feePct: f, limits, ma10 }))
+        : fees.slice(1).map(() => first);
+      sims.push({ ex: st.ex, date, byFee: [first, ...rest] });
     }
   }
-  return { signals, signalDays: days.size, noRsSignals, sims };
+  return { signals, signalDays: days.size, overlap, noRsSignals, noRsBars, sims };
 }
 
-function describeGroup(g, fees, mainFee, splitDate) {
+// Gom ket qua mot nhom tin hieu da mo phong thanh bao cao (fees[0] la muc phi chinh).
+export function describeSims(g, fees, splitDate) {
   const at = (sel) => g.sims.filter(sel).map((s) => s.byFee[0]).filter((x) => x.entered);
   const entered = at(() => true);
   const skipped = { ceiling: 0, gap: 0, noData: 0 };
@@ -238,14 +321,20 @@ function describeGroup(g, fees, mainFee, splitDate) {
   fees.forEach((f, i) => { byFee[String(f)] = summarize(g.sims.map((s) => s.byFee[i]).filter((x) => x.entered)); });
   const byExchange = {};
   for (const ex of [...new Set(g.sims.map((s) => s.ex))].sort()) byExchange[ex] = summarize(at((s) => s.ex === ex));
-  const main = byFee[String(mainFee)];
-  const rep = {
+  const main = byFee[String(fees[0])];
+  const warnings = [];
+  if (main.n < 30) warnings.push('mẫu nhỏ, chưa kết luận được');
+  if (entered.length > 0 && main.open / entered.length > 0.1) warnings.push('lệnh còn mở ở cuối dữ liệu bị loại khỏi thống kê');
+  return {
     signals: g.signals,
     signalDays: g.signalDays,
+    overlap: g.overlap,
     entered: entered.length,
     skipped,
     closed: main.n,
     open: main.open,
+    openTrades: main.open,
+    floorLocked: entered.filter((x) => x.floorLocked).length,
     main,
     byFee,
     byExchange,
@@ -254,9 +343,8 @@ function describeGroup(g, fees, mainFee, splitDate) {
       first: summarize(at((s) => splitDate !== null && s.date < splitDate)),
       second: summarize(at((s) => splitDate !== null && s.date >= splitDate)),
     },
-    warnings: main.n < 30 ? ['mẫu nhỏ, chưa kết luận được'] : [],
+    warnings,
   };
-  return rep;
 }
 
 export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0.8] }) {
@@ -266,29 +354,31 @@ export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0
   const ma10Cache = new WeakMap();
   const ma10Of = (st) => {
     let m = ma10Cache.get(st);
-    if (!m) { m = sma(st.d.close, 10); ma10Cache.set(st, m); }
+    if (!m) { m = sma10Safe(st.d.close); ma10Cache.set(st, m); }
     return m;
   };
 
-  const controlCache = new Map(); // theo base: nhom doi chung giong nhau giua cac bo cung base
+  const controlCache = new Map(); // theo (base, khoi dong): giong nhau giua cac bo cung base va cung do dai khoi dong
   const out = {};
   let noRs = false;
   let usesVn = false;
   for (const preset of presets) {
     if (preset.conditions.some((c) => c.on && c.type === 'vnindexMa')) usesVn = true;
     const g = runGroup(stocks, marketAt, preset, fees, ma10Of);
-    const key = JSON.stringify(preset.base);
+    const minT = warmupOf(preset) - 1; // nhom doi chung chi xet tu phien bo co the cho tin hieu
+    const key = `${JSON.stringify(preset.base)}|${minT}`;
     let cg = controlCache.get(key);
     if (!cg) {
-      cg = runGroup(stocks, marketAt, { id: 'control', name: 'control', base: preset.base, conditions: [CONTROL_COND] }, fees, ma10Of);
+      cg = runGroup(stocks, marketAt, controlPreset(preset.base), fees, ma10Of, minT);
       controlCache.set(key, cg);
     }
     const split = medianDate(g.sims.map((s) => s.date)) ?? medianDate(cg.sims.map((s) => s.date));
-    const desc = describeGroup(g, fees, feePct, split);
+    const desc = describeSims(g, fees, split);
     desc.name = preset.name;
     desc.noRsSignals = g.noRsSignals;
-    desc.control = describeGroup(cg, fees, feePct, split);
-    if (g.noRsSignals > 0) noRs = true;
+    desc.noRsBars = g.noRsBars;
+    if (g.noRsBars > 0) { noRs = true; desc.warnings.push('chưa tính RS'); }
+    desc.control = describeSims(cg, fees, split);
     out[preset.id] = desc;
   }
 
@@ -304,6 +394,7 @@ export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0
     'chỉ có mã còn niêm yết hiện nay, nên kết quả đẹp hơn thực tế (thiếu mã đã huỷ niêm yết)',
     'giai đoạn 3 năm có thể chỉ gồm một hai trạng thái thị trường',
     'các lệnh cùng ngày tương quan với nhau, không phải các mẫu độc lập',
+    'chưa giới hạn số mã nắm cùng lúc',
   ];
   if (noRs) warnings.unshift('chưa tính RS');
   if (usesVn && !hist?.market?.vnindex) warnings.push('thiếu dữ liệu VN-Index nên bộ có điều kiện VN-Index không có tín hiệu');
