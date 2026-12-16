@@ -1,0 +1,306 @@
+// Filter page: loads the encrypted package (loader), screens it in the browser and renders. Never calls TCBS.
+import { PRESETS, DEFAULT_BASE, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
+import { screen, evalCondition } from '../screener/evaluate.js';
+import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
+import { divYield } from '../shared/fund.js';
+import { createLoader } from './loader.js';
+import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
+import { EXCHANGES, parseState, serializeState } from './persist.js';
+import {
+  h, parseNum, TYPE_LABELS, condRow, setRowError, describeCondition, renderTable, renderDetail, renderMarket,
+} from './view.js';
+
+const STORE_KEY = 'tcbs-screener:v1'; // same key as phase 2b: saved filters keep working
+const THEME_KEY = 'tcbs-screener:theme';
+const FRESHNESS_TICK_MS = 60000;
+const DEBOUNCE_MS = 150;
+const $ = (id) => document.getElementById(id);
+
+// ---------- state ----------
+const state = { base: structuredClone(DEFAULT_BASE), conditions: structuredClone(PRESETS[0].conditions) };
+const loader = createLoader({});
+let dataset = null;
+let manifest = null;
+let haveWM = false; // the loaded dataset carries weekly/monthly series
+let loading = false;
+let sort = { key: 'rs', dir: 'desc' };
+let selected = null;
+let lastRows = [];
+
+function loadState() {
+  try { Object.assign(state, parseState(JSON.parse(localStorage.getItem(STORE_KEY)))); } catch { Object.assign(state, parseState(null)); }
+}
+function saveState() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(serializeState(state))); } catch { /* private mode */ }
+}
+
+// ---------- messages ----------
+function showError(text) { const e = $('error'); e.textContent = text; e.hidden = false; }
+function hideError() { $('error').hidden = true; $('error').textContent = ''; }
+function showMsg(text) { const m = $('msg'); m.textContent = text ?? ''; m.hidden = !text; }
+
+// ---------- lock ----------
+function showLock(text) {
+  $('lock').hidden = false;
+  if (text) $('lock-text').textContent = text;
+}
+function hideLock() { $('lock').hidden = true; $('lock-err').hidden = true; $('pass').value = ''; }
+
+// ---------- load ----------
+const needWM = () => unitsNeeded(state.conditions).some((u) => u === 'W' || u === 'M');
+const baseValid = () => Number.isFinite(state.base.minValueBn) && state.base.minValueBn >= 0 && state.base.exchanges.length > 0;
+
+async function doLoad() {
+  if (loading) return;
+  loading = true;
+  $('btn-reload').disabled = true;
+  hideError();
+  showMsg('Đang tải dữ liệu…');
+  const wm = needWM();
+  try {
+    const r = await loader.load({ needWM: wm });
+    if (r.status === 'locked') {
+      showMsg(null);
+      $('btn-forget').hidden = !(await loader.hasKey());
+      showLock(statusCopy('locked'));
+    } else {
+      if (r.dataset) { dataset = r.dataset; manifest = r.manifest; haveWM = r.dataset.hasWM === true; }
+      else if (r.manifest) manifest = r.manifest;
+      showMsg(statusCopy(r.status));
+      hideLock();
+      $('btn-forget').hidden = false;
+    }
+  } catch (err) {
+    showMsg(null);
+    showError(`Không tải được dữ liệu (${err?.code || 'lỗi'}) — thử lại sau.`);
+  } finally {
+    loading = false;
+    $('btn-reload').disabled = false;
+    render();
+  }
+}
+
+async function unlock(ev) {
+  ev.preventDefault();
+  const pass = $('pass').value;
+  if (!pass.trim()) return;
+  const btn = $('btn-unlock');
+  btn.disabled = true;
+  btn.textContent = 'Đang mở khoá…';
+  try {
+    const ok = await loader.unlock(pass);
+    if (!ok) { const e = $('lock-err'); e.textContent = 'Sai mật khẩu — dữ liệu đã lưu trên máy vẫn giữ nguyên.'; e.hidden = false; return; }
+    hideLock();
+    await doLoad();
+  } catch (err) {
+    const e = $('lock-err');
+    e.textContent = err?.code === 'no_package' ? statusCopy('empty') : `Không mở khoá được (${err?.code || 'lỗi'}).`;
+    e.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Mở khoá';
+  }
+}
+
+async function forget() {
+  await loader.forget();
+  dataset = null; manifest = null; haveWM = false; selected = null;
+  $('btn-forget').hidden = true;
+  showMsg(null);
+  showLock('Đã quên mật khẩu trên máy này. Nhập lại để dùng tiếp.');
+  render();
+}
+
+// Whether an edit needs a (cheap, cached) reload: weekly/monthly series were not asked for yet.
+const needsLoad = () => Boolean(dataset) && baseValid() && needWM() && !haveWM;
+function afterEdit() {
+  saveState();
+  if (needsLoad()) doLoad(); else render();
+}
+let timer = null; // condition inputs
+let minValueTimer = null; // GTGD input, separate so typing in one never cancels the other
+function afterTyping() { clearTimeout(timer); timer = setTimeout(afterEdit, DEBOUNCE_MS); }
+
+// ---------- rendering ----------
+function validation() {
+  const invalid = [];
+  for (const c of state.conditions) if (c.on) { const m = validateCondition(c); if (m) invalid.push({ id: c.id, msg: m }); }
+  const ok = Number.isFinite(state.base.minValueBn) && state.base.minValueBn >= 0;
+  return { invalid, baseMsg: ok ? null : 'Ngưỡng GTGD không hợp lệ' };
+}
+
+function sorted(rows) {
+  const { key, dir } = sort;
+  const m = dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const x = a[key]; const y = b[key];
+    const xn = x == null; const yn = y == null;
+    if (xn || yn) return xn === yn ? 0 : xn ? 1 : -1; // empty values last either way
+    return (typeof x === 'string' ? x.localeCompare(y) : x - y) * m;
+  });
+}
+
+function renderFreshness() {
+  const now = Date.now();
+  const el = $('freshness');
+  el.textContent = freshnessLabel(manifest);
+  const stale = isStale(manifest, now);
+  el.classList.toggle('stale', stale);
+  $('stale').hidden = !stale;
+  renderMarket($('market'), dataset?.market?.close != null ? dataset.market : null);
+  const note = unitsNeeded(state.conditions).includes('F') || !dataset ? fundNote(manifest, now) : null;
+  $('fund-note').hidden = !note;
+  $('fund-note').textContent = note ?? '';
+}
+
+// Units (ngày/tuần/tháng) that some in-scope stock still lacks.
+function missingUnitNames() {
+  const need = unitsNeeded(state.conditions);
+  const inScope = dataset.stocks.filter((s) => state.base.exchanges.includes(s.ex));
+  const names = [];
+  if (inScope.some((s) => !s.d)) names.push('ngày');
+  if (need.includes('F') && inScope.some((s) => s.d && !s.f)) names.push('chỉ số cơ bản');
+  if (need.includes('W') && inScope.some((s) => s.d && !s.w)) names.push('tuần');
+  if (need.includes('M') && inScope.some((s) => s.d && !s.m)) names.push('tháng');
+  return names;
+}
+
+function renderNotes(res) {
+  const notes = [];
+  if (res && res.missing > 0) notes.push(`${res.missing} mã bị loại vì thiếu dữ liệu`);
+  if (res && res.notLoaded > 0) {
+    const names = missingUnitNames();
+    notes.push(`${res.notLoaded} mã chưa có dữ liệu ${names.join('/') || 'ngày'} trong gói này`);
+  }
+  if (dataset && dataset.loaded < dataset.universe) notes.push(`Gói dữ liệu mới có ${dataset.loaded}/${dataset.universe} mã — kết quả chưa đủ`);
+  $('notes').replaceChildren(...notes.map((n) => h('p', null, n)));
+}
+
+const showFund = () => unitsNeeded(state.conditions).includes('F');
+
+function render() {
+  const { invalid, baseMsg } = validation();
+  // inline validation never depends on the data
+  document.querySelectorAll('.cond').forEach((el) => setRowError(el, invalid.find((i) => i.id === el.dataset.id)?.msg));
+  const be = $('base-err');
+  const noEx = state.base.exchanges.length === 0;
+  be.hidden = !(baseMsg || noEx);
+  be.textContent = baseMsg || (noEx ? 'Chọn ít nhất một sàn' : '');
+  $('min-value').classList.toggle('bad', Boolean(baseMsg));
+  $('invalid-msg').hidden = invalid.length === 0 && !baseMsg;
+
+  renderFreshness();
+  let res = null;
+  if (dataset) {
+    res = screen(dataset, state.conditions, state.base);
+    lastRows = res.rows;
+    $('count').textContent = `${res.rows.length} mã`;
+  } else {
+    lastRows = [];
+    $('count').textContent = '';
+  }
+  const maLabel = lastRows[0]?.maLabel || 'MA50';
+  renderTable($('tbl'), sorted(lastRows), sort, maLabel, (k) => {
+    sort = { key: k, dir: sort.key === k ? (sort.dir === 'asc' ? 'desc' : 'asc') : (k === 't' || k === 'ex' ? 'asc' : 'desc') };
+    render();
+  }, pick, { fund: showFund() });
+  renderNotes(res);
+  renderSelected();
+}
+
+// ---------- detail ----------
+const last = (a) => a[a.length - 1];
+function pick(t) { selected = t; renderSelected(); if (!$('detail').hidden) $('detail').focus(); }
+function closeDetail() {
+  const t = selected;
+  selected = null;
+  $('detail').hidden = true;
+  // Rows may have been re-rendered since the panel opened: find the ticker button again.
+  if (t) document.querySelector(`tr[data-t="${CSS.escape(t)}"] .tk button`)?.focus();
+}
+function renderSelected() {
+  const el = $('detail');
+  const stock = selected && dataset ? dataset.stocks.find((s) => s.t === selected) : null;
+  if (!stock || !stock.d) { el.hidden = true; return; }
+  const d = stock.d;
+  const bars = Math.min(250, d.close.length);
+  const ma = {};
+  for (const n of [20, 50, 150, 200]) ma[n] = last(sma(d.close, n));
+  const ctx = { market: dataset.market, session: dataset.session?.date };
+  const checks = state.conditions.filter((c) => c.on && !validateCondition(c)).map((c) => {
+    const r = evalCondition(c, stock, ctx);
+    return { text: describeCondition(c), state: r.missing ? 'miss' : r.pass ? 'pass' : 'fail' };
+  });
+  const fund = showFund() && stock.f
+    ? { f: { ...stock.f, divYield: divYield(stock.f.div, last(d.close), ctx.session) }, mc: stock.mc } : null;
+  renderDetail(el, {
+    ...(fund ? { fund } : {}),
+    t: stock.t, ex: stock.ex, close: last(d.close), ma, rsi: last(rsiWilder(d.close, 14)),
+    hi52: highest(d.high, bars), lo52: lowest(d.low, bars), bars, checks,
+    ...(stock.m && stock.m.high.length > 0
+      ? { allHi: highest(stock.m.high, stock.m.high.length), allLo: lowest(stock.m.low, stock.m.low.length) } : {}),
+  }, closeDetail);
+}
+
+// ---------- conditions editor ----------
+const handlers = {
+  change(c, structural) {
+    if (structural) {
+      const old = document.querySelector(`.cond[data-id="${CSS.escape(c.id)}"]`);
+      old?.replaceWith(condRow(c, handlers));
+      render(); // re-applies inline errors to the new row
+    }
+    afterTyping();
+  },
+  toggle() { afterEdit(); },
+  remove(c) { state.conditions = state.conditions.filter((x) => x !== c); renderConds(); afterEdit(); },
+};
+function renderConds() { $('conds').replaceChildren(...state.conditions.map((c) => condRow(c, handlers))); }
+
+function buildStaticUi() {
+  for (const p of PRESETS) {
+    $('presets').append(h('button', {
+      class: 'btn preset', type: 'button',
+      onclick: () => { state.conditions = structuredClone(p.conditions); renderConds(); afterEdit(); },
+    }, p.name));
+  }
+  for (const [type, label] of Object.entries(TYPE_LABELS)) $('add-type').append(h('option', { value: type }, label));
+  $('btn-add').addEventListener('click', () => {
+    state.conditions.push(newCondition($('add-type').value));
+    renderConds(); afterEdit();
+  });
+  document.querySelectorAll('[data-ex]').forEach((cb) => {
+    cb.checked = state.base.exchanges.includes(cb.dataset.ex);
+    cb.addEventListener('change', () => {
+      state.base.exchanges = EXCHANGES.filter((e) => document.querySelector(`[data-ex="${e}"]`).checked);
+      afterEdit();
+    });
+  });
+  const mv = $('min-value');
+  mv.value = String(state.base.minValueBn).replace('.', ',');
+  mv.addEventListener('input', () => { state.base.minValueBn = parseNum(mv.value); clearTimeout(minValueTimer); minValueTimer = setTimeout(() => { saveState(); render(); }, DEBOUNCE_MS); });
+  mv.addEventListener('change', () => { state.base.minValueBn = parseNum(mv.value); clearTimeout(minValueTimer); afterEdit(); });
+  $('btn-reload').addEventListener('click', async () => {
+    if (!(await loader.hasKey())) { showLock(); return; }
+    doLoad();
+  });
+  $('btn-forget').addEventListener('click', forget);
+  $('lock-form').addEventListener('submit', unlock);
+  const setTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ } };
+  try { const t = localStorage.getItem(THEME_KEY); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch { /* ignore */ }
+  $('btn-theme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+}
+
+// ---------- startup ----------
+async function main() {
+  loadState();
+  buildStaticUi();
+  renderConds();
+  render();
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('detail').hidden) closeDetail(); });
+  // The label compares the loaded session with the clock; it never loads anything.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') renderFreshness(); });
+  setInterval(renderFreshness, FRESHNESS_TICK_MS);
+  if (await loader.hasKey()) { $('btn-forget').hidden = false; await doLoad(); } else showLock();
+}
+main();

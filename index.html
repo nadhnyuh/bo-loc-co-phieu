@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bộ lọc cổ phiếu</title>
+<meta name="description" content="Bộ lọc cổ phiếu Việt Nam chạy trên điện thoại: tải gói dữ liệu đã mã hoá do GitHub Actions quét mỗi ngày, giải mã và lọc ngay trong trình duyệt.">
+<style>
+:root{
+  --bg:#f1f3f2;--panel:#fff;--ink:#16211f;--muted:#566360;--line:#d3dad8;--accent:#0f766e;
+  --band:#1f2a37;--band-ink:#fff;--err:#b00020;--field:#fff;--hover:#f1f5f4;--ok:#0a7a43;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --display:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+:root[data-theme="dark"]{
+  --bg:#0e1514;--panel:#16211f;--ink:#e6ecea;--muted:#9fb0ac;--line:#2a3a37;--accent:#2dd4bf;
+  --band:#1f2a37;--band-ink:#fff;--err:#ff8a98;--field:#0f1917;--hover:#1d2c29;--ok:#4cd694;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.45 var(--font)}
+button,input,select{font:inherit;color:inherit}
+.band{background:var(--band);color:var(--band-ink);padding:16px 16px 14px}
+.band-in{max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.band h1{margin:0;font:700 24px/1.2 var(--display);letter-spacing:-.01em;flex:1 1 220px}
+#freshness{flex:1 1 100%;margin:0;font-size:13px;opacity:.88}
+#freshness.stale{color:#ffd166;opacity:1;font-weight:700}
+#market{flex:1 1 100%;margin:0;font-size:13px;font-weight:700}
+#market.good{color:#7ee2a8}#market.warn{color:#ffd166}#market.bad{color:#ff9aa8}
+#detail:focus{outline:none}
+#cache-note{flex:1 1 100%;margin:0;font-size:12px;opacity:.8}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+main{max-width:1100px;margin:0 auto;padding:14px 12px 120px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.btn{min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;font-weight:500}
+.btn:hover:not(:disabled){background:var(--hover)}
+.btn:disabled{opacity:.5;cursor:default}
+.band .btn{background:transparent;color:var(--band-ink);border-color:rgba(255,255,255,.45)}
+.band .btn:hover:not(:disabled){background:rgba(255,255,255,.14)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+:root[data-theme="dark"] .btn.primary{color:#04201c}
+.btn.primary:hover:not(:disabled){background:var(--accent);filter:brightness(1.08)}
+.btn.preset{font-weight:700}
+label.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);margin:0}
+input[type=text],input[type=number],select{min-height:44px;padding:0 10px;font-size:16px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink)}
+input[type=text],input[type=number]{width:6.5em}
+input.bad{border-color:var(--err);box-shadow:0 0 0 1px var(--err)}
+.sec-title{margin:0 0 8px;font:700 13px/1 var(--display);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.cond{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:2px 0;border-top:1px solid var(--line)}
+.cond:first-child{border-top:0}
+.cond.off .fields{opacity:.45}
+.cond .name{font-weight:700;flex:0 0 250px}
+.cond .del{margin-left:auto}
+.fields{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;flex:1 1 300px}
+.fields label{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:14px}
+.cond .err,.field-err{color:var(--err);font-size:14px;flex:1 1 100%;margin:0}
+.add{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.pbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:8px}
+.pbar>i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
+#progress-text{margin:0;font-weight:500}
+.banner{border:1px solid var(--accent);border-radius:8px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--panel)}
+.banner p{margin:0;flex:1 1 220px}
+#error{border:1px solid var(--err);color:var(--err);border-radius:8px;padding:10px 12px;background:var(--panel);font-weight:500}
+.notes p{margin:2px 0;color:var(--muted);font-size:14px}
+.res-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px;margin-bottom:8px}
+#count{font:700 22px/1 var(--display);color:var(--accent)}
+#invalid-msg{color:var(--err);font-weight:700;margin:0}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+th{font:700 13px/1.2 var(--display);color:var(--muted);background:var(--hover);padding:0}
+th button{width:100%;min-height:44px;padding:0 10px;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;text-align:inherit}
+th[aria-sort="ascending"] button::after{content:" ▲";color:var(--accent)}
+th[aria-sort="descending"] button::after{content:" ▼";color:var(--accent)}
+tbody tr:hover{background:var(--hover)}
+td.tk button{border:0;background:transparent;padding:0 4px;min-height:32px;font-weight:700;color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
+@media (pointer:coarse){td.tk button{min-height:44px}}
+.up{color:var(--ok)}.down{color:var(--err)}
+.cond .note{color:var(--muted);font-size:13px;flex:1 1 100%;margin:0}
+.fund-h{font-size:15px;margin:12px 0 4px}
+.foot{margin:8px 0 0;color:var(--muted);font-size:13px}
+#detail{position:fixed;left:0;right:0;bottom:0;max-height:70vh;overflow:auto;background:var(--panel);border-top:3px solid var(--accent);box-shadow:0 -6px 24px rgba(0,0,0,.25);padding:12px 14px 16px;z-index:5}
+#detail .in{max-width:760px;margin:0 auto}
+#detail h2{margin:0;font:700 20px/1.2 var(--display)}
+.dhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px;margin:10px 0}
+.kv div{border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.kv b{display:block;font-size:12px;color:var(--muted);font-weight:500}
+.checks{list-style:none;margin:0;padding:0}
+.checks li{padding:4px 0;border-top:1px solid var(--line)}
+.pass{color:var(--accent);font-weight:700}.fail{color:var(--err);font-weight:700}.miss{color:var(--muted);font-weight:700}
+[hidden]{display:none!important}
+@media (max-width:520px){
+  .band h1{font-size:21px}
+  .btn{padding:0 12px}
+  .cond .name{flex:1 1 0;order:1}
+  .cond .del{order:2;margin-left:0}
+  .fields{order:3;flex:1 1 100%}
+  .cond .err{order:4}
+  .cond{padding:6px 0}
+  th,td{padding-left:8px;padding-right:8px}
+}
+
+.warnbar{background:#ffd166;color:#3b2f00;border-radius:8px;padding:10px 12px;font-weight:500;margin:0}
+.warnbar a{color:#3b2f00;font-weight:700}
+.msg{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.lock{display:flex;flex-direction:column;gap:8px}
+.lock p{margin:0}
+.lock .row input{flex:1 1 220px;width:auto}
+.fund-note{color:var(--muted);font-size:13px;margin:0}
+footer{max-width:1100px;margin:0 auto;padding:0 12px 24px;color:var(--muted);font-size:13px}
+.tabs{display:flex;gap:8px}
+.tabs .btn[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+:root[data-theme="dark"] .tabs .btn[aria-selected="true"]{color:#04201c}
+</style>
+</head>
+<body>
+<header class="band"><div class="band-in">
+  <h1>Bộ lọc cổ phiếu</h1>
+  <div class="actions">
+    <button class="btn" id="btn-reload" type="button">Tải dữ liệu mới</button>
+    <button class="btn" id="btn-forget" type="button" hidden>Quên mật khẩu trên máy này</button>
+    <button class="btn" id="btn-theme" type="button" aria-label="Đổi giao diện sáng hoặc tối">Sáng/Tối</button>
+  </div>
+  <p id="freshness"></p>
+  <p id="market" hidden></p>
+</div></header>
+<main>
+  <section class="panel lock" id="lock" aria-label="Mật khẩu dữ liệu" hidden>
+    <h2 class="sec-title">Mật khẩu dữ liệu</h2>
+    <p id="lock-text">Nhập mật khẩu dữ liệu một lần; máy này sẽ nhớ khoá giải mã (không lưu mật khẩu).</p>
+    <form class="row" id="lock-form">
+      <input type="password" id="pass" autocomplete="current-password" aria-label="Mật khẩu dữ liệu" placeholder="Mật khẩu">
+      <button class="btn primary" id="btn-unlock" type="submit">Mở khoá</button>
+    </form>
+    <p class="field-err" id="lock-err" hidden></p>
+  </section>
+  <p class="warnbar" id="stale" hidden>Dữ liệu chậm hơn 1 ngày làm việc — <a href="https://github.com/nadhnyuh/bo-loc-co-phieu/actions" target="_blank" rel="noopener">xem các lượt chạy trên GitHub Actions</a>.</p>
+  <section class="panel" aria-label="Phạm vi lọc">
+    <h2 class="sec-title">Phạm vi</h2>
+    <div class="row" id="base-row">
+      <label class="chk"><input type="checkbox" data-ex="HOSE"> HOSE</label>
+      <label class="chk"><input type="checkbox" data-ex="HNX"> HNX</label>
+      <label class="chk"><input type="checkbox" data-ex="UPCOM"> UPCOM</label>
+      <label class="chk">GTGD TB20 ≥ <input type="text" inputmode="decimal" id="min-value" aria-label="GTGD TB20 tối thiểu (tỷ đồng)"> tỷ</label>
+    </div>
+    <p class="field-err" id="base-err" hidden></p>
+  </section>
+  <section class="panel" aria-label="Điều kiện lọc">
+    <h2 class="sec-title">Mẫu có sẵn</h2>
+    <div class="row" id="presets"></div>
+    <h2 class="sec-title" style="margin-top:14px">Điều kiện (tất cả phải đúng)</h2>
+    <div id="conds"></div>
+    <div class="add">
+      <select id="add-type" aria-label="Loại điều kiện"></select>
+      <button class="btn" id="btn-add" type="button">+ Thêm điều kiện</button>
+    </div>
+  </section>
+  <section id="status" aria-live="polite">
+    <p id="error" role="alert" hidden></p>
+    <p class="msg" id="msg" hidden></p>
+    <p class="fund-note" id="fund-note" hidden></p>
+    <div class="notes" id="notes"></div>
+  </section>
+  <section class="panel" aria-label="Kết quả">
+    <div class="res-head">
+      <span id="count"></span>
+      <p id="invalid-msg" hidden>Sửa điều kiện lỗi để xem kết quả</p>
+    </div>
+    <div class="scroll"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+    <p class="foot">RS = chỉ số sức mạnh giá (0–98) lấy từ dữ liệu thị trường công khai</p>
+  </section>
+</main>
+<aside id="detail" role="dialog" aria-label="Chi tiết mã" tabindex="-1" hidden></aside>
+<footer>
+  <p>Đây là công cụ cá nhân, không phải sản phẩm của TCBS và không liên kết với TCBS. Dữ liệu lấy từ nguồn công khai, có thể chậm hoặc sai; không phải khuyến nghị đầu tư.</p>
+</footer>
+<script type="module" src="./src/ui/main.js"></script>
+</body>
+</html>

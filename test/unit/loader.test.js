@@ -1,0 +1,275 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createLoader, DATA_BASE, marketOf } from '../../src/ui/loader.js';
+import { fakeIndexedDB } from '../helpers/fake-idb.js';
+import { deriveKey, encryptJson, makeCheck, newSalt } from '../../src/shared/crypto.js';
+import { packStocks } from '../../src/shared/pack.js';
+import { screen } from '../../src/screener/evaluate.js';
+import { PRESETS } from '../../src/screener/model.js';
+
+const ITER = 1000;
+const PASS = 'mat khau thu nghiem';
+const SESSION = '2026-12-16';
+
+// Synthetic series: 260 bars, gently rising, so MA conditions are decidable.
+function series(seed, n = 260) {
+  const date = []; const open = []; const high = []; const low = []; const close = []; const volume = [];
+  const t0 = Date.UTC(2025, 0, 1);
+  for (let i = 0; i < n; i++) {
+    const c = 10000 + seed * 100 + i * 20 + (i % 7) * 15;
+    date.push(new Date(t0 + i * 86400000).toISOString().slice(0, 10));
+    open.push(c - 10); high.push(c + 30); low.push(c - 30); close.push(c); volume.push(1e6 + i * 1000);
+  }
+  return { date, open, high, low, close, volume };
+}
+const mk = (t, ex, seed) => ({ t, ex, avgrs: 60 + seed, mc: 5e12, d: series(seed), w: series(seed, 120), m: series(seed, 60) });
+const STOCKS = [mk('AAA', 'HOSE', 1), mk('BBB', 'HNX', 2), mk('CCC', 'HOSE', 3)];
+const VN = series(9);
+const FUND = { AAA: { pe: 10, roe: 20, at: 1 }, BBB: { pe: 30, roe: 5, at: 1 }, CCC: { pe: 12, roe: 18, at: 1 } };
+
+async function build({ scannedAt = 1000, fundAt = 900, stats = null } = {}) {
+  const salt = newSalt();
+  const key = await deriveKey(PASS, salt, ITER);
+  const files = {
+    d: await encryptJson(key, packStocks(STOCKS, ['d'], { vnindex: VN })),
+    wm: await encryptJson(key, packStocks(STOCKS, ['w', 'm'])),
+    f: await encryptJson(key, FUND),
+  };
+  if (stats) files.stats = await encryptJson(key, stats);
+  const manifest = {
+    v: 1, kdf: { salt, iter: ITER }, check: await makeCheck(key),
+    session: SESSION, closed: true, scannedAt, universe: 3, loaded: 3, fundAt,
+    files: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, { bytes: v.length }])),
+  };
+  if (stats) manifest.statsAt = 777;
+  return { manifest, files, key };
+}
+
+// Fake network keyed by file name. opts.stale[name] = number of times the first answers return `staleBytes`.
+function fakeFetch(pkg, { stale = {}, offline = false } = {}) {
+  const calls = [];
+  const left = { ...stale };
+  const impl = async (url) => {
+    calls.push(url);
+    if (offline) throw new TypeError('network down');
+    const name = url.slice(DATA_BASE.length).split('?')[0];
+    if (name === 'manifest.json') return new Response(JSON.stringify(pkg.manifest));
+    const key = name.replace('.bin', '');
+    if (!pkg.files[key]) return new Response('nope', { status: 404 });
+    if (left[key] > 0) { left[key]--; return new Response(pkg.files[key].slice(0, pkg.files[key].length - 3)); }
+    return new Response(pkg.files[key]);
+  };
+  return { impl, calls };
+}
+const bins = (calls) => calls.filter((u) => u.includes('.bin')).map((u) => u.slice(DATA_BASE.length).split('?')[0]);
+
+test('DATA_BASE is the raw data branch', () => {
+  assert.equal(DATA_BASE, 'https://raw.githubusercontent.com/nadhnyuh/bo-loc-co-phieu/data/');
+});
+
+test('unlock: wrong passphrase -> false and nothing is stored; right one -> true', async () => {
+  const pkg = await build();
+  const { impl } = fakeFetch(pkg);
+  const { indexedDB, data } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: impl, idb: indexedDB });
+  assert.equal(await loader.hasKey(), false);
+  assert.equal(await loader.unlock('sai mat khau'), false);
+  assert.equal(await loader.hasKey(), false);
+  assert.equal(data.size, 0);
+  assert.equal(await loader.unlock(`  ${PASS}  `), true); // trim like the scanner
+  assert.equal(await loader.hasKey(), true);
+});
+
+test('stored key is a non-extractable CryptoKey, never the passphrase', async () => {
+  const pkg = await build();
+  const { impl } = fakeFetch(pkg);
+  const { indexedDB, data } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: impl, idb: indexedDB });
+  await loader.unlock(PASS);
+  const rec = data.get('key');
+  assert.equal(rec.key.extractable, false);
+  assert.equal(rec.key.type, 'secret');
+  assert.ok(!JSON.stringify([...data.entries()].map(([k, v]) => [k, v && v.salt])).includes(PASS));
+  await assert.rejects(() => crypto.subtle.exportKey('raw', rec.key));
+});
+
+test('wrong passphrase keeps the data already stored', async () => {
+  const pkg = await build();
+  const { impl } = fakeFetch(pkg);
+  const { indexedDB, data } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: impl, idb: indexedDB });
+  await loader.unlock(PASS);
+  await loader.load({ needWM: false });
+  const before = [...data.keys()].sort();
+  assert.equal(await loader.unlock('khong dung'), false);
+  assert.deepEqual([...data.keys()].sort(), before);
+  assert.equal(await loader.hasKey(), true);
+});
+
+test('load: needWM false never requests wm.bin; manifest is fetched with a cache buster', async () => {
+  const pkg = await build();
+  const { impl, calls } = fakeFetch(pkg);
+  const { indexedDB } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: impl, idb: indexedDB, now: () => 123456 });
+  await loader.unlock(PASS);
+  calls.length = 0;
+  const r = await loader.load({ needWM: false });
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(bins(calls).sort(), ['d.bin', 'f.bin']);
+  assert.ok(calls[0].startsWith(`${DATA_BASE}manifest.json?t=123456`));
+  assert.equal(r.dataset.stocks[0].w, undefined);
+  const r2 = await loader.load({ needWM: true });
+  assert.ok(bins(calls).includes('wm.bin'));
+  assert.equal(r2.dataset.stocks[0].w.close.length, 120);
+});
+
+test('load: second load re-uses cached files whose stamp and size are unchanged', async () => {
+  const pkg = await build();
+  const { impl, calls } = fakeFetch(pkg);
+  const { indexedDB } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: impl, idb: indexedDB });
+  await loader.unlock(PASS);
+  await loader.load({ needWM: true });
+  calls.length = 0;
+  const r = await loader.load({ needWM: true });
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(bins(calls), []);
+  assert.equal(r.dataset.stocks.length, 3);
+});
+
+test('byte count off once, right on the retry (fresh cache buster) -> ok', async () => {
+  const pkg = await build();
+  const { impl, calls } = fakeFetch(pkg, { stale: { d: 1 } });
+  const { indexedDB } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: impl, idb: indexedDB });
+  await loader.unlock(PASS);
+  const r = await loader.load({ needWM: false });
+  assert.equal(r.status, 'ok');
+  const dCalls = calls.filter((u) => u.includes('/d.bin'));
+  assert.equal(dCalls.length, 2);
+  assert.notEqual(dCalls[0], dCalls[1]);
+});
+
+test('byte count off twice -> status updating, previous data kept and returned', async () => {
+  const old = await build({ scannedAt: 1000 });
+  const { indexedDB } = fakeIndexedDB();
+  const l1 = createLoader({ fetchImpl: fakeFetch(old).impl, idb: indexedDB });
+  await l1.unlock(PASS);
+  const first = await l1.load({ needWM: false });
+  assert.equal(first.status, 'ok');
+  // New manifest, but d.bin keeps coming back with the old size.
+  const next = { manifest: { ...old.manifest, scannedAt: 2000, files: { ...old.manifest.files, d: { bytes: old.manifest.files.d.bytes + 50 } } }, files: old.files };
+  const l2 = createLoader({ fetchImpl: fakeFetch(next).impl, idb: indexedDB });
+  const r = await l2.load({ needWM: false });
+  assert.equal(r.status, 'updating');
+  assert.equal(r.dataset.stocks.length, 3);
+  assert.equal(r.manifest.scannedAt, 1000);
+  // and nothing was thrown away: a later good manifest still loads
+  const l3 = createLoader({ fetchImpl: fakeFetch(old).impl, idb: indexedDB });
+  assert.equal((await l3.load({ needWM: false })).status, 'ok');
+});
+
+test('updating with nothing cached -> dataset null', async () => {
+  const old = await build();
+  const bad = { manifest: { ...old.manifest, files: { ...old.manifest.files, d: { bytes: 1 } } }, files: old.files };
+  const { indexedDB } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: fakeFetch(bad).impl, idb: indexedDB });
+  await loader.unlock(PASS);
+  const r = await loader.load({ needWM: false });
+  assert.equal(r.status, 'updating');
+  assert.equal(r.dataset, null);
+});
+
+test('offline: cached data is returned with status offline', async () => {
+  const pkg = await build();
+  const { indexedDB } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: fakeFetch(pkg).impl, idb: indexedDB });
+  await loader.unlock(PASS);
+  await loader.load({ needWM: false });
+  const off = createLoader({ fetchImpl: fakeFetch(pkg, { offline: true }).impl, idb: indexedDB });
+  const r = await off.load({ needWM: false });
+  assert.equal(r.status, 'offline');
+  assert.equal(r.dataset.stocks.length, 3);
+});
+
+test('load without a key -> status locked; forget removes key and data', async () => {
+  const pkg = await build();
+  const { impl } = fakeFetch(pkg);
+  const { indexedDB, data } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: impl, idb: indexedDB });
+  assert.equal((await loader.load({ needWM: false })).status, 'locked');
+  await loader.unlock(PASS);
+  await loader.load({ needWM: false });
+  await loader.forget();
+  assert.equal(await loader.hasKey(), false);
+  assert.equal(data.size, 0);
+});
+
+test('passphrase changed on the scanner side -> status locked, stored data kept', async () => {
+  const pkg = await build();
+  const { indexedDB, data } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: fakeFetch(pkg).impl, idb: indexedDB });
+  await loader.unlock(PASS);
+  await loader.load({ needWM: false });
+  const other = await build(); // new salt and key
+  const l2 = createLoader({ fetchImpl: fakeFetch(other).impl, idb: indexedDB });
+  const r = await l2.load({ needWM: false });
+  assert.equal(r.status, 'locked');
+  assert.ok(data.has('pack'));
+});
+
+test('dataset shape and screen() equals the pre-pack dataset', async () => {
+  const pkg = await build();
+  const { indexedDB } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: fakeFetch(pkg).impl, idb: indexedDB });
+  await loader.unlock(PASS);
+  const { dataset, manifest } = await loader.load({ needWM: true });
+  assert.equal(manifest.session, SESSION);
+  assert.deepEqual(dataset.session, { date: SESSION, closed: true });
+  assert.equal(dataset.universe, 3);
+  assert.equal(dataset.loaded, 3);
+  assert.deepEqual(Object.keys(dataset.stocks[0]).sort(), ['avgrs', 'd', 'ex', 'f', 'm', 'mc', 't', 'w']);
+  assert.ok(dataset.market.vnindex.close.length === 260);
+  const orig = {
+    session: { date: SESSION, closed: true },
+    market: { vnindex: VN },
+    stocks: STOCKS.map((s) => ({ ...s, f: FUND[s.t] })),
+  };
+  for (const p of PRESETS) {
+    const a = screen(dataset, p.conditions, p.base);
+    const b = screen(orig, p.conditions, p.base);
+    assert.deepEqual(a.rows.map((r) => r.t), b.rows.map((r) => r.t), p.id);
+    assert.deepEqual([a.missing, a.notLoaded], [b.missing, b.notLoaded], p.id);
+  }
+});
+
+test('marketOf: VN-Index light needs 25 bars and returns above/rising', () => {
+  assert.equal(marketOf(null), null);
+  assert.equal(marketOf({ close: [1, 2, 3] }), null);
+  const up = { close: Array.from({ length: 40 }, (_, i) => 1000 + i * 10) };
+  const m = marketOf(up);
+  assert.equal(m.above, true);
+  assert.equal(m.rising, true);
+  assert.equal(m.close, 1390);
+});
+
+test('loadStats: null when the manifest has no stats file, lazy fetch otherwise', async () => {
+  const none = await build();
+  const { indexedDB } = fakeIndexedDB();
+  const f0 = fakeFetch(none);
+  const l0 = createLoader({ fetchImpl: f0.impl, idb: indexedDB });
+  await l0.unlock(PASS);
+  await l0.load({ needWM: false });
+  assert.ok(!bins(f0.calls).includes('stats.bin'));
+  assert.equal(await l0.loadStats(), null);
+
+  const STATS = { v: 1, at: 5, session: SESSION, backtest: null, live: {} };
+  const withStats = await build({ stats: STATS });
+  const f1 = fakeFetch(withStats);
+  const l1 = createLoader({ fetchImpl: f1.impl, idb: fakeIndexedDB().indexedDB });
+  await l1.unlock(PASS);
+  await l1.load({ needWM: false });
+  assert.ok(!bins(f1.calls).includes('stats.bin'));
+  assert.deepEqual(await l1.loadStats(), STATS);
+  assert.ok(bins(f1.calls).includes('stats.bin'));
+});

@@ -1,0 +1,332 @@
+// DOM rendering helpers. Connector data only ever reaches the DOM through textContent.
+import { UNITS_BY_TYPE, FUND_GROUPS, normalizeCondition, fundDefaults } from '../screener/model.js';
+
+export function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+// ---- formatting (vi-VN) ----
+const nf = (d) => new Intl.NumberFormat('vi-VN', { minimumFractionDigits: d, maximumFractionDigits: d });
+const f0 = nf(0); const f1 = nf(1); const f2 = nf(2);
+const fin = (x) => typeof x === 'number' && Number.isFinite(x);
+export const fmtInt = (x) => (fin(x) ? f0.format(x) : '—');
+export const fmt1 = (x) => (fin(x) ? f1.format(x) : '—');
+export const fmt2 = (x) => (fin(x) ? f2.format(x) : '—');
+export const fmtPct = (x) => (fin(x) ? `${x > 0 ? '+' : ''}${f1.format(x)}%` : '—');
+export const pad2 = (n) => String(n).padStart(2, '0');
+export function ictClock(ms) {
+  const d = new Date(ms + 7 * 3600 * 1000);
+  return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+export const ddmm = (date) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+
+// Strict number parsing for inputs. A blank field is NaN (never 0), so it validates as an error.
+export function parseNum(text) {
+  const s = String(text).trim().replace(',', '.');
+  return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
+}
+
+// ---- condition editor ----
+export const TYPE_LABELS = {
+  priceMa: 'Giá so với MA',
+  maMa: 'MA so với MA',
+  maRising: 'MA đang dốc lên',
+  rsiRange: 'RSI trong khoảng',
+  rsiCrossUp: 'RSI vừa cắt lên mức',
+  volSpike: 'Khối lượng so với TB',
+  rs: 'RS (TCBS avgrs) tối thiểu',
+  range52: 'Vị trí trong biên 52 tuần',
+  priceMaDist: 'Giá cách MA (%)',
+  volHigh: 'KL cao nhất N phiên',
+  breakHL: 'Phá đỉnh/đáy',
+  priceChange: 'Tăng/giảm N phiên (%)',
+  closeNearHigh: 'Đóng cửa gần đỉnh phiên',
+  fund: 'Chỉ số cơ bản',
+  vnindexMa: 'VN-Index so với MA',
+};
+const UNIT_LABEL = { D: 'Ngày', W: 'Tuần', M: 'Tháng' };
+// The units a type offers, as [value, label] pairs; none for unit-less types.
+export const unitOptions = (type) => (UNITS_BY_TYPE[type] || []).map((u) => [u, UNIT_LABEL[u]]);
+const unitField = (c) => ({ key: 'unit', sel: unitOptions(c.type) });
+// Structural fields change which inputs the row shows, so the row is rebuilt.
+const STRUCTURAL = new Set(['op', 'scope', 'unit', 'metric']);
+const COUNT_NOUN = { D: 'phiên', W: 'tuần', M: 'tháng' };
+const nounOf = (c) => COUNT_NOUN[c.unit] || 'phiên';
+const SEL_ARIA = { metric: 'Chỉ số', dir: 'Đỉnh hoặc đáy', scope: 'Phạm vi', unit: 'Khung thời gian', op: 'So sánh' };
+const PRICE_OPS = [['above', 'Giá trên'], ['below', 'Giá dưới'], ['crossUp', 'Giá vừa cắt lên'], ['crossDown', 'Giá vừa cắt xuống']];
+const isCross = (c) => c.op === 'crossUp' || c.op === 'crossDown';
+// Fundamentals: label and unit per metric. A unit starting with % sits after each number.
+export const FUND_INFO = {
+  pe: { label: 'P/E', unit: 'lần' },
+  pb: { label: 'P/B', unit: 'lần' },
+  evEbitda: { label: 'EV/EBITDA', unit: 'lần' },
+  capBn: { label: 'Vốn hoá', unit: 'tỉ đồng' },
+  roe: { label: 'ROE', unit: '%' },
+  roa: { label: 'ROA', unit: '%' },
+  grossMargin: { label: 'Biên lợi nhuận gộp', unit: '%' },
+  netMargin: { label: 'Biên lợi nhuận ròng', unit: '%' },
+  growth5y: { label: 'Tăng trưởng LN 5 năm', unit: '%/năm' },
+  epsGrowth: { label: 'Tăng trưởng EPS', unit: '%' },
+  de: { label: 'Nợ/Vốn chủ', unit: 'lần' },
+  debtEq: { label: 'Nợ vay/Vốn chủ', unit: 'lần' },
+  ebitInt: { label: 'EBIT/lãi vay', unit: 'lần' },
+  cfo: { label: 'Dòng tiền kinh doanh (4 quý)', unit: 'tỉ đồng' },
+  fcf: { label: 'Dòng tiền tự do (4 quý)', unit: 'tỉ đồng' },
+  cfoProfit: { label: 'Dòng tiền KD/Lợi nhuận', unit: 'lần' },
+  divYield: { label: 'Cổ tức', unit: '%' },
+  npl: { label: 'Nợ xấu', unit: '%' },
+  coverage: { label: 'Bao phủ nợ xấu', unit: '%' },
+  nim: { label: 'NIM', unit: '%' },
+  cir: { label: 'CIR', unit: '%' },
+  ldr: { label: 'LDR', unit: '%' },
+  loanGrowth: { label: 'Tăng trưởng tín dụng', unit: '%' },
+};
+const BANK_NOTE = 'Ngân hàng không có số liệu này — sẽ tính là thiếu dữ liệu';
+const BANK_ONLY_NOTE = 'Chỉ có ở ngân hàng — mã khác sẽ tính là thiếu dữ liệu';
+const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit']);
+const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
+// A fixed hint under a row, or null.
+export const rowNote = (c) => (c.type !== 'fund' ? null : NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null);
+// Vốn hoá (tỉ đồng) is written the vi-VN way: dots group thousands, a comma is the decimal.
+export function parseCapBn(text) {
+  const s = String(text).trim();
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
+  return /^\d+(,\d+)?$/.test(s) ? Number(s.replace(',', '.')) : NaN;
+}
+// An input's text to a number; a field marked blank maps an empty input to null (no limit).
+// metric 'capBn' switches to vi-VN grouping; every other field keeps parseNum.
+export const readField = (f, text, metric) => {
+  if (f.blank && String(text).trim() === '') return null;
+  return metric === 'capBn' ? parseCapBn(text) : parseNum(text);
+};
+// What a row's input shows: the user's raw text while it is invalid, else the stored number.
+const rawText = new WeakMap(); // condition -> { key: text }, in-session only
+export function fieldText(c, key) {
+  const raw = rawText.get(c)?.[key];
+  if (raw !== undefined && !Number.isFinite(c[key])) return raw;
+  return Number.isFinite(c[key]) ? String(c[key]).replace('.', ',') : '';
+}
+export function noteRaw(c, key, text) {
+  const m = rawText.get(c) || {};
+  m[key] = text;
+  rawText.set(c, m);
+}
+export const editorFields = (c) => SCHEMA[c.type](c);
+const SCHEMA = {
+  priceMa: (c) => [{ key: 'op', sel: PRICE_OPS }, { key: 'n', label: 'MA' }, unitField(c), ...(isCross(c) ? [{ key: 'k', label: 'trong' }, { text: nounOf(c) }] : [])],
+  maMa: (c) => [{ key: 'a', label: 'MA' }, { key: 'op', sel: [['>', '>'], ['<', '<']] }, { key: 'b', label: 'MA' }, unitField(c)],
+  maRising: (c) => [{ key: 'n', label: 'MA' }, { key: 'lookback', label: 'so với' }, { text: `${nounOf(c)} trước` }, unitField(c)],
+  rsiRange: () => [{ key: 'min', label: 'Từ' }, { key: 'max', label: 'đến' }],
+  rsiCrossUp: () => [{ key: 'level', label: 'Mức' }, { key: 'k', label: 'trong' }, { text: 'phiên' }],
+  volSpike: () => [{ key: 'op', sel: [['>=', 'KL ≥'], ['<=', 'KL ≤']] }, { key: 'mult', aria: 'Hệ số khối lượng' }, { text: '× TB' }, { key: 'n', aria: 'Số phiên trung bình' }, { text: 'phiên trước' }],
+  rs: () => [{ key: 'min', label: 'RS ≥' }],
+  range52: () => [{ key: 'fromLow', label: 'Giá ≥' }, { text: '× đáy 52t,' }, { key: 'fromHigh', label: '≥' }, { text: '× đỉnh 52t' }],
+  priceMaDist: (c) => [{ key: 'n', label: 'MA' }, unitField(c), { key: 'min', label: 'từ' }, { text: '%' }, { key: 'max', label: 'đến' }, { text: '%' }],
+  volHigh: () => [{ key: 'n', label: 'KL cao nhất' }, { text: 'phiên' }],
+  breakHL: (c) => [
+    { key: 'dir', sel: [['high', 'Đỉnh'], ['low', 'Đáy']] },
+    { key: 'scope', sel: [['n', 'N phiên'], ['all', 'Lịch sử (~20 năm)']] },
+    ...(c.scope === 'all' ? [] : [{ key: 'n', label: 'N' }, unitField(c), { key: 'k', label: 'trong' }, { text: nounOf(c) }]),
+  ],
+  priceChange: (c) => [{ key: 'n', label: 'N' }, unitField(c), { key: 'min', label: 'từ' }, { text: '%' }, { key: 'max', label: 'đến' }, { text: '%' }],
+  closeNearHigh: () => [{ key: 'min', label: 'Vị trí ≥' }, { text: '% biên độ phiên' }],
+  vnindexMa: () => [{ key: 'op', sel: [['above', 'VN-Index trên'], ['below', 'VN-Index dưới']] }, { key: 'n', label: 'MA' }, { text: '(ngày)' }],
+  fund: (c) => [
+    { key: 'metric', sel: FUND_GROUPS.flatMap((g) => g.metrics).map((m) => [m, FUND_INFO[m].label]),
+      groups: FUND_GROUPS.map((g) => ({ label: g.label, items: g.metrics.map((m) => [m, FUND_INFO[m].label]) })) },
+    { key: 'min', label: 'Từ', blank: true },
+    { key: 'max', label: 'đến', blank: true },
+    ...(FUND_INFO[c.metric] ? [{ text: FUND_INFO[c.metric].unit }] : []),
+  ],
+};
+
+// A select changed: store it, and reset what depends on it.
+export function applySelect(c, key, value) {
+  c[key] = value;
+  if (key === 'scope' && value === 'all') c.unit = 'D'; // all-time is daily only
+  if (key === 'metric' && c.type === 'fund') Object.assign(c, fundDefaults(value)); // ends belong to the metric
+}
+
+// handlers: { change(cond, structural), toggle(cond), remove(cond) }
+export function condRow(c, handlers) {
+  const el = h('div', { class: `cond${c.on ? '' : ' off'}`, 'data-id': c.id, 'data-type': c.type });
+  const on = h('input', { type: 'checkbox', class: 'on', 'aria-label': `Bật điều kiện ${TYPE_LABELS[c.type]}` });
+  on.checked = c.on;
+  on.addEventListener('change', () => { c.on = on.checked; el.classList.toggle('off', !c.on); handlers.toggle(c); });
+  const del = h('button', { class: 'btn del', type: 'button', 'aria-label': 'Xóa điều kiện', onclick: () => handlers.remove(c) }, 'Xóa');
+  el.append(h('div', { class: 'name' }, h('label', { class: 'chk' }, on, TYPE_LABELS[c.type])));
+
+  const fields = h('div', { class: 'fields' });
+  for (const f of editorFields(c)) {
+    if (f.text) { fields.append(h('span', null, f.text)); continue; }
+    let input;
+    if (f.sel) {
+      const opt = ([v, t]) => h('option', { value: v }, t);
+      input = h('select', { 'data-key': f.key, 'aria-label': f.aria || SEL_ARIA[f.key] || f.key },
+        f.groups ? f.groups.map((g) => h('optgroup', { label: g.label }, g.items.map(opt))) : f.sel.map(opt));
+      input.value = String(c[f.key]);
+      input.addEventListener('change', () => {
+        applySelect(c, f.key, input.value);
+        handlers.change(c, STRUCTURAL.has(f.key));
+      });
+    } else {
+      input = h('input', { type: 'text', inputmode: 'decimal', 'data-key': f.key, 'aria-label': f.label || f.aria });
+      input.value = fieldText(c, f.key);
+      input.addEventListener('input', () => {
+        c[f.key] = readField(f, input.value, c.type === 'fund' ? c.metric : undefined);
+        noteRaw(c, f.key, input.value);
+        handlers.change(c, false);
+      });
+    }
+    fields.append(f.label && !f.sel ? h('label', null, f.label, input) : input);
+  }
+  el.append(fields, del, h('p', { class: 'err', hidden: true }));
+  const note = rowNote(c);
+  if (note) el.append(h('p', { class: 'note' }, note));
+  return el;
+}
+
+export function setRowError(el, msg) {
+  const p = el.querySelector('.err');
+  p.hidden = !msg;
+  p.textContent = msg || '';
+  el.querySelectorAll('input[data-key]').forEach((i) => i.classList.toggle('bad', Boolean(msg)));
+}
+
+const numVi = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 4 });
+const vn = (x) => (fin(x) ? numVi.format(x) : String(x));
+
+const UNIT_NOUN = { D: 'ngày', W: 'tuần', M: 'tháng' };
+const pct = (x) => vn(x).replace('-', '−'); // the typographic minus, as in the spec examples
+
+export function describeCondition(raw) {
+  const c = normalizeCondition(raw);
+  const u = UNIT_NOUN[c.unit] || 'ngày';
+  const noun = COUNT_NOUN[c.unit] || 'phiên';
+  const opTxt = { above: 'Giá trên', below: 'Giá dưới', crossUp: 'Giá vừa cắt lên', crossDown: 'Giá vừa cắt xuống' };
+  switch (c.type) {
+    case 'priceMa': return `${opTxt[c.op]} MA${c.n} (${u})${isCross(c) ? `, trong ${c.k} ${noun}` : ''}`;
+    case 'maMa': return `MA${c.a} ${c.op} MA${c.b} (${u})`;
+    case 'maRising': return `MA${c.n} (${u}) cao hơn ${vn(c.lookback)} ${noun} trước`;
+    case 'rsiRange': return `RSI từ ${vn(c.min)} đến ${vn(c.max)}`;
+    case 'rsiCrossUp': return `RSI vừa cắt lên mức ${vn(c.level)} (trong ${c.k} phiên)`;
+    case 'volSpike': return `KL ${c.op === '<=' ? '≤' : '≥'} ${vn(c.mult)} × TB${vn(c.n)} phiên trước`;
+    case 'rs': return `RS (TCBS avgrs) ≥ ${vn(c.min)}`;
+    case 'range52': return `Giá ≥ ${vn(c.fromLow)} × đáy 52t và ≥ ${vn(c.fromHigh)} × đỉnh 52t`;
+    case 'priceMaDist': return `Giá cách MA${c.n} (${u}) từ ${pct(c.min)}% đến ${pct(c.max)}%`;
+    case 'volHigh': return `KL cao nhất ${vn(c.n)} phiên`;
+    case 'breakHL': {
+      const side = c.dir === 'low' ? 'đáy' : 'đỉnh';
+      return c.scope === 'all'
+        ? `Giá phá ${side} lịch sử (~20 năm)`
+        : `Giá phá ${side} ${vn(c.n)} ${noun} (${u}), trong ${vn(c.k)} ${noun}`;
+    }
+    case 'priceChange': return `Giá tăng/giảm ${vn(c.n)} ${noun} (${u}) từ ${pct(c.min)}% đến ${pct(c.max)}%`;
+    case 'closeNearHigh': return `Đóng cửa ở ≥ ${vn(c.min)}% biên độ phiên`;
+    case 'vnindexMa': return `VN-Index ${c.op === 'below' ? 'dưới' : 'trên'} MA${vn(c.n)} (ngày)`;
+    case 'fund': {
+      const info = FUND_INFO[c.metric];
+      if (!info) return c.type;
+      const perNum = info.unit === '%';
+      const num = (x) => `${vn(x)}${perNum ? '%' : ''}`;
+      const tail = perNum ? '' : info.unit.startsWith('%') ? info.unit : ` ${info.unit}`;
+      // An invalid end (NaN, 'invalid') shows as '?', never 'null' or 'NaN'.
+      const lo = c.min != null; const hi = c.max != null;
+      const n2 = (x) => (Number.isFinite(x) ? num(x) : `?${perNum ? '%' : ''}`);
+      if (lo && hi) return `${info.label} từ ${n2(c.min)} đến ${n2(c.max)}${tail}`;
+      if (!lo && !hi) return info.label;
+      return `${info.label} ${lo ? '≥' : '≤'} ${n2(lo ? c.min : c.max)}${tail}`;
+    }
+    default: return c.type;
+  }
+}
+
+// VN-Index light: green when both signals hold, amber for one, red for none. Always has text.
+export function renderMarket(el, market) {
+  if (!market) { el.hidden = true; el.textContent = ''; el.className = ''; return; }
+  const score = (market.above ? 1 : 0) + (market.rising ? 1 : 0);
+  el.textContent = `VN-Index ${fmtInt(market.close)} · ${market.above ? 'trên' : 'dưới'} MA20 · MA20 ${market.rising ? 'đi lên' : 'đi xuống'}`;
+  el.className = score === 2 ? 'good' : score === 1 ? 'warn' : 'bad';
+  el.hidden = false;
+}
+
+// ---- results table ----
+export const FUND_COLS = [['pe', 'P/E'], ['roe', 'ROE %'], ['growth5y', 'TT LN 5 năm %']];
+export const tableColumns = (maLabel, opts = {}) => [
+  ['t', 'Mã'], ['ex', 'Sàn'], ['price', 'Giá'], ['chgPct', '%ngày'], ['rsi', 'RSI'],
+  ['maPct', `%so ${maLabel}`], ['rs', 'RS'], ['tb20Bn', 'GTGD TB20 (tỷ)'],
+  ...(opts.fund ? FUND_COLS : []),
+];
+export function renderTable(table, rows, sort, maLabel, onSort, onPick, opts = {}) {
+  const cols = tableColumns(maLabel, opts);
+  const tr = h('tr');
+  for (const [k, label] of cols) {
+    const th = h('th', { scope: 'col', 'aria-sort': sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
+      h('button', { type: 'button', 'data-sort': k, onclick: () => onSort(k) }, label));
+    tr.append(th);
+  }
+  table.tHead.replaceChildren(tr);
+
+  const frag = document.createDocumentFragment();
+  const cls = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : '');
+  for (const r of rows) {
+    const tk = h('td', { class: 'tk' }, h('button', { type: 'button', onclick: () => onPick(r.t) }, r.t));
+    frag.append(h('tr', { 'data-t': r.t },
+      tk, h('td', null, r.ex), h('td', null, fmtInt(r.price)),
+      h('td', { class: cls(r.chgPct) }, fmtPct(r.chgPct)), h('td', null, fmt1(r.rsi)),
+      h('td', { class: cls(r.maPct) }, fmtPct(r.maPct)), h('td', null, fmtInt(r.rs)), h('td', null, fmt1(r.tb20Bn)),
+      ...(opts.fund ? [h('td', null, fmt1(r.pe)), h('td', null, fmt1(r.roe)), h('td', null, fmt1(r.growth5y))] : [])));
+  }
+  table.tBodies[0].replaceChildren(frag);
+}
+
+// ---- detail panel ----
+// dd/mm of the ICT calendar day of a timestamp.
+export const ictDdmm = (ms) => ddmm(new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10));
+// The rows of the fundamentals block: [label, text].
+export function fundRows(fund) {
+  const f = fund.f || {};
+  const bn = fund.mc != null && Number.isFinite(fund.mc) ? fund.mc / 1e9 : null;
+  return [
+    ['P/E', fmt1(f.pe)], ['P/B', fmt2(f.pb)], ['ROE %', fmt1(f.roe)], ['TT LN 5 năm %/năm', fmt1(f.growth5y)],
+    ['Nợ/Vốn chủ', fmt2(f.de)], ['EBIT/lãi vay', fmt1(f.ebitInt)], ['Cổ tức %', fmt1(f.divYield)],
+    ['EPS', fmtInt(f.eps)], ['LN sau thuế (tỉ)', fmtInt(f.netProfit)], ['Doanh thu (tỉ)', fmtInt(f.revenue)],
+    ['Vốn hoá (tỉ)', fmtInt(bn)],
+    ['EV/EBITDA', fmt1(f.evEbitda)], ['ROA %', fmt1(f.roa)], ['TT EPS %', fmt1(f.epsGrowth)],
+  ];
+}
+// d: { t, ex, close, ma: {20,50,150,200}, rsi, hi52, lo52, allHi?, allLo?, bars, checks: [{text, state: 'pass'|'fail'|'miss'}] }
+export function renderDetail(el, d, onClose) {
+  const kv = (label, v) => h('div', null, h('b', null, label), v);
+  const mark = { pass: ['✓', 'pass', 'Đạt'], fail: ['✗', 'fail', 'Không đạt'], miss: ['—', 'miss', 'Thiếu dữ liệu'] };
+  el.replaceChildren(h('div', { class: 'in' },
+    h('div', { class: 'dhead' },
+      h('h2', null, `${d.t} · ${d.ex}`),
+      h('button', { class: 'btn', type: 'button', onclick: onClose }, 'Đóng')),
+    h('div', { class: 'kv' },
+      kv('Giá đóng cửa', fmtInt(d.close)),
+      ...[20, 50, 150, 200].map((n) => kv(`MA${n}`, fmtInt(d.ma[n]))),
+      kv('RSI (14)', fmt1(d.rsi)),
+      kv(`Đỉnh 52 tuần${d.bars < 250 ? ` (${d.bars} phiên)` : ''}`, fmtInt(d.hi52)),
+      kv(`Đáy 52 tuần${d.bars < 250 ? ` (${d.bars} phiên)` : ''}`, fmtInt(d.lo52)),
+      ...(d.allHi != null && d.allLo != null
+        ? [kv('Đỉnh lịch sử (~20 năm)', fmtInt(d.allHi)), kv('Đáy lịch sử (~20 năm)', fmtInt(d.allLo))] : [])),
+    d.checks.length
+      ? h('ul', { class: 'checks' }, d.checks.map((c) => h('li', null,
+        h('span', { class: mark[c.state][1], 'aria-label': mark[c.state][2] }, mark[c.state][0]), ` ${c.text}`)))
+      : h('p', { class: 'foot' }, 'Chưa bật điều kiện nào.'),
+    ...(d.fund ? [h('h3', { class: 'fund-h' }, `Chỉ số cơ bản${d.fund.f?.at != null ? ` · cập nhật ${ictDdmm(d.fund.f.at)}` : ''}`),
+      h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v)))] : [])));
+  el.hidden = false;
+}
