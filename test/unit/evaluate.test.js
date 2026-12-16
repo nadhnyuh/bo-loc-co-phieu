@@ -1,0 +1,601 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { toSeries } from '../../src/data/parse.js';
+import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
+import { evalCondition, screen } from '../../src/screener/evaluate.js';
+
+const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/${n}`, import.meta.url), 'utf8'));
+const FPT = toSeries(fx('candles-FPT-D.json'));
+const FPTW = toSeries(fx('candles-FPT-W.json'));
+const VCB = toSeries(fx('candles-VCB-D.json'));
+const HPG = toSeries(fx('candles-HPG-D.json'));
+
+const cut = (s, date) => {
+  const n = s.date.indexOf(date) + 1;
+  assert.ok(n > 0, `date ${date} not in series`);
+  return Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.slice(0, n)]));
+};
+const stock = (t, d, avgrs = 50, extra = {}) => ({ t, ex: 'HOSE', avgrs, d, w: null, ...extra });
+const cond = (c) => ({ id: 'x', on: true, ...c });
+const BASE = { exchanges: ['HOSE'], minValueBn: 1 };
+const tickers = (r) => r.rows.map((x) => x.t);
+
+const above50 = cond({ type: 'priceMa', op: 'above', n: 50, unit: 'D', k: 3 });
+
+test('cut at 2026-12-14: above MA50 fails for all, rsi 0-35 passes only VCB', () => {
+  const set = [stock('FPT', cut(FPT, '2026-12-14'), 30.2), stock('VCB', cut(VCB, '2026-12-14'), 10),
+    stock('HPG', cut(HPG, '2026-12-14'), 50)];
+  const ds = { stocks: set };
+  assert.deepEqual(tickers(screen(ds, [above50], BASE)), []);
+  assert.deepEqual(tickers(screen(ds, [cond({ type: 'rsiRange', min: 0, max: 35 })], BASE)), ['VCB']);
+  const oversold = PRESETS.find((p) => p.id === 'rsiOversold').conditions;
+  assert.equal(screen(ds, oversold, BASE).rows.length, 0);
+});
+
+test('crossUp MA50 on HPG: k=1 at 2026-11-10 passes, k=3 on full series fails', () => {
+  const up = (k) => cond({ type: 'priceMa', op: 'crossUp', n: 50, unit: 'D', k });
+  assert.equal(evalCondition(up(1), stock('HPG', cut(HPG, '2026-11-10'))).pass, true);
+  assert.equal(evalCondition(up(3), stock('HPG', HPG)).pass, false);
+});
+
+test('volSpike on FPT full', () => {
+  const vs = (mult) => evalCondition(cond({ type: 'volSpike', mult }), stock('FPT', FPT));
+  assert.deepEqual(vs(1.5), { pass: false, missing: false });
+  assert.deepEqual(vs(0.8), { pass: true, missing: false });
+});
+
+test('row fields for FPT full', () => {
+  const [row] = screen({ stocks: [stock('FPT', FPT, 30.2)] }, [], BASE).rows;
+  const n = FPT.close.length;
+  assert.equal(row.t, 'FPT');
+  assert.equal(row.ex, 'HOSE');
+  assert.equal(row.price, 48650);
+  assert.ok(Math.abs(row.tb20Bn - 618.306) < 0.01, `tb20Bn ${row.tb20Bn}`);
+  assert.ok(Math.abs(row.rsi - 52.57) < 0.01, `rsi ${row.rsi}`);
+  assert.equal(row.maLabel, 'MA50');
+  assert.equal(row.rs, 30.2);
+  assert.ok(Math.abs(row.chgPct - (48650 / FPT.close[n - 2] - 1) * 100) < 1e-9);
+  assert.ok(Number.isFinite(row.maPct));
+});
+
+test('maLabel follows the first enabled priceMa condition', () => {
+  const off = cond({ id: 'off', on: false, type: 'priceMa', op: 'above', n: 20, unit: 'D', k: 3 });
+  const rsi = cond({ type: 'rsiRange', min: 0, max: 100 });
+  const ma150 = cond({ type: 'priceMa', op: 'below', n: 150, unit: 'D', k: 3 });
+  const ds = { stocks: [stock('FPT', FPT)] };
+  const [row] = screen(ds, [off, rsi, ma150], BASE).rows;
+  assert.equal(row.maLabel, 'MA150');
+  const expected = (FPT.close.at(-1) / (FPT.close.slice(-150).reduce((a, b) => a + b, 0) / 150) - 1) * 100;
+  assert.ok(Math.abs(row.maPct - expected) < 1e-9);
+});
+
+test('weekly MA label is MA30 tuần and uses stock.w', () => {
+  const st = stock('FPT', FPT, 30, { w: FPTW });
+  const run = (op) => screen({ stocks: [st] },
+    [cond({ type: 'priceMa', op, n: 30, unit: 'W', k: 3 })], BASE).rows;
+  const [row] = [...run('above'), ...run('below')]; // exactly one of the two passes
+  assert.equal(row.maLabel, 'MA30 tuần');
+  const expected = (FPT.close.at(-1) / (FPTW.close.slice(-30).reduce((a, b) => a + b, 0) / 30) - 1) * 100;
+  assert.ok(Math.abs(row.maPct - expected) < 1e-9);
+});
+
+test('unit W with null w is missing', () => {
+  const c = cond({ type: 'priceMa', op: 'above', n: 30, unit: 'W', k: 3 });
+  assert.deepEqual(evalCondition(c, stock('FPT', FPT)), { pass: false, missing: true });
+  const r = screen({ stocks: [stock('FPT', FPT)] }, [c], BASE);
+  assert.equal(r.rows.length, 0);
+  assert.equal(r.missing, 0);
+  assert.equal(r.notLoaded, 1); // weekly series not loaded yet
+});
+
+test('base filter minValueBn 700 excludes FPT', () => {
+  const ds = { stocks: [stock('FPT', FPT)] };
+  assert.equal(screen(ds, [], { ...BASE, minValueBn: 700 }).rows.length, 0);
+  assert.equal(screen(ds, [], { ...BASE, minValueBn: 600 }).rows.length, 1);
+});
+
+test('base filter by exchange', () => {
+  const ds = { stocks: [stock('FPT', FPT), stock('VCB', VCB, 10, { ex: 'HNX' })] };
+  assert.deepEqual(tickers(screen(ds, [], BASE)), ['FPT']);
+});
+
+test('short series is missing not crash', () => {
+  const short = Object.fromEntries(Object.entries(FPT).map(([k, v]) => [k, v.slice(-10)]));
+  const r = screen({ stocks: [stock('NEW', short), stock('NIL', null), stock('FPT', FPT)] }, [above50], BASE);
+  assert.deepEqual(tickers(r), []);
+  assert.equal(r.missing, 1);
+  assert.equal(r.notLoaded, 1);
+});
+
+test('series shorter than barsNeeded is missing, not fail', () => {
+  const s = cut(FPT, FPT.date[60]); // 61 bars: enough for base, not for MA150
+  const c = cond({ type: 'priceMa', op: 'above', n: 150, unit: 'D', k: 3 });
+  assert.deepEqual(evalCondition(c, stock('X', s)), { pass: false, missing: true });
+  const r = screen({ stocks: [stock('X', s)] }, [c], { ...BASE, minValueBn: 0 });
+  assert.equal(r.missing, 1);
+  assert.equal(r.rows.length, 0);
+});
+
+test('missing plus a real fail is a plain fail; missing plus pass is not a row', () => {
+  const s = cut(FPT, FPT.date[60]);
+  const miss = cond({ type: 'priceMa', op: 'above', n: 150, unit: 'D', k: 3 });
+  const fail = cond({ type: 'rs', min: 99 });
+  const ok = cond({ type: 'rs', min: 1 });
+  const ds = { stocks: [stock('X', s)] };
+  const b = { ...BASE, minValueBn: 0 };
+  assert.equal(screen(ds, [miss, fail], b).missing, 0);
+  assert.equal(screen(ds, [miss, ok], b).missing, 1);
+  assert.equal(screen(ds, [fail, miss], b).missing, 0);
+});
+
+test('rs condition', () => {
+  const rs = cond({ type: 'rs', min: 30 });
+  assert.deepEqual(evalCondition(rs, stock('A', FPT, 30)), { pass: true, missing: false });
+  assert.deepEqual(evalCondition(rs, stock('A', FPT, 29.9)), { pass: false, missing: false });
+  assert.deepEqual(evalCondition(rs, stock('A', FPT, null)), { pass: false, missing: true });
+  assert.deepEqual(evalCondition(rs, stock('A', FPT, NaN)), { pass: false, missing: true });
+});
+
+test('null MA at last bar is missing, not fail', () => {
+  const s = { ...FPT, close: FPT.close.slice() };
+  // series long enough for barsNeeded but a non-finite close poisons the MA
+  s.close[s.close.length - 1] = NaN;
+  const r = evalCondition(above50, stock('X', s));
+  assert.deepEqual(r, { pass: false, missing: true });
+});
+
+test('disabled condition ignored; invalid condition listed and skipped', () => {
+  const off = { ...above50, id: 'off', on: false };
+  const bad = cond({ id: 'bad', type: 'priceMa', op: 'above', n: 0, unit: 'D', k: 3 });
+  const r = screen({ stocks: [stock('FPT', FPT)] }, [off, bad], BASE);
+  assert.equal(r.rows.length, 0); // an invalid enabled condition blocks the result
+  assert.equal(r.invalid.length, 1);
+  assert.equal(r.invalid[0].id, 'bad');
+  assert.equal(typeof r.invalid[0].msg, 'string');
+});
+
+test('row order follows dataset order', () => {
+  const ds = { stocks: [stock('VCB', VCB), stock('FPT', FPT), stock('HPG', HPG)] };
+  assert.deepEqual(tickers(screen(ds, [], BASE)), ['VCB', 'FPT', 'HPG']);
+});
+
+test('performance: 400 stocks x Minervini, second run < 200 ms', () => {
+  const src = [['FPT', FPT], ['VCB', VCB], ['HPG', HPG]];
+  const stocks = [];
+  for (let i = 0; i < 400; i++) {
+    const [t, s] = src[i % 3];
+    const d = { ...s, date: s.date.slice(), open: s.open?.slice(), high: s.high.slice(), low: s.low.slice(), close: s.close.slice(), volume: s.volume.slice() };
+    stocks.push(stock(t, d, 80));
+  }
+  const conds = PRESETS.find((p) => p.id === 'minervini').conditions;
+  const first = screen({ stocks }, conds, DEFAULT_BASE);
+  const t0 = performance.now();
+  const r = screen({ stocks }, conds, DEFAULT_BASE);
+  const ms = performance.now() - t0;
+  assert.deepEqual(r.rows, first.rows);
+  assert.equal(r.missing, first.missing);
+  assert.ok(ms < 200, `second screen took ${ms.toFixed(1)} ms`);
+});
+
+// ---- fix wave ----------------------------------------------------------
+const synth = (closes, volume = 1e7) => ({
+  date: closes.map((_, i) => `d${i}`),
+  open: closes.slice(),
+  high: closes.map((c) => c * 1.01),
+  low: closes.map((c) => c * 0.99),
+  close: closes.slice(),
+  volume: closes.map(() => volume),
+});
+const uptrend = synth(Array.from({ length: 250 }, (_, i) => 100 + i * 0.5));
+const downtrend = synth(Array.from({ length: 250 }, (_, i) => 300 - i * 0.5));
+const ev = (c, s, avgrs = 80) => evalCondition(cond(c), stock('S', s, avgrs));
+const P = { pass: true, missing: false };
+const F = { pass: false, missing: false };
+
+test('I1: crossUp must still be above the MA at the last bar', () => {
+  const c = cond({ type: 'priceMa', op: 'crossUp', n: 50, unit: 'D', k: 3 });
+  assert.equal(evalCondition(c, stock('HPG', cut(HPG, '2026-10-23'))).pass, false);
+  assert.equal(evalCondition({ ...c, k: 1 }, stock('HPG', cut(HPG, '2026-11-10'))).pass, true);
+  assert.equal(evalCondition(c, stock('HPG', HPG)).pass, false);
+});
+
+test('I1: crossDown must still be below the MA at the last bar', () => {
+  const dn = { type: 'priceMa', op: 'crossDown', n: 50, unit: 'D', k: 3 };
+  const closes = uptrend.close.slice();
+  closes[249] = 60; // sharp drop below MA50
+  assert.deepEqual(ev(dn, synth(closes)), P);
+  assert.deepEqual(ev(dn, uptrend), F);
+  closes[248] = 60;
+  closes[249] = 400; // dropped, then back above
+  assert.deepEqual(ev(dn, synth(closes)), F);
+});
+
+test('I1: rsiCrossUp requires last RSI >= level', () => {
+  const mk = (a) => { let c = 100; const o = [c]; for (const d of a) { c += d; o.push(c); } return o; };
+  const base = Array(30).fill(-1);
+  const rc = (level, k) => ({ type: 'rsiCrossUp', level, k });
+  assert.deepEqual(ev(rc(30, 1), synth(mk([...base, 3, 3]))), P);
+  // RSI path ... 32.4 42.8 50.9 44.1 38.6: crossed 40 within 4 bars but is now below
+  assert.deepEqual(ev(rc(40, 4), synth(mk([...base, 3, 3, 3, 3, -3, -3]))), F);
+  assert.deepEqual(ev(rc(30, 3), synth(mk(base))), F);
+});
+
+test('crossUp/crossDown with non-finite last close is missing', () => {
+  const closes = uptrend.close.slice();
+  closes[249] = NaN;
+  const s = synth(closes);
+  assert.deepEqual(ev({ type: 'priceMa', op: 'crossUp', n: 50, unit: 'D', k: 3 }, s), { pass: false, missing: true });
+  assert.deepEqual(ev({ type: 'priceMa', op: 'crossDown', n: 50, unit: 'D', k: 3 }, s), { pass: false, missing: true });
+});
+
+test('maMa pass and fail', () => {
+  const m = (op) => ({ type: 'maMa', a: 50, op, b: 200, unit: 'D' });
+  assert.deepEqual(ev(m('>'), uptrend), P);
+  assert.deepEqual(ev(m('<'), uptrend), F);
+  assert.deepEqual(ev(m('<'), downtrend), P);
+  assert.deepEqual(ev(m('>'), downtrend), F);
+  assert.deepEqual(ev({ ...m('>'), b: 300 }, uptrend), { pass: false, missing: true });
+});
+
+test('maRising pass and fail', () => {
+  const c = { type: 'maRising', n: 200, lookback: 22, unit: 'D' };
+  assert.deepEqual(ev(c, uptrend), P);
+  assert.deepEqual(ev(c, downtrend), F);
+});
+
+test('range52 pass and fail', () => {
+  assert.deepEqual(ev({ type: 'range52', fromLow: 1.3, fromHigh: 0.75 }, uptrend), P);
+  assert.deepEqual(ev({ type: 'range52', fromLow: 1.3, fromHigh: 0.75 }, downtrend), F);
+  assert.deepEqual(ev({ type: 'range52', fromLow: 1.3, fromHigh: 1.1 }, uptrend), F);
+  const short = synth(uptrend.close.slice(0, 100));
+  assert.deepEqual(ev({ type: 'range52', fromLow: 1.3, fromHigh: 0.75 }, short), { pass: false, missing: true });
+});
+
+test('a steady uptrend passes the whole Minervini preset and is a row', () => {
+  const conds = PRESETS.find((p) => p.id === 'minervini').conditions;
+  const r = screen({ stocks: [stock('UP', uptrend, 80), stock('DN', downtrend, 80), stock('LOWRS', uptrend, 50)] }, conds, BASE);
+  assert.deepEqual(tickers(r), ['UP']);
+  assert.equal(r.rows[0].maLabel, 'MA150');
+  assert.ok(r.rows[0].maPct > 0);
+  assert.equal(r.missing, 0);
+});
+
+// Minervini: a stock that passes every leg but one must fail the whole preset.
+const MIN = PRESETS.find((p) => p.id === 'minervini').conditions;
+const legResults = (series, avgrs) => MIN.map((c) => evalCondition(c, stock('S', series, avgrs)));
+const failedLegs = (series, avgrs) => legResults(series, avgrs).flatMap((r, i) => (r.pass ? [] : [i]));
+
+test('Minervini: a single failing leg fails the preset (rs, above MA50, 52w range)', () => {
+  assert.deepEqual(failedLegs(uptrend, 80), []);
+  // rs leg only
+  assert.deepEqual(failedLegs(uptrend, 50), [7]);
+  assert.deepEqual(tickers(screen({ stocks: [stock('S', uptrend, 50)] }, MIN, BASE)), []);
+  // price-above-MA50 leg only: last close pulled below MA50 but still above MA150
+  const dip = uptrend.close.slice();
+  dip[249] -= 20;
+  assert.deepEqual(failedLegs(synth(dip), 80), [5]);
+  assert.deepEqual(tickers(screen({ stocks: [stock('S', synth(dip), 80)] }, MIN, BASE)), []);
+  // 52-week range leg only: one old spike far above the price
+  const spike = synth(uptrend.close);
+  spike.high = spike.high.slice();
+  spike.high[100] = 1000;
+  assert.deepEqual(failedLegs(spike, 80), [6]);
+  assert.deepEqual(tickers(screen({ stocks: [stock('S', spike, 80)] }, MIN, BASE)), []);
+});
+
+test('I2: an invalid enabled condition blocks all rows', () => {
+  const bad = cond({ id: 'bad', type: 'priceMa', op: 'above', n: 300, unit: 'D', k: 3 });
+  const ds = { stocks: [stock('FPT', FPT), stock('NIL', null)] };
+  const r = screen(ds, [bad], BASE);
+  assert.deepEqual(r.rows, []);
+  assert.equal(r.missing, 0);
+  assert.equal(r.notLoaded, 1);
+  assert.equal(r.invalid[0].id, 'bad');
+});
+
+test('I2: invalid base minValueBn blocks rows', () => {
+  const ds = { stocks: [stock('FPT', FPT)] };
+  for (const v of ['', NaN, undefined, -1, Infinity]) {
+    const r = screen(ds, [], { ...BASE, minValueBn: v });
+    assert.deepEqual(r.rows, [], `minValueBn ${String(v)}`);
+    assert.deepEqual(r.invalid, [{ id: 'base', msg: 'Ngưỡng GTGD không hợp lệ' }]);
+  }
+});
+
+test('I2: empty exchanges gives no rows, while the same data with an exchange does', () => {
+  const ds = { stocks: [stock('FPT', FPT)] };
+  assert.deepEqual(tickers(screen(ds, [], BASE)), ['FPT']); // control: the stock would be a row
+  const r = screen(ds, [], { ...BASE, exchanges: [] });
+  assert.deepEqual(r.rows, []);
+  assert.equal(r.missing, 0);
+  assert.equal(r.notLoaded, 0);
+  // an exchange that does not match the stock's also yields nothing
+  assert.deepEqual(screen(ds, [], { ...BASE, exchanges: ['HNX'] }).rows, []);
+});
+
+test('missing volume (null) is missing, never zero: liquidity and volume conditions', () => {
+  const vol = uptrend.volume.slice();
+  vol[240] = null;
+  const s = { ...uptrend, volume: vol };
+  const r = screen({ stocks: [stock('S', s)] }, [], BASE);
+  assert.deepEqual(r.rows, []);
+  assert.equal(r.missing, 1);
+  const bad = uptrend.volume.slice();
+  bad[249] = null;
+  assert.deepEqual(ev({ type: 'volSpike', op: '<=', mult: 1, n: 20 }, { ...uptrend, volume: bad }), { pass: false, missing: true });
+  assert.deepEqual(ev({ type: 'volHigh', n: 20 }, { ...uptrend, volume: bad }), { pass: false, missing: true });
+  const old = uptrend.volume.slice();
+  old[240] = null;
+  assert.deepEqual(ev({ type: 'volSpike', op: '>=', mult: 1, n: 20 }, { ...uptrend, volume: old }), { pass: false, missing: true });
+  assert.deepEqual(ev({ type: 'volHigh', n: 20 }, { ...uptrend, volume: old }), { pass: false, missing: true });
+});
+
+test('weekly condition: d present but w null is notLoaded, not missing', () => {
+  const c = cond({ type: 'priceMa', op: 'above', n: 30, unit: 'W', k: 3 });
+  const r = screen({ stocks: [stock('FPT', FPT)] }, [c], BASE);
+  assert.equal(r.notLoaded, 1);
+  assert.equal(r.missing, 0);
+  assert.deepEqual(r.rows, []);
+  const off = screen({ stocks: [stock('FPT', FPT)] }, [{ ...c, on: false }], BASE);
+  assert.equal(off.notLoaded, 0);
+  assert.equal(off.rows.length, 1);
+});
+
+test('NaN TB20 with >= 20 bars is missing', () => {
+  const v = FPT.volume.slice();
+  v[v.length - 5] = NaN;
+  const r = screen({ stocks: [stock('FPT', { ...FPT, volume: v })] }, [], BASE);
+  assert.equal(r.missing, 1);
+  assert.deepEqual(r.rows, []);
+});
+
+// ---- phase 2a ----------------------------------------------------------
+const mkS = ({ close, high, low, volume, date }) => ({
+  date: date || close.map((_, i) => `2026-01-${String(i + 1).padStart(2, '0')}`),
+  open: close.slice(),
+  high: high || close.slice(),
+  low: low || close.slice(),
+  close,
+  volume: volume || close.map(() => 1000),
+});
+const flat = (n, v) => Array(n).fill(v);
+
+test('priceMaDist: -3..0 band', () => {
+  const c = { type: 'priceMaDist', n: 5, unit: 'D', min: -3, max: 0 };
+  // MA5 of [100,100,100,100,98] = 99.6 -> pct -1.6
+  assert.deepEqual(ev(c, mkS({ close: [...flat(4, 100), 98] })), P);
+  // [100,100,100,100,101] MA 100.2 -> +0.8
+  assert.deepEqual(ev(c, mkS({ close: [...flat(4, 100), 101] })), F);
+  assert.deepEqual(ev(c, mkS({ close: [100, 98] })), { pass: false, missing: true });
+});
+
+test('volSpike op <= and legacy normalisation', () => {
+  const vol = [...flat(20, 1000), 500];
+  const s = mkS({ close: flat(21, 10), volume: vol });
+  assert.deepEqual(ev({ type: 'volSpike', op: '<=', mult: 1, n: 20 }, s), P);
+  assert.deepEqual(ev({ type: 'volSpike', op: '>=', mult: 1, n: 20 }, s), F);
+  const s2 = mkS({ close: flat(21, 10), volume: [...flat(20, 1000), 1600] });
+  assert.deepEqual(ev({ type: 'volSpike', mult: 1.5 }, s2), ev({ type: 'volSpike', op: '>=', n: 20, mult: 1.5 }, s2));
+  assert.deepEqual(ev({ type: 'volSpike', mult: 1.5 }, s2), P);
+  assert.deepEqual(ev({ type: 'volSpike', mult: 1.5 }, mkS({ close: flat(21, 10), volume: [...flat(20, 1000), 1400] })), F);
+  assert.deepEqual(ev({ type: 'volSpike', mult: 1.5 }, FPT_SHORT()), { pass: false, missing: true });
+});
+function FPT_SHORT() { return mkS({ close: flat(5, 10) }); }
+
+test('volSpike n=10 uses only the 10 bars before t', () => {
+  const vol = [...flat(10, 100), ...flat(10, 1000), 1500];
+  const s = mkS({ close: flat(21, 10), volume: vol });
+  assert.deepEqual(ev({ type: 'volSpike', op: '>=', mult: 1.5, n: 10 }, s), P); // avg 1000
+  assert.deepEqual(ev({ type: 'volSpike', op: '>=', mult: 1.5, n: 20 }, s), P); // avg 550 -> 1500>=825
+  assert.deepEqual(ev({ type: 'volSpike', op: '>=', mult: 2, n: 10 }, s), F);
+  assert.deepEqual(ev({ type: 'volSpike', op: '>=', mult: 2, n: 20 }, s), P); // 1500 >= 1100
+});
+
+test('volHigh is strict', () => {
+  const c = { type: 'volHigh', n: 5 };
+  assert.deepEqual(ev(c, mkS({ close: flat(5, 10), volume: [10, 50, 20, 30, 50] })), F);
+  assert.deepEqual(ev(c, mkS({ close: flat(5, 10), volume: [10, 50, 20, 30, 51] })), P);
+  assert.deepEqual(ev(c, mkS({ close: flat(3, 10) })), { pass: false, missing: true });
+});
+
+test('breakHL scope n: k=1, k=3 held, k=3 fell back, low', () => {
+  const hi = flat(10, 10);
+  const bh = (k, dir = 'high') => ({ type: 'breakHL', dir, scope: 'n', n: 3, k, unit: 'D' });
+  const mkc = (close) => mkS({ close, high: hi, low: close.map((x) => x - 1) });
+  assert.deepEqual(ev(bh(1), mkc([9, 9, 9, 9, 9, 9, 9, 9, 9, 11])), P);
+  assert.deepEqual(ev(bh(1), mkc([9, 9, 9, 9, 9, 9, 9, 9, 9, 10])), F);
+  assert.deepEqual(ev(bh(3), mkc([9, 9, 9, 9, 9, 9, 9, 11, 11, 10.5])), P);
+  assert.deepEqual(ev(bh(3), mkc([9, 9, 9, 9, 9, 9, 9, 11, 9.5, 9.8])), F);
+  assert.deepEqual(ev(bh(3), mkS({ close: [9, 9, 9] })), { pass: false, missing: true });
+  const lows = flat(10, 10);
+  const lc = [11, 11, 11, 11, 11, 11, 11, 11, 11, 9];
+  assert.deepEqual(ev(bh(1, 'low'), mkS({ close: lc, high: lc, low: lows })), P);
+});
+
+const monthly = (highs, lows) => ({
+  date: highs.map((_, i) => `2026-${String(i + 1).padStart(2, '0')}-01`),
+  open: highs, close: highs, high: highs, low: lows || highs, volume: highs.map(() => 1),
+});
+const dailyIn = (dates, highs, close, lows) => ({
+  date: dates, open: close, close, high: highs, low: lows || highs, volume: dates.map(() => 1000),
+});
+const ALL = { type: 'breakHL', dir: 'high', scope: 'all', n: 20, k: 1, unit: 'D' };
+const evS = (c, st) => evalCondition(cond(c), st);
+
+test('breakHL all-time: current-month daily highs raise the level', () => {
+  const m = monthly([100, 120, 150]);
+  const dates = ['2026-02-27', '2026-03-02', '2026-03-03', '2026-03-04'];
+  const mk2 = (todayClose) => stock('S', dailyIn(dates, [200, 130, 140, 145], [1, 135, 138, todayClose]), 50, { m });
+  assert.deepEqual(evS(ALL, mk2(145)), P);
+  assert.deepEqual(evS(ALL, mk2(139)), F);
+});
+
+test('breakHL all-time: first trading day of a month uses monthly highs only', () => {
+  const m = monthly([100, 120, 150]);
+  const dates = ['2026-02-27', '2026-03-02'];
+  const st = (c) => stock('S', dailyIn(dates, [500, c], [1, c]), 50, { m });
+  assert.deepEqual(evS(ALL, st(121)), P);
+  assert.deepEqual(evS(ALL, st(119)), F);
+});
+
+test('breakHL all-time: missing without monthly, or with < 2 monthly bars', () => {
+  const d = dailyIn(['2026-03-02'], [10], [10]);
+  assert.deepEqual(evS(ALL, stock('S', d, 50, { m: null })), { pass: false, missing: true });
+  assert.deepEqual(evS(ALL, stock('S', d, 50, { m: monthly([5]) })), { pass: false, missing: true });
+});
+
+test('breakHL all-time low', () => {
+  const m = monthly([100, 120, 150], [50, 40, 30]);
+  const dates = ['2026-02-27', '2026-03-02', '2026-03-03'];
+  const c = { ...ALL, dir: 'low' };
+  const st = (px) => stock('S', dailyIn(dates, [9, 9, 9], [9, 9, px], [9, 35, px]), 50, { m });
+  assert.deepEqual(evS(c, st(34)), P); // prior low = min(50,40,35)=35
+  assert.deepEqual(evS(c, st(36)), F);
+});
+
+test('priceChange', () => {
+  const c = (min, max) => ({ type: 'priceChange', n: 5, unit: 'D', min, max });
+  const up = mkS({ close: [100, 1, 1, 1, 1, 110] });
+  const dn = mkS({ close: [100, 1, 1, 1, 1, 90] });
+  assert.deepEqual(ev(c(5, 100), up), P);
+  assert.deepEqual(ev(c(5, 100), dn), F);
+  assert.deepEqual(ev(c(-20, -5), dn), P);
+  assert.deepEqual(ev(c(5, 100), mkS({ close: [100, 110] })), { pass: false, missing: true });
+});
+
+test('closeNearHigh', () => {
+  const c = { type: 'closeNearHigh', min: 70 };
+  assert.deepEqual(ev(c, mkS({ close: [108], high: [110], low: [100] })), P);
+  assert.deepEqual(ev(c, mkS({ close: [105], high: [110], low: [100] })), F);
+  assert.deepEqual(ev(c, mkS({ close: [100], high: [100], low: [100] })), P);
+  assert.deepEqual(ev(c, mkS({ close: [NaN], high: [110], low: [100] })), { pass: false, missing: true });
+});
+
+test('monthly priceMa uses stock.m; label says tháng', () => {
+  const m = monthly([10, 10, 10, 10, 20]);
+  const c = cond({ type: 'priceMa', op: 'above', n: 5, unit: 'M', k: 3 });
+  const st = stock('S', mkS({ close: flat(30, 25) }), 50, { m });
+  assert.deepEqual(evalCondition(c, st), P);
+  const [row] = screen({ stocks: [st] }, [c], { ...BASE, minValueBn: 0 }).rows;
+  assert.equal(row.maLabel, 'MA5 tháng');
+  assert.ok(Math.abs(row.maPct - (25 / 12 - 1) * 100) < 1e-9);
+});
+
+test('screen: monthly condition with m null is notLoaded', () => {
+  const c = cond({ type: 'priceMa', op: 'above', n: 5, unit: 'M', k: 3 });
+  const r = screen({ stocks: [stock('S', mkS({ close: flat(30, 25) }))] }, [c], BASE);
+  assert.equal(r.notLoaded, 1);
+  assert.equal(r.missing, 0);
+  assert.deepEqual(r.rows, []);
+  const r2 = screen({ stocks: [stock('S', mkS({ close: flat(30, 25) }))] }, [cond(ALL)], BASE);
+  assert.equal(r2.notLoaded, 1);
+});
+
+test('maCond falls back to the first priceMaDist', () => {
+  const c = cond({ type: 'priceMaDist', n: 5, unit: 'D', min: -50, max: 50 });
+  const [row] = screen({ stocks: [stock('S', mkS({ close: flat(30, 25) }))] }, [c], { ...BASE, minValueBn: 0 }).rows;
+  assert.equal(row.maLabel, 'MA5');
+});
+
+test('legacy saved volSpike evaluates exactly as before', () => {
+  const legacy = { type: 'volSpike', mult: 1.5 };
+  const full = { type: 'volSpike', op: '>=', n: 20, mult: 1.5 };
+  assert.deepEqual(ev(legacy, FPT), ev(full, FPT));
+  const r = screen({ stocks: [stock('FPT', FPT)] }, [cond(legacy)], BASE);
+  assert.equal(r.invalid.length, 0);
+});
+
+test('breakHL n: breaking bar high 11.5, k=2, level held from s', () => {
+  const c = { type: 'breakHL', dir: 'high', scope: 'n', n: 3, k: 2, unit: 'D' };
+  const hi = [10, 10, 10, 10, 11.5, 10];
+  assert.deepEqual(ev(c, mkS({ close: [9, 9, 9, 9, 11, 10.5], high: hi })), P);
+  assert.deepEqual(ev(c, mkS({ close: [9, 9, 9, 9, 11, 9.9], high: hi })), F);
+});
+
+test('breakHL n: NaN in the window with no break is missing', () => {
+  const c = { type: 'breakHL', dir: 'high', scope: 'n', n: 3, k: 1, unit: 'D' };
+  assert.deepEqual(ev(c, mkS({ close: [9, 9, 9, 9, 11], high: [10, NaN, 10, 10, 10] })), { pass: false, missing: true });
+});
+
+test('unit-less type with a stray unit evaluates on d', () => {
+  const d = mkS({ close: flat(5, 10), volume: [10, 50, 20, 30, 51] });
+  const st = stock('S', d, 50, { m: null, w: null });
+  assert.deepEqual(evS({ type: 'volHigh', n: 5, unit: 'M' }, st), P);
+});
+
+// Hand-built daily series for the T+ presets (no fixtures involved).
+const handSeries = (closes, { hi = 10, lo = 10, vol = () => 1e6 } = {}) => ({
+  date: closes.map((_, i) => `2026-01-${String(i + 1).padStart(2, '0')}`),
+  open: closes, close: closes, high: closes.map((c) => c + hi), low: closes.map((c) => c - lo), volume: closes.map((_, i) => vol(i)),
+});
+const presetConds = (id) => PRESETS.find((p) => p.id === id).conditions;
+
+test('Breakout T+ passes on a clean breakout bar and fails without the volume spike', () => {
+  const closes = Array.from({ length: 100 }, (_, i) => (i < 99 ? 10000 + 10 * i : 11100));
+  const mk = (lastVol) => handSeries(closes, { hi: 20, lo: 20, vol: (i) => (i === 99 ? lastVol : 1e6) });
+  const last = (s) => ({ ...s, high: s.high.map((h, i) => (i === 99 ? closes[99] + 10 : h)), low: s.low.map((l, i) => (i === 99 ? closes[99] - 100 : l)) });
+  const conds = presetConds('breakoutT');
+  const res = screen({ stocks: [stock('BRK', last(mk(2e6)), 50)] }, conds, BASE);
+  assert.deepEqual(tickers(res), ['BRK']);
+  assert.deepEqual(tickers(screen({ stocks: [stock('BRK', last(mk(1e6)), 50)] }, conds, BASE)), []);
+});
+
+test('Pullback T+ passes on a shallow dip in an uptrend on light volume', () => {
+  // up 30 / down 20 alternately: MA20 > MA50, MA50 rising, RSI in the middle band
+  const closes = [10000];
+  for (let i = 1; i < 120; i++) closes.push(closes[i - 1] + (i % 2 ? 30 : -20));
+  const mk = (lastVol) => handSeries(closes, { vol: (i) => (i === 119 ? lastVol : 1e6) });
+  const conds = presetConds('pullbackT');
+  assert.deepEqual(tickers(screen({ stocks: [stock('PB', mk(5e5), 50)] }, conds, BASE)), ['PB']);
+  assert.deepEqual(tickers(screen({ stocks: [stock('PB', mk(2e6), 50)] }, conds, BASE)), []);
+});
+
+// ---- fund conditions ----
+const fund = (metric, min, max) => cond({ type: 'fund', metric, min: min ?? null, max: max ?? null });
+const fst = (f, extra = {}) => ({ t: 'X', ex: 'HOSE', d: FPT, w: null, m: null, f, ...extra });
+const evF = (c, s) => evalCondition(c, s);
+const MISS = { pass: false, missing: true };
+
+test('fund: loss-making P/E fails whatever the range', () => {
+  assert.deepEqual(evF(fund('pe', null, 15), fst({ pe: -6.8 })), F);
+  assert.deepEqual(evF(fund('pe', 5, 15), fst({ pe: -6.8 })), F);
+  assert.deepEqual(evF(fund('pe', null, 15), fst({ pe: 0 })), F);
+  assert.deepEqual(evF(fund('pb', null, 15), fst({ pb: 0 })), F);
+  assert.deepEqual(evF(fund('pe', null, 20), fst({ pe: 8.9 })), P);
+});
+
+test('fund: ranges, inclusive ends, missing values', () => {
+  assert.deepEqual(evF(fund('roe', 15), fst({ roe: 26.2 })), P);
+  assert.deepEqual(evF(fund('roe', 15), fst({ roe: 12 })), F);
+  assert.deepEqual(evF(fund('roe', 15, 15), fst({ roe: 15 })), P);
+  assert.deepEqual(evF(fund('growth5y', 15), fst({ growth5y: null })), MISS);
+  assert.deepEqual(evF(fund('de', null, 2), fst({ de: null })), MISS);
+  assert.deepEqual(evF(fund('roe', 15), fst(null)), MISS);
+  assert.deepEqual(evF(fund('roe', 15), fst(undefined)), MISS);
+});
+
+test('fund capBn: reads mc / 1e9; absent or null mc is missing', () => {
+  assert.deepEqual(evF(fund('capBn', 50), fst(null, { mc: 77019985749 })), P);
+  assert.deepEqual(evF(fund('capBn', 100), fst(null, { mc: 77019985749 })), F);
+  assert.deepEqual(evF(fund('capBn', 50), fst(null, { mc: undefined })), MISS);
+  assert.deepEqual(evF(fund('capBn', 50), fst(null, { mc: null })), MISS);
+});
+
+test('screen: F needed and f missing is notLoaded; capBn alone is evaluated without F', () => {
+  const s = { ...stock('FPT', FPT, 50), f: null, mc: 77019985749 };
+  const withF = screen({ units: ['F'], stocks: [s] }, [fund('roe', 15)], BASE);
+  assert.equal(withF.notLoaded, 1);
+  assert.deepEqual(withF.rows, []);
+  const cap = screen({ units: [], stocks: [s] }, [fund('capBn', 50)], BASE);
+  assert.equal(cap.notLoaded, 0);
+  assert.deepEqual(tickers(cap), ['FPT']);
+});
+
+test('screen rows carry pe, roe, growth5y from f, else null', () => {
+  const s = { ...stock('FPT', FPT, 50), f: { pe: 8.9, roe: 26.2, growth5y: 18 }, mc: 1e11 };
+  const [r1] = screen({ stocks: [s] }, [fund('roe', 15)], BASE).rows;
+  assert.deepEqual([r1.pe, r1.roe, r1.growth5y], [8.9, 26.2, 18]);
+  const [r2] = screen({ stocks: [stock('FPT', FPT, 50)] }, [], BASE).rows;
+  assert.deepEqual([r2.pe, r2.roe, r2.growth5y], [null, null, null]);
+});

@@ -1,0 +1,1 @@
+{"name":"bo-loc-co-phieu","private":true,"type":"module","scripts":{"test":"node --test test/unit/*.test.js","e2e":"node test/e2e/run.mjs"}}
