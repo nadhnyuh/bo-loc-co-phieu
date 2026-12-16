@@ -32,8 +32,8 @@ Cập nhật lần cuối: 16/12/2026.
 | 7 | Lưu và gia hạn mã TCBS | Xong (đã sửa 1 lỗi nặng: mã đã lưu sẽ không được dùng) |
 | 8 | Đọc/ghi nhánh `data` | Xong (chặn đẩy khi thiếu token; lỗi git không lộ URL ra log) |
 | 9 | Đóng gói dữ liệu, đổi mật khẩu | Xong |
-| 10 | Lịch chạy, quét nến hằng ngày | Đang làm |
-| 11 | Lịch sử nến dài, quét cơ bản hằng tuần | Chưa |
+| 10 | Lịch chạy, quét nến hằng ngày | Xong |
+| 11 | Lịch sử nến dài, quét cơ bản hằng tuần | Đang làm |
 | 12 | Telegram | Chưa |
 | 13 | Điều phối và workflow | Chưa |
 | 14 | Backtest bộ Breakout | Chưa |
@@ -47,7 +47,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 
 ## Việc còn lại
 
-- Task 4–20 như bảng trên, rồi một lượt kiểm tra toàn nhánh.
+- Task 11–20 như bảng trên, rồi một lượt kiểm tra toàn nhánh.
 - Việc chủ dự án tự làm khi xong:
   - Thêm secret `DATA_PASSPHRASE` (ít nhất 12 ký tự).
   - Chạy tay workflow `scan.yml` với `mode=all` lần đầu.
