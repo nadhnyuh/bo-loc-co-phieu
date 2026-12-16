@@ -144,7 +144,10 @@ Mọi chỉ số đều thành **điều kiện `fund` có `metric`, `min`, `max
 
 **8 chỉ số cũ giữ nguyên mã `metric`**, để bộ lọc đã lưu không đổi nghĩa. Hai thay đổi:
 - `de` đổi nhãn thành "Tổng nợ/Vốn chủ" cho đúng nghĩa. Nguồn và giá trị không đổi.
-- `divYield` đổi **nguồn** sang tỉ suất tự tính trên thị giá (mục 6.4). Nghĩa vẫn là "cổ tức % trên giá" như trước; con số chỉ chính xác hơn.
+- `divYield` đổi **nguồn** sang tỉ suất tự tính trên thị giá (mục 6.4).
+  - Ở 2b, `divYield` lấy từ trường `dividend` của `getStockRatio` (`client.js`, dòng 99). Chủ dự án đã nhận xét con số này không phản ánh cổ tức trên thị giá. Đổi nguồn là sửa lỗi, không phải đổi nghĩa.
+  - Không bộ lọc mẫu nào của 2b dùng `divYield`; nó chỉ có ngưỡng mặc định ≥ 3.
+  - Mã chưa có dữ liệu cổ tức thì `divYield` là null, tức không đạt, như mọi chỉ số khác. Mã đã tải đủ mà 365 ngày qua không trả cổ tức tiền mặt thì `divYield` = 0.
 
 ### 6.1 Định giá, hiệu quả, tăng trưởng (mọi doanh nghiệp)
 
@@ -222,6 +225,11 @@ Giờ cron tính theo UTC, đã đổi sang giờ Việt Nam. Phút được l�
 
 - Có thêm nút chạy tay (`workflow_dispatch`) với lựa chọn `daily`, `fund` hoặc `all`.
 - Mọi lượt chạy dùng chung `concurrency: tcbs-token` và không huỷ lượt đang chạy, vì hai lượt chạy cùng lúc sẽ cùng tiêu một mã gia hạn.
+- **Giới hạn của cơ chế chờ (mình chọn cách xử lý):** GitHub chỉ giữ **một** lượt đang chờ cho mỗi nhóm `concurrency`. Lượt chờ cũ hơn bị huỷ, kể cả khi đã đặt `cancel-in-progress: false`. Vì vậy:
+  - Lượt `daily` dừng gọi thêm sau **3 tiếng** (15:47 + 3 tiếng = 18:47), để xong trước lượt bù 19:07.
+  - Lượt `fund` và `all` dừng sau 5 tiếng. Lượt thứ 7 bắt đầu 9:23 nên xong muộn nhất 14:23, không chạm lượt nào khác.
+  - Bấm chạy tay trong lúc một lượt đang chạy có thể thay chỗ lượt bù đang chờ. Chấp nhận được: lượt bù chỉ để vá chỗ thiếu, và ngày hôm sau lại quét đầy đủ.
+  - Mỗi lượt ghi vào tóm tắt chạy là lượt bắt đầu đúng giờ hay bị trễ.
 - **Ngày nghỉ lễ:** nếu phiên mới nhất của VNINDEX không phải hôm nay, lượt chính và lượt bù chỉ gia hạn mã, không quét, không gửi tin.
 - **Thứ 7 và chủ nhật vẫn gia hạn mã.** Như vậy không có khoảng hở nào quá 7 ngày, kể cả khi nghỉ lễ dài.
 
@@ -264,7 +272,7 @@ Sau khi gia hạn xong:
 5. **Chạy tiếp:**
    - Lượt bù lấy dữ liệu đã có của phiên hôm nay từ gói cũ trên nhánh `data`.
    - Mã đã có đủ D/W/M của phiên hôm nay thì không tải lại.
-6. **Giới hạn thời gian:** sau 5 tiếng thì ngừng gọi thêm, đóng gói phần đã có, rồi đẩy lên.
+6. **Giới hạn thời gian:** hết hạn mức (3 tiếng với `daily`, 5 tiếng với `fund` và `all`, xem 7.1) thì ngừng gọi thêm, đóng gói phần đã có, rồi đẩy lên.
 7. **Ước tính khoảng 1.400 lời gọi mỗi phiên.**
    - Lúc TCBS trả lời nhanh (1–2 giây mỗi lời gọi): khoảng 10–15 phút.
    - Lúc chậm như lần đo 25 giây: có thể tới 2–3 tiếng.
@@ -346,7 +354,12 @@ Ghi chú:
 
 **`salt`:** giữ nguyên chừng nào mật khẩu không đổi, nhờ đó khoá đã nhớ trên điện thoại vẫn dùng được. Mỗi lượt chạy, scanner thử `check` với mật khẩu hiện tại:
 - giải được thì giữ `salt`;
-- không giải được (người dùng đã đổi mật khẩu) thì tạo `salt` mới và mã hoá lại mọi file.
+- không giải được (người dùng đã đổi mật khẩu) thì scanner **không đọc được dữ liệu cũ**, vì không có mật khẩu cũ. Cách xử lý (mình chọn):
+  - Tạo `salt` mới và coi gói cũ là rỗng.
+  - Lượt chạy đó tự chuyển sang chế độ `all`: quét lại nến rồi đến chỉ số cơ bản. Phần nào chưa kịp xong thì lượt sau chạy tiếp như mục 7.4.
+  - Gửi Telegram: "Đã đổi mật khẩu dữ liệu — mỗi máy cần nhập mật khẩu mới".
+  - Không thêm secret mật khẩu cũ: thêm việc cho người dùng mà chỉ đỡ được một lần quét lại.
+- Gói `.bin` không giải được dù `check` giải được (file hỏng) cũng coi là rỗng và quét lại phần đó.
 
 **JSON bên trong `d.bin`:** `{ market, stocks: [{ t, ex, avgrs, mc, d: Series }] }`.
 - `Series` giống 2b, nhưng lưu dạng mảng cột gọn: ngày là chuỗi `YYYY-MM-DD`, các cột còn lại là mảng số.
@@ -362,6 +375,18 @@ Ghi chú:
 - lượt bù, nếu hôm đó chưa gửi.
 
 Mỗi phiên chỉ gửi một lần; `telegramSentFor` trong manifest dùng để ghi nhớ việc này.
+
+**Cấu trúc `config/telegram.json`** (mình chọn): mỗi bộ lọc được **chép nguyên** vào file, không tham chiếu theo tên. Nhờ vậy bộ lọc riêng của người dùng cũng gửi được, và tên bộ lọc mẫu có đổi về sau cũng không làm hỏng file.
+
+```json
+{ "v": 1, "presets": [
+  { "name": "Breakout T+", "base": { "exchanges": ["HOSE","HNX","UPCOM"], "minValueBn": 0.5 },
+    "conditions": [ { "type": "breakHL", "...": "..." } ] } ] }
+```
+
+- `base` và `conditions` có đúng dạng `serializeState` của 2b (`persist.js`), tức dạng trang lưu trong `localStorage`.
+- Scanner kiểm từng bộ lọc bằng `normalizeCondition` và `validateCondition`. Bộ lọc hỏng bị bỏ qua, ghi `::warning::` (không in nội dung) và thêm một dòng vào tin Telegram: "Bỏ qua bộ lọc «tên»: cấu hình lỗi".
+- File thiếu hoặc JSON hỏng thì dùng hai bộ lọc mặc định có sẵn trong code.
 
 **Nội dung:** mỗi bộ lọc trong `config/telegram.json` là một tin. Scanner chạy chính `screen()` mà trang dùng, trên đúng gói vừa đóng.
 
@@ -422,8 +447,12 @@ Chat id lấy từ secret `TELEGRAM_CHAT_ID`. Nếu thiếu, dò bằng `getUpda
 - Đưa mật khẩu cho bạn bè nghĩa là chia sẻ dữ liệu TCBS cho họ. Việc đó do chủ dự án quyết định.
 
 **Quy tắc 60 ngày của GitHub:** repo công khai không có hoạt động trong 60 ngày thì lịch chạy bị tắt ([tài liệu GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)). Chưa rõ commit của bot trên nhánh khác `main` có được tính là hoạt động không. Biện pháp:
-- Khi commit cuối trên `main` đã quá 45 ngày, workflow tự tạo một commit rỗng "giữ lịch chạy" trên `main`.
-- Băng cảnh báo trên trang (mục 8.3) là lớp báo thứ hai.
+- Khi commit cuối trên `main` đã quá 45 ngày, workflow tự tạo một commit rỗng "giữ lịch chạy" trên `main` bằng `GITHUB_TOKEN`.
+  - **Chưa chắc** commit do `GITHUB_TOKEN` tạo có được tính là hoạt động hay không. Đây là cách rẻ, không cần thêm secret, nên vẫn làm.
+- **Lớp bảo đảm là người dùng:** commit cuối của người dùng trên `main` đã quá 50 ngày thì Telegram nhắc: "Mở bộ lọc, bấm Gửi Telegram rồi lưu file cấu hình (hoặc sửa một dòng README) để GitHub không tắt lịch chạy".
+  - Một lần sửa tay trên điện thoại chắc chắn được tính là hoạt động.
+  - Không dùng PAT: thêm một secret có quyền rộng chỉ để giữ lịch thì không đáng.
+- Băng cảnh báo trên trang (mục 8.3) là lớp báo cuối, khi lịch chạy đã bị tắt và không còn lượt nào gửi được Telegram.
 
 **Quyền của workflow:** chỉ `contents: write`. Không dùng action bên thứ ba nào ngoài `actions/checkout` và `actions/setup-node`.
 
