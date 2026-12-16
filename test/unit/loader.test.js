@@ -383,14 +383,43 @@ test('loadStats: size mismatch or garbage throws updating (not null), missing fi
   assert.deepEqual(await (await mk2()).loadStats(), STATS);
 });
 
-test('resolveDataBase: ?data chi co hieu luc tren localhost/127.0.0.1', async () => {
+test('resolveDataBase: ?data only on a localhost page and only to a loopback http(s) URL', async () => {
   const { resolveDataBase } = await import('../../src/ui/loader.js');
-  const q = '?data=http://127.0.0.1:8123/fx';
-  assert.equal(resolveDataBase({ hostname: '127.0.0.1', search: q }), 'http://127.0.0.1:8123/fx/');
-  assert.equal(resolveDataBase({ hostname: 'localhost', search: '?data=http://localhost:1/x/' }), 'http://localhost:1/x/');
-  assert.equal(resolveDataBase({ hostname: 'nadhnyuh.github.io', search: q }), DATA_BASE);
-  assert.equal(resolveDataBase({ hostname: 'evil-localhost.com', search: q }), DATA_BASE);
-  assert.equal(resolveDataBase({ hostname: '127.0.0.1', search: '' }), DATA_BASE);
-  assert.equal(resolveDataBase({ hostname: '127.0.0.1', search: '?data=javascript:alert(1)' }), DATA_BASE);
-  assert.equal(resolveDataBase({ hostname: '127.0.0.1', search: '?data=not a url' }), DATA_BASE);
+  const local = (search, hostname = '127.0.0.1') => resolveDataBase({ hostname, search });
+  assert.equal(local('?data=http://127.0.0.1:8123/fx'), 'http://127.0.0.1:8123/fx/');
+  assert.equal(local('?data=http://localhost:1/x/', 'localhost'), 'http://localhost:1/x/');
+  assert.equal(local('?data=http://[::1]:9/x/'), 'http://[::1]:9/x/');
+  assert.equal(local(''), DATA_BASE);
+  assert.equal(local('?data=javascript:alert(1)'), DATA_BASE);
+  assert.equal(local('?data=not a url'), DATA_BASE);
+  // page host gate
+  assert.equal(local('?data=http://127.0.0.1:8123/fx', 'nadhnyuh.github.io'), DATA_BASE);
+  assert.equal(local('?data=http://127.0.0.1:8123/fx', 'evil-localhost.com'), DATA_BASE);
+  // data URL gate
+  assert.equal(local('?data=https://evil.example/x/'), DATA_BASE, 'remote data URL on a localhost page');
+  assert.equal(local('?data=http://localhost.evil.com/x/'), DATA_BASE);
+  assert.equal(local('?data=http://127.0.0.1@evil.com/'), DATA_BASE);
+  assert.equal(local('?data=http://user:pw@127.0.0.1/x/'), DATA_BASE);
+});
+
+test('a .bin that answers HTTP 404 is "updating", never "offline": with cache the old data stays', async () => {
+  const pkg = await build();
+  const { indexedDB } = fakeIndexedDB();
+  await createLoader({ fetchImpl: fakeFetch(pkg).impl, idb: indexedDB }).unlock(PASS);
+  const seeded = createLoader({ fetchImpl: fakeFetch(pkg).impl, idb: indexedDB });
+  assert.equal((await seeded.load({ needWM: false })).status, 'ok');
+  const newer = { ...pkg, manifest: { ...pkg.manifest, scannedAt: 2000 }, files: { f: pkg.files.f } }; // d.bin now 404
+  const r = await createLoader({ fetchImpl: fakeFetch(newer).impl, idb: indexedDB }).load({ needWM: false });
+  assert.equal(r.status, 'updating');
+  assert.equal(r.dataset.stocks.length, STOCKS.length);
+});
+
+test('a .bin that answers HTTP 404 with no cache: status updating, no dataset', async () => {
+  const pkg = await build();
+  const { indexedDB } = fakeIndexedDB();
+  const l = createLoader({ fetchImpl: fakeFetch({ ...pkg, files: {} }).impl, idb: indexedDB });
+  await l.unlock(PASS);
+  const r = await l.load({ needWM: false });
+  assert.equal(r.status, 'updating');
+  assert.equal(r.dataset, null);
 });

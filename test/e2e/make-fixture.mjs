@@ -1,5 +1,11 @@
-// Builds a small fake encrypted package (fake tickers, fake prices) for the browser e2e. Never touches the repo tree.
+// Builds a small fake encrypted package for the browser e2e (fake tickers, fake prices). Never touches the repo tree.
+// The data goes through the scanner's real code path: fake TCBS server -> createTcbsClient -> runDaily / runFund ->
+// packStocks -> writePackage, so every shape in d.bin / wm.bin / f.bin is what the real scanner writes.
 import { openPackage, writePackage } from '../../scanner/package.mjs';
+import { runDaily } from '../../scanner/daily.mjs';
+import { runFund } from '../../scanner/fundscan.mjs';
+import { createMcp, createTcbsClient } from '../../scanner/tcbs.mjs';
+import { startFakeTcbs } from '../helpers/fake-tcbs.mjs';
 import { packStocks, unpackStocks } from '../../src/shared/pack.js';
 import { marketOf } from '../../src/ui/loader.js';
 
@@ -7,10 +13,12 @@ export const PASSPHRASE = 'e2e-test-pass-123';
 const ITER = 1000; // fast key derivation; the page reads it from the manifest
 const BARS = 260;
 const DAY = 86400000;
+const noSleep = async () => {};
 
 // Last weekday on or before today (UTC): the fake "session".
 function lastWeekday() {
-  let t = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate());
+  const n = new Date();
+  let t = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate());
   while ([0, 6].includes(new Date(t).getUTCDay())) t -= DAY;
   return t;
 }
@@ -20,13 +28,13 @@ function weekdaysEnding(end, n) {
   return out.reverse();
 }
 
-// kind: 'breakout' (matches Breakout T+), 'flat-volume' (same, but no volume spike on the last bar),
-// 'down' (downtrend), 'thin' (breakout shape but far too illiquid).
+// kind: 'breakout' (matches Breakout T+), 'flat-volume' (no volume spike on the last bar), 'down' (downtrend),
+// 'thin' (breakout shape, traded value about 3.2 bn: only the 5 bn threshold of the preset removes it).
 function dailySeries(kind, end) {
   const date = weekdaysEnding(end, BARS);
   const open = []; const high = []; const low = []; const close = []; const volume = [];
   let c = kind === 'down' ? 40000 : 20000;
-  const base = kind === 'thin' ? 2000 : 600000;
+  const base = kind === 'thin' ? 90000 : 600000;
   for (let i = 0; i < BARS; i++) {
     const last = i === BARS - 1;
     const prev = c;
@@ -42,55 +50,95 @@ function dailySeries(kind, end) {
   return { date, open, high, low, close, volume };
 }
 
-// Weekly and monthly series, just long enough for MA10 / MA6 style conditions.
-function coarse(end, n, stepDays) {
+// Weekly / monthly series. dir > 0 rises, dir < 0 falls (price below its MA50 week).
+function coarse(end, n, stepDays, dir) {
   const date = []; const open = []; const high = []; const low = []; const close = []; const volume = [];
   for (let i = 0; i < n; i++) {
     date.push(new Date(end - (n - 1 - i) * stepDays * DAY).toISOString().slice(0, 10));
-    const c = 15000 + i * 120 + (i % 3) * 40;
+    const c = 15000 + dir * i * 120 + (i % 3) * 40;
     open.push(c - 50); high.push(c + 100); low.push(c - 100); close.push(c); volume.push(3000000 + i);
   }
   return { date, open, high, low, close, volume };
 }
 
-// avgrs decides the RS condition; ex decides the exchange scope. `expected` is true by construction.
+const GOOD = { roe: 0.2, priceToEarning: 12, priceToBook: 2, profitGrowthAvarage: 0.18, payableOnEquity: 0.8, ebitOnInterest: 6, netProfit: 400 };
+// Fundamentals payload per ticker. null fund => TCBS knows nothing about the ticker (every field null).
+// qFin: [current quarter EPS, same quarter a year earlier EPS].
+const fin = (eps) => ({ result: [
+  { year: 2026, quarter: 3, roa: 0.05, grossProfitMargin: 0.3, postTaxMargin: 0.1, debtOnEquity: 0.8, earningPerShare: eps[0] },
+  { year: 2025, quarter: 3, roa: 0.04, earningPerShare: eps[1] },
+] });
+const cash = { result: Array.from({ length: 4 }, (_, i) => ({ year: 2026, quarter: 4 - i, fromSale: 100, investCost: -40 })) };
+
+// avgrs decides the RS condition; ex the exchange scope; w/m: weekly/monthly direction or null (no weekly/monthly bars).
+// expected: matches Breakout T+ (HOSE/HNX, 5 bn, RS 60) by construction. quality: matches the Quality preset.
 const SPEC = [
-  { t: 'AAA', ex: 'HOSE', kind: 'breakout', avgrs: 82, expected: true },
-  { t: 'BBB', ex: 'HNX', kind: 'breakout', avgrs: 75, expected: true },
-  { t: 'CCC', ex: 'HOSE', kind: 'flat-volume', avgrs: 80, expected: false }, // no volume spike
-  { t: 'DDD', ex: 'HOSE', kind: 'breakout', avgrs: 40, expected: false }, // RS below 60
-  { t: 'EEE', ex: 'UPCOM', kind: 'breakout', avgrs: 85, expected: false }, // exchange not in the preset
-  { t: 'FFF', ex: 'HOSE', kind: 'down', avgrs: 70, expected: false }, // below MA50
-  { t: 'GGG', ex: 'HNX', kind: 'thin', avgrs: 78, expected: false }, // traded value under 5 bn
+  { t: 'AAA', ex: 'HOSE', kind: 'breakout', avgrs: 82, wm: 1, fund: { ratio: GOOD, fin: fin([2000, 1500]) }, expected: true, quality: true },
+  { t: 'BBB', ex: 'HNX', kind: 'breakout', avgrs: 75, wm: -1, fund: { ratio: { ...GOOD, roe: 0.08 }, fin: fin([2000, 1500]) }, expected: true, quality: false }, // ROE 8
+  { t: 'CCC', ex: 'HOSE', kind: 'flat-volume', avgrs: 80, wm: 1, fund: null, expected: false, quality: false }, // no spike; null fundamentals
+  { t: 'DDD', ex: 'HOSE', kind: 'breakout', avgrs: 40, wm: 1, fund: { ratio: GOOD, fin: fin([2000, 1500]) }, expected: false, quality: false }, // RS 40
+  { t: 'EEE', ex: 'UPCOM', kind: 'breakout', avgrs: 85, wm: null, fund: { ratio: GOOD, fin: fin([2000, 1500]) }, expected: false, quality: false }, // UPCOM, no weekly/monthly bars
+  { t: 'FFF', ex: 'HOSE', kind: 'down', avgrs: 70, wm: 1, fund: { ratio: GOOD, fin: fin([2000, 1500]) }, expected: false, quality: false }, // downtrend
+  { t: 'GGG', ex: 'HNX', kind: 'thin', avgrs: 78, wm: 1, fund: { ratio: { ...GOOD, roe: 0.05 }, fin: fin([2000, 1500]) }, expected: false, quality: false }, // 3.2 bn traded
+  { t: 'HHH', ex: 'HOSE', kind: 'breakout', avgrs: 45, wm: 1, bank: true, fund: { ratio: { ticker: 'HHH', loanOnDeposit: 0.8, roe: 0.2, priceToEarning: 9, netProfit: 3000 } }, expected: false, quality: false }, // bank, RS 45
 ];
 
 export const EXPECTED_BREAKOUT = SPEC.filter((s) => s.expected).map((s) => s.t).sort();
+export const EXPECTED_QUALITY = SPEC.filter((s) => s.quality).map((s) => s.t).sort();
 
-export async function makeFixture(dir) {
+// opts.passphrase, opts.omit (tickers left out of the package: lets a second package differ from the first).
+export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = {}) {
+  const spec = SPEC.filter((s) => !omit.includes(s.t));
+  const by = new Map(spec.map((s) => [s.t, s]));
   const end = lastWeekday();
+  const nowMs = end + 9 * 3600 * 1000; // 16:00 ICT of the session day: the session is closed
+  const iso = (d) => `${d}T00:00:00.000Z`;
+  const bars = (s) => s.date.map((d, i) => ({ tradingDate: iso(d), open: s.open[i], high: s.high[i], low: s.low[i], close: s.close[i], volume: s.volume[i] }));
   const vn = dailySeries('breakout', end);
-  const stocks = SPEC.map((s) => ({ t: s.t, ex: s.ex, avgrs: s.avgrs, mc: 5e12, d: dailySeries(s.kind, end) }));
-  const wm = SPEC.map((s) => ({ t: s.t, w: coarse(end, 60, 7), m: coarse(end, 24, 30) }));
+  const unitBars = (t, res) => {
+    const s = by.get(t);
+    if (res === 'D') return bars(dailySeries(s.kind, end));
+    if (s.wm === null) return []; // the real client turns this into an 'empty' failure: the ticker keeps D only
+    return bars(res === 'W' ? coarse(end, 60, 7, s.wm) : coarse(end, 24, 30, s.wm));
+  };
+  const SNAP = Object.fromEntries(['HOSE', 'HNX', 'UPCOM'].map((ex) => [ex, spec.filter((s) => s.ex === ex).map((s) => ({ t: s.t, val: 1e9 * 22, avgrs: s.avgrs, mc: 5e12 }))]));
 
-  const o = await openPackage({ dir, passphrase: PASSPHRASE, iter: ITER });
-  const session = new Date(end).toISOString().slice(0, 10);
+  const fake = await startFakeTcbs({ fixtures: {
+    getMarketVolatility: (a) => ({ data: [{ data: SNAP[a.exchange] }] }),
+    getLongTermCandleChart: (a) => ({ ticker: a.ticker, data: a.ticker === 'VNINDEX' ? bars(vn) : unitBars(a.ticker, a.resolution) }),
+    getStockRatio: (a) => ({ ticker: a.ticker, ...by.get(a.ticker).fund?.ratio }),
+    getFinancialRatioForNonBank: (a) => by.get(a.ticker).fund?.fin ?? { result: [] },
+    getFinancialRatioForBank: (a) => by.get(a.ticker).fund?.fin ?? { result: [{ year: 2026, quarter: 3, netInterestMargin: 0.035 }] },
+    getCashFlowForNonBank: (a) => (by.get(a.ticker).fund ? cash : { result: [] }),
+    getDividendPaymentHistories: () => ({ listDividendPaymentHis: [] }),
+  } });
+  let daily; let fund;
+  try {
+    const client = createTcbsClient(createMcp({ accessToken: 'fake-access', endpoint: `${fake.url}/mcp/` }));
+    daily = await runDaily({ client, nowMs, sleep: noSleep });
+    fund = await runFund({ client, tickers: daily.stocks.map((s) => s.t), nowMs, sleep: noSleep });
+  } finally { await fake.close(); }
+
+  const dPacked = packStocks(daily.stocks, ['d'], daily.market);
+  const wmPacked = packStocks(daily.stocks, ['w', 'm']);
+  const o = await openPackage({ dir, passphrase, iter: ITER });
   const manifest = await writePackage({
     dir, key: o.key, salt: o.salt,
-    manifest: { ...o.manifest, session, closed: true, scannedAt: Date.now(), fundAt: Date.now(), universe: SPEC.length, loaded: SPEC.length },
-    files: {
-      d: packStocks(stocks, ['d'], { vnindex: vn }),
-      wm: packStocks(wm, ['w', 'm']),
-      f: {},
-    },
+    manifest: { ...o.manifest, session: daily.session.date, closed: daily.session.closed, scannedAt: Date.now(), fundAt: Date.now(), universe: daily.universe, loaded: daily.loaded },
+    files: { d: dPacked, wm: wmPacked, f: fund.f },
   });
 
-  // The same d.bin content the page will see, as a screen()-ready dataset (for the Node side of the cross-check).
-  const unpacked = unpackStocks(packStocks(stocks, ['d'], { vnindex: vn }));
-  const dataset = {
-    session: { date: session, closed: true },
-    stocks: unpacked.stocks,
-    market: { ...marketOf(unpacked.market.vnindex), vnindex: unpacked.market.vnindex },
-    universe: SPEC.length, loaded: SPEC.length, hasWM: false,
+  // What the page builds from the same files, as screen()-ready datasets (the Node side of the cross-checks).
+  const dd = unpackStocks(dPacked);
+  const wmBy = new Map(unpackStocks(wmPacked).stocks.map((s) => [s.t, s]));
+  const make = (withWM) => ({
+    session: { date: daily.session.date, closed: daily.session.closed },
+    stocks: dd.stocks.map((s) => ({ ...s, ...(withWM ? { w: wmBy.get(s.t)?.w, m: wmBy.get(s.t)?.m } : {}), f: fund.f[s.t] })),
+    market: { ...marketOf(dd.market.vnindex), vnindex: dd.market.vnindex },
+    universe: daily.universe, loaded: daily.loaded, hasWM: withWM,
+  });
+  return {
+    manifest, passphrase, expected: EXPECTED_BREAKOUT, expectedQuality: EXPECTED_QUALITY,
+    dataset: make(false), datasetWM: make(true),
   };
-  return { manifest, dataset, passphrase: PASSPHRASE, expected: EXPECTED_BREAKOUT };
 }

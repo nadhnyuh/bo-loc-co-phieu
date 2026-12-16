@@ -12,7 +12,9 @@ const STORE = 'kv';
 const MARKET_MIN_BARS = 25;
 const MARKET_RISE_LAG = 5;
 
-// ?data=<url> points the page at a local fixture; honoured only when served from localhost/127.0.0.1 (test hook).
+// ?data=<url> points the page at a local fixture (test hook). Honoured only when the page itself is served from
+// localhost/127.0.0.1 AND the data URL is http(s) on a loopback host without credentials; anything else is ignored.
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 export function resolveDataBase({ hostname, search } = {}, fallback = DATA_BASE) {
   if (!LOCAL_HOSTS.includes(hostname)) return fallback;
   const raw = new URLSearchParams(search ?? '').get('data');
@@ -20,6 +22,7 @@ export function resolveDataBase({ hostname, search } = {}, fallback = DATA_BASE)
   try {
     const u = new URL(raw);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return fallback;
+    if (u.username || u.password || !LOOPBACK.includes(u.hostname)) return fallback;
     return raw.endsWith('/') ? raw : `${raw}/`;
   } catch { return fallback; }
 }
@@ -216,8 +219,8 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now,
       for (const n of names) {
         if (!manifest.files[n]) continue;
         if (cached?.bins?.[n] && sameFile(cached.manifest, manifest, n)) { bins[n] = cached.bins[n]; continue; }
-        let got;
-        try { got = await getBin(n, manifest); } catch (e) { return fromCache(e?.code === 'timeout' ? 'updating' : 'offline'); }
+        let got; // an HTTP answer (e.g. 404 while the CDN catches up) is 'updating', only a real network error is 'offline'
+        try { got = await getBin(n, manifest); } catch (e) { return fromCache(e?.code === 'timeout' || e?.code === 'http' ? 'updating' : 'offline'); }
         if (my !== gen) return dropped;
         if (!got) return fromCache('updating');
         bins[n] = got;
