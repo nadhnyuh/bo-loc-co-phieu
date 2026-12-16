@@ -36,8 +36,10 @@ const execFileP = promisify(execFile);
 const BACKTEST_MIN_LEFT_MS = 15 * 60000;
 const LONG_PUSH_RETRIES = 7; // backoff 2s doubling: ~4 phut
 const ALERT = {
-  token_push_failed: '⚠️ Mã gia hạn TCBS mới chưa lưu được lên nhánh data — bấm chạy lại workflow ngay để tránh mất mã.',
+  token_push_failed: '⚠️ Mã gia hạn TCBS mới chưa lưu được lên nhánh data. Lượt này sẽ tự thử lại, đừng huỷ và đừng chạy lại. Nếu sau đó nhận tin «Mất kết nối TCBS» thì mã đã mất: đăng nhập lại ở trang login.html.',
   renew_step_failed: '⚠️ Gia hạn TCBS đã đổi mã nhưng bước sau đó lỗi; mã mới đã được lưu. Kiểm tra lượt chạy rồi chạy lại.',
+  renew_step_unsaved: '⚠️ Gia hạn TCBS đã đổi mã nhưng bước sau đó lỗi, và mã mới CHƯA lưu được lên nhánh data. Lượt này sẽ thử lại khi kết thúc, đừng huỷ và đừng chạy lại. Nếu sau đó nhận tin «Mất kết nối TCBS» thì mã đã mất: đăng nhập lại ở trang login.html.',
+
   tests_failed: '⚠️ Bộ kiểm thử lỗi: chỉ gia hạn và lưu mã, không quét. Cần sửa mã nguồn.',
   run_failed: '⚠️ Lượt quét gặp lỗi không mong đợi (xem nhật ký Actions).',
 };
@@ -142,7 +144,7 @@ export async function main({
         tokenDirty = true;
         log(`::error::renew_step_failed_token_saved code=${code}`);
         if (!(await pushToken()) && !(await pushToken())) log('::warning::token_push_failed');
-        await send(ALERT.renew_step_failed);
+        await send(tokenPushed ? ALERT.renew_step_failed : ALERT.renew_step_unsaved);
         note(`Gia hạn đổi mã nhưng bước sau lỗi (${code}); mã mới ${tokenPushed ? 'đã' : 'CHƯA'} được lưu`);
         fail(2); return;
       }
@@ -170,10 +172,16 @@ export async function main({
     }
 
     // Bo kiem thu loi (workflow cho chay run.mjs voi if: always()): chi gia han + luu ma + bao, khong quet.
-    if (env.TESTS_OK === 'false') {
+    // TESTS_OUTCOME (ket qua buoc test): failure -> bao loi; skipped -> khong ro, khong quet, khong bao loi test.
+    if (env.TESTS_OK === 'false' || env.TESTS_OUTCOME === 'failure') {
       log('::error::tests_failed');
       await send(ALERT.tests_failed);
       note('Bộ kiểm thử lỗi: chỉ gia hạn mã, không quét');
+      fail(); return;
+    }
+    if (env.TESTS_OUTCOME === 'skipped') {
+      log('::error::tests_skipped');
+      note('Bước kiểm thử bị bỏ qua: chỉ gia hạn mã, không quét');
       fail(); return;
     }
 
@@ -260,7 +268,9 @@ export async function main({
           log(`::warning::daily_not_applied loaded=${daily.loaded} previous=${prevLoaded}`);
           note(`Quét phiên mới chưa đủ (${daily.loaded}/${daily.universe}), giữ gói phiên trước`);
           dailyFatal = daily.fatal;
+          const daily0 = daily;
           daily = null;
+          if (plan.catchUp) await alert('catchup_incomplete', { loaded: daily0.loaded, universe: daily0.universe });
         } else if (daily.universe > 0) {
           changed.d = packStocks(daily.stocks, ['d'], daily.market);
           changed.wm = packStocks(daily.stocks, ['w', 'm']);
@@ -453,7 +463,7 @@ export async function main({
 
   // Moi duong thoat: ma moi chua len nhanh data thi thu day lai (backoff dai hon).
   if (tokenDirty && !tokenPushed) {
-    if (!(await pushToken(LONG_PUSH_RETRIES))) { log('::error::token_push_failed'); fail(); }
+    if (!(await pushToken(LONG_PUSH_RETRIES))) { log('::error::token_push_failed'); fail(); await alert('renew_failed'); }
   }
   // Giu lich chay chi o luot theo lich (HEAD = nhanh mac dinh); workflow dat KEEPALIVE_BRANCH.
   if (env.KEEPALIVE_BRANCH) {

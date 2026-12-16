@@ -417,6 +417,31 @@ test('khoa san: chot nua o nen khoa san -> khop mo cua nen ke tiep', () => {
   near(r.net, 0.5 * RT(20000, 22500) + 0.5 * RT(20000, 23000));
 });
 
+test('khoa san: chot nua lui sang nen ke tiep, phan con lai ban dong cua CHINH nen do (cung nen)', () => {
+  // t+3 khoa san 22320 (>= +10%) -> chot nua o mo cua t+4 (22500); t+4 dong 20500 < MA10 -> ban not o dong cua t+4
+  const r = sim([[20000, 20000], [20000, 24000], [22320, 22320], [22500, 20500], ...flat(11)]);
+  assert.equal(r.entered, true);
+  assert.equal(r.floorLocked, true);
+  assert.equal(r.exitIdx, T + 4);
+  assert.equal(r.hold, 4);
+  near(r.net, 0.5 * RT(20000, 22500) + 0.5 * RT(20000, 20500));
+});
+
+test('thoat som (dong cua t+3) + close[t+8] = null: W3 da quyet dinh tu truoc (false), khong thanh null/noData', () => {
+  // t+1 dong 18000 < cat lo 18800 -> thoat som; W3 = false ngay o t+1 (-10% <= -5%) truoc khi toi nen null o t+8
+  const s = build([[20000, 18000], ...flat(14, 18000)]);
+  s.close[T + 8] = null;
+  const r = simulateTrade({ series: s, t: T, feePct: 0.5, limits: limitsFor('HOSE') });
+  assert.equal(r.entered, true);
+  assert.equal(r.exitIdx, T + 3);
+  assert.equal(r.w3, false);
+  // Lenh khong thoat som: nen null o t+8 nam trong cua so giu nen khong mo phong duoc -> noData
+  const s2 = build([...flat(14)]);
+  s2.close[T + 8] = null; s2.high[T + 8] = null;
+  const r2 = simulateTrade({ series: s2, t: T, feePct: 0.5, limits: limitsFor('HOSE') });
+  assert.equal(r2.reason, 'noData'); // nen hong nam trong cua so giu cua lenh: khong mo phong duoc
+});
+
 test('khoa san o nen cuoi chuoi khi cat lo -> lenh mo, khong chot gia', () => {
   const r = sim([...flat(4), [20000, 18000], [16740, 16740]]);
   assert.equal(r.open, true);

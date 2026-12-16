@@ -35,9 +35,9 @@ jobs:
         continue-on-error: true
         run: node --test test/unit/*.test.js
       - run: node scanner/run.mjs
-        if: ${{ always() }}
+        if: ${{ !cancelled() }}
         env:
-          TESTS_OK: ${{ steps.test.outcome == 'success' }}
+          TESTS_OUTCOME: ${{ steps.test.outcome }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           SCAN_CRON: ${{ github.event.schedule }}
           SCAN_MODE: ${{ inputs.mode }}
@@ -66,9 +66,9 @@ jobs:
         continue-on-error: true
         run: node --test test/unit/*.test.js
       - run: node scanner/run.mjs
-        if: ${{ always() }}
+        if: ${{ !cancelled() }}
         env:
-          TESTS_OK: ${{ steps.test.outcome == 'success' }}
+          TESTS_OUTCOME: ${{ steps.test.outcome }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           SCAN_CRON: ${{ github.event.schedule }}
           SCAN_MODE: ${{ inputs.mode }}

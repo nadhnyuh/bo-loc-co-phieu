@@ -177,7 +177,7 @@ $('finish').onclick = async () => {
       await navigator.clipboard.writeText(decodeURIComponent(b.dataset.v)); b.textContent = 'Đã chép';
     });
     log('Xong.');
-  } catch (e) { log('LỖI: ' + e.message); out.innerHTML = `<p class="bad">${e.message}</p>`; }
+  } catch (e) { log('LỖI: ' + e.message); const p = document.createElement('p'); p.className = 'bad'; p.textContent = e.message; out.replaceChildren(p); }
 };
 </script>
 <script type="module">

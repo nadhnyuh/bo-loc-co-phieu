@@ -538,7 +538,7 @@ Chat id lấy từ secret `TELEGRAM_CHAT_ID`. Nếu thiếu, dò bằng `getUpda
 **Quy tắc 60 ngày của GitHub:** repo công khai không có hoạt động trong 60 ngày thì lịch chạy bị tắt ([tài liệu GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)). Chưa rõ commit của bot trên nhánh khác `main` có được tính là hoạt động không. Biện pháp:
 - Khi commit cuối trên `main` đã quá 45 ngày, workflow tự tạo một commit rỗng "giữ lịch chạy" trên `main` bằng `GITHUB_TOKEN`.
   - **Chưa chắc** commit do `GITHUB_TOKEN` tạo có được tính là hoạt động hay không. Đây là cách rẻ, không cần thêm secret, nên vẫn làm.
-- **Lớp bảo đảm là người dùng:** commit cuối của người dùng trên `main` đã quá 50 ngày thì Telegram nhắc: "Mở bộ lọc, bấm Gửi Telegram rồi lưu file cấu hình (hoặc sửa một dòng README) để GitHub không tắt lịch chạy".
+- **Lớp bảo đảm là người dùng:** commit cuối của người dùng trên `main` đã quá 50 ngày thì Telegram nhắc: "⏰ Để GitHub không tắt lịch chạy: vào repo trên GitHub, sửa một dòng bất kỳ trong README rồi lưu (Commit directly to the main branch).".
   - Một lần sửa tay trên điện thoại chắc chắn được tính là hoạt động.
   - Không dùng PAT: thêm một secret có quyền rộng chỉ để giữ lịch thì không đáng.
 - Băng cảnh báo trên trang (mục 8.3) là lớp báo cuối, khi lịch chạy đã bị tắt và không còn lượt nào gửi được Telegram.

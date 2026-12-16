@@ -48,6 +48,10 @@ export function loadTelegramConfig(text) {
       warnings.push(`Bỏ qua bộ lọc «${name}»: cấu hình lỗi`);
     }
   }
+  if (presets.length === 0 && cfg.presets.length > 0) {
+    warnings.push('Mọi bộ lọc Telegram đều lỗi: dùng hai bộ lọc mặc định');
+    return { presets: defaultPresets(), warnings };
+  }
   return { presets, warnings };
 }
 
@@ -149,9 +153,9 @@ export async function resolveChatId({ token, fetchImpl = fetch }) {
 export function alertText(kind, data = {}) {
   switch (kind) {
     case 'renew_failed':
-      return `⚠️ Mất kết nối TCBS — mở login.html đăng nhập lại, rồi cập nhật secret TCBS_REFRESH_TOKEN.\n${data.pageUrl}login.html`;
+      return `⚠️ Mất kết nối TCBS — mở login.html đăng nhập lại ở trang login.html, rồi cập nhật cả ba secret TCBS_CLIENT_ID, TCBS_CLIENT_SECRET, TCBS_REFRESH_TOKEN (không đổi TOKEN_KEY).\n${data.pageUrl}login.html`;
     case 'refresh_expiring':
-      return `⚠️ Mã gia hạn TCBS còn dưới 2 ngày${data.daysLeft !== undefined ? ` (còn ${fmtNum(data.daysLeft, 1)} ngày)` : ''} — mở login.html đăng nhập lại và cập nhật secret TCBS_REFRESH_TOKEN.${data.pageUrl ? `\n${data.pageUrl}login.html` : ''}`;
+      return `⚠️ Mã gia hạn TCBS còn dưới 2 ngày${data.daysLeft !== undefined ? ` (còn ${fmtNum(data.daysLeft, 1)} ngày)` : ''} — mở trang login.html đăng nhập lại, rồi cập nhật cả ba secret TCBS_CLIENT_ID, TCBS_CLIENT_SECRET, TCBS_REFRESH_TOKEN (không đổi TOKEN_KEY).${data.pageUrl ? `\n${data.pageUrl}login.html` : ''}`;
     case 'missing_secret':
       return `⚠️ Thiếu secret ${(data.names || []).join(', ') || 'cấu hình'} — thêm vào Settings → Secrets của repo rồi chạy lại.`;
     case 'catchup_incomplete':

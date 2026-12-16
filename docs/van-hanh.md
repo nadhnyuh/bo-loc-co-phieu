@@ -9,7 +9,7 @@ Lịch tự động và nút "Run workflow" chỉ chạy từ nhánh `main`. Vì
 0. Mã đăng nhập cũ trên `main` chỉ sống tới khoảng **23/12/2026** (7 ngày sau lần thử cuối; workflow thử không có lịch nên không gì giữ nó sống). Nếu chạy lượt đầu sau ngày đó, hoặc lượt đầu báo "Mất kết nối TCBS": đăng nhập lại ở `login.html`, cập nhật cả ba secret TCBS (xem README), rồi chạy lại mode `all` (không phải `daily`).
 1. Thêm secret `DATA_PASSPHRASE` (tạo ở `login.html`). Bảy secret trong README phải đủ, kể cả `TELEGRAM_CHAT_ID`.
 2. Vào **Actions → Quet co phieu → Run workflow** (đừng chọn "Thu ket noi TCBS (ban thu)"), chọn mode `all`. Nên bấm sau 15:00 ngày giao dịch hoặc vào thứ 7, chủ nhật: trong giờ giao dịch phiên chưa đóng nên sẽ không có tin kết quả bộ lọc.
-3. Đợi xong (có thể lâu, tối đa 5 giờ). **Đừng bấm Cancel** khi lượt đang chạy (hai lượt dùng chung một mã gia hạn). Kiểm tra:
+3. Đợi xong (có thể lâu, tối đa 5 giờ). **Đừng bấm Cancel** khi lượt đang chạy: huỷ giữa lúc gia hạn có thể làm mất mã gia hạn mới (TCBS đã thu hồi mã cũ, mã mới chưa kịp lưu lên nhánh `data`). Hai lượt cũng dùng chung một mã nên GitHub chỉ cho chạy lần lượt; lượt sau tự xếp hàng chờ. Kiểm tra:
    - Nhánh `data` có `state/tcbs-token.enc`, `manifest.json` và 6 file `.bin`: `d`, `wm`, `f`, `hist`, `signals`, `stats`.
    - Nhật ký có dòng `data branch: none, token migrated from main`. Nghĩa là mã đăng nhập cũ nằm trên `main` đã được chuyển sang nhánh `data`.
    - Tóm tắt lượt chạy chỉ có số đếm.
@@ -25,11 +25,11 @@ Các tin dưới đây do `scanner/run.mjs` và `scanner/telegram.mjs` gửi. T�
 | `renew_failed` | Mất kết nối TCBS | Gia hạn mã đăng nhập thất bại, hoặc TCBS từ chối khi quét | Đăng nhập lại ở `login.html`, cập nhật cả ba secret `TCBS_CLIENT_ID`, `TCBS_CLIENT_SECRET`, `TCBS_REFRESH_TOKEN`, rồi chạy `daily` (xem README) |
 | `refresh_expiring` | Mã gia hạn TCBS còn dưới 2 ngày | Mã sắp hết hạn | Như trên |
 | `missing_secret` | Thiếu secret ... | Tin nêu tên secret thiếu. Cũng dùng khi `DATA_PASSPHRASE` ngắn hơn 12 ký tự | Thêm hoặc sửa secret, chạy lại |
-| `token_push_failed` | Mã gia hạn mới chưa lưu được lên nhánh data | Lần đẩy mã mới lên nhánh `data` đầu tiên bị lỗi. Lượt chạy tự thử lại nhiều lần | Đợi lượt đó chạy xong, **đừng huỷ**. Nếu lượt sau chạy bình thường thì không cần làm gì. Nếu lượt sau báo "Mất kết nối TCBS" thì mã đã mất: đăng nhập lại (README) |
-| `renew_step_failed` | Gia hạn đã đổi mã nhưng bước sau đó lỗi | Mã mới đã lưu, nhưng lượt chạy dừng giữa chừng | Xem nhật ký Actions, rồi chạy lại |
-| `tests_failed` | Bộ kiểm thử lỗi | Chỉ gia hạn và lưu mã, không quét | Cần sửa mã nguồn |
+| `token_push_failed` | Mã gia hạn mới chưa lưu được lên nhánh data | Lần đẩy mã mới lên nhánh `data` đầu tiên bị lỗi. Lượt chạy tự thử lại nhiều lần, kể cả lúc kết thúc | Đợi lượt đó chạy xong, **đừng huỷ và đừng chạy lại** (chạy lại chỉ dùng mã cũ đã chết, không lấy được mã mới trên máy chạy). Nếu không có tin nào khác thì không cần làm gì. Nếu sau đó nhận tin "Mất kết nối TCBS" thì mã đã mất: đăng nhập lại, cập nhật cả ba secret (README) |
+| `renew_step_failed` | Gia hạn đã đổi mã nhưng bước sau đó lỗi | Mã mới đã lưu, nhưng lượt chạy dừng giữa chừng. Nếu tin ghi "CHƯA lưu được lên nhánh data" thì mã mới chưa lên nhánh `data`; lượt chạy sẽ thử lại khi kết thúc | Tin "đã được lưu": xem nhật ký Actions rồi chạy lại. Tin "CHƯA lưu được": đừng huỷ, đừng chạy lại; nếu sau đó nhận "Mất kết nối TCBS" thì đăng nhập lại (README) |
+| `tests_failed` | Bộ kiểm thử lỗi | Chỉ gia hạn và lưu mã, không quét. Nếu bước kiểm thử bị bỏ qua (không chạy) thì cũng chỉ gia hạn, không quét, nhưng không có tin này (xem nhật ký) | Cần sửa mã nguồn |
 | `run_failed` | Lượt quét gặp lỗi không mong đợi | Lỗi ngoài dự kiến | Xem nhật ký Actions |
-| `catchup_incomplete` | Lượt bù đã chạy xong nhưng dữ liệu chưa đủ | Dữ liệu dưới 98% số mã sau lượt 19:07 | Chờ phiên sau, hoặc chạy tay `daily` |
+| `catchup_incomplete` | Lượt bù đã chạy xong nhưng dữ liệu chưa đủ | Dữ liệu dưới 98% số mã sau lượt 19:07, hoặc lượt 19:07 bị ngắt (hết thời gian, TCBS chậm) nên phiên mới bị loại và trang vẫn hiện dữ liệu phiên trước | Chờ phiên sau, hoặc chạy tay `daily` |
 | `pass_rotated` | Mật khẩu dữ liệu đã được đổi | Gói cũ bị thay, lịch sử tín hiệu bắt đầu lại | Nếu bạn vừa đổi: nhập mật khẩu mới trên trang. Nếu bạn **không** đổi: secret `DATA_PASSPHRASE` đã bị sửa nhầm và dữ liệu cũ đã mất; tạo mật khẩu mới ở `login.html`, dán vào secret, chạy `all` (mục 6) |
 | `measure_failed` | Bước đo hiệu quả gặp lỗi và bị bỏ qua | Quét hằng ngày không bị ảnh hưởng | Xem nhật ký nếu lặp lại |
 

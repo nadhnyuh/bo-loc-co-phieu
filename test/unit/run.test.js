@@ -401,8 +401,9 @@ test('workflow: spike chan truoc moi buoc; scan.yml dat KEEPALIVE_BRANCH chi khi
   const scan = readYml('scan.yml');
   assert.equal(scan.split("KEEPALIVE_BRANCH: ${{ github.event_name == 'schedule' && github.ref_name || '' }}").length, 3);
   assert.equal(scan.split('continue-on-error: true').length, 3);
-  assert.equal(scan.split("TESTS_OK: ${{ steps.test.outcome == 'success' }}").length, 3);
-  assert.equal(scan.split('if: ${{ always() }}').length, 3);
+  assert.equal(scan.split('TESTS_OUTCOME: ${{ steps.test.outcome }}').length, 3);
+  assert.equal(scan.split('if: ${{ !cancelled() }}').length, 3);
+  assert.ok(!scan.includes('always()'));
   const uses = [...scan.matchAll(/uses: (\S+)/g)].map((m) => m[1]);
   assert.ok(uses.every((u) => u === 'actions/checkout@v4' || u === 'actions/setup-node@v4'));
 });
@@ -475,14 +476,13 @@ test('keepalive noi vao run: KEEPALIVE_BRANCH rong -> khong goi; co -> commit ro
 test('loi ngoai du kien sau gia han: tin run_failed chung, ma van duoc day, exit khac 0', async () => {
   const t = await setup();
   try {
-    // nhanh data co manifest hong (iter am) -> openPackage nem loi sau khi da gia han
+    // nhanh data khong co manifest, kdfIter am -> openPackage nem loi (khoa moi) sau khi da gia han
     const src = t.g.tmp('seed');
     fs.mkdirSync(path.join(src, 'state'));
     fs.writeFileSync(path.join(src, 'state', 'tcbs-token.enc'), 'not-a-real-token-file');
-    fs.writeFileSync(path.join(src, 'manifest.json'), JSON.stringify({ v: 1, kdf: { salt: 'AAAAAAAAAAAAAAAAAAAAAA==', iter: -5 }, check: 'AAAA' }));
     const { pushData } = await import('../../scanner/gitdata.mjs');
     await pushData({ repoDir: t.g.repoDir, srcDir: src, message: 'seed', sleep: noSleep });
-    const r = await t.run({ env: { ...DAILY } });
+    const r = await t.run({ env: { ...DAILY }, kdfIter: -5 });
     assert.notEqual(r.code, 0);
     assert.equal(t.fake.tokenRequests.length, 1);
     assert.ok(t.tg.some((m) => m.text.includes('lỗi không mong đợi')));
@@ -498,6 +498,8 @@ test('day ma loi lan dau: tin token_push_failed, thu lai truoc khi quet, sau do 
     const r = await t.run({ env: { ...DAILY } });
     assert.equal(r.code, 0);
     assert.ok(t.tg[0].text.includes('chưa lưu được lên nhánh data'));
+    assert.ok(!t.tg[0].text.includes('chạy lại workflow'));
+    assert.ok(t.tg[0].text.includes('tự thử lại') && t.tg[0].text.includes('login.html'));
     assert.equal(t.tg.length, 3); // canh bao + 2 tin bo loc
     assert.equal(t.fake.tokenRequests.length, 1);
     assert.ok(t.branchFiles().includes('state/tcbs-token.enc'));
@@ -514,6 +516,10 @@ test('day ma loi o moi lan thu: exit khac 0, canh bao, khong mat im lang', async
     assert.notEqual(r.code, 0);
     assert.ok(t.tg.some((m) => m.text.includes('chưa lưu được lên nhánh data')));
     assert.ok(r.lines.some((l) => l === '::error::token_push_failed'));
+    assert.ok(!t.tg.some((m) => m.text.includes('chạy lại workflow')));
+    // ma coi nhu mat: tin cuoi bao dang nhap lai du ba secret
+    const last = t.tg[t.tg.length - 1].text;
+    assert.ok(last.includes('Mất kết nối TCBS') && last.includes('TCBS_CLIENT_ID') && last.includes('TCBS_REFRESH_TOKEN'));
   } finally { await t.close(); }
 });
 
@@ -530,6 +536,40 @@ test('renew nem loi SAU khi da luu ma: van day ma moi, exit 2, khong bao renew_f
     assert.ok(!t.tg.some((m) => m.text.includes('Mất kết nối TCBS')));
     assert.equal(t.tg.length, 1);
     assertNoSecrets(r.lines);
+  } finally { await t.close(); }
+});
+
+test('renew loi sau khi doi ma NHUNG day ma that bai: tin khong noi \"da luu\", cuoi luot bao mat ma', async () => {
+  const t = await setup();
+  try {
+    t.g.failNextPushes(1000);
+    const tmp = t.g.tmp('runner');
+    fs.mkdirSync(path.join(tmp, 'tcbs-access'));
+    const r = await t.run({ env: { ...DAILY }, tmpDir: tmp });
+    assert.equal(r.code, 2);
+    assert.ok(r.lines.some((l) => l === '::error::token_push_failed'));
+    const texts = t.tg.map((m) => m.text);
+    assert.ok(texts[0].includes('CHƯA lưu được') && !texts[0].includes('mã mới đã được lưu'));
+    assert.ok(!texts[0].includes('chạy lại workflow'));
+    assert.ok(texts.some((x) => x.includes('Mất kết nối TCBS') && x.includes('TCBS_CLIENT_SECRET')));
+    assertNoSecrets(r.lines);
+  } finally { await t.close(); }
+});
+
+test('luot bu 19:07 bi ngat va bi loai: bao catchup_incomplete (khong im lang)', async () => {
+  const t = await setup();
+  try {
+    t.state.end = '2026-12-15';
+    await t.run({ env: DAILY, nowMs: Date.parse('2026-12-15T09:00:00Z') });
+    t.state.end = SESSION;
+    const n = t.tg.length;
+    const r = await t.run({ env: { GITHUB_EVENT_NAME: 'schedule', SCAN_CRON: CRON_BACKUP }, nowMs: NOW_BACKUP, budgetMs: 0 });
+    assert.ok(r.lines.some((l) => l.startsWith('::warning::daily_not_applied')));
+    assert.equal(t.manifest().session, '2026-12-15');
+    const added = t.tg.slice(n).map((m) => m.text);
+    assert.equal(added.length, 1);
+    assert.match(added[0], /Lượt bù đã chạy xong nhưng dữ liệu vẫn chưa đủ \(0\/6 mã\)/);
+    // luot khong phai bu thi van im lang nhu truoc (xem test 'quet phien moi bi ngat')
   } finally { await t.close(); }
 });
 
@@ -567,6 +607,25 @@ test('TESTS_OK=false: gia han + luu ma + bao tests_failed, khong quet, exit 1', 
     // TESTS_OK='true' hoac thieu thi chay binh thuong
     const r2 = await t.run({ env: { ...DAILY, TESTS_OK: 'true' } });
     assert.equal(r2.code, 0);
+  } finally { await t.close(); }
+});
+
+test('TESTS_OUTCOME: failure bao tests_failed; skipped chi gia han, khong quet, khong bao loi test', async () => {
+  const t = await setup();
+  try {
+    const r = await t.run({ env: { ...DAILY, TESTS_OUTCOME: 'skipped' } });
+    assert.equal(r.code, 1);
+    assert.equal(t.fake.tokenRequests.length, 1);
+    assert.deepEqual(t.branchFiles(), ['state/tcbs-token.enc']);
+    assert.equal(t.fake.calls.length, 0);
+    assert.equal(t.tg.length, 0);
+    const r2 = await t.run({ env: { ...DAILY, TESTS_OUTCOME: 'failure' } });
+    assert.equal(r2.code, 1);
+    assert.ok(t.tg.some((m) => m.text.includes('Bộ kiểm thử lỗi')));
+    const n = t.tg.length;
+    const r3 = await t.run({ env: { ...DAILY, TESTS_OUTCOME: 'success' } });
+    assert.equal(r3.code, 0);
+    assert.ok(t.tg.length > n);
   } finally { await t.close(); }
 });
 

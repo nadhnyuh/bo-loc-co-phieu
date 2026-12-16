@@ -33,6 +33,7 @@ test('first run uses the secret, saves the new token, writes access file (600)',
     assert.equal(fake.tokenRequests[0].grant_type, 'refresh_token');
     assert.equal(fake.tokenRequests[0].client_id, 'cid');
     assert.equal(fake.tokenRequests[0].client_secret, 'csec');
+    assert.equal(fake.tokenRequests[0].resource, 'https://mcp.tcbs.com.vn/mcp/tcinvest'); // RFC 8707, nhu spike da chay that
     assert.deepEqual(load(tokenFile, KEY), { rt: fake.issuedRefreshTokens[0], seed: fingerprint('seed-rt') });
     assert.equal(((await fs.stat(r.accessPath)).mode & 0o777), 0o600);
     const access = await fs.readFile(r.accessPath, 'utf8');

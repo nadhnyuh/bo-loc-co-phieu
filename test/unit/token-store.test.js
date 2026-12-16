@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encrypt, decrypt, load, save, jwtExpiry, fingerprint, TOKEN_FILE } from '../../scanner/token-store.mjs';
@@ -38,6 +38,19 @@ test('save overwrites with the newest token', () => {
   save(p, { rt: 'tok-1', seed: 's' }, 'k'); save(p, { rt: 'tok-2', seed: 's' }, 'k');
   assert.equal(load(p, 'k').rt, 'tok-2');
   assert.ok(readFileSync(p, 'utf8').endsWith('\n'));
+});
+
+test('save ghi qua file tam roi doi ten: khong de lai file tam, ban cu con nguyen neu ghi hong', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tok-'));
+  const p = join(dir, 't.enc');
+  save(p, { rt: 'tok-1', seed: 's' }, 'k');
+  assert.deepEqual(readdirSync(dir), ['t.enc']);
+  const before = readFileSync(p, 'utf8');
+  // thu muc dich la thu muc that: rename that bai, file cu khong bi cut
+  const bad = join(dir, 'sub');
+  mkdirSync(join(bad, 't.enc'), { recursive: true });
+  assert.throws(() => save(join(bad, 't.enc'), { rt: 'x', seed: 's' }, 'k'));
+  assert.equal(readFileSync(p, 'utf8'), before);
 });
 
 test('jwtExpiry reads exp, null for non-JWT', () => {

@@ -80,3 +80,17 @@ test('writePackage chi ghi file co trong files, giu bytes cu cua file khac', asy
   assert.deepEqual(r.files.f, { c: 'moi' });
   assert.deepEqual(r.files.d, { a: 1 });
 });
+
+test('manifest co salt/iter hong: coi nhu doi mat khau, khong nem loi', async () => {
+  const dir = await mk();
+  await seed(dir);
+  const mp = join(dir, 'manifest.json');
+  const m = JSON.parse(await readFile(mp, 'utf8'));
+  for (const kdf of [{ ...m.kdf, salt: '***khong-phai-base64***' }, { ...m.kdf, iter: -5 }, { ...m.kdf, iter: 'abc' }]) {
+    await writeFile(mp, JSON.stringify({ ...m, kdf }));
+    const r = await openPackage({ dir, passphrase: PASS, iter: ITER });
+    assert.equal(r.rotated, true);
+    assert.equal(r.hadManifest, true);
+    assert.ok(Object.values(r.files).every((v) => v === null));
+  }
+});

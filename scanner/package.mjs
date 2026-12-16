@@ -21,12 +21,13 @@ async function readManifest(dir) {
 export async function openPackage({ dir, passphrase, iter }) {
   const old = await readManifest(dir);
   if (old) {
-    const key = await deriveKey(passphrase, old.kdf.salt, old.kdf.iter ?? DEFAULT_ITER);
+    let key = null;
     let ok = false;
     try {
+      key = await deriveKey(passphrase, old.kdf.salt, old.kdf.iter ?? DEFAULT_ITER);
       ok = await verifyCheck(key, old.check);
     } catch {
-      ok = false; // check hong/khong doc duoc: coi nhu mat khau doi
+      ok = false; // salt/iter/check hong hoac khong doc duoc: coi nhu mat khau doi
     }
     if (ok) {
       const files = emptyFiles();

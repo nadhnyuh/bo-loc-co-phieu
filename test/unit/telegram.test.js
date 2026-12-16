@@ -110,6 +110,16 @@ test('a bad preset is dropped; the warning names it but never leaks its conditio
   assert.ok(!warnings.join('').includes('XYZ-777') && !warnings.join('').includes('rsiRange'));
 });
 
+test('moi bo loc deu hong: quay ve hai bo mac dinh, kem canh bao', () => {
+  const bad = { name: 'Hỏng', base: BASE, conditions: [{ id: 'x', on: true, type: 'rsiRange', min: 90, max: 10 }] };
+  const { presets, warnings } = loadTelegramConfig(JSON.stringify({ v: 1, presets: [bad, { name: 'Hỏng 2' }] }));
+  assert.deepEqual(presets.map((p) => p.name), ['Breakout T+', 'Tăng trưởng chất lượng']);
+  assert.equal(warnings.length, 3);
+  assert.match(warnings[2], /mặc định/);
+  // Danh sach rong co chu y thi van la rong (khong ep mac dinh).
+  assert.deepEqual(loadTelegramConfig(JSON.stringify({ v: 1, presets: [] })).presets, []);
+});
+
 test('shouldSend: threshold, catch-up and once per session', () => {
   const m = { telegramSentFor: null };
   assert.equal(shouldSend({ manifest: m, loaded: 98, universe: 100, catchUp: false, session: '2026-12-16' }), true);
@@ -163,6 +173,12 @@ test('alertText: all kinds, Vietnamese, renew_failed links login.html', () => {
   assert.match(alertText('renew_failed', { pageUrl: URL_ }), /Mất kết nối TCBS/);
   assert.ok(alertText('renew_failed', { pageUrl: URL_ }).endsWith(`${URL_}login.html`));
   assert.match(alertText('refresh_expiring', { pageUrl: URL_ }), /dưới 2 ngày/);
+  for (const kind of ['renew_failed', 'refresh_expiring']) {
+    const t = alertText(kind, { pageUrl: URL_ });
+    for (const n of ['TCBS_CLIENT_ID', 'TCBS_CLIENT_SECRET', 'TCBS_REFRESH_TOKEN']) assert.ok(t.includes(n), `${kind} thiếu ${n}`);
+    assert.match(t, /không đổi TOKEN_KEY/);
+    assert.match(t, /login\.html/);
+  }
   assert.match(alertText('missing_secret', { names: ['DATA_PASSPHRASE'] }), /DATA_PASSPHRASE/);
   assert.match(alertText('catchup_incomplete', { loaded: 400, universe: 452 }), /400\/452/);
   assert.match(alertText('pass_rotated'), /Mật khẩu/);

@@ -75,3 +75,99 @@ test('breakoutTA: clean stock passes all fourteen conditions', () => {
   const weak = failedIdx(conds, stockOf(rising, 65), ctxOf(rising));
   assert.deepEqual(weak, [5]);
 });
+
+// ---- Bo dau tu: ma khop va ma truot dung tung dieu kien (spec 13) ----
+const withF = (f, { mc = 5000e9, d = rising, avgrs = 70 } = {}) => ({ t: 'T', ex: 'HOSE', avgrs, mc, f, d });
+const GOOD_QUALITY = { roe: 20, growth5y: 15, epsGrowth: 12, cfoProfit: 1, cfo: 100, debtEq: 1, ebitInt: 6, pe: 12 };
+const GOOD_BANK = { npl: 1, coverage: 150, roe: 18, cir: 35, nim: 4, loanGrowth: 15, pb: 1.5 };
+const GOOD_DIV = { div: [{ date: '2026-06-01', pct: 0.1 }], cfoProfit: 1, fcf: 50, debtEq: 0.5 };
+const CTX = ctxOf(rising);
+
+// cases: [condition index, stock]; the stock must fail that condition (and only it when only !== false).
+function checkPreset(id, good, cases, { onlyIdx = null } = {}) {
+  const conds = get(id).conditions;
+  assert.deepEqual(failedIdx(conds, good, CTX), [], `${id}: good stock passes all`);
+  const res = screen({ stocks: [good], market: CTX.market, session: CTX.session }, conds, get(id).base);
+  assert.deepEqual(res.rows.map((r) => r.t), ['T'], `${id}: matches in screen()`);
+  assert.deepEqual(cases.map(([i]) => i).sort((a, b) => a - b), conds.map((_, i) => i), `${id}: one miss case per condition`);
+  for (const [i, st, only = true] of cases) {
+    const failed = failedIdx(conds, st, CTX);
+    assert.ok(failed.includes(i), `${id}: condition ${i} should fail, failed: ${failed}`);
+    if (only) assert.deepEqual(failed, [i], `${id}: condition ${i} alone`);
+    const miss = screen({ stocks: [st], market: CTX.market, session: CTX.session }, conds, get(id).base);
+    assert.deepEqual(miss.rows, [], `${id}: condition ${i} excludes the stock from screen()`);
+  }
+}
+
+test('quality: ma khop qua het, moi dieu kien pha rieng thi truot dung dieu kien do', () => {
+  const g = GOOD_QUALITY;
+  const f = (o) => withF({ ...g, ...o });
+  checkPreset('quality', withF(g), [
+    [0, withF(g, { mc: 2999e9 })],
+    [1, f({ roe: 14.9 })],
+    [2, f({ growth5y: 11.9 })],
+    [3, f({ epsGrowth: 9.9 })],
+    [4, f({ cfoProfit: 0.79 })],
+    [5, f({ cfo: -1 })],
+    [6, f({ debtEq: 2.1 })],
+    [7, f({ ebitInt: 3.9 })],
+    [8, f({ pe: 21 })],
+    [9, withF(g, { d: falling }), false], // ma50 > ma200
+    [10, withF(g, { d: falling }), false], // ma200 dang len
+    [11, withF(g, { d: build({ lastMult: 1.3 }) })], // gia tren MA50 qua 20%
+    [12, withF(g, { avgrs: 54 })],
+  ]);
+  // Bien: dung nguong thi van khop; PE <= 0 truot.
+  assert.deepEqual(failedIdx(get('quality').conditions, withF({ ...g, roe: 15, pe: 20, debtEq: 2 }), CTX), []);
+  assert.deepEqual(failedIdx(get('quality').conditions, withF({ ...g, pe: 5 }), CTX), []);
+  assert.ok(failedIdx(get('quality').conditions, withF({ ...g, pe: -3 }), CTX).includes(8));
+  assert.ok(failedIdx(get('quality').conditions, withF({ ...g, pe: 4.9 }), CTX).includes(8));
+});
+
+test('bankQuality: ma khop qua het, moi dieu kien pha rieng thi truot dung dieu kien do', () => {
+  const g = GOOD_BANK;
+  const f = (o) => withF({ ...g, ...o }, { mc: 20000e9 });
+  checkPreset('bankQuality', f({}), [
+    [0, f({ npl: 2.1 })],
+    [1, f({ coverage: 99 })],
+    [2, f({ roe: 14.9 })],
+    [3, f({ cir: 46 })],
+    [4, f({ nim: 2.9 })],
+    [5, f({ loanGrowth: 7 })],
+    [6, f({ pb: 2.1 })],
+    [7, withF(g, { mc: 14000e9 })],
+    [8, withF(g, { mc: 20000e9, d: falling }), false],
+    [9, withF(g, { mc: 20000e9, d: falling }), false],
+  ]);
+  assert.ok(failedIdx(get('bankQuality').conditions, f({ loanGrowth: 31 }), CTX).includes(5)); // tran 30
+  assert.ok(failedIdx(get('bankQuality').conditions, f({ pb: -1 }), CTX).includes(6)); // PB <= 0 truot
+});
+
+test('cashDividend: ma khop qua het, moi dieu kien pha rieng thi truot dung dieu kien do', () => {
+  const g = GOOD_DIV;
+  const f = (o) => withF({ ...g, ...o });
+  checkPreset('cashDividend', f({}), [
+    [0, f({ div: [{ date: '2026-06-01', pct: 0.02 }] })], // ~1,9% < 5%
+    [1, f({ cfoProfit: 0.79 })],
+    [2, f({ fcf: -1 })],
+    [3, f({ debtEq: 1.1 })],
+  ]);
+  // Co tuc ngoai cua so 365 ngay khong tinh.
+  assert.ok(failedIdx(get('cashDividend').conditions, f({ div: [{ date: '2025-06-01', pct: 0.1 }] }), CTX).includes(0));
+});
+
+test('breakoutT only=false: cac ca 1, 7, 8, 9 truot dieu kien do (cac dieu kien khac co the truot cung)', () => {
+  const conds = get('breakoutT').conditions;
+  const cases = [
+    [1, build({ lastMult: 0.9 })],
+    [7, build({ lastMult: 1.09 })],
+    [8, build({ lastMult: 0.995 })],
+    [9, build({ steps: (i) => (i % 2 ? 40 : -5) })],
+  ];
+  for (const [i, d] of cases) {
+    const failed = failedIdx(conds, stockOf(d), ctxOf(rising));
+    assert.ok(failed.includes(i), `condition ${i} should fail, failed: ${failed}`);
+    const res = screen({ stocks: [stockOf(d)], market: CTX.market, session: CTX.session }, conds, { exchanges: ['HOSE'], minValueBn: 1 });
+    assert.deepEqual(res.rows, [], `condition ${i}: stock excluded`);
+  }
+});

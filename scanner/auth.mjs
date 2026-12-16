@@ -3,7 +3,7 @@
 // Token values are never logged except through ::add-mask::; errors carry only status codes.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { AS } from './tcbs.mjs';
+import { AS, RESOURCE } from './tcbs.mjs';
 import { fingerprint, jwtExpiry, load, save } from './token-store.mjs';
 
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
@@ -27,7 +27,7 @@ export async function renew({ env, tokenFile, tokenEndpoint = AS + '/token', fet
       method: 'POST',
       signal: AbortSignal.timeout(timeoutMs), // dung mot lan, khong thu lai: het gio van tinh la da dung ma
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: id, client_secret: clientSecret }),
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: id, client_secret: clientSecret, resource: RESOURCE }),
     });
   } catch (e) {
     throw fail('renew_failed', `Không gọi được endpoint token: ${e.cause?.code || e.name || 'lỗi mạng'}`);
