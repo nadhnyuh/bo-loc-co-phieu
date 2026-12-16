@@ -1,0 +1,5 @@
+{"_note":"synthetic","listDividendPaymentHis":[
+{"exerciseDate":"20/06/26","cashDividendPercentage":0.1,"issueMethod":"cash"},
+{"exerciseDate":"01/04/26","cashDividendPercentage":0.2,"issueMethod":"share"},
+{"exerciseDate":"10/12/25","cashDividendPercentage":0.1,"issueMethod":"cash"},
+{"exerciseDate":"05/05/24","cashDividendPercentage":null,"issueMethod":"cash"}]}

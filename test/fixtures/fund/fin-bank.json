@@ -1,0 +1,6 @@
+{"_note":"synthetic","result":[
+{"year":2026,"quarter":3,"earningPerShare":3000,"roa":0.018,"netInterestMargin":0.031,"costToIncome":0.32,"nonPerformingLoans":0.012,"provisionOnNonPerformingLoans":1.4,"loanOnDeposit":0.85,"loanGrowth":0.14,"grossProfitMargin":0.5,"debtOnEquity":9},
+{"year":2026,"quarter":2,"earningPerShare":2900},
+{"year":2026,"quarter":1,"earningPerShare":2800},
+{"year":2025,"quarter":4,"earningPerShare":2700},
+{"year":2025,"quarter":3,"earningPerShare":2400}]}

@@ -1,0 +1,8 @@
+{"_note":"synthetic","result":[
+{"year":2026,"quarter":3,"earningPerShare":4000,"roa":0.12,"grossProfitMargin":0.35,"postTaxMargin":0.13,"debtOnEquity":0.4},
+{"year":2026,"quarter":2,"earningPerShare":3800,"roa":0.11,"grossProfitMargin":0.34,"postTaxMargin":0.12,"debtOnEquity":0.4},
+{"year":2026,"quarter":1,"earningPerShare":3600,"roa":0.11,"grossProfitMargin":0.34,"postTaxMargin":0.12,"debtOnEquity":0.4},
+{"year":2025,"quarter":4,"earningPerShare":3400,"roa":0.1,"grossProfitMargin":0.33,"postTaxMargin":0.11,"debtOnEquity":0.4},
+{"year":2025,"quarter":3,"earningPerShare":3200,"roa":0.1,"grossProfitMargin":0.33,"postTaxMargin":0.11,"debtOnEquity":0.4},
+{"year":2025,"quarter":2,"earningPerShare":3000,"roa":0.1,"grossProfitMargin":0.33,"postTaxMargin":0.11,"debtOnEquity":0.4},
+{"year":2025,"quarter":1,"earningPerShare":2800,"roa":0.1,"grossProfitMargin":0.33,"postTaxMargin":0.11,"debtOnEquity":0.4}]}

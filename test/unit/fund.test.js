@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { isBank, computeFund, parseDivDate, divYield } from '../../src/shared/fund.js';
+
+const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/fund/${n}.json`, import.meta.url), 'utf8'));
+const NOW = 1_800_000_000_000;
+const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
+const row = (year, quarter, o = {}) => ({ year, quarter, ...o });
+
+test('isBank dua tren loanOnDeposit/badDebtPercentage', () => {
+  assert.equal(isBank(fx('ratio-bank')), true);
+  assert.equal(isBank(fx('ratio-nonbank')), false);
+  assert.equal(isBank({ loanOnDeposit: 0.8 }), true);
+  assert.equal(isBank({ badDebtPercentage: 0.01 }), true);
+  assert.equal(isBank(null), false);
+});
+
+test('doanh nghiep thuong: day du chi so', () => {
+  const f = computeFund({ ratio: fx('ratio-nonbank'), fin: fx('fin-nonbank'), cash: fx('cash'), div: fx('div') }, NOW);
+  near(f.pe, 15.5); near(f.pb, 3.1); near(f.evEbitda, 9.2); near(f.roe, 20); near(f.growth5y, 15);
+  near(f.de, 0.7); near(f.ebitInt, 8.5); near(f.netProfit, 400);
+  near(f.roa, 12); near(f.grossMargin, 35); near(f.netMargin, 13); near(f.debtEq, 0.4);
+  near(f.epsGrowth, 25);
+  near(f.cfo, 500); near(f.fcf, 400); near(f.cfoProfit, 1.25);
+  for (const k of ['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']) assert.equal(f[k], null, k);
+  assert.deepEqual(f.div, [{ date: '2026-06-20', pct: 0.1 }, { date: '2025-12-10', pct: 0.1 }]);
+  assert.equal(f.at, NOW);
+});
+
+test('epsGrowth: nam truoc <=0, thieu quy, ghep theo nam/quy', () => {
+  const ratio = fx('ratio-nonbank');
+  const base = fx('fin-nonbank').result;
+  const g = (fin) => computeFund({ ratio, fin, cash: null, div: null }, NOW).epsGrowth;
+  near(g(base), 25);
+  near(g(base.slice().reverse().reverse()), 25);
+  assert.equal(g(base.map((r) => (r.year === 2025 && r.quarter === 3 ? { ...r, earningPerShare: 0 } : r))), null);
+  assert.equal(g(base.map((r) => (r.year === 2025 && r.quarter === 3 ? { ...r, earningPerShare: -5 } : r))), null);
+  assert.equal(g(base.slice(0, 4)), null);
+  assert.equal(g(base.filter((r) => !(r.year === 2025 && r.quarter === 3))), null);
+  assert.equal(g([]), null);
+  assert.equal(g(null), null);
+});
+
+test('cfo/fcf/cfoProfit', () => {
+  const ratio = fx('ratio-nonbank');
+  const cash = fx('cash').result;
+  const c = (rows, r = ratio) => computeFund({ ratio: r, fin: null, cash: rows, div: null }, NOW);
+  const f = c(cash);
+  assert.deepEqual([f.cfo, f.fcf, f.cfoProfit], [500, 400, 1.25]);
+  const z = c(cash, { ...ratio, netProfit: 0 });
+  assert.deepEqual([z.cfo, z.fcf, z.cfoProfit], [500, 400, null]);
+  assert.equal(c(cash, { ...ratio, netProfit: -10 }).cfoProfit, null);
+  const three = c(cash.slice(0, 3));
+  assert.deepEqual([three.cfo, three.fcf, three.cfoProfit], [null, null, null]);
+  // khong lien tiep (thieu 2026Q2)
+  const gap = c([cash[0], cash[2], cash[3], cash[4]]);
+  assert.deepEqual([gap.cfo, gap.fcf, gap.cfoProfit], [null, null, null]);
+  // gia tri khong hop le
+  const bad = c(cash.map((r, i) => (i === 1 ? { ...r, investCost: null } : r)));
+  assert.deepEqual([bad.cfo, bad.fcf, bad.cfoProfit], [null, null, null]);
+  // mang tran (khong boc)
+  assert.equal(c(cash).cfo, 500);
+});
+
+test('ngan hang', () => {
+  const f = computeFund({ ratio: fx('ratio-bank'), fin: fx('fin-bank'), cash: null, div: null }, NOW);
+  near(f.npl, 1.2); near(f.coverage, 140); near(f.nim, 3.1); near(f.cir, 32); near(f.ldr, 85); near(f.loanGrowth, 14);
+  near(f.roa, 1.8); near(f.epsGrowth, 25);
+  for (const k of ['de', 'debtEq', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit']) assert.equal(f[k], null, k);
+  near(f.roe, 22); near(f.pe, 9); assert.equal(f.evEbitda, null); assert.equal(f.ebitInt, null);
+});
+
+test('doanh nghiep khong phai ngan hang: npl null', () => {
+  const f = computeFund({ ratio: fx('ratio-nonbank'), fin: [row(2026, 3, { nonPerformingLoans: 0.012, earningPerShare: 1 })], cash: null, div: null }, NOW);
+  assert.equal(f.npl, null);
+});
+
+test('gia tri rac thanh null', () => {
+  const f = computeFund({ ratio: { priceToEarning: NaN, priceToBook: Infinity, roe: undefined, netProfit: 'x' }, fin: null, cash: null, div: null }, NOW);
+  for (const k of ['pe', 'pb', 'roe', 'netProfit', 'roa', 'epsGrowth', 'cfo']) assert.equal(f[k], null, k);
+  const empty = computeFund({}, NOW);
+  assert.equal(empty.pe, null);
+  assert.equal(empty.div, null);
+});
+
+test('div: boc wrapper, chi lay cash', () => {
+  const f = computeFund({ ratio: null, fin: null, cash: null, div: fx('div') }, NOW);
+  assert.equal(f.div.length, 2);
+  assert.deepEqual(computeFund({ div: [] }, NOW).div, []);
+  assert.equal(computeFund({ div: null }, NOW).div, null);
+  assert.equal(computeFund({ div: { listDividendPaymentHis: [] } }, NOW).div.length, 0);
+});
+
+test('divYield', () => {
+  // brief's example used 2025-12-10, which is 371 days before the session, so 2025-12-20 is used here.
+  const d = [{ date: '2026-06-20', pct: 0.1 }, { date: '2025-12-20', pct: 0.1 }];
+  assert.ok(Math.abs(divYield([{ date: '2026-06-20', pct: 0.1 }, { date: '2025-12-10', pct: 0.1 }], 48350, '2026-12-16') - 1000 / 48350 * 100) < 0.01);
+  near(divYield(d, 48350, '2026-12-16'), 2000 / 48350 * 100, 0.01);
+  // dung 365 ngay truoc: 2025-12-16 tinh, 2025-12-15 (366 ngay) khong
+  assert.equal(divYield([{ date: '2025-12-16', pct: 0.1 }], 10000, '2026-12-16'), 10);
+  assert.equal(divYield([{ date: '2025-12-15', pct: 0.1 }], 10000, '2026-12-16'), 0);
+  assert.equal(divYield([{ date: '2026-12-17', pct: 0.1 }], 10000, '2026-12-16'), 0);
+  assert.equal(divYield([], 10000, '2026-12-16'), 0);
+  assert.equal(divYield(null, 10000, '2026-12-16'), null);
+  assert.equal(divYield(d, 0, '2026-12-16'), null);
+  assert.equal(divYield(d, -5, '2026-12-16'), null);
+  assert.equal(divYield(d, NaN, '2026-12-16'), null);
+  assert.equal(divYield(d, 48350, null), null);
+});
+
+test('parseDivDate: nam 2 chu so la 20yy', () => {
+  assert.equal(parseDivDate('15/06/26'), '2026-06-15');
+  assert.equal(parseDivDate('01/01/99'), '2099-01-01');
+  assert.equal(parseDivDate('5/6/26'), '2026-06-05');
+  assert.equal(parseDivDate('15/06/2026'), '2026-06-15');
+  assert.equal(parseDivDate('xx'), null);
+  assert.equal(parseDivDate(null), null);
+});

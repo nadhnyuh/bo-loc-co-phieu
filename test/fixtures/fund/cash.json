@@ -1,0 +1,6 @@
+{"_note":"synthetic","result":[
+{"year":2026,"quarter":3,"fromSale":100,"investCost":-30},
+{"year":2026,"quarter":2,"fromSale":200,"investCost":-20},
+{"year":2026,"quarter":1,"fromSale":150,"investCost":-10},
+{"year":2025,"quarter":4,"fromSale":50,"investCost":-40},
+{"year":2025,"quarter":3,"fromSale":999,"investCost":-1}]}
