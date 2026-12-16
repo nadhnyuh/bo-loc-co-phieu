@@ -19,6 +19,8 @@ Cập nhật lần cuối: 16/12/2026.
 - Tỉ suất cổ tức tự tính: tổng cổ tức tiền mặt 365 ngày gần nhất ÷ giá đóng cửa.
 - Artifact claude.ai bản 2b giữ làm dự phòng.
 - Mã TCBS mới được lưu trên mọi đường thoát sau khi gia hạn (kể cả khi quét lỗi); lưu hỏng thì thử lại và báo Telegram.
+- Hiệu quả bộ đầu tư so với VN-Index tính theo chỉ số giá (chưa cộng cổ tức), trang ghi rõ mức vượt có thể cao hơn thực tế khoảng 1–2%/năm; mỗi mã chỉ tính một cửa sổ không chồng lấn cho từng kỳ 3/6/12 tháng; vào lệnh ở giá mở cửa phiên sau.
+- Trang lọc hiện dữ liệu đã lưu trên máy ngay, rồi mới tải bản mới (có hạn chờ). Báo "dữ liệu cũ" chỉ sau 20:30 giờ VN nếu chưa có phiên hôm nay; chưa biết lịch nghỉ lễ nên ngày lễ có thể báo nhầm.
 - Khi test hỏng: vẫn gia hạn và lưu mã TCBS, báo Telegram, không quét.
 - Quét hỏng nặng mà dữ liệu mới ít hơn bản cũ thì giữ bản cũ.
 - Lịch sử nến: khi TCBS điều chỉnh giá vì cổ tức/chia tách, phần nến cũ được nhân lại theo tỉ lệ (không tốn thêm lượt gọi) để không sinh cú rơi giá giả.
@@ -42,13 +44,13 @@ Cập nhật lần cuối: 16/12/2026.
 | 12 | Telegram | Xong |
 | 13 | Điều phối và workflow | Xong |
 | 14 | Backtest bộ Breakout | Xong |
-| 15 | Theo dõi tín hiệu, thống kê | Xong |
-| 16–17 | Trang lọc | Đang làm |
+| 15 | Theo dõi tín hiệu, thống kê | Xong (đã qua 1 vòng sửa sau kiểm tra chéo) |
+| 16–17 | Trang lọc | Đã sửa vòng 1, đang kiểm tra lại |
 | 18 | Kiểm thử trình duyệt với dữ liệu giả | Chưa |
 | 19 | Trang tạo mật khẩu dữ liệu | Chưa |
 | 20 | Chuyển mã TCBS, dọn bản thử, nghiệm thu | Chưa |
 
-Mỗi task: một người viết, một người kiểm tra độc lập; phần khó (Task 3, 7, 13, 14) có thêm lượt kiểm tra chéo.
+Mỗi task: một người viết, một người kiểm tra độc lập; phần khó (Task 3, 7, 13, 14) có thêm lượt kiểm tra chéo; Task 15, 16–17 cũng đã được kiểm tra chéo bổ sung.
 
 ## Việc còn lại
 
