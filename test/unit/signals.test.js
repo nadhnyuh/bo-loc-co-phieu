@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  recordSignals, scoreSignals, buildStats, statsLines, statsHasContent, emptySignals, kindOf, measure, MAX_RECORDS,
+  recordSignals, scoreSignals, pendingTickers, BENCH_NOTE, buildStats, statsLines, statsHasContent, emptySignals, kindOf, measure, MAX_RECORDS,
 } from '../../scanner/signals.mjs';
 
 const dayStr = (i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10);
@@ -25,7 +25,7 @@ test('recordSignals: dang gon {s,p,t,c}, trung (s,p,t) khong ghi hai lan', () =>
   const vn = series(100);
   const a = recordSignals(emptySignals(), { session: dayStr(50), preset: TRADE, rows: rows('AAA', 'BBB'), vnindex: vn });
   assert.equal(a.recorded, 2);
-  assert.deepEqual(a.file.list[0], { s: dayStr(50), p: 'Breakout T+', t: 'AAA', c: 50000 });
+  assert.deepEqual(a.file.list[0], { s: dayStr(50), p: 'Breakout T+', t: 'AAA', c: 50000, kd: 'trade' });
   const b = recordSignals(a.file, { session: dayStr(50), preset: TRADE, rows: rows('AAA', 'CCC'), vnindex: vn });
   assert.equal(b.recorded, 1);
   assert.equal(b.overlap, 0);
@@ -123,7 +123,8 @@ test('scoreSignals invest: 3 thang (63 phien) so VN-Index ra hieu so dung, co ph
   const out = scoreSignals(invSig(10), h, vn, dayStr(119), { feePct: 0.5 });
   const rec = out.file.list[0];
   const fee = 0.005;
-  const stockRet = (((100 + 73 * 2) * (1 - fee) - (100 + 10 * 2) * (1 + fee)) / ((100 + 10 * 2) * (1 + fee))) * 100;
+  const entry = 100 + 11 * 2; // mo cua phien sau tin hieu (open[idx+1]), khong phai close[idx]
+  const stockRet = (((100 + 73 * 2) * (1 - fee) - entry * (1 + fee)) / (entry * (1 + fee))) * 100;
   const idxRet = ((1000 + 730) / (1000 + 100) - 1) * 100;
   assert.ok(Math.abs(rec.h3.ret - stockRet) < 0.01);
   assert.ok(Math.abs(rec.h3.idx - idxRet) < 0.01);
@@ -180,7 +181,7 @@ test('statsLines: dinh dang vi-VN, dau tru U+2212, mau nho, khong lenh lo, chua 
   assert.ok(lines.includes('Breakout T+: 5 lệnh · thắng 60% · lãi TB +4,7% / lỗ TB −3,0% · kỳ vọng +1,6%/lệnh (mẫu nhỏ) · còn mở 2'));
   assert.ok(lines.includes('Chat luong: 3T 12 tín hiệu · hơn VN-Index 58% · vượt TB +2,1% (mẫu nhỏ)'));
   assert.ok(lines.includes('Khac: chưa có tín hiệu đủ hạn'));
-  assert.ok(lines.includes('Moi: chưa có lệnh đủ hạn'));
+  assert.ok(lines.includes('Moi: chưa có tín hiệu đủ hạn'));
   assert.equal(lines.at(-1), 'Mẫu < 30 lệnh: chưa kết luận được. Quá khứ không bảo đảm tương lai.');
   assert.ok(!lines.join('\n').includes('PF'));
 });
@@ -211,4 +212,79 @@ test('measure: cham diem + thong ke; backtest hong -> backtest null, live van co
   assert.equal(bad.stats.backtest, null);
   assert.equal(bad.backtestFailed, true);
   assert.equal(bad.stats.live['Breakout T+'].n, 1);
+});
+
+// ---------- Fix round 1 ----------
+
+test('kindOf: dieu kien fund da tat -> trade', () => {
+  assert.equal(kindOf({ name: 'x', conditions: [{ id: 'a', on: false, type: 'fund' }, { id: 'b', on: true, type: 'rs', min: 1 }] }), 'trade');
+  assert.equal(kindOf({ name: 'x', conditions: [{ id: 'a', on: true, type: 'fund' }] }), 'invest');
+});
+
+test('buildStats: bench price + ghi chu; tin chi co ghi chu khi co dong invest', () => {
+  const inv = buildStats({ signals: emptySignals(), presets: [{ name: 'Chat luong', kind: 'invest' }], session: '2026-12-13' });
+  assert.equal(inv.bench, 'price');
+  assert.equal(inv.benchNote, 'VN-Index chưa cộng cổ tức nên mức vượt có thể cao hơn thực tế khoảng 1–2%/năm');
+  assert.ok(statsLines(inv).includes(BENCH_NOTE));
+  assert.equal(statsLines(inv).filter((l) => l === BENCH_NOTE).length, 1);
+  const tr = buildStats({ signals: emptySignals(), presets: [{ name: 'Breakout T+', kind: 'trade' }], session: '2026-12-13' });
+  assert.ok(!statsLines(tr).includes(BENCH_NOTE));
+  assert.equal(tr.benchNote, BENCH_NOTE);
+});
+
+test('buildStats invest: dem theo cua so khong chong lan (63 phien x4 -> h3 4, h6 2, h12 1)', () => {
+  const vn = series(400);
+  const list = [0, 63, 126, 189].map((i) => ({ s: dayStr(i), p: 'Chat luong', t: 'AAA', c: 1, kd: 'invest', h3: { ret: 5, idx: 1 }, h6: { ret: 5, idx: 1 }, h12: { ret: 5, idx: 1 } }));
+  const f = { v: 1, list, overlap: {}, kinds: { 'Chat luong': 'invest' } };
+  const s = buildStats({ signals: f, presets: [{ name: 'Chat luong', kind: 'invest' }], vnindex: vn });
+  assert.deepEqual([s.live['Chat luong'].h.h3.n, s.live['Chat luong'].h.h6.n, s.live['Chat luong'].h.h12.n], [4, 2, 1]);
+  const nv = buildStats({ signals: f, presets: [{ name: 'Chat luong', kind: 'invest' }] });
+  assert.deepEqual([nv.live['Chat luong'].h.h3.n, nv.live['Chat luong'].h.h6.n, nv.live['Chat luong'].h.h12.n], [2, 2, 1], 'ngay lich du phong (91/182/364 ngay)');
+});
+
+test('buildStats: bo bi go khoi cau hinh van con trong thong ke khi con ban ghi', () => {
+  const f = { v: 1, list: [{ s: dayStr(1), p: 'Cu', t: 'AAA', c: 1, r: 2, x: dayStr(9), k: 'time' }], overlap: {}, kinds: { Cu: 'trade' } };
+  const s = buildStats({ signals: f, presets: [{ name: 'Moi', kind: 'trade' }] });
+  assert.equal(s.live.Cu.n, 1);
+  assert.ok(statsLines(s).some((l) => l.startsWith('Cu: 1 lệnh')));
+});
+
+test('buildStats: doi loai bo -> ban ghi trade cu khong bi dem la invest', () => {
+  const f = { v: 1, list: [{ s: dayStr(1), p: 'X', t: 'AAA', c: 1, kd: 'trade', r: 2, x: dayStr(9), k: 'time' }, { s: dayStr(300), p: 'X', t: 'BBB', c: 1, kd: 'invest', h3: { ret: 3, idx: 1 } }], overlap: {}, kinds: { X: 'invest' } };
+  const inv = buildStats({ signals: f, presets: [{ name: 'X', kind: 'invest' }] });
+  assert.equal(inv.live.X.h.h3.n, 1);
+  const tr = buildStats({ signals: f, presets: [{ name: 'X', kind: 'trade' }] });
+  assert.equal(tr.live.X.n, 1);
+  // cham diem: ban ghi trade cu da xong khong bi them moc invest
+  const sc = scoreSignals(f, histOf(400), series(400), dayStr(399), {});
+  assert.equal(sc.file.list[0].h3, undefined);
+});
+
+test('scoreSignals: qua 300 phien van chua cham -> noData (invest, thieu VN-Index; trade); dong live bao thieu du lieu', () => {
+  const inv = scoreSignals(invSig(10), histOf(600), null, dayStr(599), {});
+  assert.equal(inv.file.list[0].k, 'noData');
+  assert.equal(inv.noData, 1);
+  const inv2 = scoreSignals(invSig(10), histOf(400, (i) => (i > 10 ? NaN : 100 + i)), series(400), dayStr(399), {});
+  assert.equal(inv2.file.list[0].h3, undefined);
+  assert.equal(inv2.file.list[0].k, 'noData');
+  const tr = scoreSignals(sig(20), histOf(30), series(400), dayStr(399), {});
+  assert.equal(tr.file.list[0].k, 'noData');
+  const st = buildStats({ signals: inv.file, presets: [{ name: 'Chat luong', kind: 'invest' }], session: dayStr(399) });
+  assert.ok(statsLines(st).some((l) => l.endsWith(' · thiếu dữ liệu 1')));
+  const st2 = buildStats({ signals: tr.file, presets: [{ name: 'Breakout T+', kind: 'trade' }], session: dayStr(399) });
+  assert.ok(statsLines(st2).some((l) => l === 'Breakout T+: chưa có tín hiệu đủ hạn · thiếu dữ liệu 1'));
+});
+
+test('pendingTickers: chi ma co ban ghi chua cham xong', () => {
+  const f = { v: 1, list: [{ s: 'a', p: 'P', t: 'DONE', c: 1, r: 1, k: 'time' }, { s: 'a', p: 'P', t: 'OPEN', c: 1 }], overlap: {}, kinds: { P: 'trade' } };
+  assert.deepEqual([...pendingTickers(f)], ['OPEN']);
+});
+
+test('measure: skipBacktest giu backtest cu va khong chay backtest', () => {
+  const vn = series(60);
+  const hist = { stocks: [{ t: 'AAA', ex: 'HOSE', d: series(36, UP), rs: [] }], market: { vnindex: vn } };
+  const prev = { presets: { x: { name: 'x', main: { n: 3 } } } };
+  const m = measure({ file: sig(20), hist, presets: [TRADE], session: dayStr(35), at: 1, skipBacktest: true, prevBacktest: prev });
+  assert.equal(m.stats.backtest, prev);
+  assert.equal(measure({ file: sig(20), hist, presets: [TRADE], session: dayStr(35), at: 1, skipBacktest: true }).stats.backtest, null);
 });

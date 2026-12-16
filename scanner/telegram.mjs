@@ -157,7 +157,7 @@ export function alertText(kind, data = {}) {
     case 'catchup_incomplete':
       return `⚠️ Lượt bù đã chạy xong nhưng dữ liệu vẫn chưa đủ${data.loaded !== undefined && data.universe ? ` (${data.loaded}/${data.universe} mã)` : ''}.`;
     case 'pass_rotated':
-      return '🔑 Mật khẩu dữ liệu đã được đổi — nhập lại mật khẩu mới trên trang.';
+      return '🔑 Mật khẩu dữ liệu đã được đổi — nhập lại mật khẩu mới trên trang; lịch sử theo dõi tín hiệu bắt đầu lại.';
     case 'measure_failed':
       return '⚠️ Bước đo hiệu quả bộ lọc gặp lỗi và đã bị bỏ qua; quét hằng ngày không bị ảnh hưởng (xem nhật ký Actions).';
     case 'keepalive':

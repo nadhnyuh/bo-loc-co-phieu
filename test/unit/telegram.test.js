@@ -166,5 +166,6 @@ test('alertText: all kinds, Vietnamese, renew_failed links login.html', () => {
   assert.match(alertText('missing_secret', { names: ['DATA_PASSPHRASE'] }), /DATA_PASSPHRASE/);
   assert.match(alertText('catchup_incomplete', { loaded: 400, universe: 452 }), /400\/452/);
   assert.match(alertText('pass_rotated'), /Mật khẩu/);
+  assert.match(alertText('pass_rotated'), /lịch sử theo dõi tín hiệu bắt đầu lại/);
   assert.match(alertText('keepalive'), /đang chạy/);
 });

@@ -20,7 +20,7 @@ import { runFund } from './fundscan.mjs';
 import { fetchHistAll, fetchHistPaged, mergeHist, HIST_MAX } from './hist.mjs';
 import { loadTelegramConfig, formatPresetMessage, shouldSend, sendTelegram, resolveChatId, alertText } from './telegram.mjs';
 import { keepalive, REMIND_TEXT } from './keepalive.mjs';
-import { measure as measureSignals, recordSignals, statsLines, statsHasContent } from './signals.mjs';
+import { measure as measureSignals, recordSignals, statsLines, statsHasContent, pendingTickers } from './signals.mjs';
 import { ictToday, resolveSession } from '../src/data/session.js';
 import { packStocks, unpackStocks, packSeries, unpackSeries } from '../src/shared/pack.js';
 import { screen } from '../src/screener/evaluate.js';
@@ -32,6 +32,8 @@ const MIN_PASSPHRASE = 12;
 const BUDGET_DAILY_MIN = 170; // job 180 phut: chua 10 phut cho dong goi va day
 const BUDGET_LONG_MIN = 290; // job 300 phut
 const execFileP = promisify(execFile);
+// Backtest do ~45 giay tren du lieu gia lap day du; chi chay khi con it nhat 15 phut truoc han de ghi/day goi.
+const BACKTEST_MIN_LEFT_MS = 15 * 60000;
 const LONG_PUSH_RETRIES = 7; // backoff 2s doubling: ~4 phut
 const ALERT = {
   token_push_failed: '⚠️ Mã gia hạn TCBS mới chưa lưu được lên nhánh data — bấm chạy lại workflow ngay để tránh mất mã.',
@@ -223,6 +225,10 @@ export async function main({
     const deadlineMs = startClock + budget;
 
     const files = pkg.files;
+    // signals.bin co tren dia nhung khong giai ma duoc (khoa da kiem): khong ghi de, giu nguyen byte cu.
+    const signalsUnreadable = !pkg.rotated && files.signals === null
+      && await fs.stat(path.join(dataDir, 'signals.bin')).then(() => true, () => false);
+    if (signalsUnreadable) { log('::warning::signals_unreadable code=keep_old'); note('signals.bin không đọc được: giữ nguyên, bỏ qua theo dõi tín hiệu lượt này'); }
     const mf = { ...pkg.manifest };
     const changed = {};
     const dOld = files.d ? unpackStocks(files.d) : null;
@@ -308,6 +314,14 @@ export async function main({
         if (!d) { if (old) stocks.push(old); continue; }
         stocks.push(mergeHist(old, { t: s.t, ex: s.ex, d, avgrs: Number.isFinite(s.avgrs) ? s.avgrs : undefined }));
       }
+      // Ma roi khoi universe nhung con tin hieu chua cham: giu hist cu de con cham duoc (chi nhung ma do).
+      const inToday = new Set(daily.stocks.map((s) => s.t));
+      let carried = 0;
+      for (const t of pendingTickers(files.signals)) {
+        const old = oldBy.get(t);
+        if (old && !inToday.has(t)) { stocks.push(old); carried++; }
+      }
+      if (carried) log(`hist: carried=${carried}`);
       let vn = files.hist?.market?.vnindex ? { t: 'VNINDEX', d: unpackSeries(files.hist.market.vnindex) } : null;
       for (const series of [vnFull, daily.market?.vnindex]) if (series) vn = mergeHist(vn, { t: 'VNINDEX', d: series });
       changed.hist = { stocks, market: { vnindex: vn ? packSeries(vn.d) : null } };
@@ -319,13 +333,16 @@ export async function main({
     // Moi loi o day chi thanh canh bao + tin measure_failed; khong lam hong ma, goi ngay, hay ma thoat.
     let stats = null;
     const tgCfgText = async () => fs.readFile(path.join(repoDir, 'config', 'telegram.json'), 'utf8').catch(() => null);
-    if (plan.doMeasure) {
+    if (plan.doMeasure && !signalsUnreadable) {
       try {
         const hist = histView(changed.hist ?? files.hist);
         if (!hist) { log('measure: skipped no_hist'); } else {
           const { presets } = loadTelegramConfig(await tgCfgText());
           const bt = await readJson(path.join(repoDir, 'config', 'backtest.json'));
+          const skipBacktest = deadlineMs - clock() < BACKTEST_MIN_LEFT_MS;
+          if (skipBacktest) log('::warning::backtest_skipped code=budget');
           const m = measureImpl({
+            skipBacktest, prevBacktest: files.stats?.backtest ?? null,
             file: files.signals ?? null, hist, presets, feePct: bt?.feePct, sensitivity: bt?.sensitivity,
             session: mf.session ?? session?.date ?? null, at: nowMs,
           });
@@ -388,7 +405,7 @@ export async function main({
       if (all && packagePushed) {
         // Ghi tin hieu dung luc danh dau da gui, tu chinh ket qua screen() vua dung (khong quet lai).
         let recFile = null;
-        try {
+        if (!signalsUnreadable) try {
           const vn = histView(changed.hist ?? files.hist)?.market.vnindex ?? null;
           let cur = changed.signals ?? files.signals ?? null;
           let recorded = 0;

@@ -601,7 +601,8 @@ test('T15: ghi tin hieu o diem gui Telegram; trung phien khong ghi lai; log chi 
     assert.equal(t.manifest().telegramSentFor, SESSION);
     const f = (await pkgOf(t)).files.signals;
     assert.equal(f.list.length, 6);
-    assert.deepEqual(Object.keys(f.list[0]).sort(), ['c', 'p', 't', 's'].sort());
+    assert.deepEqual(Object.keys(f.list[0]).sort(), ['c', 'kd', 'p', 's', 't']);
+    assert.equal(f.list[0].kd, 'trade');
     assert.equal(f.list[0].s, SESSION);
     assert.equal(f.list[0].p, 'Rong');
     assert.ok(r.lines.some((l) => l === 'signals: recorded=6 overlap=0'));
@@ -665,5 +666,65 @@ test('T15: do hieu qua loi: tin measure_failed, goi ngay van duoc ghi, exit khon
     assert.ok(r.lines.some((l) => l === '::warning::measure_failed code=boom'));
     assert.ok(!r.lines.some((l) => l.includes('boom-SECRET')));
     assert.equal(t.fake.tokenRequests.length, 1);
+  } finally { await t.close(); }
+});
+
+test('T15 fix1: du ngan sach it -> bo qua backtest (canh bao ma), giu backtest cu', async () => {
+  const t = await setup();
+  try {
+    writeTg(t, [LOOSE]);
+    await t.run({ env: ALL });
+    const prev = (await pkgOf(t)).files.stats;
+    assert.ok(prev.backtest, 'lan dau co backtest');
+    t.state.end = '2026-12-17';
+    const r = await t.run({ env: SUN, nowMs: Date.parse('2026-12-17T09:00:00Z'), clock: () => 0, budgetMs: 14 * 60000 });
+    assert.ok(r.lines.some((l) => l === '::warning::backtest_skipped code=budget'));
+    const now = (await pkgOf(t)).files.stats;
+    assert.deepEqual(now.backtest, prev.backtest);
+    assert.equal(now.session, '2026-12-17');
+  } finally { await t.close(); }
+});
+
+test('T15 fix1: signals.bin khong giai ma duoc (khoa dung) -> giu byte cu, canh bao, khong ghi stats', async () => {
+  const t = await setup();
+  try {
+    writeTg(t, [LOOSE]);
+    await t.run({ env: ALL });
+    const clone = t.g.tmp('clone');
+    const git = (args, cwd) => execFileSync('git', ['-c', 'user.email=a@b.c', '-c', 'user.name=x', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    git(['clone', '--quiet', '--branch', 'data', t.g.bare, clone], t.g.tmp('x'));
+    fs.writeFileSync(path.join(clone, 'signals.bin'), Buffer.from('garbage-not-encrypted'));
+    git(['commit', '-qam', 'corrupt'], clone);
+    git(['push', '-q', '--force', 'origin', 'data'], clone);
+    const bad = t.blob('signals.bin');
+    const statsBefore = t.blob('stats.bin');
+    t.state.end = '2026-12-17';
+    const r = await t.run({ env: ALL, nowMs: Date.parse('2026-12-17T09:00:00Z') });
+    assert.equal(r.code, 0);
+    assert.ok(r.lines.some((l) => l.startsWith('::warning::signals_unreadable')));
+    assert.equal(t.blob('signals.bin'), bad);
+    assert.equal(t.blob('stats.bin'), statsBefore);
+    assert.equal(t.manifest().session, '2026-12-17', 'quet ngay van chay');
+  } finally { await t.close(); }
+});
+
+test('T15 fix1: ma roi khoi universe nhung con tin hieu chua cham -> hist giu lai; ma khac thi khong', async () => {
+  let t;
+  let drop = false;
+  t = await setup({ fixtures: { getMarketVolatility: (a) => ({ data: [{ data: SNAP[a.exchange].filter((x) => !(drop && (x === 'FFF' || x === 'EEE'))).map((x) => ({ t: x, val: 22e9, avgrs: 60, mc: 1e12 })) }] }) } });
+  try {
+    // chi FFF co tin hieu: bo loc chi nhan HNX/UPCOM... dung cau hinh rong cho UPCOM
+    writeTg(t, [{ ...LOOSE, base: { exchanges: ['UPCOM'], minValueBn: 0 } }]);
+    t.state.end = '2026-12-01';
+    await t.run({ env: ALL, nowMs: Date.parse('2026-12-01T09:00:00Z') });
+    const sig1 = (await pkgOf(t)).files.signals.list.map((x) => x.t).sort();
+    assert.deepEqual(sig1, ['EEE', 'FFF']);
+    drop = true;
+    t.state.end = '2026-12-02';
+    const r = await t.run({ env: DAILY, nowMs: Date.parse('2026-12-02T09:00:00Z') });
+    assert.ok(r.lines.some((l) => l === 'hist: carried=2'));
+    const h = (await pkgOf(t)).files.hist.stocks.map((s) => s.t);
+    assert.ok(h.includes('EEE') && h.includes('FFF'));
+    assert.ok(!r.lines.some((l) => !l.startsWith('::add-mask::') && /EEE|FFF/.test(l)));
   } finally { await t.close(); }
 });

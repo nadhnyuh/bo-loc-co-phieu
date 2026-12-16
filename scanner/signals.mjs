@@ -22,7 +22,11 @@ const round = (x, d = 2) => Math.round(x * 10 ** d) / 10 ** d;
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 const days = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
 
-export const kindOf = (preset) => (preset.conditions.some((c) => c.type === 'fund') ? 'invest' : 'trade');
+// Dieu kien tat (on falsy, giong screen()) khong tinh.
+export const kindOf = (preset) => (preset.conditions.some((c) => c.on && c.type === 'fund') ? 'invest' : 'trade');
+// Loai cua mot ban ghi: kd tren ban ghi (moi), neu khong thi kinds[bo] (ban ghi cu).
+const recKind = (r, kinds) => r.kd ?? kinds?.[r.p] ?? (r.h3 !== undefined || r.h6 !== undefined || r.h12 !== undefined ? 'invest' : 'trade');
+export const BENCH_NOTE = 'VN-Index chưa cộng cổ tức nên mức vượt có thể cao hơn thực tế khoảng 1–2%/năm';
 export const emptySignals = () => ({ v: 1, list: [], overlap: {}, kinds: {} });
 
 // Chi so cua ngay trong chuoi (khop chinh xac) hoac -1.
@@ -42,9 +46,11 @@ function lastAtOrBefore(dates, date) {
 
 const fullyScored = (r, kinds) => {
   if (r.k !== undefined) return true;
-  if (kinds[r.p] === 'invest') return r.h12 !== undefined;
+  if (recKind(r, kinds) === 'invest') return r.h12 !== undefined;
   return r.r !== undefined;
 };
+// Ma con co tin hieu chua cham xong (de giu lai hist du ma da roi khoi universe).
+export const pendingTickers = (file) => new Set((file?.list || []).filter((r) => !fullyScored(r, file.kinds || {})).map((r) => r.t));
 
 // Ghi them tin hieu cua mot bo trong phien `session`. rows: [{ t, price }] tu chinh screen() da dung de gui tin.
 // Tra { file, recorded, overlap }: file moi (khong sua file cu).
@@ -73,7 +79,7 @@ export function recordSignals(file, { session, preset, rows, vnindex }) {
       const near = si >= 0 && pi >= 0 ? si - pi < win : days(prev, session) < FALLBACK_DAYS[kind];
       if (near) { overlap++; continue; }
     }
-    list.push({ s: session, p: name, t: row.t, c: row.price });
+    list.push({ s: session, p: name, t: row.t, c: row.price, kd: kind });
     seen.add(row.t);
     recorded++;
   }
@@ -105,7 +111,7 @@ export function scoreSignals(file, histMap, vnindex, sessionIso, opts = {}) {
   let noData = 0;
   const list = f.list.map((rec) => {
     if (fullyScored(rec, f.kinds || {})) { if (rec.k === 'noData') noData++; return rec; }
-    const kind = f.kinds?.[rec.p] ?? (rec.h3 !== undefined || rec.h6 !== undefined ? 'invest' : 'trade');
+    const kind = recKind(rec, f.kinds);
     const st = histMap.get(rec.t);
     const idx = st?.d?.date ? indexOfDate(st.d.date, rec.s) : -1;
     const age = (() => {
@@ -117,7 +123,7 @@ export function scoreSignals(file, histMap, vnindex, sessionIso, opts = {}) {
 
     if (kind === 'trade') {
       const n = st.d.close.length;
-      if (n - 1 - idx < TRADE_HOLD) { open++; return rec; }
+      if (n - 1 - idx < TRADE_HOLD) return stale();
       const sim = simulateTrade({ series: st.d, t: idx, feePct: opts.feePct ?? 0.5, limits: limitsFor(st.ex) });
       if (!sim.entered) {
         if (sim.reason === 'noData') return stale();
@@ -141,12 +147,15 @@ export function scoreSignals(file, histMap, vnindex, sessionIso, opts = {}) {
       const b = st.d.date[idx + h];
       const va = vd ? lastAtOrBefore(vd, a) : -1;
       const vb = vd ? lastAtOrBefore(vd, b) : -1;
-      if (va < 0 || vb < 0 || vb <= va || !fin(close[idx]) || !fin(close[idx + h]) || !fin(vnindex.close[va]) || !fin(vnindex.close[vb])) continue;
-      out = { ...out, [key]: { ret: round(legNet(close[idx], close[idx + h], fee) * 100), idx: round((vnindex.close[vb] / vnindex.close[va] - 1) * 100) } };
+      const entry = st.d.open?.[idx + 1]; // vao lenh o gia mo cua phien sau tin hieu (nhu trade)
+      if (va < 0 || vb < 0 || vb <= va || !fin(entry) || !fin(close[idx + h]) || !fin(vnindex.close[va]) || !fin(vnindex.close[vb])) continue;
+      out = { ...out, [key]: { ret: round(legNet(entry, close[idx + h], fee) * 100), idx: round((vnindex.close[vb] / vnindex.close[va] - 1) * 100) } };
       gained = true;
     }
     if (gained) scored++;
-    if (out.h12 === undefined) open++;
+    if (out.h12 === undefined) {
+      if (age > NODATA_AFTER) { noData++; out = { ...out, k: 'noData' }; } else open++;
+    }
     return out;
   });
   return { file: { ...f, list }, scored, open, noData };
@@ -177,10 +186,30 @@ function tradeStats(recs, overlap) {
   };
 }
 
-function investStats(recs, overlap) {
+// Dem moi moc theo cua so KHONG chong lan: mot ban ghi chi tinh khi ban ghi da tinh truoc do cua cung ma
+// cach it nhat h phien (VN-Index; thieu thi ngay lich nhu recordSignals).
+function nonOverlapping(recs, key, h, vd) {
+  const need = Math.ceil((h * FALLBACK_DAYS.invest) / 63);
+  const last = new Map();
+  const out = [];
+  for (const r of recs.filter((x) => x[key]).sort((a, b) => (a.s < b.s ? -1 : a.s > b.s ? 1 : 0))) {
+    const prev = last.get(r.t);
+    if (prev !== undefined) {
+      const i = vd ? indexOfDate(vd, r.s) : -1;
+      const j = vd ? indexOfDate(vd, prev) : -1;
+      const gap = i >= 0 && j >= 0 ? i - j >= h : days(prev, r.s) >= need;
+      if (!gap) continue;
+    }
+    last.set(r.t, r.s);
+    out.push(r);
+  }
+  return out;
+}
+
+function investStats(recs, overlap, vd) {
   const out = { kind: 'invest', open: recs.filter((r) => r.k === undefined && r.h12 === undefined).length, noData: recs.filter((r) => r.k === 'noData').length, overlap, h: {} };
-  for (const [key] of HORIZONS) {
-    const got = recs.filter((r) => r[key]);
+  for (const [key, hz] of HORIZONS) {
+    const got = nonOverlapping(recs, key, hz, vd);
     const ex = got.map((r) => r[key].ret - r[key].idx);
     out.h[key] = {
       n: got.length,
@@ -194,32 +223,34 @@ function investStats(recs, overlap) {
 }
 
 // presets: [{ name, kind }] cac bo duoc theo doi (luon co muc live, ke ca khi chua co tin hieu).
-export function buildStats({ backtest = null, signals, presets = [], at = 0, session = null }) {
+export function buildStats({ backtest = null, signals, presets = [], at = 0, session = null, vnindex = null }) {
   const f = signals && Array.isArray(signals.list) ? signals : emptySignals();
   const live = {};
   const names = new Map(presets.map((p) => [p.name, p.kind]));
   for (const [p, k] of Object.entries(f.kinds || {})) if (!names.has(p)) names.set(p, k);
   for (const [name, kind] of names) {
-    const recs = f.list.filter((r) => r.p === name);
+    const recs = f.list.filter((r) => r.p === name && recKind(r, f.kinds) === kind);
     const ov = f.overlap?.[name] || 0;
-    live[name] = kind === 'invest' ? investStats(recs, ov) : tradeStats(recs, ov);
+    live[name] = kind === 'invest' ? investStats(recs, ov, vnindex?.date) : tradeStats(recs, ov);
   }
-  return { v: 1, at, session, backtest, live };
+  return { v: 1, at, session, bench: 'price', benchNote: BENCH_NOTE, backtest, live };
 }
 
 // ---------- Tin chu nhat ----------
 
 const pct0 = (x) => `${fmtNum(x, 0)}%`;
 
+const missing = (s) => (s.noData > 0 ? ` · thiếu dữ liệu ${s.noData}` : '');
+
 function tradeLine(name, s, { noRs = false, open = null } = {}) {
-  if (!s.n) return `${name}: chưa có lệnh đủ hạn${open ? ` · còn mở ${open}` : ''}`;
+  if (!s.n) return `${name}: chưa có tín hiệu đủ hạn${open ? ` · còn mở ${open}` : ''}${missing(s)}`;
   const loss = s.avgLoss === null ? 'không có lệnh lỗ' : `lỗ TB ${fmtPct(s.avgLoss)}`;
   const win = s.avgWin === null ? 'không có lệnh lãi' : `lãi TB ${fmtPct(s.avgWin)}`;
   let line = `${name}: ${s.n} lệnh · thắng ${pct0(s.w1)} · ${win} / ${loss} · kỳ vọng ${fmtPct(s.expectancy)}/lệnh`;
   if (noRs) line += ' (chưa tính RS)';
   if (s.small) line += ' (mẫu nhỏ)';
   if (open) line += ` · còn mở ${open}`;
-  return line;
+  return line + missing(s);
 }
 
 function investLine(name, s) {
@@ -228,7 +259,7 @@ function investLine(name, s) {
     const h = s.h[key];
     if (h.n > 0) seg.push(`${label} ${h.n} tín hiệu · hơn VN-Index ${pct0(h.beatPct)} · vượt TB ${fmtPct(h.avgExcess)}${h.small ? ' (mẫu nhỏ)' : ''}`);
   }
-  return seg.length ? `${name}: ${seg.join(' · ')}` : `${name}: chưa có tín hiệu đủ hạn`;
+  return (seg.length ? `${name}: ${seg.join(' · ')}` : `${name}: chưa có tín hiệu đủ hạn`) + missing(s);
 }
 
 // Cac dong cua tin chu nhat (khong cat; ham gui ghep va gioi han 4096 ky tu).
@@ -258,11 +289,13 @@ export function statsLines(stats) {
     }
   }
   const lines = [head];
-  let len = head.length + foot.length + 1;
+  const note = Object.values(stats.live || {}).some((s) => s.kind === 'invest') ? (stats.benchNote || BENCH_NOTE) : null;
+  let len = head.length + foot.length + 1 + (note ? note.length + 1 : 0);
   for (const l of body) {
     if (len + l.length + 1 > TG_MAX) break;
     lines.push(l); len += l.length + 1;
   }
+  if (note) lines.push(note);
   lines.push(foot);
   return lines;
 }
@@ -277,15 +310,15 @@ export function statsHasContent(stats) {
 
 // hist: noi dung hist.bin ({stocks:[{t,ex,d}], market:{vnindex: packed}}) da giai nen vnindex -> Series.
 // Backtest hong chi ghi canh bao (backtest:null), thong ke thuc te van duoc ghi.
-export function measure({ file, hist, presets, feePct = 0.5, sensitivity, session, at, backtestPresets = PRESETS.filter((p) => BACKTEST_IDS.includes(p.id)) }) {
+export function measure({ file, hist, presets, feePct = 0.5, sensitivity, session, at, skipBacktest = false, prevBacktest = null, backtestPresets = PRESETS.filter((p) => BACKTEST_IDS.includes(p.id)) }) {
   const histMap = new Map((hist?.stocks || []).map((s) => [s.t, s]));
   const vn = hist?.market?.vnindex ?? null;
   const sc = scoreSignals(file, histMap, vn, session, { feePct });
-  let backtest = null;
+  let backtest = skipBacktest ? prevBacktest : null;
   let backtestFailed = false;
-  if (hist?.stocks?.length) {
+  if (!skipBacktest && hist?.stocks?.length) {
     try { backtest = runBacktest({ hist, presets: backtestPresets, feePct, ...(sensitivity ? { sensitivity } : {}) }); } catch { backtestFailed = true; }
   }
-  const stats = buildStats({ backtest, signals: sc.file, presets: presets.map((p) => ({ name: p.name, kind: kindOf(p) })), at, session });
+  const stats = buildStats({ backtest, signals: sc.file, presets: presets.map((p) => ({ name: p.name, kind: kindOf(p) })), at, session, vnindex: vn });
   return { file: sc.file, stats, counts: { scored: sc.scored, open: sc.open, noData: sc.noData }, backtestFailed };
 }
