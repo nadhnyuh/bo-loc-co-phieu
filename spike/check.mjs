@@ -1,23 +1,30 @@
 // Throwaway feasibility check: can a GitHub Actions runner reach TCBS MCP with a stored refresh token?
 // Logs of a public repo are public: this script never prints tokens, ids or personal data.
 import { appendFileSync } from 'node:fs';
+import { load, save, jwtExpiry } from './token-store.mjs';
 
 const AS = 'https://mcp.tcbs.com.vn/tcinvest';
 const RESOURCE = 'https://mcp.tcbs.com.vn/mcp/tcinvest';
 const MCP = RESOURCE + '/';
-const { TCBS_CLIENT_ID, TCBS_CLIENT_SECRET, TCBS_REFRESH_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } = process.env;
+const TOKEN_FILE = 'state/tcbs-token.enc';
+const { TCBS_CLIENT_ID, TCBS_CLIENT_SECRET, TCBS_REFRESH_TOKEN, TOKEN_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } = process.env;
 
 const mask = (v) => { if (v) console.log(`::add-mask::${v}`); };
 const summary = (line) => { console.log(line); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n'); };
 
-async function refresh() {
+const fmtDate = (d) => d ? d.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'không rõ';
+
+async function refresh(refreshToken) {
   const r = await fetch(AS + '/token', {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: TCBS_REFRESH_TOKEN,
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken,
       client_id: TCBS_CLIENT_ID, client_secret: TCBS_CLIENT_SECRET, resource: RESOURCE }),
   });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok || !body.access_token) throw new Error(`refresh failed: HTTP ${r.status} ${body.error || ''} ${body.error_description || ''}`);
+  if (!r.ok || !body.access_token) {
+    const e = new Error(`refresh failed: HTTP ${r.status} ${body.error || ''} ${body.error_description || ''}`);
+    e.status = r.status; throw e;
+  }
   mask(body.access_token); mask(body.refresh_token);
   return body;
 }
@@ -45,12 +52,34 @@ function mcpClient(token) {
 const payload = (res) => JSON.parse((res.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''));
 
 async function main() {
-  for (const k of ['TCBS_CLIENT_ID', 'TCBS_CLIENT_SECRET', 'TCBS_REFRESH_TOKEN']) if (!process.env[k]) throw new Error(`missing secret ${k}`);
-  mask(TCBS_CLIENT_SECRET); mask(TCBS_REFRESH_TOKEN); mask(TELEGRAM_BOT_TOKEN); mask(TELEGRAM_CHAT_ID);
+  for (const k of ['TCBS_CLIENT_ID', 'TCBS_CLIENT_SECRET']) if (!process.env[k]) throw new Error(`missing secret ${k}`);
+  mask(TCBS_CLIENT_SECRET); mask(TCBS_REFRESH_TOKEN); mask(TOKEN_KEY); mask(TELEGRAM_BOT_TOKEN); mask(TELEGRAM_CHAT_ID);
+  if (!TOKEN_KEY) summary('- CHÚ Ý: chưa có secret TOKEN_KEY nên không lưu được mã gia hạn mới. Lần chạy sau sẽ lỗi.');
 
-  const tok = await refresh();
-  const rotated = !!tok.refresh_token && tok.refresh_token !== TCBS_REFRESH_TOKEN;
-  summary(`- Gia hạn từ GitHub: OK (truy cập ${tok.expires_in ? Math.round(tok.expires_in / 60) + ' phút' : 'không rõ'}; mã gia hạn đổi mới: ${rotated ? 'CÓ' : 'KHÔNG'})`);
+  // The saved token is the newest one; the secret only works until its first use (or after a fresh login).
+  const saved = TOKEN_KEY ? load(TOKEN_FILE, TOKEN_KEY) : null;
+  mask(saved);
+  const candidates = [];
+  if (saved) candidates.push(['mã đã lưu trong repo', saved]);
+  if (TCBS_REFRESH_TOKEN && TCBS_REFRESH_TOKEN !== saved) candidates.push(['secret TCBS_REFRESH_TOKEN', TCBS_REFRESH_TOKEN]);
+  let tok, used, usedToken, lastErr;
+  for (const [label, value] of candidates) {
+    try { tok = await refresh(value); used = label; usedToken = value; break; }
+    catch (e) {
+      lastErr = e; summary(`- Thử ${label}: hỏng (${e.message})`);
+      // Only a rejected token justifies trying the next one. On a network or server error, stop: presenting an
+      // already-used token may make TCBS revoke the whole token chain, including the one we still hold.
+      if (e.status !== 400 && e.status !== 401) throw e;
+    }
+  }
+  if (!tok) throw new Error(`không gia hạn được. Cần đăng nhập lại ở trang login.html rồi cập nhật secret TCBS_REFRESH_TOKEN. (${lastErr?.message})`);
+
+  const rotated = !!tok.refresh_token && tok.refresh_token !== usedToken;
+  if (tok.refresh_token && TOKEN_KEY) save(TOKEN_FILE, tok.refresh_token, TOKEN_KEY);
+  const oldExp = jwtExpiry(usedToken);
+  const newExp = jwtExpiry(tok.refresh_token || usedToken) || (tok.refresh_expires_in ? new Date(Date.now() + tok.refresh_expires_in * 1000) : null);
+  summary(`- Gia hạn từ GitHub: OK, dùng ${used} (truy cập ${tok.expires_in ? Math.round(tok.expires_in / 60) + ' phút' : 'không rõ'}; mã gia hạn đổi mới: ${rotated ? 'CÓ, đã lưu' : 'KHÔNG'})`);
+  summary(`- Hạn mã gia hạn: cũ ${fmtDate(oldExp)} → mới ${fmtDate(newExp)} (${oldExp && newExp ? (newExp > oldExp ? 'hạn được kéo dài' : 'hạn KHÔNG kéo dài, phải đăng nhập lại trước ngày này') : 'không đọc được'})`);
 
   const mcp = mcpClient(tok.access_token);
   await mcp.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'screener-spike', version: '0.1' } });
@@ -85,8 +114,6 @@ async function main() {
       summary(`- Telegram: ${r.ok ? 'đã gửi tin thử' : 'gửi lỗi HTTP ' + r.status}`);
     }
   } else summary('- Telegram: chưa cài (bỏ qua)');
-
-  if (rotated) summary('- CHÚ Ý: TCBS đổi mã gia hạn sau mỗi lần dùng. Secret hiện tại có thể đã hết hiệu lực; Claude cần thêm bước tự lưu mã mới trước khi chạy lại.');
 }
 
 main().catch((e) => { summary(`- LỖI: ${e.message}`); process.exit(1); });

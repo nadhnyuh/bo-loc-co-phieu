@@ -148,12 +148,13 @@ $('finish').onclick = async () => {
         <code>gia_han=co; doi_moi=${rotated ? 'co' : 'khong'}; het_han_ma_gia_han=${info[2][1]}; het_han_truy_cap=${info[1][1]}; mcp_trinh_duyet=${tools ? 'duoc' : 'khong'}</code>
         ${tools ? `<br>Công cụ: <code>${tools.join(', ')}</code>` : ''}</div>
       <h2>Bước 3. Lưu vào GitHub Secrets</h2>
-      <div class="box warn"><b>Ba giá trị dưới đây là chìa khoá vào dữ liệu TCBS của bạn.</b>
+      <div class="box warn"><b>Các giá trị dưới đây là chìa khoá vào dữ liệu TCBS của bạn.</b>
         Chỉ dán vào mục <b>Settings → Secrets and variables → Actions → New repository secret</b> của repo.
         <b>Không gửi cho ai, kể cả dán vào khung chat với Claude.</b></div>
-      ${[['TCBS_CLIENT_ID', saved.client_id], ['TCBS_CLIENT_SECRET', saved.client_secret], ['TCBS_REFRESH_TOKEN', finalRefresh]]
-        .map(([n, v]) => `<div class="secret"><b>${n}</b><code>${v.slice(0, 6)}…(${v.length} ký tự)</code><button data-v="${encodeURIComponent(v)}">Chép</button></div>`).join('')}
-      <p>Lưu xong 3 mục thì đóng trang này.</p>`;
+      ${[['TCBS_CLIENT_ID', saved.client_id], ['TCBS_CLIENT_SECRET', saved.client_secret], ['TCBS_REFRESH_TOKEN', finalRefresh],
+         ['TOKEN_KEY', rand(32), 'Chỉ cần lần đầu. Đã có secret TOKEN_KEY rồi thì bỏ qua dòng này, đừng thay.']]
+        .map(([n, v, note]) => `<div class="secret"><b>${n}</b><code>${v.slice(0, 6)}…(${v.length} ký tự)</code><button data-v="${encodeURIComponent(v)}">Chép</button>${note ? `<br><small>${note}</small>` : ''}</div>`).join('')}
+      <p>Lưu xong thì đóng trang này. Mỗi lần đăng nhập lại chỉ cần cập nhật <b>TCBS_REFRESH_TOKEN</b> (hai mục TCBS_CLIENT_ID, TCBS_CLIENT_SECRET thường giữ nguyên; nếu khác thì cập nhật luôn).</p>`;
     out.querySelectorAll('button[data-v]').forEach((b) => b.onclick = async () => {
       await navigator.clipboard.writeText(decodeURIComponent(b.dataset.v)); b.textContent = 'Đã chép';
     });
