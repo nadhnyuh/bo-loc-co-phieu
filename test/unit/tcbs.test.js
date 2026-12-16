@@ -1,0 +1,124 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createMcp, createTcbsClient, RESOURCE, AS } from '../../scanner/tcbs.mjs';
+import { startFakeTcbs } from '../helpers/fake-tcbs.mjs';
+
+const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/${n}`, import.meta.url), 'utf8'));
+const TOKEN = 'secret-access-token-xyz';
+
+async function setup(opts = {}, mcpOpts = {}) {
+  const fake = await startFakeTcbs(opts);
+  const mcp = createMcp({ accessToken: TOKEN, endpoint: fake.url + '/mcp/', ...mcpOpts });
+  return { fake, client: createTcbsClient(mcp) };
+}
+
+test('constants', () => {
+  assert.equal(RESOURCE, 'https://mcp.tcbs.com.vn/mcp/tcinvest');
+  assert.equal(AS, 'https://mcp.tcbs.com.vn/tcinvest');
+});
+
+test('snapshot maps rows to {t,ex,val,avgrs,mc} and counts calls', async () => {
+  const { fake, client } = await setup({ fixtures: { getMarketVolatility: fx('snapshot-HOSE-ALL.json') } });
+  try {
+    const rows = await client.snapshot('HOSE');
+    assert.ok(rows.length > 100);
+    assert.deepEqual(Object.keys(rows[0]), ['t', 'ex', 'val', 'avgrs', 'mc']);
+    assert.equal(rows[0].ex, 'HOSE');
+    assert.deepEqual(fake.calls[0], { tool: 'getMarketVolatility', args: { exchange: 'HOSE', industrys: 'ALL' } });
+    assert.equal(client.calls, 1);
+    assert.ok(fake.authHeaders.every((h) => h === `Bearer ${TOKEN}`));
+  } finally { await fake.close(); }
+});
+
+test('candles returns ascending Series and sends unix day', async () => {
+  const { fake, client } = await setup({ fixtures: { getLongTermCandleChart: fx('candles-FPT-D.json') } });
+  try {
+    const s = await client.candles('FPT', 'D', '2025-12-20', 100);
+    assert.ok(s.close.length > 10);
+    assert.deepEqual([...s.date], [...s.date].sort());
+    assert.deepEqual(fake.calls[0].args, { type: 'stock', ticker: 'FPT', resolution: 'D', to: Date.UTC(2025, 11, 20) / 1000, countBack: 100 });
+  } finally { await fake.close(); }
+});
+
+test('zero candles -> code empty', async () => {
+  const { fake, client } = await setup({ fixtures: { getLongTermCandleChart: { ticker: 'XXX', data: [] } } });
+  try { await assert.rejects(client.candles('XXX', 'D', '2025-12-20'), { code: 'empty' }); } finally { await fake.close(); }
+});
+
+test('ratio returns raw object; empty -> code empty', async () => {
+  const { fake, client } = await setup({ fixtures: { getStockRatio: (a) => (a.ticker === 'FPT' ? { ticker: 'FPT', roe: 0.2 } : {}) } });
+  try {
+    assert.deepEqual(await client.ratio('FPT'), { ticker: 'FPT', roe: 0.2 });
+    await assert.rejects(client.ratio('NOPE'), { code: 'empty' });
+  } finally { await fake.close(); }
+});
+
+test('finRatio / cashFlow / dividends call the right tools with the right args', async () => {
+  const { fake, client } = await setup({ fixtures: {
+    getFinancialRatioForBank: { a: 1 }, getFinancialRatioForNonBank: { b: 2 },
+    getCashFlowForNonBank: { c: 3 }, getDividendPaymentHistories: { d: 4 },
+  } });
+  try {
+    const y = new Date().getFullYear() - 1;
+    assert.deepEqual(await client.finRatio('VCB', true), { a: 1 });
+    assert.deepEqual(await client.finRatio('FPT', false), { b: 2 });
+    assert.deepEqual(await client.cashFlow('FPT'), { c: 3 });
+    assert.deepEqual(await client.dividends('FPT'), { d: 4 });
+    assert.deepEqual(fake.calls.map((c) => [c.tool, c.args]), [
+      ['getFinancialRatioForBank', { ticker: 'VCB', yearly: 0, fromYear: y }],
+      ['getFinancialRatioForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y }],
+      ['getCashFlowForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y }],
+      ['getDividendPaymentHistories', { ticker: 'FPT', size: 10 }],
+    ]);
+    assert.equal(client.calls, 4);
+  } finally { await fake.close(); }
+});
+
+test('timeout -> code timeout, retryable, token not in message', async () => {
+  const { fake, client } = await setup({ fixtures: { getStockRatio: { ticker: 'A' } }, failures: { getStockRatio: ['hang'] } }, { timeoutMs: 50 });
+  try {
+    await assert.rejects(client.ratio('A'), (e) => {
+      assert.equal(e.code, 'timeout'); assert.equal(e.retryable, true); assert.ok(!e.message.includes(TOKEN)); return true;
+    });
+  } finally { await fake.close(); }
+});
+
+test('HTTP 401 -> unauthorized; HTTP 500 -> http_5xx retryable; no token in messages', async () => {
+  const { fake, client } = await setup({ fixtures: { getStockRatio: { ticker: 'A' } }, failures: { getStockRatio: ['401', 'http500'] } });
+  try {
+    await assert.rejects(client.ratio('A'), (e) => { assert.equal(e.code, 'unauthorized'); assert.ok(!e.message.includes(TOKEN)); return true; });
+    await assert.rejects(client.ratio('A'), (e) => { assert.equal(e.code, 'http_5xx'); assert.equal(e.retryable, true); assert.ok(!e.message.includes(TOKEN)); return true; });
+    assert.deepEqual(await client.ratio('A'), { ticker: 'A' }); // recovers after the injected failures
+  } finally { await fake.close(); }
+});
+
+test('tool isError -> code tool_error', async () => {
+  const { fake, client } = await setup({ fixtures: {} });
+  try {
+    await assert.rejects(client.ratio('A'), (e) => { assert.equal(e.code, 'tool_error'); assert.ok(!e.message.includes(TOKEN)); return true; });
+  } finally { await fake.close(); }
+});
+
+test('connection refused -> retryable network error without token', async () => {
+  const fake = await startFakeTcbs({});
+  const url = fake.url; await fake.close();
+  const client = createTcbsClient(createMcp({ accessToken: TOKEN, endpoint: url + '/mcp/', timeoutMs: 500 }));
+  await assert.rejects(client.ratio('A'), (e) => { assert.equal(e.code, 'network'); assert.equal(e.retryable, true); assert.ok(!e.message.includes(TOKEN)); return true; });
+});
+
+test('fake /token: refresh token is single-use, reuse -> 502, new JWT with exp', async () => {
+  const fake = await startFakeTcbs({ refreshTokens: ['seed-rt'] });
+  try {
+    const post = (rt) => fetch(fake.url + '/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: rt, client_id: 'id', client_secret: 'sec', resource: RESOURCE }) });
+    const r1 = await post('seed-rt');
+    assert.equal(r1.status, 200);
+    const b = await r1.json();
+    assert.ok(JSON.parse(Buffer.from(b.access_token.split('.')[1], 'base64url')).exp > Date.now() / 1000);
+    assert.equal((await post('seed-rt')).status, 502);
+    assert.equal((await post('unknown')).status, 502);
+    assert.equal((await post(b.refresh_token)).status, 200);
+    assert.equal(fake.issuedRefreshTokens.length, 2);
+  } finally { await fake.close(); }
+});
