@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, ictDdmm } from '../../src/ui/view.js';
+import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows } from '../../src/ui/view.js';
 
 test('describeCondition formats numbers the Vietnamese way', () => {
   assert.equal(describeCondition({ type: 'volSpike', mult: 1.5 }), 'KL ≥ 1,5 × TB20 phiên trước');
@@ -137,7 +137,6 @@ test('fund detail rows show dashes for nulls and ICT date', () => {
   assert.equal(rows['LN sau thuế (tỉ)'], '1.234');
   assert.equal(rows['Vốn hoá (tỉ)'], '2.500');
   assert.equal(Object.fromEntries(fundRows({ f: {}, mc: null }))['Vốn hoá (tỉ)'], '—');
-  assert.equal(ictDdmm(Date.UTC(2026, 11, 14, 18, 0)), '15/12'); // 01:00 ICT next day
 });
 
 // ---- final-review fixes ----
@@ -223,4 +222,12 @@ test('bank notes: non-bank-only metrics and bank-only metrics', () => {
   assert.match(rowNote({ type: 'fund', metric: 'cfo' }), /Ngân hàng không có/);
   assert.match(rowNote({ type: 'fund', metric: 'nim' }), /Chỉ có ở ngân hàng/);
   assert.equal(rowNote({ type: 'fund', metric: 'pe' }), null);
+});
+
+test('view.js uses only the shared formatters (no local fmtPct/fmtInt/ictClock copies)', () => {
+  const src = readFileSync(new URL('../../src/ui/view.js', import.meta.url), 'utf8');
+  assert.match(src, /from '..\/shared\/format.js'/);
+  for (const name of ['fmtInt', 'fmt1', 'fmt2', 'ictClock', 'ictDdmm', 'ddmm']) assert.ok(!new RegExp(`\\b${name}\\b`).test(src), name);
+  assert.ok(!/export const fmtPct/.test(src));
+  assert.equal(fundRows({ f: { roe: 1.25 }, mc: null }).find(([l]) => l === 'ROE %')[1], '1,3');
 });

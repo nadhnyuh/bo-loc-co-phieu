@@ -126,11 +126,15 @@ footer{max-width:1100px;margin:0 auto;padding:0 12px 24px;color:var(--muted);fon
 .foot-list{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
 .userpresets{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .userpreset{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.userpreset .btn.preset{flex:1 1 140px;text-align:left}
+.userpreset .btn.preset{flex:1 1 140px;text-align:left;min-width:0;overflow-wrap:anywhere}
+.btn.preset{min-width:0;overflow-wrap:anywhere}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);padding:8px}
 .tgl label{display:flex;align-items:center;gap:8px;min-height:44px}
 .hint{color:var(--muted);font-size:13px;margin:4px 0}
+.hint,.msg,.warnbar,.fund-note,.field-err,.userpreset,.tgl label,.stat-row{overflow-wrap:anywhere;min-width:0}
+.tgl label span{min-width:0;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -158,7 +162,7 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
     </form>
     <p class="field-err" id="lock-err" hidden></p>
   </section>
-  <p class="warnbar" id="stale" hidden>Dữ liệu chậm hơn 1 ngày làm việc — <a href="https://github.com/nadhnyuh/bo-loc-co-phieu/actions" target="_blank" rel="noopener">xem các lượt chạy trên GitHub Actions</a>.</p>
+  <p class="warnbar" id="stale" hidden>Dữ liệu chưa được cập nhật — có thể GitHub đã dừng lịch chạy hoặc mất kết nối TCBS. <a href="https://github.com/nadhnyuh/bo-loc-co-phieu/actions" target="_blank" rel="noopener">Xem các lượt chạy trên GitHub Actions</a>.</p>
   <section class="panel" aria-label="Phạm vi lọc">
     <h2 class="sec-title">Phạm vi</h2>
     <div class="row" id="base-row">
@@ -183,10 +187,10 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
     <p class="hint" id="preset-msg" hidden></p>
     <div id="tg-panel" hidden>
       <h2 class="sec-title" style="margin-top:14px">Bộ lọc gửi Telegram</h2>
-      <p class="hint">Chọn các bộ lọc, chép văn bản bên dưới rồi dán vào <a id="tg-link" href="https://github.com/nadhnyuh/bo-loc-co-phieu/edit/main/config/telegram.json" target="_blank" rel="noopener">config/telegram.json</a> trên GitHub. Lượt quét sau sẽ dùng cấu hình mới.</p>
+      <p class="hint">Chọn các bộ lọc, chép văn bản bên dưới, rồi mở GitHub và dán vào config/telegram.json. Lượt quét sau sẽ dùng cấu hình mới.</p>
       <div class="tgl" id="tg-list"></div>
       <textarea id="tg-text" readonly aria-label="Nội dung config/telegram.json"></textarea>
-      <div class="tools"><button class="btn primary" id="btn-tg-copy" type="button">Chép</button></div>
+      <div class="tools"><button class="btn primary" id="btn-tg-copy" type="button">Chép</button><a class="btn" id="tg-link" target="_blank" rel="noopener">Mở GitHub để dán</a></div>
     </div>
     <h2 class="sec-title" style="margin-top:14px">Điều kiện (tất cả phải đúng)</h2>
     <div id="conds"></div>
@@ -198,6 +202,7 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
   <section id="status" aria-live="polite">
     <p id="error" role="alert" hidden></p>
     <p class="msg" id="msg" hidden></p>
+    <p class="fund-note" id="key-note" hidden>Trình duyệt này không nhớ được khoá — lần sau cần nhập lại mật khẩu</p>
     <p class="fund-note" id="fund-note" hidden></p>
     <div class="notes" id="notes"></div>
   </section>

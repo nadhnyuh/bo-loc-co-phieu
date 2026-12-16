@@ -273,3 +273,112 @@ test('loadStats: null when the manifest has no stats file, lazy fetch otherwise'
   assert.deepEqual(await l1.loadStats(), STATS);
   assert.ok(bins(f1.calls).includes('stats.bin'));
 });
+
+// ---- fix round 1 ----
+const hang = (signalAware = true) => (url, init) => new Promise((_, reject) => {
+  if (signalAware) init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+});
+
+test('NFD-typed passphrase unlocks a pack made with NFC', async () => {
+  const pkg = await build(); // PASS has no accents; build one with accents
+  const salt = newSalt();
+  const key = await deriveKey('Mật khẩu 123', salt, ITER); // normalized to NFC inside
+  const m = { ...pkg.manifest, kdf: { salt, iter: ITER }, check: await makeCheck(key) };
+  const loader = createLoader({ fetchImpl: fakeFetch({ manifest: m, files: pkg.files }).impl, idb: fakeIndexedDB().indexedDB });
+  assert.equal(await loader.unlock('Mật khẩu 123'.normalize('NFD')), true);
+});
+
+test('never-resolving fetch: cached data is still served, ends offline; fetch that ignores abort too', async () => {
+  const pkg = await build();
+  const { indexedDB } = fakeIndexedDB();
+  const l1 = createLoader({ fetchImpl: fakeFetch(pkg).impl, idb: indexedDB });
+  await l1.unlock(PASS);
+  await l1.load({ needWM: false });
+  for (const aware of [true, false]) {
+    const l = createLoader({ fetchImpl: hang(aware), idb: indexedDB, timeouts: { manifest: 20, bin: 20 } });
+    const cached = await l.loadCached({ needWM: false });
+    assert.equal(cached.status, 'cached');
+    assert.equal(cached.dataset.stocks.length, 3);
+    const r = await l.load({ needWM: false });
+    assert.equal(r.status, 'offline');
+    assert.equal(r.dataset.stocks.length, 3);
+  }
+});
+
+test('manifest ok but a .bin hangs -> updating with cached data', async () => {
+  const old = await build({ scannedAt: 1000 });
+  const { indexedDB } = fakeIndexedDB();
+  const l1 = createLoader({ fetchImpl: fakeFetch(old).impl, idb: indexedDB });
+  await l1.unlock(PASS);
+  await l1.load({ needWM: false });
+  const next = { manifest: { ...old.manifest, scannedAt: 2000 }, files: old.files };
+  const f = fakeFetch(next);
+  const impl = (url, init) => (url.includes('.bin') ? hang(false)(url, init) : f.impl(url, init));
+  const l2 = createLoader({ fetchImpl: impl, idb: indexedDB, timeouts: { manifest: 50, bin: 20 } });
+  const r = await l2.load({ needWM: false });
+  assert.equal(r.status, 'updating');
+  assert.equal(r.dataset.stocks.length, 3);
+});
+
+test('no cache and manifest fetch fails -> offline_first (load) / offline_first error (unlock)', async () => {
+  const { indexedDB } = fakeIndexedDB();
+  const down = createLoader({ fetchImpl: fakeFetch(null, { offline: true }).impl, idb: indexedDB });
+  await assert.rejects(() => down.unlock(PASS), { code: 'offline_first' });
+  const pkg = await build();
+  const up = createLoader({ fetchImpl: fakeFetch(pkg).impl, idb: indexedDB });
+  await up.unlock(PASS);
+  const r = await createLoader({ fetchImpl: fakeFetch(null, { offline: true }).impl, idb: indexedDB }).load({ needWM: false });
+  assert.equal(r.status, 'offline_first');
+  assert.equal(r.dataset, null);
+});
+
+test('locked (passphrase rotated) keeps the old data visible', async () => {
+  const pkg = await build();
+  const { indexedDB } = fakeIndexedDB();
+  const l1 = createLoader({ fetchImpl: fakeFetch(pkg).impl, idb: indexedDB });
+  await l1.unlock(PASS);
+  await l1.load({ needWM: false });
+  const r = await createLoader({ fetchImpl: fakeFetch(await build()).impl, idb: indexedDB }).load({ needWM: false });
+  assert.equal(r.status, 'locked');
+  assert.equal(r.dataset.stocks.length, 3);
+});
+
+test('forget() during a load: the late result is dropped and nothing is written back', async () => {
+  const pkg = await build();
+  const { indexedDB, data } = fakeIndexedDB();
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const f = fakeFetch(pkg);
+  const impl = async (url, init) => { if (url.includes('.bin')) await gate; return f.impl(url, init); };
+  const loader = createLoader({ fetchImpl: impl, idb: indexedDB });
+  await loader.unlock(PASS);
+  const p = loader.load({ needWM: false });
+  await new Promise((r) => setTimeout(r, 30));
+  await loader.forget();
+  release();
+  const r = await p;
+  assert.equal(r.dataset, null);
+  assert.equal(data.size, 0);
+  assert.equal(await loader.hasKey(), false);
+});
+
+test('memoryOnly is true without IndexedDB', async () => {
+  const l = createLoader({ fetchImpl: async () => new Response('{}'), idb: { open() { throw new Error('blocked'); } } });
+  assert.equal(await l.memoryOnly(), true);
+  assert.equal(await createLoader({ idb: fakeIndexedDB().indexedDB }).memoryOnly(), false);
+});
+
+test('loadStats: size mismatch or garbage throws updating (not null), missing file stays null', async () => {
+  const STATS = { v: 1, at: 5, session: SESSION, backtest: null, live: {} };
+  const pkg = await build({ stats: STATS });
+  const mk2 = async (bad) => {
+    const l = createLoader({ fetchImpl: fakeFetch(bad ?? pkg).impl, idb: fakeIndexedDB().indexedDB });
+    await l.unlock(PASS);
+    await l.load({ needWM: false });
+    return l;
+  };
+  await assert.rejects(async () => (await mk2({ manifest: { ...pkg.manifest, files: { ...pkg.manifest.files, stats: { bytes: 5 } } }, files: pkg.files })).loadStats(), { code: 'updating' });
+  const garbage = new Uint8Array(pkg.files.stats.length).fill(7);
+  await assert.rejects(async () => (await mk2({ manifest: pkg.manifest, files: { ...pkg.files, stats: garbage } })).loadStats(), { code: 'updating' });
+  assert.deepEqual(await (await mk2()).loadStats(), STATS);
+});

@@ -10,7 +10,8 @@ const isObj = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
 // The same rules the scanner applies to config/telegram.json, so what the page exports the scanner accepts.
-function validPreset(p) {
+export const MAX_NAME = 60;
+export function validPreset(p) {
   if (!isObj(p) || typeof p.name !== 'string' || !p.name.trim()) return false;
   const b = p.base;
   if (!isObj(b) || !Array.isArray(b.exchanges) || b.exchanges.length === 0 || !b.exchanges.every((e) => EXCHANGES.includes(e))) return false;
@@ -20,7 +21,7 @@ function validPreset(p) {
   return p.conditions.every((c) => isObj(c) && typeof c.id === 'string' && typeof c.on === 'boolean' && validateCondition(c) === null);
 }
 
-const clean = (p) => ({ name: p.name.trim(), base: structuredClone(p.base), conditions: p.conditions.map((c) => structuredClone(normalizeCondition(c))) });
+const clean = (p) => ({ name: p.name.trim().slice(0, MAX_NAME), base: structuredClone(p.base), conditions: p.conditions.map((c) => structuredClone(normalizeCondition(c))) });
 
 function readUser(store) {
   try {
@@ -53,11 +54,14 @@ export function listPresets(store) {
 
 // state: { base, conditions } as in the page. Returns the new id.
 export function savePreset(store, name, state) {
-  const nm = String(name ?? '').trim();
+  const nm = String(name ?? '').trim().slice(0, MAX_NAME);
   if (!nm) throw fail('empty', 'Tên bộ lọc không được để trống');
   const list = readUser(store);
   if (nameTaken(list, nm)) throw fail('exists', 'Đã có bộ lọc trùng tên');
   const s = serializeState(state);
+  if (!validPreset({ name: nm, base: s.base ?? state.base, conditions: s.conditions })) {
+    throw fail('invalid', 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.');
+  }
   const id = newId(list);
   list.push({ id, name: nm, base: structuredClone(s.base ?? state.base), conditions: structuredClone(s.conditions) });
   writeUser(store, list);
@@ -66,7 +70,7 @@ export function savePreset(store, name, state) {
 
 export function renamePreset(store, id, name) {
   if (PRESETS.some((p) => p.id === id)) throw fail('builtin', 'Không đổi tên được bộ lọc có sẵn');
-  const nm = String(name ?? '').trim();
+  const nm = String(name ?? '').trim().slice(0, MAX_NAME);
   if (!nm) throw fail('empty', 'Tên bộ lọc không được để trống');
   const list = readUser(store);
   const p = list.find((x) => x.id === id);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL,
+  listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL, validPreset,
 } from '../../src/ui/presets.js';
 import { PRESETS, DEFAULT_BASE, validateCondition } from '../../src/screener/model.js';
 import { parseState } from '../../src/ui/persist.js';
@@ -131,4 +131,25 @@ test('telegramConfig is read back by loadTelegramConfig without warnings', () =>
 
 test('GITHUB_EDIT_URL', () => {
   assert.equal(GITHUB_EDIT_URL, 'https://github.com/nadhnyuh/bo-loc-co-phieu/edit/main/config/telegram.json');
+});
+
+test('savePreset refuses an invalid filter and caps the name at 60 characters', () => {
+  const s = memStore();
+  const badCond = stateOf(0); badCond.conditions[0] = { ...badCond.conditions[0], n: NaN };
+  assert.throws(() => savePreset(s, 'Hỏng', badCond), { code: 'invalid' });
+  const allOff = stateOf(0); allOff.conditions = allOff.conditions.map((c) => ({ ...c, on: false }));
+  assert.throws(() => savePreset(s, 'Tắt hết', allOff), { code: 'invalid' });
+  assert.throws(() => savePreset(s, 'Không sàn', { ...stateOf(0), base: { exchanges: [], minValueBn: 1 } }), { code: 'invalid' });
+  assert.equal(s.m.size, 0);
+  const id = savePreset(s, 'x'.repeat(100), stateOf(0));
+  assert.equal(listPresets(s).find((p) => p.id === id).name.length, 60);
+  const text = JSON.stringify({ v: 1, presets: [{ name: 'y'.repeat(90), base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: structuredClone(PRESETS[0].conditions) }] });
+  assert.deepEqual(importPresets(s, text), { added: 1, dropped: 0 });
+  assert.ok(listPresets(s).filter((p) => !p.builtIn).every((p) => p.name.length <= 60));
+});
+
+test('validPreset: what the scanner would skip is flagged', () => {
+  const ok = { name: 'A', base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: structuredClone(PRESETS[0].conditions) };
+  assert.equal(validPreset(ok), true);
+  assert.equal(validPreset({ ...ok, conditions: ok.conditions.map((c) => ({ ...c, on: false })) }), false);
 });

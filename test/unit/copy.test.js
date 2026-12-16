@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { statusCopy, freshnessLabel, isStale, fundNote, ACTIONS_URL } from '../../src/ui/copy.js';
+import { STALE_TEXT, statusCopy, freshnessLabel, isStale, fundNote, ACTIONS_URL } from '../../src/ui/copy.js';
 
 const ict = (y, mo, d, hh, mm) => Date.UTC(y, mo - 1, d, hh - 7, mm); // an ICT wall-clock time as epoch ms
 
@@ -11,13 +11,26 @@ test('freshnessLabel: session date and ICT update time, vi-VN', () => {
   assert.equal(freshnessLabel(null), '');
 });
 
-test('isStale: current after close, stale a working day later, not stale across a weekend', () => {
-  const m = { session: '2026-12-16', closed: true, scannedAt: ict(2026, 12, 16, 16, 12) }; // Wednesday
-  assert.equal(isStale(m, ict(2026, 12, 16, 20, 0)), false);
-  assert.equal(isStale(m, ict(2026, 12, 17, 8, 0)), false); // Thursday before the open: still the latest session
-  assert.equal(isStale(m, ict(2026, 12, 17, 12, 0)), true);
-  assert.equal(isStale({ session: '2026-12-18', closed: true, scannedAt: ict(2026, 12, 18, 16, 0) }, ict(2026, 12, 20, 10, 0)), false); // Fri data on Sunday
+test('isStale: not stale before 20:30 ICT the next trading day, stale after, weekends skipped', () => {
+  const wed = { session: '2026-12-16', closed: true, scannedAt: ict(2026, 12, 16, 16, 12) };
+  assert.equal(isStale(wed, ict(2026, 12, 16, 20, 0)), false);
+  assert.equal(isStale(wed, ict(2026, 12, 17, 10, 0)), false); // next trading day, morning: yesterday's package is current
+  assert.equal(isStale(wed, ict(2026, 12, 17, 15, 0)), false);
+  assert.equal(isStale(wed, ict(2026, 12, 17, 20, 29)), false);
+  assert.equal(isStale(wed, ict(2026, 12, 17, 21, 0)), true); // the 17th should be packaged by now
+  const fri = { session: '2026-12-18', closed: true, scannedAt: ict(2026, 12, 18, 16, 0) };
+  assert.equal(isStale(fri, ict(2026, 12, 21, 10, 0)), false); // Monday morning, Friday's package
+  assert.equal(isStale(fri, ict(2026, 12, 20, 10, 0)), false); // Sunday
+  assert.equal(isStale(fri, ict(2026, 12, 21, 21, 0)), true);
+  assert.equal(isStale(wed, ict(2026, 12, 21, 10, 0)), true); // Monday with Wednesday's package: Friday is missing
   assert.equal(isStale(null, Date.now()), false);
+});
+
+test('isStale: an open session that was never finalised', () => {
+  const open = { session: '2026-12-16', closed: false, scannedAt: ict(2026, 12, 16, 11, 0) };
+  assert.equal(isStale(open, ict(2026, 12, 16, 15, 30)), false); // the 15:47 scan is about to finalise it
+  assert.equal(isStale(open, ict(2026, 12, 16, 21, 0)), true);
+  assert.equal(isStale(open, ict(2026, 12, 17, 10, 0)), true);
 });
 
 test('fundNote: silent within 9 days, a note beyond, a different one when missing', () => {
@@ -30,6 +43,13 @@ test('fundNote: silent within 9 days, a note beyond, a different one when missin
 
 test('statusCopy and the Actions link', () => {
   assert.match(statusCopy('updating'), /đang cập nhật, thử lại sau ít phút/);
+  assert.doesNotMatch(statusCopy('updating', false), /hiển thị dữ liệu đã lưu/);
+  assert.match(statusCopy('offline', false), /chưa có bản dữ liệu đã lưu/);
+  assert.equal(statusCopy('offline_first'), 'Không tải được dữ liệu — kiểm tra mạng rồi thử lại');
   assert.equal(statusCopy('ok'), null);
   assert.equal(ACTIONS_URL, 'https://github.com/nadhnyuh/bo-loc-co-phieu/actions');
+});
+
+test('stale banner uses the spec wording', () => {
+  assert.equal(STALE_TEXT, 'Dữ liệu chưa được cập nhật — có thể GitHub đã dừng lịch chạy hoặc mất kết nối TCBS');
 });

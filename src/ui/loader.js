@@ -26,7 +26,7 @@ export function marketOf(vn) {
 
 // Key-value store over IndexedDB; falls back to memory (the key then lives only for this page visit).
 async function openKv(idb) {
-  const memory = () => { const m = new Map(); return { get: async (k) => m.get(k), set: async (k, v) => { m.set(k, v); }, del: async (k) => { m.delete(k); } }; };
+  const memory = () => { const m = new Map(); return { memory: true, get: async (k) => m.get(k), set: async (k, v) => { m.set(k, v); }, del: async (k) => { m.delete(k); } }; };
   try {
     const factory = idb ?? (typeof indexedDB === 'undefined' ? null : indexedDB);
     if (!factory) return memory();
@@ -51,6 +51,7 @@ async function openKv(idb) {
       } catch (e) { reject(e); }
     });
     return {
+      memory: false,
       get: (k) => run('readonly', (s, out) => { const r = s.get(k); r.onsuccess = () => out(r.result); }),
       set: (k, v) => run('readwrite', (s) => { s.put(v, k); }),
       del: (k) => run('readwrite', (s) => { s.delete(k); }),
@@ -63,7 +64,14 @@ const STAMP = { d: 'scannedAt', wm: 'scannedAt', f: 'fundAt', stats: 'statsAt' }
 const sameFile = (a, b, name) => Boolean(a?.files?.[name]) && Boolean(b?.files?.[name])
   && a.files[name].bytes === b.files[name].bytes && a[STAMP[name]] === b[STAMP[name]];
 
-export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now } = {}) {
+const MANIFEST_TIMEOUT_MS = 15000;
+const BIN_TIMEOUT_MS = 45000;
+const timeoutError = (what) => Object.assign(new Error(`${what}: quá thời gian chờ`), { code: 'timeout' });
+
+export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now, timeouts = {} } = {}) {
+  const manifestMs = timeouts.manifest ?? MANIFEST_TIMEOUT_MS;
+  const binMs = timeouts.bin ?? BIN_TIMEOUT_MS;
+  let gen = 0; // bumped by forget(): results of a load that started earlier are dropped
   const doFetch = fetchImpl ?? ((...a) => globalThis.fetch(...a));
   let kvP = null;
   const kv = () => (kvP ??= openKv(idb));
@@ -72,19 +80,26 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now 
   let lastManifest = null;
   let lastKey = null;
 
-  async function getJson(name) {
-    const res = await doFetch(`${base}${name}?t=${buster()}`, { cache: 'no-store' });
-    if (!res.ok) throw Object.assign(new Error(`${name}: HTTP ${res.status}`), { code: 'http' });
-    return res.json();
+  // Fetch + read the body, raced against a timer (the fetch may ignore the abort signal).
+  async function timed(url, init, ms, what, read) {
+    const ctl = typeof AbortController === 'undefined' ? null : new AbortController();
+    let timer;
+    const limit = new Promise((_, reject) => { timer = setTimeout(() => { ctl?.abort(); reject(timeoutError(what)); }, ms); });
+    try {
+      return await Promise.race([(async () => {
+        const res = await doFetch(url, { ...init, ...(ctl ? { signal: ctl.signal } : {}) });
+        if (!res.ok) throw Object.assign(new Error(`${what}: HTTP ${res.status}`), { code: 'http' });
+        return read(res);
+      })(), limit]);
+    } finally { clearTimeout(timer); }
   }
+  const getJson = (name) => timed(`${base}${name}?t=${buster()}`, { cache: 'no-store' }, manifestMs, name, (r) => r.json());
   async function getBin(name, manifest) {
     const want = manifest.files[name].bytes;
     const stamp = manifest[STAMP[name]] ?? 0;
     for (let attempt = 0; attempt < 2; attempt++) {
       const url = attempt === 0 ? `${base}${name}.bin?v=${stamp}` : `${base}${name}.bin?v=${stamp}&t=${buster()}`;
-      const res = await doFetch(url, { cache: attempt === 0 ? 'default' : 'no-store' });
-      if (!res.ok) throw Object.assign(new Error(`${name}.bin: HTTP ${res.status}`), { code: 'http' });
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      const bytes = await timed(url, { cache: attempt === 0 ? 'default' : 'no-store' }, binMs, `${name}.bin`, async (r) => new Uint8Array(await r.arrayBuffer()));
       if (bytes.length === want) return bytes;
     }
     return null; // still not the size the manifest promises: the CDN has not caught up
@@ -116,7 +131,9 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now 
     async unlock(pass) {
       const store = await kv();
       let manifest;
-      try { manifest = await getJson('manifest.json'); } catch { manifest = (await store.get('pack'))?.manifest ?? null; }
+      let fetched = true;
+      try { manifest = await getJson('manifest.json'); } catch { fetched = false; manifest = (await store.get('pack'))?.manifest ?? null; }
+      if (!fetched && !manifest) throw Object.assign(new Error('Không tải được dữ liệu — kiểm tra mạng rồi thử lại'), { code: 'offline_first' });
       if (!manifest?.kdf?.salt || typeof manifest.check !== 'string') {
         throw Object.assign(new Error('chưa có gói dữ liệu'), { code: 'no_package' });
       }
@@ -126,24 +143,44 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now 
       if (!ok) return false;
       await store.set('key', { key, salt: manifest.kdf.salt });
       lastKey = key;
+      try { await globalThis.navigator?.storage?.persist?.(); } catch { /* best effort */ }
       return true;
     },
 
     async forget() {
-      const store = await kv();
-      await store.del('key');
-      await store.del('pack');
+      gen++;
       lastKey = null;
       lastManifest = null;
+      try {
+        const store = await kv();
+        await store.del('key');
+        await store.del('pack');
+      } catch { /* nothing more to do: the in-memory key is already dropped */ }
+    },
+
+    // true when IndexedDB is unavailable and the key only lives until the page is closed.
+    async memoryOnly() { return (await kv()).memory === true; },
+
+    // Cache only, no network: lets the page show the saved data at once. -> { dataset, manifest, status: 'cached' | 'locked' | 'empty' }
+    async loadCached({ needWM = false } = {}) {
+      const key = await keyOf();
+      if (!key) return { dataset: null, manifest: null, status: 'locked' };
+      const cached = (await (await kv()).get('pack')) ?? null;
+      if (!cached?.bins?.d) return { dataset: null, manifest: cached?.manifest ?? null, status: 'empty' };
+      try {
+        return { dataset: await buildDataset(cached.manifest, key, cached.bins, needWM && Boolean(cached.bins.wm)), manifest: cached.manifest, status: 'cached' };
+      } catch { return { dataset: null, manifest: cached.manifest, status: 'empty' }; }
     },
 
     // -> { dataset, manifest, status }  status: ok | updating | offline | locked | empty
     async load({ needWM = false } = {}) {
+      const my = gen;
       const store = await kv();
       const key = await keyOf();
       if (!key) return { dataset: null, manifest: null, status: 'locked' };
       lastKey = key;
       const cached = (await store.get('pack')) ?? null;
+      const dropped = { dataset: null, manifest: null, status: 'locked' };
       const names = needWM ? ['d', 'f', 'wm'] : ['d', 'f'];
       const fromCache = async (status) => {
         if (!cached?.bins?.d) return { dataset: null, manifest: cached?.manifest ?? null, status };
@@ -153,11 +190,12 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now 
       };
 
       let manifest;
-      try { manifest = await getJson('manifest.json'); } catch { return fromCache('offline'); }
+      try { manifest = await getJson('manifest.json'); } catch { return cached?.bins?.d ? fromCache('offline') : { dataset: null, manifest: null, status: 'offline_first' }; }
+      if (my !== gen) return dropped;
       if (!manifest || typeof manifest !== 'object' || !manifest.files) return fromCache('offline');
       let ok = false;
       try { ok = await verifyCheck(key, manifest.check); } catch { ok = false; }
-      if (!ok) return { dataset: null, manifest, status: 'locked' }; // passphrase changed on the scanner side
+      if (!ok) return fromCache('locked'); // passphrase changed on the scanner side: keep the old screen under the prompt
       lastManifest = manifest;
       if (!manifest.files.d) return { dataset: null, manifest, status: 'empty' };
 
@@ -166,7 +204,8 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now 
         if (!manifest.files[n]) continue;
         if (cached?.bins?.[n] && sameFile(cached.manifest, manifest, n)) { bins[n] = cached.bins[n]; continue; }
         let got;
-        try { got = await getBin(n, manifest); } catch { return fromCache('offline'); }
+        try { got = await getBin(n, manifest); } catch (e) { return fromCache(e?.code === 'timeout' ? 'updating' : 'offline'); }
+        if (my !== gen) return dropped;
         if (!got) return fromCache('updating');
         bins[n] = got;
       }
@@ -175,6 +214,7 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now 
         if (e?.code === 'bad_key') return { dataset: null, manifest, status: 'locked' };
         throw e;
       }
+      if (my !== gen) return dropped;
       // Keep files from the cache that were not asked for this time, only when they still match.
       const keep = {};
       for (const n of ['d', 'wm', 'f']) {
@@ -185,15 +225,18 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now 
       return { dataset, manifest, status: 'ok' };
     },
 
-    // stats.bin only when the "Hiệu quả" tab is opened. null: no stats file yet (or not readable).
+    // stats.bin only when the "Hiệu quả" tab is opened. null: the package has no stats file yet.
+    // A size mismatch, timeout or decrypt failure throws code 'updating' (the CDN is catching up): never latch it.
     async loadStats() {
       const key = lastKey ?? await keyOf();
       let manifest = lastManifest;
       if (!manifest) { try { manifest = await getJson('manifest.json'); } catch { manifest = (await (await kv()).get('pack'))?.manifest ?? null; } }
       if (!key || !manifest?.files?.stats) return null;
-      const bytes = await getBin('stats', manifest);
-      if (!bytes) return null;
-      try { return await decryptJson(key, bytes); } catch { return null; }
+      const updating = (cause) => Object.assign(new Error('Dữ liệu đang cập nhật — thử lại sau ít phút'), { code: 'updating', cause });
+      let bytes;
+      try { bytes = await getBin('stats', manifest); } catch (e) { throw updating(e); }
+      if (!bytes) throw updating();
+      try { return await decryptJson(key, bytes); } catch (e) { throw updating(e); }
     },
   };
 }

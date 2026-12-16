@@ -1,4 +1,5 @@
 // DOM rendering helpers. Connector data only ever reaches the DOM through textContent.
+import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { UNITS_BY_TYPE, FUND_GROUPS, normalizeCondition, fundDefaults } from '../screener/model.js';
 
 export function h(tag, attrs, ...kids) {
@@ -16,20 +17,8 @@ export function h(tag, attrs, ...kids) {
   return el;
 }
 
-// ---- formatting (vi-VN) ----
-const nf = (d) => new Intl.NumberFormat('vi-VN', { minimumFractionDigits: d, maximumFractionDigits: d });
-const f0 = nf(0); const f1 = nf(1); const f2 = nf(2);
+// ---- formatting (vi-VN): shared with the scanner via src/shared/format.js ----
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
-export const fmtInt = (x) => (fin(x) ? f0.format(x) : '—');
-export const fmt1 = (x) => (fin(x) ? f1.format(x) : '—');
-export const fmt2 = (x) => (fin(x) ? f2.format(x) : '—');
-export const fmtPct = (x) => (fin(x) ? `${x > 0 ? '+' : ''}${f1.format(x)}%` : '—');
-export const pad2 = (n) => String(n).padStart(2, '0');
-export function ictClock(ms) {
-  const d = new Date(ms + 7 * 3600 * 1000);
-  return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
-}
-export const ddmm = (date) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
 // Strict number parsing for inputs. A blank field is NaN (never 0), so it validates as an error.
 export function parseNum(text) {
@@ -256,7 +245,7 @@ export function describeCondition(raw) {
 export function renderMarket(el, market) {
   if (!market) { el.hidden = true; el.textContent = ''; el.className = ''; return; }
   const score = (market.above ? 1 : 0) + (market.rising ? 1 : 0);
-  el.textContent = `VN-Index ${fmtInt(market.close)} · ${market.above ? 'trên' : 'dưới'} MA20 · MA20 ${market.rising ? 'đi lên' : 'đi xuống'}`;
+  el.textContent = `VN-Index ${fmtNum(market.close)} · ${market.above ? 'trên' : 'dưới'} MA20 · MA20 ${market.rising ? 'đi lên' : 'đi xuống'}`;
   el.className = score === 2 ? 'good' : score === 1 ? 'warn' : 'bad';
   el.hidden = false;
 }
@@ -283,27 +272,27 @@ export function renderTable(table, rows, sort, maLabel, onSort, onPick, opts = {
   for (const r of rows) {
     const tk = h('td', { class: 'tk' }, h('button', { type: 'button', onclick: () => onPick(r.t) }, r.t));
     frag.append(h('tr', { 'data-t': r.t },
-      tk, h('td', null, r.ex), h('td', null, fmtInt(r.price)),
-      h('td', { class: cls(r.chgPct) }, fmtPct(r.chgPct)), h('td', null, fmt1(r.rsi)),
-      h('td', { class: cls(r.maPct) }, fmtPct(r.maPct)), h('td', null, fmtInt(r.rs)), h('td', null, fmt1(r.tb20Bn)),
-      ...(opts.fund ? [h('td', null, fmt1(r.pe)), h('td', null, fmt1(r.roe)), h('td', null, fmt1(r.growth5y))] : [])));
+      tk, h('td', null, r.ex), h('td', null, fmtNum(r.price)),
+      h('td', { class: cls(r.chgPct) }, fmtPct(r.chgPct)), h('td', null, fmtNum(r.rsi, 1)),
+      h('td', { class: cls(r.maPct) }, fmtPct(r.maPct)), h('td', null, fmtNum(r.rs)), h('td', null, fmtNum(r.tb20Bn, 1)),
+      ...(opts.fund ? [h('td', null, fmtNum(r.pe, 1)), h('td', null, fmtNum(r.roe, 1)), h('td', null, fmtNum(r.growth5y, 1))] : [])));
   }
   table.tBodies[0].replaceChildren(frag);
 }
 
 // ---- detail panel ----
 // dd/mm of the ICT calendar day of a timestamp.
-export const ictDdmm = (ms) => ddmm(new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10));
+const ictDate = (ms) => fmtDate(new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10));
 // The rows of the fundamentals block: [label, text].
 export function fundRows(fund) {
   const f = fund.f || {};
   const bn = fund.mc != null && Number.isFinite(fund.mc) ? fund.mc / 1e9 : null;
   return [
-    ['P/E', fmt1(f.pe)], ['P/B', fmt2(f.pb)], ['ROE %', fmt1(f.roe)], ['TT LN 5 năm %/năm', fmt1(f.growth5y)],
-    ['Nợ/Vốn chủ', fmt2(f.de)], ['EBIT/lãi vay', fmt1(f.ebitInt)], ['Cổ tức %', fmt1(f.divYield)],
-    ['EPS', fmtInt(f.eps)], ['LN sau thuế (tỉ)', fmtInt(f.netProfit)], ['Doanh thu (tỉ)', fmtInt(f.revenue)],
-    ['Vốn hoá (tỉ)', fmtInt(bn)],
-    ['EV/EBITDA', fmt1(f.evEbitda)], ['ROA %', fmt1(f.roa)], ['TT EPS %', fmt1(f.epsGrowth)],
+    ['P/E', fmtNum(f.pe, 1)], ['P/B', fmtNum(f.pb, 2)], ['ROE %', fmtNum(f.roe, 1)], ['TT LN 5 năm %/năm', fmtNum(f.growth5y, 1)],
+    ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)],
+    ['EPS', fmtNum(f.eps)], ['LN sau thuế (tỉ)', fmtNum(f.netProfit)], ['Doanh thu (tỉ)', fmtNum(f.revenue)],
+    ['Vốn hoá (tỉ)', fmtNum(bn)],
+    ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
   ];
 }
 // d: { t, ex, close, ma: {20,50,150,200}, rsi, hi52, lo52, allHi?, allLo?, bars, checks: [{text, state: 'pass'|'fail'|'miss'}] }
@@ -315,18 +304,18 @@ export function renderDetail(el, d, onClose) {
       h('h2', null, `${d.t} · ${d.ex}`),
       h('button', { class: 'btn', type: 'button', onclick: onClose }, 'Đóng')),
     h('div', { class: 'kv' },
-      kv('Giá đóng cửa', fmtInt(d.close)),
-      ...[20, 50, 150, 200].map((n) => kv(`MA${n}`, fmtInt(d.ma[n]))),
-      kv('RSI (14)', fmt1(d.rsi)),
-      kv(`Đỉnh 52 tuần${d.bars < 250 ? ` (${d.bars} phiên)` : ''}`, fmtInt(d.hi52)),
-      kv(`Đáy 52 tuần${d.bars < 250 ? ` (${d.bars} phiên)` : ''}`, fmtInt(d.lo52)),
+      kv('Giá đóng cửa', fmtNum(d.close)),
+      ...[20, 50, 150, 200].map((n) => kv(`MA${n}`, fmtNum(d.ma[n]))),
+      kv('RSI (14)', fmtNum(d.rsi, 1)),
+      kv(`Đỉnh 52 tuần${d.bars < 250 ? ` (${d.bars} phiên)` : ''}`, fmtNum(d.hi52)),
+      kv(`Đáy 52 tuần${d.bars < 250 ? ` (${d.bars} phiên)` : ''}`, fmtNum(d.lo52)),
       ...(d.allHi != null && d.allLo != null
-        ? [kv('Đỉnh lịch sử (~20 năm)', fmtInt(d.allHi)), kv('Đáy lịch sử (~20 năm)', fmtInt(d.allLo))] : [])),
+        ? [kv('Đỉnh lịch sử (~20 năm)', fmtNum(d.allHi)), kv('Đáy lịch sử (~20 năm)', fmtNum(d.allLo))] : [])),
     d.checks.length
       ? h('ul', { class: 'checks' }, d.checks.map((c) => h('li', null,
         h('span', { class: mark[c.state][1], 'aria-label': mark[c.state][2] }, mark[c.state][0]), ` ${c.text}`)))
       : h('p', { class: 'foot' }, 'Chưa bật điều kiện nào.'),
-    ...(d.fund ? [h('h3', { class: 'fund-h' }, `Chỉ số cơ bản${d.fund.f?.at != null ? ` · cập nhật ${ictDdmm(d.fund.f.at)}` : ''}`),
+    ...(d.fund ? [h('h3', { class: 'fund-h' }, `Chỉ số cơ bản${d.fund.f?.at != null ? ` · cập nhật ${ictDate(d.fund.f.at)}` : ''}`),
       h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v)))] : [])));
   el.hidden = false;
 }

@@ -30,7 +30,8 @@ function backtestRow(p) {
   const warnings = [];
   if (!(m.n >= SMALL)) warnings.push('mẫu nhỏ');
   if (p.noRsBars > 0) warnings.push('chưa tính RS');
-  const row = { name: p.name, kind: 'trade', cells: [], warnings };
+  const covered = new Set(['chưa tính RS']);
+  const row = { name: p.name, kind: 'trade', cells: [], warnings, notes: (p.warnings || []).filter((w) => !covered.has(w) && !/^mẫu nhỏ/.test(w)) };
   if (!m.n) { row.empty = 'chưa có lệnh đủ hạn trong backtest'; return row; }
   row.cells = tradeCells({
     n: m.n, w1: scale(m.w1Rate), avgWin: scale(m.avgWin), avgLoss: scale(m.avgLoss), expectancy: scale(m.expectancy), pf: m.profitFactor ?? null, open: m.open,
@@ -51,12 +52,12 @@ function liveRow(name, s) {
           : 'chưa có tín hiệu đủ hạn',
       };
     });
-    return { name, kind: 'invest', horizons, cells: [], warnings: s.small ? ['mẫu nhỏ'] : [] };
+    return { name, kind: 'invest', horizons, cells: [], warnings: s.small ? ['mẫu nhỏ'] : [], noData: s.noData > 0 ? s.noData : 0 };
   }
   const warnings = [];
   if (s.small || !(s.n >= SMALL)) warnings.push('mẫu nhỏ');
-  const row = { name, kind: 'trade', cells: [], warnings };
-  if (!s.n) { row.empty = `chưa có lệnh đủ hạn${s.open ? ` · còn mở ${s.open}` : ''}`; return row; }
+  const row = { name, kind: 'trade', cells: [], warnings, noData: s.noData > 0 ? s.noData : 0 };
+  if (!s.n) { row.empty = `chưa có lệnh đủ hạn${s.open ? ` · còn mở ${s.open}` : ''}${row.noData ? ` · thiếu dữ liệu ${row.noData}` : ''}`; return row; }
   row.cells = tradeCells({ n: s.n, w1: s.w1, avgWin: s.avgWin, avgLoss: s.avgLoss, expectancy: s.expectancy, pf: s.pf, open: s.open });
   if (s.overlap > 0) row.overlap = `${fmtNum(s.overlap, 0)} tín hiệu trùng ngày/mã (không tính độc lập)`;
   return row;
@@ -79,6 +80,8 @@ export function describeStats(stats) {
       rows: Object.values(b.presets).map(backtestRow),
     };
   } else out.backtest = { missing: 'Backtest 3 năm: chưa tính được', rows: [], notes: [] };
+  const hasInvest = Object.values(stats.live || {}).some((x) => x?.kind === 'invest');
+  out.benchNote = hasInvest && typeof stats.benchNote === 'string' && stats.benchNote ? stats.benchNote : null;
   out.live = { rows: Object.entries(stats.live || {}).map(([name, s]) => liveRow(name, s)) };
   return out;
 }
@@ -91,6 +94,8 @@ function rowEl(r) {
     r.cells.length ? h('div', { class: 'kv' }, r.cells.map(([l, v]) => h('div', null, h('b', null, l), v))) : null,
     r.horizons ? h('ul', { class: 'checks' }, r.horizons.map((x) => h('li', null, h('b', null, `${x.label}: `), x.text))) : null,
     r.control ? h('p', { class: 'foot' }, r.control) : null,
+    ...(r.notes || []).map((n) => h('p', { class: 'foot' }, n)),
+    r.noData && !r.empty ? h('p', { class: 'foot' }, `thiếu dữ liệu ${r.noData}`) : null,
     r.overlap ? h('p', { class: 'foot' }, r.overlap) : null);
 }
 
@@ -107,6 +112,7 @@ export function renderStats(stats) {
       bt.notes.length ? h('ul', { class: 'foot-list' }, bt.notes.map((n) => h('li', null, n))) : null),
     h('section', { class: 'panel' },
       h('h2', { class: 'sec-title' }, 'Theo dõi thực tế'),
-      d.live.rows.length ? d.live.rows.map(rowEl) : h('p', { class: 'foot' }, 'Chưa có bộ lọc nào được theo dõi.')),
+      d.live.rows.length ? d.live.rows.map(rowEl) : h('p', { class: 'foot' }, 'Chưa có bộ lọc nào được theo dõi.'),
+      d.benchNote ? h('p', { class: 'foot' }, d.benchNote) : null),
     h('p', { class: 'foot' }, d.footer));
 }

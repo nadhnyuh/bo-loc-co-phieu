@@ -34,7 +34,7 @@ test('null avgLoss / avgWin / pf use words, never "null" or "NaN"', () => {
   assert.equal(a['Lỗ TB'], 'không có lệnh lỗ');
   assert.equal(a.PF, 'không có lệnh lỗ');
   assert.equal(b['Lãi TB'], 'không có lệnh lãi');
-  assert.ok(!/null|NaN|undefined/.test(text(d)));
+  assert.ok(!/null|NaN|undefined/.test(text(d.backtest)));
 });
 
 test('n < 30 warns "mẫu nhỏ"; noRs warns "chưa tính RS"', () => {
@@ -82,4 +82,35 @@ test('live invest stats: horizons with beat percentage and excess return', () =>
 
 test('footer warns about sample size and the past', () => {
   assert.match(describeStats(stats()).footer, /Mẫu < 30 lệnh/);
+});
+
+// ---- fix round 1: scanner caveats, fixture shaped like buildStats output ----
+import { buildStats, BENCH_NOTE } from '../../scanner/signals.mjs';
+
+test('per-preset backtest warnings, benchNote and noData counts are shown', () => {
+  const s = stats({
+    bench: 'price', benchNote: BENCH_NOTE,
+    backtest: bt({ a: { name: 'A', main: main(), noRsBars: 0, warnings: ['lệnh còn mở ở cuối dữ liệu bị loại khỏi thống kê', 'mẫu nhỏ, chưa kết luận được', 'chưa tính RS'] } }),
+    live: {
+      T: trade({ noData: 3 }),
+      Z: trade({ n: 0, open: 2, noData: 4, w1: null, avgWin: null, avgLoss: null, expectancy: null, pf: null }),
+      I: { kind: 'invest', open: 1, noData: 2, overlap: 0, small: true, h: { h3: { n: 0, beatPct: null, avgExcess: null, small: true }, h6: { n: 0, beatPct: null, avgExcess: null, small: true }, h12: { n: 0, beatPct: null, avgExcess: null, small: true } } },
+    },
+  });
+  const d = describeStats(s);
+  assert.deepEqual(d.backtest.rows[0].notes, ['lệnh còn mở ở cuối dữ liệu bị loại khỏi thống kê']);
+  assert.equal(d.benchNote, BENCH_NOTE);
+  const [t, z, i] = d.live.rows;
+  assert.equal(t.noData, 3);
+  assert.match(z.empty, /thiếu dữ liệu 4/);
+  assert.equal(i.noData, 2);
+});
+
+test('benchNote only when an invest entry exists; real buildStats output is accepted', () => {
+  assert.equal(describeStats(stats({ benchNote: BENCH_NOTE, live: { T: trade() } })).benchNote, null);
+  const real = buildStats({ backtest: null, signals: { v: 1, list: [], kinds: { P: 'trade', Q: 'invest' } }, presets: [{ name: 'P', kind: 'trade' }, { name: 'Q', kind: 'invest' }], at: 1, session: '2026-12-13' });
+  const d = describeStats(real);
+  assert.equal(d.live.rows.length, 2);
+  assert.equal(d.benchNote, BENCH_NOTE);
+  assert.ok(!/null|NaN|undefined/.test(JSON.stringify(d)));
 });

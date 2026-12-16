@@ -3,7 +3,7 @@ import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, newCondition, validateConditi
 import { screen, evalCondition } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield } from '../shared/fund.js';
-import { listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig } from './presets.js';
+import { listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL } from './presets.js';
 import { renderStats } from './stats-view.js';
 import { createLoader } from './loader.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
@@ -12,7 +12,7 @@ import {
   h, parseNum, TYPE_LABELS, condRow, setRowError, describeCondition, renderTable, renderDetail, renderMarket,
 } from './view.js';
 
-const STORE_KEY = 'tcbs-screener:v1'; // same key as phase 2b: saved filters keep working
+const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
 const THEME_KEY = 'tcbs-screener:theme';
 const FRESHNESS_TICK_MS = 60000;
 const DEBOUNCE_MS = 150;
@@ -24,6 +24,7 @@ const loader = createLoader({});
 let dataset = null;
 let manifest = null;
 let haveWM = false; // the loaded dataset carries weekly/monthly series
+let wmUnavailable = false; // weekly/monthly asked for but the package has none: stop re-asking until a manual reload
 let loading = false;
 let sort = { key: 'rs', dir: 'desc' };
 let selected = null;
@@ -57,23 +58,33 @@ function hideLock() { $('lock').hidden = true; $('lock-err').hidden = true; $('p
 const needWM = () => unitsNeeded(state.conditions).some((u) => u === 'W' || u === 'M');
 const baseValid = () => Number.isFinite(state.base.minValueBn) && state.base.minValueBn >= 0 && state.base.exchanges.length > 0;
 
+function applyResult(r, wm) {
+  if (r.dataset) { dataset = r.dataset; manifest = r.manifest; haveWM = r.dataset.hasWM === true; }
+  else if (r.manifest && !dataset) manifest = r.manifest;
+  if (r.status === 'ok' && wm && !haveWM) wmUnavailable = true;
+}
+
 async function doLoad() {
   if (loading) return;
   loading = true;
   $('btn-reload').disabled = true;
   hideError();
-  showMsg('Đang tải dữ liệu…');
   const wm = needWM();
   try {
+    // Saved data first: the screen is usable before the network answers.
+    if (!dataset) {
+      const c = await loader.loadCached({ needWM: wm });
+      if (c.dataset) { applyResult(c, wm); render(); }
+    }
+    showMsg(dataset ? 'Đang kiểm tra dữ liệu mới…' : 'Đang tải dữ liệu…');
     const r = await loader.load({ needWM: wm });
+    applyResult(r, wm);
     if (r.status === 'locked') {
       showMsg(null);
       $('btn-forget').hidden = !(await loader.hasKey());
       showLock(statusCopy('locked'));
     } else {
-      if (r.dataset) { dataset = r.dataset; manifest = r.manifest; haveWM = r.dataset.hasWM === true; }
-      else if (r.manifest) manifest = r.manifest;
-      showMsg(statusCopy(r.status));
+      showMsg(statusCopy(r.status, Boolean(dataset)));
       hideLock();
       $('btn-forget').hidden = false;
     }
@@ -84,7 +95,12 @@ async function doLoad() {
     loading = false;
     $('btn-reload').disabled = false;
     render();
+    updateKeyNote();
   }
+}
+
+async function updateKeyNote() {
+  try { $('key-note').hidden = !(await loader.memoryOnly()); } catch { /* ignore */ }
 }
 
 async function unlock(ev) {
@@ -98,10 +114,11 @@ async function unlock(ev) {
     const ok = await loader.unlock(pass);
     if (!ok) { const e = $('lock-err'); e.textContent = 'Sai mật khẩu — dữ liệu đã lưu trên máy vẫn giữ nguyên.'; e.hidden = false; return; }
     hideLock();
+    wmUnavailable = false;
     await doLoad();
   } catch (err) {
     const e = $('lock-err');
-    e.textContent = err?.code === 'no_package' ? statusCopy('empty') : `Không mở khoá được (${err?.code || 'lỗi'}).`;
+    e.textContent = err?.code === 'no_package' ? statusCopy('empty') : err?.code === 'offline_first' ? statusCopy('offline_first') : `Không mở khoá được (${err?.code || 'lỗi'}).`;
     e.hidden = false;
   } finally {
     btn.disabled = false;
@@ -111,7 +128,7 @@ async function unlock(ev) {
 
 async function forget() {
   await loader.forget();
-  dataset = null; manifest = null; haveWM = false; selected = null; statsLoaded = false;
+  dataset = null; manifest = null; haveWM = false; wmUnavailable = false; selected = null; statsLoaded = false;
   $('stats-body').replaceChildren();
   $('btn-forget').hidden = true;
   showMsg(null);
@@ -120,7 +137,7 @@ async function forget() {
 }
 
 // Whether an edit needs a (cheap, cached) reload: weekly/monthly series were not asked for yet.
-const needsLoad = () => Boolean(dataset) && baseValid() && needWM() && !haveWM;
+const needsLoad = () => Boolean(dataset) && baseValid() && needWM() && !haveWM && !wmUnavailable;
 function afterEdit() {
   saveState();
   if (needsLoad()) doLoad(); else render();
@@ -291,11 +308,13 @@ function buildStaticUi() {
   $('btn-reload').addEventListener('click', async () => {
     if (!(await loader.hasKey())) { showLock(); return; }
     statsLoaded = false;
+    wmUnavailable = false;
     doLoad();
   });
   $('btn-forget').addEventListener('click', forget);
   $('tab-btn-filter').addEventListener('click', () => openTab('filter'));
   $('tab-btn-stats').addEventListener('click', () => openTab('stats'));
+  $('tg-link').href = GITHUB_EDIT_URL;
   buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);
   const setTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ } };
@@ -340,7 +359,7 @@ function renderTelegramPanel() {
   const first = list.children.length === 0;
   list.replaceChildren(...all.map((p) => h('label', { class: 'chk' },
     h('input', { type: 'checkbox', value: p.id, ...((first ? TELEGRAM_DEFAULTS.includes(p.id) : checked.has(p.id)) ? { checked: true } : {}) }),
-    p.name)));
+    h('span', null, validPreset(p) ? p.name : `${p.name} — bị bỏ qua (cấu hình lỗi)`))));
   list.querySelectorAll('input').forEach((i) => i.addEventListener('change', updateTelegramText));
   updateTelegramText();
 }
@@ -400,10 +419,13 @@ async function openTab(name) {
     $('stats-msg').textContent = 'Đang tải thống kê…';
     try {
       if (!(await loader.hasKey())) { $('stats-msg').textContent = 'Nhập mật khẩu ở tab Bộ lọc trước.'; return; }
-      $('stats-body').replaceChildren(renderStats(await loader.loadStats()));
-      statsLoaded = true;
+      const data = await loader.loadStats();
+      $('stats-body').replaceChildren(renderStats(data));
+      statsLoaded = data !== null; // a missing file is not latched: the next visit asks again
       $('stats-msg').hidden = true;
-    } catch { $('stats-msg').textContent = 'Không tải được thống kê — thử lại sau.'; }
+    } catch (e) {
+      $('stats-msg').textContent = e?.code === 'updating' ? 'Dữ liệu đang cập nhật — thử lại sau ít phút' : 'Không tải được thống kê — thử lại sau.';
+    }
   }
 }
 
@@ -417,6 +439,6 @@ async function main() {
   // The label compares the loaded session with the clock; it never loads anything.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') renderFreshness(); });
   setInterval(renderFreshness, FRESHNESS_TICK_MS);
-  if (await loader.hasKey()) { $('btn-forget').hidden = false; await doLoad(); } else showLock();
+  if (await loader.hasKey()) { $('btn-forget').hidden = false; await doLoad(); } else { showLock(); updateKeyNote(); }
 }
 main();
