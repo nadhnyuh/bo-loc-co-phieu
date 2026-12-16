@@ -34,8 +34,8 @@ Cập nhật lần cuối: 16/12/2026.
 | 9 | Đóng gói dữ liệu, đổi mật khẩu | Xong |
 | 10 | Lịch chạy, quét nến hằng ngày | Xong |
 | 11 | Lịch sử nến dài, quét cơ bản hằng tuần | Xong |
-| 12 | Telegram | Đang làm |
-| 13 | Điều phối và workflow | Chưa |
+| 12 | Telegram | Xong |
+| 13 | Điều phối và workflow | Đang làm |
 | 14 | Backtest bộ Breakout | Chưa |
 | 15 | Theo dõi tín hiệu, thống kê | Chưa |
 | 16–17 | Trang lọc | Chưa |
@@ -47,7 +47,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 
 ## Việc còn lại
 
-- Task 12–20 như bảng trên, rồi một lượt kiểm tra toàn nhánh.
+- Task 13–20 như bảng trên, rồi một lượt kiểm tra toàn nhánh.
 - Việc chủ dự án tự làm khi xong:
   - Thêm secret `DATA_PASSPHRASE` (ít nhất 12 ký tự).
   - Chạy tay workflow `scan.yml` với `mode=all` lần đầu.
