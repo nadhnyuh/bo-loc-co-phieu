@@ -9,8 +9,8 @@ const CHECK_TEXT = 'bo-loc-ok';
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-function fail(code, message) {
-  const e = new Error(message);
+function fail(code, message, cause) {
+  const e = new Error(message, cause ? { cause } : undefined);
   e.code = code;
   return e;
 }
@@ -73,8 +73,11 @@ async function open(key, bytes) {
     const iv = bytes.subarray(1, 1 + IV_LEN);
     const ct = bytes.subarray(1 + IV_LEN);
     return new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct));
-  } catch {
-    throw fail('bad_key', 'giai ma that bai (sai mat khau hoac du lieu hong)');
+  } catch (e) {
+    if (e && e.name === 'OperationError') {
+      throw fail('bad_key', 'giai ma that bai (sai mat khau hoac du lieu hong)', e);
+    }
+    throw e;
   }
 }
 
@@ -89,8 +92,8 @@ export async function decryptJson(key, bytes) {
   try {
     text = dec.decode(await pipe(gz, new DecompressionStream('gzip')));
     return JSON.parse(text);
-  } catch {
-    throw fail('bad_key', 'noi dung giai ma khong hop le');
+  } catch (e) {
+    throw fail('bad_key', 'noi dung giai ma khong hop le', e);
   }
 }
 
@@ -101,7 +104,8 @@ export async function makeCheck(key) {
 export async function verifyCheck(key, checkB64) {
   try {
     return dec.decode(await open(key, unb64(checkB64))) === CHECK_TEXT;
-  } catch {
-    return false;
+  } catch (e) {
+    if (e && e.code === 'bad_key') return false;
+    throw e;
   }
 }

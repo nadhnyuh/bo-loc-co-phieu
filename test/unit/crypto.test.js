@@ -90,3 +90,20 @@ test('iter mặc định 600000 hoạt động', async () => {
   const key2 = await deriveKey(PASS, salt, 600000);
   assert.deepEqual(await decryptJson(key2, bytes), { d: 1 });
 });
+
+test('khoá không hợp lệ (lỗi của người gọi) được ném lại, không thành bad_key', async () => {
+  const key = await deriveKey(PASS, newSalt(), ITER);
+  const bytes = await encryptJson(key, { a: 1 });
+  const check = await makeCheck(key);
+  await assert.rejects(decryptJson(undefined, bytes), (e) => e.code !== 'bad_key' && e instanceof Error);
+  await assert.rejects(verifyCheck(undefined, check), (e) => e.code !== 'bad_key' && e instanceof Error);
+});
+
+test('gzip/JSON hỏng sau khi giải mã được → bad_key kèm cause', async () => {
+  const key = await deriveKey(PASS, newSalt(), ITER);
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new Uint8Array([1, 2, 3, 4])));
+  const framed = new Uint8Array(1 + 12 + ct.length);
+  framed[0] = 1; framed.set(iv, 1); framed.set(ct, 13);
+  await assert.rejects(decryptJson(key, framed), (e) => e.code === 'bad_key' && e.cause instanceof Error);
+});
