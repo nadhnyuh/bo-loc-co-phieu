@@ -1,0 +1,80 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { runFund } from '../../scanner/fundscan.mjs';
+
+const NOW = Date.parse('2026-12-16T09:00:00Z');
+const noSleep = async () => {};
+const quarters = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ year: 2026, quarter: 4 - i, fromSale: 100, investCost: -40, ...extra }));
+
+function fake(overrides = {}) {
+  const log = [];
+  const rec = (name, fn) => async (t, ...a) => { log.push(`${name}:${t}`); return fn(t, ...a); };
+  const client = {
+    ratio: rec('ratio', async (t) => {
+      if (t === 'VCB') return { ticker: t, loanOnDeposit: 0.8, roe: 0.2, priceToEarning: 12, netProfit: 30000 };
+      if (t === 'BAD') throw Object.assign(new Error('boom'), { code: 'tool_error' });
+      return { ticker: t, roe: 0.15, priceToEarning: 10, priceToBook: 2, netProfit: 400 };
+    }),
+    finRatio: rec('fin', async (t, bank) => {
+      if (t === 'SSI') return [];
+      return { result: [{ year: 2026, quarter: 4, roa: 0.05, grossProfitMargin: 0.3, postTaxMargin: 0.1, netInterestMargin: 0.03, ...(bank ? {} : {}) }] };
+    }),
+    cashFlow: rec('cash', async (t) => (t === 'SSI' ? [] : { result: quarters(4) })),
+    dividends: rec('div', async () => ({ listDividendPaymentHis: [] })),
+    ...overrides,
+  };
+  return { client, log };
+}
+
+test('FPT NonBank: du bon loi goi theo thu tu; computeFund nhan nowMs', async () => {
+  const { client, log } = fake();
+  const r = await runFund({ client, tickers: ['FPT'], nowMs: NOW, sleep: noSleep });
+  assert.deepEqual(log, ['ratio:FPT', 'fin:FPT', 'cash:FPT', 'div:FPT']);
+  assert.equal(r.loaded, 1);
+  assert.deepEqual(r.failed, []);
+  assert.equal(r.f.FPT.at, NOW);
+  assert.equal(r.f.FPT.pe, 10);
+  assert.equal(r.f.FPT.cfo, 400);
+  assert.equal(r.f.FPT.grossMargin, 30);
+});
+
+test('VCB Bank: khong goi cash flow', async () => {
+  const { client, log } = fake();
+  const r = await runFund({ client, tickers: ['VCB'], nowMs: NOW, sleep: noSleep });
+  assert.deepEqual(log, ['ratio:VCB', 'fin:VCB', 'div:VCB']);
+  assert.equal(r.f.VCB.grossMargin, null);
+  assert.equal(r.f.VCB.cfo, null);
+  assert.equal(r.f.VCB.nim, 3);
+});
+
+test('SSI NonBank rong: truong lien quan null nhung van tinh loaded', async () => {
+  const { client } = fake();
+  const r = await runFund({ client, tickers: ['SSI'], nowMs: NOW, sleep: noSleep });
+  assert.equal(r.loaded, 1);
+  assert.deepEqual(r.failed, []);
+  assert.equal(r.f.SSI.grossMargin, null);
+  assert.equal(r.f.SSI.cfo, null);
+  assert.equal(r.f.SSI.pe, 10);
+});
+
+test('ma loi -> failed (chi code), giu prev; ma khac van chay', async () => {
+  const { client } = fake();
+  const prev = { BAD: { pe: 1, at: 1 }, OLD: { pe: 2, at: 1 } };
+  const r = await runFund({ client, tickers: ['BAD', 'FPT'], prev, nowMs: NOW, sleep: noSleep });
+  assert.deepEqual(r.failed, [{ t: 'BAD', code: 'tool_error' }]);
+  assert.equal(r.loaded, 1);
+  assert.deepEqual(r.f.BAD, prev.BAD);
+  assert.equal(r.f.OLD, undefined);
+  assert.equal(r.f.FPT.pe, 10);
+});
+
+test('qua han: khong goi ma nao, skipped, giu prev', async () => {
+  const { client, log } = fake();
+  const prev = { FPT: { pe: 9, at: 1 } };
+  const r = await runFund({ client, tickers: ['FPT', 'VCB'], prev, nowMs: NOW, deadlineMs: 1, clock: () => 5, sleep: noSleep });
+  assert.equal(log.length, 0);
+  assert.deepEqual(r.skipped, ['FPT', 'VCB']);
+  assert.equal(r.aborted, true);
+  assert.deepEqual(r.f, { FPT: prev.FPT });
+  assert.equal(r.loaded, 0);
+});
