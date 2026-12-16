@@ -63,12 +63,17 @@ Hiện tại bộ lọc chỉ chạy trong artifact. Muốn có kết quả ph�
 | `getCashFlowForNonBank({ticker, yearly:0, fromYear})` | `fromSale` (dòng tiền kinh doanh, CFO), `investCost` (chi mua tài sản cố định, capex, số âm) | **Không dùng `freeCashFlow`**: số của FPT (10.142) lớn hơn cả CFO (2.098), nghĩa của trường này chưa rõ |
 | `getDividendPaymentHistories({ticker, size})` | `exerciseDate` (dd/mm/yy), `cashDividendPercentage` (0,1 = 10% mệnh giá), `issueMethod` | Chỉ tính dòng `cash` |
 
-**Giả định chưa kiểm chứng.** Task đầu tiên của kế hoạch là gọi thử thật từ GitHub để kiểm tra:
-- `fromYear = năm nay − 1` trả đủ ít nhất 5 quý.
-- `fromSale` và `investCost` tính bằng tỉ đồng.
-- Công ty chứng khoán và bảo hiểm gọi `ForNonBank` có thể trả rỗng.
-- `getLongTermCandleChart` cho `countBack` tối đa bao nhiêu nến ngày (mục 12.1 cần 750).
-- Thang và phân bố của `avgrs` (giả định 0–100), để ngưỡng `rs` ở mục 6.8 có nghĩa.
+**Đã kiểm 16/12/2026** (Task 1, gọi thật qua công cụ TCBS; chi tiết trong ghi chú thăm dò, không đưa vào repo):
+- Nến: `countBack` bị chặn ở **250** (xin 750 vẫn chỉ trả ~250). Lùi `to` về (ngày đầu trang − 1 ngày) thì lấy tiếp được trang cũ hơn, không trùng; các trang nối liền và cùng cơ sở điều chỉnh giá. Vì vậy 750 nến = **3 trang × 250**, ghép theo `tradingDate`, bỏ trùng. Giá tính bằng đồng, đã điều chỉnh, xếp tăng dần.
+- Nến ngày của phiên hôm nay là nến đang chạy. Nến tuần (`tradingDate` = thứ Hai) và nến tháng (ngày giao dịch đầu tháng) có `dataT1` khác null: đó là nến tuần/tháng đang chạy, mới hơn nến cuối của `data`.
+- `getStockRatio` trả một object phẳng có `ticker` là chuỗi; 31 khoá giống nhau cho ngân hàng và doanh nghiệp, khoá không áp dụng là null. Tỉ lệ là **phân số** (FPT `roe` 0,262), tiền tính bằng tỉ đồng. `badDebtPercentage` và `loanOnDeposit` có thật, khác null ở ngân hàng. `profitMargin` của ngân hàng thực chất là NIM: không dùng.
+- `getFinancialRatioForNonBank` và `ForBank` với `fromYear = năm nay − 1` trả 7 quý (2025Q1–2026Q3), mới nhất trước, đủ cho `epsGrowth`. Mọi tỉ lệ là phân số. Không có trường CASA hay CAR.
+- `fromSale`, `investCost` tính bằng **tỉ đồng**, `investCost` âm.
+- Công ty chứng khoán (SSI) và bảo hiểm (BVH) gọi `ForNonBank` không lỗi, nhưng biên lợi nhuận null và vài chỉ số vô nghĩa: chỉ số nào null hoặc không hợp lý thì để null.
+- `getDividendPaymentHistories`: `exerciseDate` dạng dd/mm/yy, `issueMethod` là `cash` hoặc `share`, mới nhất trước.
+- `avgrs` trong `getMarketVolatility` theo thang **0–100**.
+
+**Còn chưa kiểm:**
 - Quy định T+2 và biên độ giá ở mục 6.8 còn đúng ở thời điểm làm.
 
 ## 3. Phạm vi
@@ -548,7 +553,7 @@ Mục đích: người dùng thấy tỷ lệ thắng và lãi/lỗ thật của
 
 - Nến ngày 250 phiên không đủ để thử: MA200 và `maRising 200` đã cần khoảng 220 phiên, nên chỉ còn khoảng 30 phiên để sinh tín hiệu.
 - Thêm file `hist.bin` trên nhánh `data`: tối đa 750 nến ngày mỗi mã (khoảng 3 năm), cùng định dạng mã hoá ở mục 9.
-- Lượt `all` đầu tiên tải nến ngày với `countBack` 750. Task đầu của kế hoạch thử xem TCBS cho tối đa bao nhiêu; nếu thấp hơn thì lấy mức tối đa đó và ghi vào manifest (`histMax`).
+- Lượt `all` đầu tiên tải 750 nến ngày bằng **3 lần gọi `countBack` 250**, mỗi lần lùi `to` về trước ngày đầu của trang vừa nhận (mục 2: TCBS chặn 250 mỗi lần). Số nến thực có ghi vào manifest (`histMax`).
 - Lượt `daily` không tải thêm: nó ghép nến ngày vừa tải vào `hist.bin` theo ngày, rồi cắt còn 750.
 - Mã mới vào tập quét chỉ có 250 nến cho tới lượt `all` kế tiếp. Chấp nhận.
 
