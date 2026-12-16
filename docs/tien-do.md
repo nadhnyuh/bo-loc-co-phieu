@@ -57,7 +57,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 ## Việc còn lại
 
 - Đã xong: kiểm tra toàn nhánh và 2 đợt sửa (npm test 509/509, kiểm thử trình duyệt 11/11). Kết luận lượt kiểm lại cuối: đủ điều kiện gộp.
-- Đang chờ: chủ dự án duyệt gộp nhánh `phase3-github-scanner` vào main. Nên gộp trước khoảng 23/12/2026 (mã TCBS đang nằm trên main hết hạn khoảng ngày đó; trễ hơn thì phải đăng nhập lại và cập nhật đủ 3 secret TCBS).
+- Đã gộp vào `main` ngày 16/12/2026 (dc41fb4). Bàn giao phiên mới: `docs/ban-giao.md`.
 - Việc chủ dự án tự làm sau khi gộp (chi tiết trong README):
   - Kiểm secret `TELEGRAM_CHAT_ID` đã có.
   - Thêm secret `DATA_PASSPHRASE` (tạo trên trang đăng nhập).
