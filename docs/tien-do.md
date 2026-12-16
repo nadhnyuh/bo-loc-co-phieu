@@ -45,8 +45,8 @@ Cập nhật lần cuối: 16/12/2026.
 | 13 | Điều phối và workflow | Xong |
 | 14 | Backtest bộ Breakout | Xong |
 | 15 | Theo dõi tín hiệu, thống kê | Xong (đã qua 1 vòng sửa sau kiểm tra chéo) |
-| 16–17 | Trang lọc | Đã sửa vòng 1, đang kiểm tra lại |
-| 18 | Kiểm thử trình duyệt với dữ liệu giả | Chưa |
+| 16–17 | Trang lọc | Xong (đã qua 1 vòng sửa sau kiểm tra chéo) |
+| 18 | Kiểm thử trình duyệt với dữ liệu giả | Đang làm |
 | 19 | Trang tạo mật khẩu dữ liệu | Chưa |
 | 20 | Chuyển mã TCBS, dọn bản thử, nghiệm thu | Chưa |
 
