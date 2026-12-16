@@ -46,8 +46,8 @@ Cập nhật lần cuối: 16/12/2026.
 | 14 | Backtest bộ Breakout | Xong |
 | 15 | Theo dõi tín hiệu, thống kê | Xong (đã qua 1 vòng sửa sau kiểm tra chéo) |
 | 16–17 | Trang lọc | Xong (đã qua 1 vòng sửa sau kiểm tra chéo) |
-| 18 | Kiểm thử trình duyệt với dữ liệu giả | Đang làm |
-| 19 | Trang tạo mật khẩu dữ liệu | Chưa |
+| 18 | Kiểm thử trình duyệt với dữ liệu giả | Xong (10 kịch bản; đã qua 1 vòng sửa sau kiểm tra chéo; sửa lỗi nút bộ lọc mẫu bỏ qua sàn/GTGD) |
+| 19 | Trang tạo mật khẩu dữ liệu | Đang làm |
 | 20 | Chuyển mã TCBS, dọn bản thử, nghiệm thu | Chưa |
 
 Mỗi task: một người viết, một người kiểm tra độc lập; phần khó (Task 3, 7, 13, 14) có thêm lượt kiểm tra chéo; Task 15, 16–17 cũng đã được kiểm tra chéo bổ sung.
