@@ -382,3 +382,15 @@ test('loadStats: size mismatch or garbage throws updating (not null), missing fi
   await assert.rejects(async () => (await mk2({ manifest: pkg.manifest, files: { ...pkg.files, stats: garbage } })).loadStats(), { code: 'updating' });
   assert.deepEqual(await (await mk2()).loadStats(), STATS);
 });
+
+test('resolveDataBase: ?data chi co hieu luc tren localhost/127.0.0.1', async () => {
+  const { resolveDataBase } = await import('../../src/ui/loader.js');
+  const q = '?data=http://127.0.0.1:8123/fx';
+  assert.equal(resolveDataBase({ hostname: '127.0.0.1', search: q }), 'http://127.0.0.1:8123/fx/');
+  assert.equal(resolveDataBase({ hostname: 'localhost', search: '?data=http://localhost:1/x/' }), 'http://localhost:1/x/');
+  assert.equal(resolveDataBase({ hostname: 'nadhnyuh.github.io', search: q }), DATA_BASE);
+  assert.equal(resolveDataBase({ hostname: 'evil-localhost.com', search: q }), DATA_BASE);
+  assert.equal(resolveDataBase({ hostname: '127.0.0.1', search: '' }), DATA_BASE);
+  assert.equal(resolveDataBase({ hostname: '127.0.0.1', search: '?data=javascript:alert(1)' }), DATA_BASE);
+  assert.equal(resolveDataBase({ hostname: '127.0.0.1', search: '?data=not a url' }), DATA_BASE);
+});

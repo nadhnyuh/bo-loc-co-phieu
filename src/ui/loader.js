@@ -6,10 +6,23 @@ import { sma } from '../indicators/indicators.js';
 
 export const DATA_BASE = 'https://raw.githubusercontent.com/nadhnyuh/bo-loc-co-phieu/data/';
 const DEFAULT_ITER = 600000;
+const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
 const DB_NAME = 'bo-loc-co-phieu';
 const STORE = 'kv';
 const MARKET_MIN_BARS = 25;
 const MARKET_RISE_LAG = 5;
+
+// ?data=<url> points the page at a local fixture; honoured only when served from localhost/127.0.0.1 (test hook).
+export function resolveDataBase({ hostname, search } = {}, fallback = DATA_BASE) {
+  if (!LOCAL_HOSTS.includes(hostname)) return fallback;
+  const raw = new URLSearchParams(search ?? '').get('data');
+  if (!raw) return fallback;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return fallback;
+    return raw.endsWith('/') ? raw : `${raw}/`;
+  } catch { return fallback; }
+}
 
 // VN-Index light: { close, ma20, above, rising } | null
 export function marketOf(vn) {

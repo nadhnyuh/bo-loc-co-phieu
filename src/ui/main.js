@@ -5,7 +5,7 @@ import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield } from '../shared/fund.js';
 import { listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL } from './presets.js';
 import { renderStats } from './stats-view.js';
-import { createLoader } from './loader.js';
+import { createLoader, resolveDataBase } from './loader.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState } from './persist.js';
 import {
@@ -20,7 +20,7 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- state ----------
 const state = { base: structuredClone(DEFAULT_BASE), conditions: structuredClone(PRESETS[0].conditions) };
-const loader = createLoader({});
+const loader = createLoader({ base: resolveDataBase(location) });
 let dataset = null;
 let manifest = null;
 let haveWM = false; // the loaded dataset carries weekly/monthly series
@@ -286,7 +286,7 @@ function buildStaticUi() {
   for (const p of PRESETS) {
     $('presets').append(h('button', {
       class: 'btn preset', type: 'button',
-      onclick: () => { state.conditions = structuredClone(p.conditions); renderConds(); afterEdit(); },
+      onclick: () => applyPreset(p), // conditions and the preset's own base (exchanges, GTGD)
     }, p.name));
   }
   for (const [type, label] of Object.entries(TYPE_LABELS)) $('add-type').append(h('option', { value: type }, label));
