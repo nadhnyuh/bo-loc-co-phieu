@@ -5,6 +5,7 @@ import {
   highest, lowest, avgTradedValue, avgVolumeBefore,
   brokeHigh, brokeLow, allTimePrior,
 } from '../indicators/indicators.js';
+import { divYield } from '../shared/fund.js';
 import { barsNeeded, validateCondition, normalizeCondition, unitsNeeded, UNITS_BY_TYPE } from './model.js';
 
 const MISSING = Object.freeze({ pass: false, missing: true });
@@ -123,13 +124,25 @@ function evalOnSeries(c, s) {
 
 const seriesOf = (stock, unit) => (unit === 'W' ? stock.w : unit === 'M' ? stock.m : stock.d);
 
-export function evalCondition(raw, stock) {
+// ctx = { market, session }: without it every condition behaves exactly as in phase 2b.
+export function evalCondition(raw, stock, ctx = {}) {
   const c = normalizeCondition(raw);
+  if (c.type === 'vnindexMa') {
+    const s = ctx.market?.vnindex;
+    if (!s || !s.close || s.close.length < c.n) return MISSING;
+    const m = last(maOf(s, c.n));
+    const px = last(s.close);
+    if (!fin(m) || !fin(px)) return MISSING;
+    return result(c.op === 'above' ? px > m : px < m);
+  }
   if (c.type === 'rs') {
     return fin(stock.avgrs) ? result(stock.avgrs >= c.min) : MISSING;
   }
   if (c.type === 'fund') {
-    const v = c.metric === 'capBn' ? (fin(stock.mc) ? stock.mc / 1e9 : null) : stock.f?.[c.metric];
+    let v;
+    if (c.metric === 'capBn') v = fin(stock.mc) ? stock.mc / 1e9 : null;
+    else if (c.metric === 'divYield') v = stock.f && stock.d ? divYield(stock.f.div, last(stock.d.close), ctx.session) : null;
+    else v = stock.f?.[c.metric];
     if (!fin(v)) return MISSING;
     if ((c.metric === 'pe' || c.metric === 'pb') && v <= 0) return FAIL;
     if (fin(c.min) && v < c.min) return FAIL;
@@ -149,7 +162,7 @@ export function evalCondition(raw, stock) {
   return evalOnSeries(c, s);
 }
 
-function buildRow(stock, tb20, maCond) {
+function buildRow(stock, tb20, maCond, active, ctx) {
   const d = stock.d;
   const n = d.close.length;
   const price = d.close[n - 1];
@@ -159,7 +172,19 @@ function buildRow(stock, tb20, maCond) {
   const maN = maCond ? maCond.n : 50;
   const ms = seriesOf(stock, unit);
   const ma = ms ? last(maOf(ms, maN)) : null;
+  const fundCond = active.find((c) => c.type === 'fund');
+  let key = null;
+  if (fundCond) {
+    const v = fundCond.metric === 'divYield' ? divYield(stock.f?.div, price, ctx.session)
+      : fundCond.metric === 'capBn' ? stock.mc / 1e9 : stock.f?.[fundCond.metric];
+    key = { label: fundCond.metric, value: fin(v) ? v : null };
+  } else {
+    const avg = avgVolumeBefore(d.volume, 20);
+    const v = last(d.volume);
+    key = { label: 'KL', value: fin(avg) && avg > 0 && fin(v) ? v / avg : null };
+  }
   return {
+    key,
     t: stock.t,
     ex: stock.ex,
     price,
@@ -191,6 +216,7 @@ export function screen(dataset, conditions, base) {
   const units = unitsNeeded(active);
   const maCond = active.find((c) => c.type === 'priceMa') || active.find((c) => c.type === 'priceMaDist') || null;
   const minVal = okMin ? base.minValueBn * 1e9 : 0;
+  const ctx = { market: dataset.market, session: dataset.session?.date ?? dataset.session };
   const rows = [];
   let missing = 0;
   let notLoaded = 0;
@@ -207,13 +233,13 @@ export function screen(dataset, conditions, base) {
     let anyMissing = false;
     let failed = false;
     for (const c of active) {
-      const r = evalCondition(c, stock);
+      const r = evalCondition(c, stock, ctx);
       if (r.missing) anyMissing = true;
       else if (!r.pass) { failed = true; break; }
     }
     if (failed) continue;
     if (anyMissing) { missing++; continue; }
-    rows.push(buildRow(stock, tb20, maCond));
+    rows.push(buildRow(stock, tb20, maCond, active, ctx));
   }
   return { rows, missing, notLoaded, invalid };
 }

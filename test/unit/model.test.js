@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateCondition, barsNeeded, PRESETS, DEFAULT_BASE, newCondition,
-  normalizeCondition, unitsNeeded, UNITS_BY_TYPE,
+  normalizeCondition, unitsNeeded, UNITS_BY_TYPE, FUND_METRICS, FUND_GROUPS, fundDefaults, TELEGRAM_DEFAULTS,
 } from '../../src/screener/model.js';
 
 const pm = (o = {}) => ({ id: 'x', on: true, type: 'priceMa', op: 'above', n: 50, unit: 'D', k: 3, ...o });
@@ -48,8 +48,8 @@ test('barsNeeded', () => {
 });
 
 test('presets: order, ids, on, all valid', () => {
-  assert.deepEqual(PRESETS.map((p) => p.id), ['minervini', 'cross50', 'rsiOversold', 'breakoutT', 'pullbackT', 'quality']);
-  assert.deepEqual(PRESETS.map((p) => p.name), ['Minervini', 'Vừa cắt MA50', 'RSI quá bán trên MA200', 'Breakout T+', 'Pullback T+', 'Tăng trưởng chất lượng']);
+  assert.deepEqual(PRESETS.map((p) => p.id), ['minervini', 'cross50', 'rsiOversold', 'breakoutT', 'pullbackT', 'quality', 'breakoutTA', 'bankQuality', 'cashDividend']);
+  assert.deepEqual(PRESETS.map((p) => p.name), ['Minervini', 'Vừa cắt MA50', 'RSI quá bán trên MA200', 'Breakout T+', 'Pullback T+', 'Tăng trưởng chất lượng', 'Breakout T+ A+', 'Ngân hàng chất lượng', 'Cổ tức tiền mặt bền']);
   assert.equal(PRESETS[0].conditions.length, 8);
   const ids = new Set();
   for (const p of PRESETS) for (const c of p.conditions) {
@@ -87,12 +87,16 @@ test('new presets match spec', () => {
   const strip = (p) => p.conditions.map(({ id, on, ...r }) => r);
   const get = (id) => PRESETS.find((p) => p.id === id);
   assert.deepEqual(strip(get('breakoutT')), [
-    { type: 'priceMa', op: 'above', n: 20, unit: 'D', k: 3 },
+    { type: 'vnindexMa', op: 'above', n: 50, unit: 'D' },
     { type: 'priceMa', op: 'above', n: 50, unit: 'D', k: 3 },
+    { type: 'maMa', a: 50, op: '>', b: 200, unit: 'D' },
+    { type: 'rs', min: 60 },
     { type: 'breakHL', dir: 'high', scope: 'n', n: 20, k: 1, unit: 'D' },
     { type: 'volSpike', op: '>=', mult: 1.5, n: 20 },
-    { type: 'priceMaDist', n: 20, unit: 'D', min: 0, max: 7 },
-    { type: 'closeNearHigh', min: 70 },
+    { type: 'closeNearHigh', min: 75 },
+    { type: 'priceMaDist', n: 20, unit: 'D', min: 0, max: 8 },
+    { type: 'priceChange', n: 1, unit: 'D', min: 0, max: 6 },
+    { type: 'rsiRange', min: 50, max: 75 },
   ]);
   assert.deepEqual(strip(get('pullbackT')), [
     { type: 'maMa', a: 20, op: '>', b: 50, unit: 'D' },
@@ -157,7 +161,7 @@ test('UNITS_BY_TYPE', () => {
 });
 
 test('unitsNeeded', () => {
-  for (const p of PRESETS) assert.deepEqual(unitsNeeded(p.conditions), p.id === 'quality' ? ['F'] : []);
+  for (const p of PRESETS) assert.deepEqual(unitsNeeded(p.conditions), ['quality', 'bankQuality', 'cashDividend'].includes(p.id) ? ['F'] : []);
   const m = pm({ unit: 'M', n: 10 });
   const w = pm({ unit: 'W', n: 10 });
   assert.deepEqual(unitsNeeded([m]), ['M']);
@@ -196,13 +200,61 @@ test('PRESETS.quality', () => {
   const p = PRESETS.find((x) => x.id === 'quality');
   assert.equal(p.name, 'Tăng trưởng chất lượng');
   const shape = p.conditions.map(({ id, on, ...c }) => c);
-  assert.deepEqual(shape, [
-    { type: 'priceMa', op: 'above', n: 50, unit: 'D', k: 3 },
-    { type: 'maMa', a: 50, op: '>', b: 200, unit: 'D' },
-    { type: 'fund', metric: 'roe', min: 15, max: null },
-    { type: 'fund', metric: 'growth5y', min: 15, max: null },
-    { type: 'fund', metric: 'pe', min: null, max: 20 },
+  assert.equal(shape.length, 13);
+  assert.deepEqual(shape.slice(0, 9).map((c) => [c.metric, c.min, c.max]), [
+    ['capBn', 3000, null], ['roe', 15, null], ['growth5y', 12, null], ['epsGrowth', 10, null], ['cfoProfit', 0.8, null],
+    ['cfo', 0, null], ['debtEq', null, 2], ['ebitInt', 4, null], ['pe', 5, 20],
   ]);
+  assert.deepEqual(shape[12], { type: 'rs', min: 55 });
   for (const c of p.conditions) assert.equal(validateCondition(c), null);
   assert.deepEqual(unitsNeeded(p.conditions), ['F']);
+});
+
+test('presets: base and note per spec 6.8', () => {
+  const get = (id) => PRESETS.find((p) => p.id === id);
+  assert.deepEqual(get('breakoutT').base, { exchanges: ['HOSE', 'HNX'], minValueBn: 5 });
+  assert.deepEqual(get('breakoutTA').base, { exchanges: ['HOSE', 'HNX'], minValueBn: 5 });
+  for (const id of ['quality', 'bankQuality', 'cashDividend']) assert.deepEqual(get(id).base, { exchanges: ['HOSE', 'HNX'], minValueBn: 3 });
+  assert.match(get('breakoutT').note, /1,5%/);
+  assert.equal(get('breakoutT').note, get('breakoutTA').note);
+  assert.match(get('quality').note, /6–12 tháng/);
+  assert.match(get('bankQuality').note, /6–12 tháng/);
+  assert.equal(get('breakoutTA').conditions.length, 14);
+  assert.equal(get('bankQuality').conditions.length, 10);
+  assert.equal(get('cashDividend').conditions.length, 4);
+  assert.deepEqual(TELEGRAM_DEFAULTS, ['breakoutT', 'quality']);
+});
+
+test('fund metrics: 23 codes, groups cover each once, defaults valid', () => {
+  assert.equal(FUND_METRICS.length, 23);
+  assert.deepEqual(FUND_METRICS.slice(0, 8), ['pe', 'pb', 'roe', 'growth5y', 'de', 'ebitInt', 'divYield', 'capBn']);
+  assert.deepEqual(FUND_GROUPS.map((g) => g.label), ['Định giá', 'Hiệu quả', 'Tăng trưởng', 'Sức khoẻ tài chính', 'Dòng tiền', 'Cổ tức', 'Ngân hàng']);
+  assert.deepEqual(FUND_GROUPS.flatMap((g) => g.metrics).sort(), [...FUND_METRICS].sort());
+  for (const m of FUND_METRICS) assert.equal(validateCondition({ id: 'x', on: true, type: 'fund', metric: m, ...fundDefaults(m) }), null, m);
+  assert.deepEqual(fundDefaults('npl'), { min: null, max: 2 });
+  assert.deepEqual(fundDefaults('coverage'), { min: 100, max: null });
+  assert.deepEqual(fundDefaults('grossMargin'), { min: 20, max: null });
+  assert.deepEqual(fundDefaults('debtEq'), { min: null, max: 1 });
+  assert.deepEqual(fundDefaults('cfoProfit'), { min: 0.8, max: null });
+  assert.deepEqual(fundDefaults('fcf'), { min: 0, max: null });
+});
+
+test('validateCondition fund: npl needs an end, unknown metric rejected', () => {
+  assert.equal(validateCondition({ id: 'x', on: true, type: 'fund', metric: 'npl', min: null, max: null }), 'Nhập ít nhất một đầu');
+  assert.equal(validateCondition({ id: 'x', on: true, type: 'fund', metric: 'abc', min: 1, max: null }), 'Chỉ số không hợp lệ');
+});
+
+test('vnindexMa: model', () => {
+  const v = (o = {}) => ({ id: 'x', on: true, type: 'vnindexMa', op: 'above', n: 50, unit: 'D', ...o });
+  assert.equal(validateCondition(v()), null);
+  assert.ok(validateCondition(v({ op: '>' })));
+  assert.ok(validateCondition(v({ n: 0 })));
+  assert.ok(validateCondition(v({ unit: 'W' })));
+  assert.ok(validateCondition(v({ n: 300 })));
+  assert.equal(barsNeeded(v({ n: 50 })), 50);
+  assert.deepEqual(UNITS_BY_TYPE.vnindexMa, ['D']);
+  assert.deepEqual(unitsNeeded([v()]), []);
+  const c = newCondition('vnindexMa');
+  assert.equal(validateCondition(c), null);
+  assert.deepEqual([c.op, c.n, c.unit], ['above', 50, 'D']);
 });

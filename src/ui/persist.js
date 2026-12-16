@@ -16,6 +16,7 @@ const TYPE_LABELS = {
   priceChange: 'Tăng/giảm N phiên (%)',
   closeNearHigh: 'Đóng cửa gần đỉnh phiên',
   fund: 'Chỉ số cơ bản',
+  vnindexMa: 'VN-Index so với MA',
 };
 
 export const EXCHANGES = ['HOSE', 'HNX', 'UPCOM'];

@@ -1,0 +1,134 @@
+// Pure indicator maths. Arrays are aligned with the input; null where undefined.
+
+export function sma(values, n) {
+  const out = new Array(values.length).fill(null);
+  if (!(n > 0)) return out;
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    sum += values[i];
+    if (i >= n) sum -= values[i - n];
+    if (i >= n - 1) out[i] = sum / n;
+  }
+  return out;
+}
+
+export function rsiWilder(closes, period = 14) {
+  const out = new Array(closes.length).fill(null);
+  if (closes.length <= period) return out;
+  const toRsi = (g, l) => (l === 0 ? (g === 0 ? 50 : 100) : 100 - 100 / (1 + g / l));
+  let gain = 0;
+  let loss = 0;
+  for (let i = 1; i <= period; i++) {
+    const d = closes[i] - closes[i - 1];
+    if (d > 0) gain += d; else loss -= d;
+  }
+  gain /= period;
+  loss /= period;
+  out[period] = toRsi(gain, loss);
+  for (let i = period + 1; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    gain = (gain * (period - 1) + (d > 0 ? d : 0)) / period;
+    loss = (loss * (period - 1) + (d < 0 ? -d : 0)) / period;
+    out[i] = toRsi(gain, loss);
+  }
+  return out;
+}
+
+const isNum = (x) => typeof x === 'number' && !Number.isNaN(x);
+
+function crossed(len, k, test) {
+  for (let t = Math.max(1, len - k); t < len; t++) {
+    if (test(t)) return true;
+  }
+  return false;
+}
+
+export function crossedUp(a, b, k) {
+  return crossed(a.length, k, (t) =>
+    isNum(a[t - 1]) && isNum(b[t - 1]) && isNum(a[t]) && isNum(b[t]) &&
+    a[t - 1] <= b[t - 1] && a[t] > b[t]);
+}
+
+export function crossedDown(a, b, k) {
+  return crossed(a.length, k, (t) =>
+    isNum(a[t - 1]) && isNum(b[t - 1]) && isNum(a[t]) && isNum(b[t]) &&
+    a[t - 1] >= b[t - 1] && a[t] < b[t]);
+}
+
+export function crossedAboveLevel(a, level, k) {
+  return crossed(a.length, k, (t) =>
+    isNum(a[t - 1]) && isNum(a[t]) && a[t - 1] <= level && a[t] > level);
+}
+
+export function highest(values, n) {
+  if (n <= 0 || values.length < n) return null;
+  let m = -Infinity;
+  for (let i = values.length - n; i < values.length; i++) if (values[i] > m) m = values[i];
+  return m;
+}
+
+export function lowest(values, n) {
+  if (n <= 0 || values.length < n) return null;
+  let m = Infinity;
+  for (let i = values.length - n; i < values.length; i++) if (values[i] < m) m = values[i];
+  return m;
+}
+
+export function avgTradedValue(close, volume, n = 20) {
+  const len = Math.min(close.length, volume.length);
+  if (n <= 0 || len < n) return null;
+  let s = 0;
+  for (let i = len - n; i < len; i++) {
+    const tv = close[i] * volume[i];
+    if (volume[i] === null || !Number.isFinite(tv)) return null; // a bad bar makes the average unknown
+    s += tv;
+  }
+  return s / n;
+}
+
+export function avgVolumeBefore(volume, n = 20) {
+  if (n <= 0 || volume.length < n + 1) return null;
+  let s = 0;
+  for (let i = volume.length - 1 - n; i < volume.length - 1; i++) {
+    if (typeof volume[i] !== 'number' || !Number.isFinite(volume[i])) return null;
+    s += volume[i];
+  }
+  return s / n;
+}
+
+// Break of a prior n-bar high within the last k bars, still held at the last bar.
+// Returns {level} for the most recent qualifying bar s, else null;
+// {missing:true} when nothing qualified and a non-finite value was read.
+function brokeLevel(close, ref, n, k, isHigh) {
+  const t = close.length - 1;
+  let bad = false;
+  for (let s = t; s >= t - k + 1; s--) {
+    if (s - n < 0) break;
+    let lvl = isHigh ? -Infinity : Infinity;
+    for (let i = s - n; i < s; i++) lvl = isHigh ? Math.max(lvl, ref[i]) : Math.min(lvl, ref[i]);
+    if (!Number.isFinite(lvl) || !Number.isFinite(close[s]) || !Number.isFinite(close[t])) { bad = true; continue; }
+    const ok = isHigh ? close[s] > lvl && close[t] > lvl : close[s] < lvl && close[t] < lvl;
+    if (ok) return { level: lvl };
+  }
+  return bad ? { missing: true } : null;
+}
+
+export const brokeHigh = (close, high, n, k) => brokeLevel(close, high, n, k, true);
+export const brokeLow = (close, low, n, k) => brokeLevel(close, low, n, k, false);
+
+// Prior all-time extreme: monthly bars except the last, plus daily bars of the
+// last daily bar's month except the last daily bar. null when it cannot be known.
+export function allTimePrior(monthly, daily, dir) {
+  if (!monthly || !daily || monthly.date.length < 2 || daily.date.length < 1) return null;
+  const key = dir === 'low' ? 'low' : 'high';
+  const pick = dir === 'low' ? Math.min : Math.max;
+  let lvl = dir === 'low' ? Infinity : -Infinity;
+  const t = daily.date.length - 1;
+  const month = daily.date[t].slice(0, 7);
+  // Monthly bars of the last daily bar's month (or later) are covered by the daily bars.
+  for (let i = 0; i < monthly[key].length; i++) {
+    if (monthly.date[i].slice(0, 7) < month) lvl = pick(lvl, monthly[key][i]);
+  }
+  for (let i = t - 1; i >= 0 && daily.date[i].slice(0, 7) === month; i--) lvl = pick(lvl, daily[key][i]);
+  return Number.isFinite(lvl) ? lvl : null;
+}

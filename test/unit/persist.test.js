@@ -78,3 +78,9 @@ test('2a state without fund round-trips unchanged', () => {
   const state = { base: DEFAULT_BASE, conditions: conds() };
   assert.deepEqual(roundTrip(state), state);
 });
+
+test('vnindexMa condition survives parseState', () => {
+  const c = [{ id: 'v1', on: true, type: 'vnindexMa', op: 'above', n: 50, unit: 'D' }];
+  const back = parseState(JSON.parse(JSON.stringify(serializeState({ base: DEFAULT_BASE, conditions: c }))));
+  assert.deepEqual(back.conditions, c);
+});

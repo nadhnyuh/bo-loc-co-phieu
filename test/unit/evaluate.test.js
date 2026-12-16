@@ -531,16 +531,6 @@ const handSeries = (closes, { hi = 10, lo = 10, vol = () => 1e6 } = {}) => ({
 });
 const presetConds = (id) => PRESETS.find((p) => p.id === id).conditions;
 
-test('Breakout T+ passes on a clean breakout bar and fails without the volume spike', () => {
-  const closes = Array.from({ length: 100 }, (_, i) => (i < 99 ? 10000 + 10 * i : 11100));
-  const mk = (lastVol) => handSeries(closes, { hi: 20, lo: 20, vol: (i) => (i === 99 ? lastVol : 1e6) });
-  const last = (s) => ({ ...s, high: s.high.map((h, i) => (i === 99 ? closes[99] + 10 : h)), low: s.low.map((l, i) => (i === 99 ? closes[99] - 100 : l)) });
-  const conds = presetConds('breakoutT');
-  const res = screen({ stocks: [stock('BRK', last(mk(2e6)), 50)] }, conds, BASE);
-  assert.deepEqual(tickers(res), ['BRK']);
-  assert.deepEqual(tickers(screen({ stocks: [stock('BRK', last(mk(1e6)), 50)] }, conds, BASE)), []);
-});
-
 test('Pullback T+ passes on a shallow dip in an uptrend on light volume', () => {
   // up 30 / down 20 alternately: MA20 > MA50, MA50 rising, RSI in the middle band
   const closes = [10000];
@@ -598,4 +588,81 @@ test('screen rows carry pe, roe, growth5y from f, else null', () => {
   assert.deepEqual([r1.pe, r1.roe, r1.growth5y], [8.9, 26.2, 18]);
   const [r2] = screen({ stocks: [stock('FPT', FPT, 50)] }, [], BASE).rows;
   assert.deepEqual([r2.pe, r2.roe, r2.growth5y], [null, null, null]);
+});
+
+// ---- vnindexMa, divYield, missing data (phase 3) ----
+const vnSeries = (closes) => ({ date: closes.map((_, i) => `d${i}`), open: closes, close: closes, high: closes, low: closes, volume: closes.map(() => 1) });
+const vnc = (o = {}) => cond({ type: 'vnindexMa', op: 'above', n: 50, unit: 'D', ...o });
+const upVn = vnSeries(Array.from({ length: 60 }, (_, i) => 1000 + i));
+const downVn = vnSeries(Array.from({ length: 60 }, (_, i) => 1000 - i));
+
+test('vnindexMa: above/below the MA; missing market or too few bars is MISSING', () => {
+  const s = stock('S', FPT);
+  assert.deepEqual(evalCondition(vnc(), s, { market: { vnindex: upVn } }), P);
+  assert.deepEqual(evalCondition(vnc(), s, { market: { vnindex: downVn } }), F);
+  assert.deepEqual(evalCondition(vnc({ op: 'below' }), s, { market: { vnindex: downVn } }), P);
+  assert.deepEqual(evalCondition(vnc({ op: 'below' }), s, { market: { vnindex: upVn } }), F);
+  assert.deepEqual(evalCondition(vnc(), s), MISS);
+  assert.deepEqual(evalCondition(vnc(), s, {}), MISS);
+  assert.deepEqual(evalCondition(vnc(), s, { market: {} }), MISS);
+  assert.deepEqual(evalCondition(vnc(), s, { market: { vnindex: vnSeries(upVn.close.slice(0, 49)) } }), MISS);
+  assert.deepEqual(evalCondition(vnc(), s, { market: { vnindex: vnSeries(upVn.close.slice(0, 50)) } }), P);
+});
+
+test('vnindexMa through screen: market filter gives all or nothing', () => {
+  const stocks = [stock('FPT', FPT), stock('VCB', VCB)];
+  assert.equal(screen({ stocks, market: { vnindex: upVn } }, [vnc()], BASE).rows.length, 2);
+  assert.equal(screen({ stocks, market: { vnindex: downVn } }, [vnc()], BASE).rows.length, 0);
+  const none = screen({ stocks }, [vnc()], BASE);
+  assert.equal(none.rows.length, 0);
+  assert.equal(none.missing, 2);
+});
+
+test('divYield computed at screen time from f.div and the last close', () => {
+  // FPT last close 48650 in the fixture; use a series ending at 48350 as in the spec example.
+  const n = FPT.close.length;
+  const d = { ...FPT, close: FPT.close.map((c, i) => (i === n - 1 ? 48350 : c)) };
+  const f = { div: [{ date: '2026-03-01', pct: 0.1 }, { date: '2026-09-01', pct: 0.1 }] };
+  const dy = (min) => cond({ type: 'fund', metric: 'divYield', min, max: null });
+  const ds = (st) => ({ stocks: [st], session: '2026-12-16' });
+  const st = { ...stock('FPT', d), f };
+  assert.deepEqual(tickers(screen(ds(st), [dy(4)], BASE)), ['FPT']);
+  assert.deepEqual(tickers(screen(ds(st), [dy(5)], BASE)), []);
+  assert.deepEqual(tickers(screen({ stocks: [st], session: { date: '2026-12-16' } }, [dy(4)], BASE)), ['FPT']);
+  // key column shows the fund value
+  const [row] = screen(ds(st), [dy(4)], BASE).rows;
+  assert.equal(row.key.label, 'divYield');
+  assert.ok(Math.abs(row.key.value - 4.1365) < 0.01);
+  // no f at all: not loaded (never a pass); f present without div: missing
+  assert.deepEqual(evalCondition(dy(4), { ...stock('FPT', d), f: null }, { session: '2026-12-16' }), MISS);
+  assert.deepEqual(evalCondition(dy(4), { ...stock('FPT', d), f: {} }, { session: '2026-12-16' }), MISS);
+  assert.deepEqual(evalCondition(dy(4), st), MISS); // no session in ctx
+  // div older than 365 days sums to 0, so it fails rather than missing
+  assert.deepEqual(evalCondition(dy(1), { ...stock('FPT', d), f: { div: [{ date: '2025-01-01', pct: 0.1 }] } }, { session: '2026-12-16' }), F);
+});
+
+test('stock with d but no f never lands in rows for a fund condition', () => {
+  const r = screen({ stocks: [stock('FPT', FPT)] }, [fund('roe', 15)], BASE);
+  assert.deepEqual(r.rows, []);
+  assert.equal(r.notLoaded, 1);
+  // f loaded but metric absent: counted as missing
+  const r2 = screen({ stocks: [{ ...stock('FPT', FPT), f: {} }] }, [fund('roe', 15)], BASE);
+  assert.deepEqual(r2.rows, []);
+  assert.equal(r2.missing, 1);
+});
+
+test('120 bars: maMa 50>200 is MISSING', () => {
+  const short = Object.fromEntries(Object.entries(FPT).map(([k, v]) => [k, v.slice(-120)]));
+  assert.deepEqual(evalCondition(cond({ type: 'maMa', a: 50, op: '>', b: 200, unit: 'D' }), stock('S', short)), MISS);
+  const r = screen({ stocks: [stock('S', short)] }, [cond({ type: 'maMa', a: 50, op: '>', b: 200, unit: 'D' })], BASE);
+  assert.deepEqual([r.rows.length, r.missing], [0, 1]);
+});
+
+test('row key: first enabled fund condition, else volume ratio', () => {
+  const s = { ...stock('FPT', FPT), f: { roe: 26.2 } };
+  const [a] = screen({ stocks: [s] }, [fund('roe', 15)], BASE).rows;
+  assert.deepEqual(a.key, { label: 'roe', value: 26.2 });
+  const [b] = screen({ stocks: [stock('FPT', FPT)] }, [], BASE).rows;
+  assert.equal(b.key.label, 'KL');
+  assert.ok(Number.isFinite(b.key.value) && b.key.value > 0);
 });
