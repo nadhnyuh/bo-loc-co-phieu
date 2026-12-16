@@ -1,0 +1,90 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { planRun } from '../../scanner/schedule.mjs';
+
+const DAY = 86400000;
+const MAIN = '47 8 * * 1-5';
+const BACKUP = '7 12 * * 1-5';
+const at = (iso, h, m) => Date.parse(`${iso}T00:00:00Z`) + (h * 60 + m) * 60000;
+const TODAY = '2026-12-16'; // thu tu
+const full = { session: TODAY, universe: 450, loaded: 450, telegramSentFor: TODAY };
+
+test('chinh: phien = hom nay -> doDaily, dung gio', () => {
+  const p = planRun({ event: 'schedule', cron: MAIN, nowMs: at(TODAY, 8, 55), manifest: null, sessionIso: TODAY, today: TODAY });
+  assert.equal(p.doDaily, true);
+  assert.equal(p.renewOnly, false);
+  assert.equal(p.catchUp, false);
+  assert.equal(p.late, false);
+});
+
+test('late: bat dau tre hon 30 phut so voi gio cron', () => {
+  const base = { event: 'schedule', cron: MAIN, manifest: null, sessionIso: TODAY, today: TODAY };
+  assert.equal(planRun({ ...base, nowMs: at(TODAY, 9, 17) }).late, false);
+  assert.equal(planRun({ ...base, nowMs: at(TODAY, 9, 18) }).late, true);
+});
+
+test('bu: phien du va da gui Telegram -> chi gia han', () => {
+  const p = planRun({ event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), manifest: full, sessionIso: TODAY, today: TODAY });
+  assert.deepEqual([p.renewOnly, p.doDaily, p.doFund, p.doMeasure, p.catchUp], [true, false, false, false, false]);
+});
+
+test('bu: du 98% nhung chua gui Telegram -> quet bu', () => {
+  const m = { ...full, telegramSentFor: '2026-12-15' };
+  const p = planRun({ event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), manifest: m, sessionIso: TODAY, today: TODAY });
+  assert.equal(p.doDaily, true);
+  assert.equal(p.catchUp, true);
+});
+
+test('bu: loaded/universe < 0.98 -> doDaily + catchUp; dung 0.98 thi coi la du', () => {
+  const base = { event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), sessionIso: TODAY, today: TODAY };
+  const low = planRun({ ...base, manifest: { ...full, loaded: 440 } });
+  assert.equal(low.doDaily, true);
+  assert.equal(low.catchUp, true);
+  const edge = planRun({ ...base, manifest: { ...full, universe: 500, loaded: 490 } });
+  assert.equal(edge.renewOnly, true);
+});
+
+test('bu: manifest cua phien cu hoac thieu -> quet bu', () => {
+  const base = { event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), sessionIso: TODAY, today: TODAY };
+  assert.equal(planRun({ ...base, manifest: { ...full, session: '2026-12-15' } }).catchUp, true);
+  assert.equal(planRun({ ...base, manifest: null }).catchUp, true);
+});
+
+test('ngay le: phien moi nhat khac hom nay -> renewOnly o ca luot chinh va bu', () => {
+  for (const cron of [MAIN, BACKUP]) {
+    const p = planRun({ event: 'schedule', cron, nowMs: at(TODAY, 9, 0), manifest: full, sessionIso: '2026-12-15', today: TODAY });
+    assert.equal(p.renewOnly, true);
+    assert.equal(p.doDaily, false);
+    assert.equal(p.reason, 'holiday');
+  }
+});
+
+test('thu bay -> doFund', () => {
+  const p = planRun({ event: 'schedule', cron: '23 2 * * 6', nowMs: at('2026-12-19', 2, 30), manifest: full, today: '2026-12-19' });
+  assert.deepEqual([p.doFund, p.doMeasure, p.doDaily, p.renewOnly], [true, false, false, false]);
+});
+
+test('chu nhat: fundAt 3 ngay truoc -> chi doMeasure; 7 ngay truoc hoac thieu -> ca doFund', () => {
+  const now = at('2026-12-20', 2, 30);
+  const base = { event: 'schedule', cron: '23 2 * * 0', nowMs: now, today: '2026-12-20' };
+  const fresh = planRun({ ...base, manifest: { fundAt: now - 3 * DAY } });
+  assert.deepEqual([fresh.doFund, fresh.doMeasure], [false, true]);
+  const old = planRun({ ...base, manifest: { fundAt: now - 7 * DAY } });
+  assert.deepEqual([old.doFund, old.doMeasure], [true, true]);
+  const none = planRun({ ...base, manifest: null });
+  assert.deepEqual([none.doFund, none.doMeasure], [true, true]);
+});
+
+test('workflow_dispatch theo mode', () => {
+  const base = { event: 'workflow_dispatch', nowMs: at(TODAY, 3, 0), manifest: null, today: TODAY };
+  const pick = (mode) => { const p = planRun({ ...base, mode }); return [p.doDaily, p.doFund, p.doMeasure]; };
+  assert.deepEqual(pick('daily'), [true, false, false]);
+  assert.deepEqual(pick('fund'), [false, true, false]);
+  assert.deepEqual(pick('all'), [true, true, true]);
+  assert.equal(planRun({ ...base, mode: 'x' }).renewOnly, true);
+});
+
+test('cron la hoac su kien la: chi gia han', () => {
+  assert.equal(planRun({ event: 'schedule', cron: '0 0 * * *', nowMs: 0, today: TODAY }).renewOnly, true);
+  assert.equal(planRun({ event: 'push', nowMs: 0, today: TODAY }).renewOnly, true);
+});

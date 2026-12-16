@@ -1,0 +1,60 @@
+// Ke hoach cho moi luot chay (spec 7.1). Ham thuan: khong I/O, thoi gian do nowMs truyen vao.
+// Gio cron tinh theo UTC: 47 8 = 15:47 VN, 7 12 = 19:07 VN.
+export const CRON_MAIN = '47 8 * * 1-5';
+export const CRON_BACKUP = '7 12 * * 1-5';
+export const CRON_FUND = '23 2 * * 6';
+export const CRON_FUND_BACKUP = '23 2 * * 0';
+
+const MIN_MS = 60000;
+const DAY_MS = 86400000;
+export const LATE_AFTER_MS = 30 * MIN_MS;
+export const FUND_STALE_MS = 6 * DAY_MS;
+export const COMPLETE_RATIO = 0.98;
+
+const plan = (reason, o = {}) => ({
+  renewOnly: false, doDaily: false, doFund: false, doMeasure: false, catchUp: false, late: false, reason, ...o,
+});
+
+// Gio bat dau theo lich (ms) cua cron trong ngay UTC cua nowMs; null neu cron khong co gio co dinh.
+function scheduledMs(cron, nowMs) {
+  const [min, hour] = String(cron || '').trim().split(/\s+/);
+  if (!/^\d+$/.test(min ?? '') || !/^\d+$/.test(hour ?? '')) return null;
+  const day = Math.floor(nowMs / DAY_MS) * DAY_MS;
+  return day + Number(hour) * 3600000 + Number(min) * MIN_MS;
+}
+
+const isComplete = (m, today) => Boolean(m) && m.session === today
+  && Number(m.universe) > 0 && Number(m.loaded) / Number(m.universe) >= COMPLETE_RATIO;
+
+// event: 'schedule' | 'workflow_dispatch'; cron: chuoi cron cua lich (khi event=schedule);
+// mode: daily | fund | all (khi dispatch); manifest: manifest nhanh data hoac null;
+// sessionIso: ngay phien VN-Index moi nhat (null neu chua biet); today: ngay VN hom nay (YYYY-MM-DD).
+export function planRun({ event, cron, mode, nowMs, manifest = null, sessionIso = null, today }) {
+  if (event === 'workflow_dispatch') {
+    if (mode === 'daily') return plan('dispatch_daily', { doDaily: true });
+    if (mode === 'fund') return plan('dispatch_fund', { doFund: true });
+    if (mode === 'all') return plan('dispatch_all', { doDaily: true, doFund: true, doMeasure: true });
+    return plan('unknown_mode', { renewOnly: true });
+  }
+  if (event !== 'schedule') return plan('unknown_event', { renewOnly: true });
+
+  const at = scheduledMs(cron, nowMs);
+  const late = at !== null && nowMs - at > LATE_AFTER_MS;
+  const c = String(cron || '').trim();
+
+  if (c === CRON_MAIN || c === CRON_BACKUP) {
+    if (sessionIso && sessionIso !== today) return plan('holiday', { renewOnly: true, late });
+    if (c === CRON_MAIN) return plan('main', { doDaily: true, late });
+    if (isComplete(manifest, today) && manifest.telegramSentFor === today) {
+      return plan('backup_already_done', { renewOnly: true, late });
+    }
+    return plan('backup_catch_up', { doDaily: true, catchUp: true, late });
+  }
+  if (c === CRON_FUND) return plan('fund', { doFund: true, late });
+  if (c === CRON_FUND_BACKUP) {
+    const fundAt = Number(manifest?.fundAt);
+    const stale = !Number.isFinite(fundAt) || fundAt <= 0 || nowMs - fundAt > FUND_STALE_MS;
+    return plan(stale ? 'fund_backup_stale' : 'fund_backup_measure', { doFund: stale, doMeasure: true, late });
+  }
+  return plan('unknown_cron', { renewOnly: true, late });
+}

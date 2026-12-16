@@ -1,0 +1,105 @@
+// Quet nen D/W/M hang ngay (spec 7.4). Tra du lieu trong bo nho; viec dong goi va day len la cua noi goi.
+import { runQueue } from '../src/data/queue.js';
+import { ictToday, resolveSession } from '../src/data/session.js';
+
+export const COUNT_BACK = 250; // TCBS chan 250 nen moi lan
+export const COARSE_DAYS = 22;
+export const MIN_AVG_VALUE = 0.25e9;
+export const EXCHANGES = ['HOSE', 'HNX', 'UPCOM'];
+const UNITS = [['d', 'D'], ['w', 'W'], ['m', 'M']];
+const FATAL = ['unauthorized', 'needs_reauth', 'not_granted'];
+
+const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const finiteVal = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const hasBars = (s) => Boolean(s) && Array.isArray(s.close) && s.close.length > 0;
+const keyOf = (s) => (typeof s === 'string' ? s : s && s.date ? s.date + (s.closed ? '' : '~p') : null);
+const emptyError = (what) => Object.assign(new Error(`Khong co du lieu: ${what}`), { code: 'empty' });
+
+// Thu lai mot lan khi loi co the thu lai (vi du 5xx, het gio).
+async function retryOnce(fn, sleep) {
+  try { return await fn(); } catch (e) {
+    if (e?.retryable !== true || FATAL.includes(e?.code)) throw e;
+    await sleep(Math.min(60000, Math.max(Number(e.retryAfterMs) || 0, 1000)));
+    return fn();
+  }
+}
+
+// prev: { session: key | {date, closed}, stocks: [{ t, d, w, m }] } hoac null (du lieu da co, de chay tiep).
+// Tra { session, stocks, market: { vnindex }, universe, loaded, failed: [{t, code}], complete, snapshotErrors, fatal, aborted }.
+export async function runDaily({
+  client, prev = null, session: sessionIn = null, nowMs, deadlineMs = Infinity, concurrency = 4,
+  sleep = defaultSleep, clock = Date.now,
+}) {
+  // 1. Phien tu VNINDEX (cung la chuoi cho market.vnindex).
+  const vn = await retryOnce(() => client.candles('VNINDEX', 'D', ictToday(nowMs), COUNT_BACK, 'index'), sleep);
+  const session = sessionIn || resolveSession(vn, nowMs);
+
+  // 2. Snapshot ba san. Loi mot san khong chan san khac; loi nghiem trong thi dung.
+  const snapshotErrors = [];
+  let fatal = null;
+  const rows = [];
+  for (const ex of EXCHANGES) {
+    try {
+      const snap = await retryOnce(() => client.snapshot(ex), sleep);
+      if (!Array.isArray(snap) || snap.length === 0) throw emptyError(`snapshot ${ex}`);
+      rows.push(...snap);
+    } catch (e) {
+      if (FATAL.includes(e?.code)) { fatal = { code: e.code }; break; }
+      snapshotErrors.push({ ex, code: e?.code || 'upstream_error' });
+    }
+  }
+
+  // 3. Vu tru: val/22 >= 0.25 ti, bo trung (lan dau thang).
+  const seen = new Set();
+  const universeRows = [];
+  for (const r of rows) {
+    if (!r || typeof r.t !== 'string' || seen.has(r.t)) continue;
+    seen.add(r.t);
+    if (finiteVal(r.val) / COARSE_DAYS >= MIN_AVG_VALUE) universeRows.push(r);
+  }
+
+  // 4. Chay tiep: chi dung du lieu cu khi cung phien.
+  const prevBy = new Map();
+  if (prev && keyOf(prev.session) === session.key) for (const s of prev.stocks || []) prevBy.set(s.t, s);
+  const have = new Map(universeRows.map((r) => {
+    const p = prevBy.get(r.t) || {};
+    return [r.t, { d: hasBars(p.d) ? p.d : null, w: hasBars(p.w) ? p.w : null, m: hasBars(p.m) ? p.m : null }];
+  }));
+  const pending = universeRows.map((r) => r.t).filter((t) => UNITS.some(([u]) => !have.get(t)[u]));
+
+  const worker = async (t) => {
+    const h = have.get(t);
+    for (const [u, res] of UNITS) {
+      if (h[u]) continue;
+      if (clock() >= deadlineMs) return; // het gio: giu phan da co
+      const series = await client.candles(t, res, session.date, COUNT_BACK, 'stock');
+      if (!hasBars(series)) throw emptyError(`${t} ${res}`);
+      h[u] = series;
+    }
+  };
+
+  let failed = [];
+  let aborted = false;
+  const ctl = new AbortController();
+  const remaining = deadlineMs - clock();
+  const timer = Number.isFinite(remaining) ? setTimeout(() => ctl.abort(), Math.max(0, remaining)) : null;
+  try {
+    if (fatal === null && pending.length > 0) {
+      if (remaining <= 0) ctl.abort();
+      const q = await runQueue(pending, worker, { concurrency, sleep, signal: ctl.signal });
+      failed = q.failed.map((f) => ({ t: f.item, code: f.code }));
+      if (q.fatal) fatal = { code: q.fatal.code };
+      aborted = q.aborted;
+    }
+  } finally { if (timer) clearTimeout(timer); }
+  if (fatal) aborted = true;
+
+  const stocks = universeRows.map((r) => {
+    const h = have.get(r.t);
+    return { t: r.t, ex: r.ex, avgrs: r.avgrs ?? null, mc: Number.isFinite(r.mc) ? r.mc : null, d: h.d, w: h.w, m: h.m };
+  });
+  const loaded = stocks.filter((s) => s.d && s.w && s.m).length;
+  const universe = stocks.length;
+  const complete = universe > 0 && loaded === universe && failed.length === 0 && snapshotErrors.length === 0 && !aborted;
+  return { session, stocks, market: { vnindex: vn }, universe, loaded, failed, complete, snapshotErrors, fatal, aborted };
+}
