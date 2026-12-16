@@ -1,0 +1,170 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { screen } from '../../src/screener/evaluate.js';
+import { PRESETS } from '../../src/screener/model.js';
+import {
+  loadTelegramConfig, formatPresetMessage, shouldSend, sendTelegram, resolveChatId, alertText,
+} from '../../scanner/telegram.mjs';
+
+const URL_ = 'https://example.test/app/';
+const BASE = { exchanges: ['HOSE'], minValueBn: 0 };
+
+// n bars, close = start + i, volume 1000 except the last bar (spike).
+function series(start, n = 60, lastVol = 1800) {
+  const close = Array.from({ length: n }, (_, i) => start + i);
+  return {
+    date: close.map((_, i) => `2026-01-${String(i + 1).padStart(2, '0')}`),
+    open: close, high: close.map((c) => c + 1), low: close.map((c) => c - 1), close,
+    volume: close.map((_, i) => (i === n - 1 ? lastVol : 1000)),
+  };
+}
+const stock = (t, extra = {}) => ({ t, ex: 'HOSE', avgrs: 70, d: series(10000 + t.length), w: null, ...extra });
+const names = (n) => Array.from({ length: n }, (_, i) => `AB${String.fromCharCode(65 + i)}`);
+const rsiAll = [{ id: 'a', on: true, type: 'rsiRange', min: 0, max: 100 }];
+const preset = (conditions = rsiAll, base = BASE) => ({ name: 'Thử', base, conditions });
+
+test('20 matches: exactly 15 lines then "(+ 5 mã khác)", header and link', () => {
+  const ds = { stocks: names(20).map((t) => stock(t)) };
+  const result = screen(ds, rsiAll, BASE);
+  const msg = formatPresetMessage({ preset: preset(), result, dataset: ds, session: '2026-12-16', pageUrl: URL_ });
+  const lines = msg.split('\n');
+  assert.equal(lines[0], '📊 Thử — 20 mã khớp (phiên 16/12/2026)');
+  assert.equal(lines.length, 1 + 15 + 1 + 1);
+  assert.equal(lines[16], '(+ 5 mã khác)');
+  assert.equal(lines[17], `Mở bộ lọc: ${URL_}`);
+  assert.equal(lines[1], 'ABA  10.062  0,0%  RSI 100  KL ×1,8');
+});
+
+test('row order is exactly screen().rows order', () => {
+  const ds = { stocks: ['ZZZ', 'AAA', 'MMM'].map((t) => stock(t)) };
+  const result = screen(ds, rsiAll, BASE);
+  const msg = formatPresetMessage({ preset: preset(), result, dataset: ds, session: '2026-12-16', pageUrl: URL_ });
+  const got = msg.split('\n').slice(1, 4).map((l) => l.split(' ')[0]);
+  assert.deepEqual(got, result.rows.map((r) => r.t));
+  assert.deepEqual(got, ['ZZZ', 'AAA', 'MMM']);
+});
+
+test('zero matches: one line, plus VN-Index note when vnindexMa empties it', () => {
+  const ds = { stocks: [stock('AAA')], market: { vnindex: series(5000) } };
+  const none = [{ id: 'a', on: true, type: 'rsiRange', min: 0, max: 1 }];
+  const r0 = screen(ds, none, BASE);
+  assert.equal(formatPresetMessage({ preset: preset(none), result: r0, dataset: ds, session: '2026-12-16', pageUrl: URL_ })
+    .split('\n')[0], 'Thử — không có mã nào khớp');
+  const vn = [{ id: 'v', on: true, type: 'vnindexMa', op: 'below', n: 50, unit: 'D' }];
+  const r1 = screen(ds, vn, BASE);
+  assert.equal(r1.rows.length, 0);
+  const msg = formatPresetMessage({ preset: preset(vn), result: r1, dataset: ds, session: '2026-12-16', pageUrl: URL_ });
+  assert.equal(msg.split('\n')[0], 'Thử — không có mã nào khớp — VN-Index trên MA50');
+  const up = [{ id: 'v', on: true, type: 'vnindexMa', op: 'above', n: 50, unit: 'D' }];
+  const down = { stocks: [stock('AAA')], market: { vnindex: { ...series(5000), close: series(5000).close.slice().reverse() } } };
+  const r2 = screen(down, up, BASE);
+  assert.equal(formatPresetMessage({ preset: preset(up), result: r2, dataset: down, session: '2026-12-16', pageUrl: URL_ })
+    .split('\n')[0], 'Thử — không có mã nào khớp — VN-Index dưới MA50');
+});
+
+test('fund preset shows ROE 26,2% as the main metric', () => {
+  const conds = [{ id: 'f', on: true, type: 'fund', metric: 'roe', min: 15, max: null }];
+  const ds = { stocks: [stock('AAA', { f: { roe: 26.2 } })] };
+  const result = screen(ds, conds, BASE);
+  const msg = formatPresetMessage({ preset: preset(conds), result, dataset: ds, session: '2026-12-16', pageUrl: URL_ });
+  assert.match(msg.split('\n')[1], / {2}ROE 26,2%$/);
+});
+
+test('stocks without f are not listed and are counted in the ⚠️ line (notLoaded + missing)', () => {
+  const conds = [{ id: 'f', on: true, type: 'fund', metric: 'roe', min: 15, max: null }];
+  const ds = { stocks: [stock('AAA', { f: { roe: 20 } }), stock('BBB'), stock('CCC')] };
+  const result = screen(ds, conds, BASE);
+  assert.equal(result.notLoaded, 2);
+  const msg = formatPresetMessage({ preset: preset(conds), result, dataset: ds, session: '2026-12-16', pageUrl: URL_ });
+  assert.ok(!msg.includes('BBB') && !msg.includes('CCC'));
+  assert.ok(msg.includes('AAA'));
+  assert.ok(msg.includes('⚠️ Thiếu dữ liệu 2/3 mã'));
+  const full = formatPresetMessage({ preset: preset(), result: screen(ds, rsiAll, BASE), dataset: ds, session: '2026-12-16', pageUrl: URL_ });
+  assert.ok(!full.includes('⚠️'));
+});
+
+test('missing or broken config gives the two defaults', () => {
+  for (const t of [null, '{not json', '[]', '{"v":2,"presets":[]}']) {
+    const { presets } = loadTelegramConfig(t);
+    assert.deepEqual(presets.map((p) => p.name), ['Breakout T+', 'Tăng trưởng chất lượng']);
+  }
+  assert.deepEqual(loadTelegramConfig(null).warnings, []);
+});
+
+test('shipped config/telegram.json loads clean with the two defaults, in serializeState shape', () => {
+  const { presets, warnings } = loadTelegramConfig(readFileSync(new URL('../../config/telegram.json', import.meta.url), 'utf8'));
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(presets.map((p) => p.name), ['Breakout T+', 'Tăng trưởng chất lượng']);
+  const bo = PRESETS.find((p) => p.id === 'breakoutT');
+  assert.deepEqual(presets[0].conditions, bo.conditions);
+  assert.deepEqual(presets[0].base, bo.base);
+});
+
+test('a bad preset is dropped; the warning names it but never leaks its conditions', () => {
+  const good = { name: 'Tốt', base: BASE, conditions: rsiAll };
+  const bad = { name: 'Hỏng', base: BASE, conditions: [{ id: 'x', on: true, type: 'rsiRange', min: 90, max: 10, secretMarker: 'XYZ-777' }] };
+  const { presets, warnings } = loadTelegramConfig(JSON.stringify({ v: 1, presets: [bad, good] }));
+  assert.deepEqual(presets.map((p) => p.name), ['Tốt']);
+  assert.deepEqual(warnings, ['Bỏ qua bộ lọc «Hỏng»: cấu hình lỗi']);
+  assert.ok(!warnings.join('').includes('XYZ-777') && !warnings.join('').includes('rsiRange'));
+});
+
+test('shouldSend: threshold, catch-up and once per session', () => {
+  const m = { telegramSentFor: null };
+  assert.equal(shouldSend({ manifest: m, loaded: 98, universe: 100, catchUp: false, session: '2026-12-16' }), true);
+  assert.equal(shouldSend({ manifest: m, loaded: 97, universe: 100, catchUp: false, session: '2026-12-16' }), false);
+  assert.equal(shouldSend({ manifest: m, loaded: 50, universe: 100, catchUp: true, session: '2026-12-16' }), true);
+  assert.equal(shouldSend({ manifest: { telegramSentFor: '2026-12-16' }, loaded: 100, universe: 100, catchUp: true, session: '2026-12-16' }), false);
+  assert.equal(shouldSend({ manifest: { telegramSentFor: '2026-12-15' }, loaded: 100, universe: 100, catchUp: false, session: '2026-12-16' }), true);
+  assert.equal(shouldSend({ manifest: {}, loaded: 0, universe: 0, catchUp: false, session: '2026-12-16' }), false);
+});
+
+test('sendTelegram posts to api.telegram.org and logs nothing sensitive on failure', async () => {
+  const calls = [];
+  const ok = async (url, init) => { calls.push({ url, init }); return { ok: true, json: async () => ({}) }; };
+  assert.equal(await sendTelegram({ token: 'FAKE:tok', chatId: '123', text: 'xin chào', fetchImpl: ok }), true);
+  assert.equal(calls[0].url, 'https://api.telegram.org/botFAKE:tok/sendMessage');
+  assert.deepEqual(JSON.parse(calls[0].init.body).chat_id, '123');
+
+  const logs = [];
+  const orig = console.log;
+  console.log = (...a) => logs.push(a.join(' '));
+  try {
+    const bad = async () => ({ ok: false, status: 400, text: async () => 'BODY-LEAK' });
+    assert.equal(await sendTelegram({ token: 'FAKE:tok', chatId: '123', text: 'tin-bí-mật', fetchImpl: bad }), false);
+    const boom = async () => { throw new Error('net FAKE:tok 123'); };
+    assert.equal(await sendTelegram({ token: 'FAKE:tok', chatId: '123', text: 'tin-bí-mật', fetchImpl: boom }), false);
+  } finally { console.log = orig; }
+  assert.equal(logs.length, 2);
+  for (const l of logs) {
+    assert.match(l, /^::warning::/);
+    assert.ok(!/FAKE|123|tin-bí-mật|BODY-LEAK/.test(l));
+  }
+});
+
+test('resolveChatId reads the newest update and prints nothing', async () => {
+  const logs = [];
+  const orig = console.log;
+  console.log = (...a) => logs.push(a.join(' '));
+  try {
+    const f = async (url) => {
+      assert.equal(url, 'https://api.telegram.org/botFAKE:tok/getUpdates');
+      return { ok: true, json: async () => ({ result: [{ message: { chat: { id: 1 } } }, { message: { chat: { id: -4242 } } }] }) };
+    };
+    assert.equal(await resolveChatId({ token: 'FAKE:tok', fetchImpl: f }), '-4242');
+    assert.equal(await resolveChatId({ token: 'FAKE:tok', fetchImpl: async () => ({ ok: true, json: async () => ({ result: [] }) }) }), null);
+    assert.equal(await resolveChatId({ token: 'FAKE:tok', fetchImpl: async () => { throw new Error('x'); } }), null);
+  } finally { console.log = orig; }
+  assert.deepEqual(logs, []);
+});
+
+test('alertText: all kinds, Vietnamese, renew_failed links login.html', () => {
+  assert.match(alertText('renew_failed', { pageUrl: URL_ }), /Mất kết nối TCBS/);
+  assert.ok(alertText('renew_failed', { pageUrl: URL_ }).endsWith(`${URL_}login.html`));
+  assert.match(alertText('refresh_expiring', { pageUrl: URL_ }), /dưới 2 ngày/);
+  assert.match(alertText('missing_secret', { names: ['DATA_PASSPHRASE'] }), /DATA_PASSPHRASE/);
+  assert.match(alertText('catchup_incomplete', { loaded: 400, universe: 452 }), /400\/452/);
+  assert.match(alertText('pass_rotated'), /Mật khẩu/);
+  assert.match(alertText('keepalive'), /đang chạy/);
+});

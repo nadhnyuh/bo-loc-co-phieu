@@ -1,0 +1,214 @@
+{
+  "v": 1,
+  "presets": [
+    {
+      "name": "Breakout T+",
+      "base": {
+        "exchanges": [
+          "HOSE",
+          "HNX"
+        ],
+        "minValueBn": 5
+      },
+      "conditions": [
+        {
+          "id": "breakoutT-1",
+          "on": true,
+          "type": "vnindexMa",
+          "op": "above",
+          "n": 50,
+          "unit": "D"
+        },
+        {
+          "id": "breakoutT-2",
+          "on": true,
+          "type": "priceMa",
+          "op": "above",
+          "n": 50,
+          "unit": "D",
+          "k": 3
+        },
+        {
+          "id": "breakoutT-3",
+          "on": true,
+          "type": "maMa",
+          "a": 50,
+          "op": ">",
+          "b": 200,
+          "unit": "D"
+        },
+        {
+          "id": "breakoutT-4",
+          "on": true,
+          "type": "rs",
+          "min": 60
+        },
+        {
+          "id": "breakoutT-5",
+          "on": true,
+          "type": "breakHL",
+          "dir": "high",
+          "scope": "n",
+          "n": 20,
+          "k": 1,
+          "unit": "D"
+        },
+        {
+          "id": "breakoutT-6",
+          "on": true,
+          "type": "volSpike",
+          "op": ">=",
+          "mult": 1.5,
+          "n": 20
+        },
+        {
+          "id": "breakoutT-7",
+          "on": true,
+          "type": "closeNearHigh",
+          "min": 75
+        },
+        {
+          "id": "breakoutT-8",
+          "on": true,
+          "type": "priceMaDist",
+          "n": 20,
+          "unit": "D",
+          "min": 0,
+          "max": 8
+        },
+        {
+          "id": "breakoutT-9",
+          "on": true,
+          "type": "priceChange",
+          "n": 1,
+          "unit": "D",
+          "min": 0,
+          "max": 6
+        },
+        {
+          "id": "breakoutT-10",
+          "on": true,
+          "type": "rsiRange",
+          "min": 50,
+          "max": 75
+        }
+      ]
+    },
+    {
+      "name": "Tăng trưởng chất lượng",
+      "base": {
+        "exchanges": [
+          "HOSE",
+          "HNX"
+        ],
+        "minValueBn": 3
+      },
+      "conditions": [
+        {
+          "id": "quality-1",
+          "on": true,
+          "type": "fund",
+          "metric": "capBn",
+          "min": 3000,
+          "max": null
+        },
+        {
+          "id": "quality-2",
+          "on": true,
+          "type": "fund",
+          "metric": "roe",
+          "min": 15,
+          "max": null
+        },
+        {
+          "id": "quality-3",
+          "on": true,
+          "type": "fund",
+          "metric": "growth5y",
+          "min": 12,
+          "max": null
+        },
+        {
+          "id": "quality-4",
+          "on": true,
+          "type": "fund",
+          "metric": "epsGrowth",
+          "min": 10,
+          "max": null
+        },
+        {
+          "id": "quality-5",
+          "on": true,
+          "type": "fund",
+          "metric": "cfoProfit",
+          "min": 0.8,
+          "max": null
+        },
+        {
+          "id": "quality-6",
+          "on": true,
+          "type": "fund",
+          "metric": "cfo",
+          "min": 0,
+          "max": null
+        },
+        {
+          "id": "quality-7",
+          "on": true,
+          "type": "fund",
+          "metric": "debtEq",
+          "min": null,
+          "max": 2
+        },
+        {
+          "id": "quality-8",
+          "on": true,
+          "type": "fund",
+          "metric": "ebitInt",
+          "min": 4,
+          "max": null
+        },
+        {
+          "id": "quality-9",
+          "on": true,
+          "type": "fund",
+          "metric": "pe",
+          "min": 5,
+          "max": 20
+        },
+        {
+          "id": "quality-10",
+          "on": true,
+          "type": "maMa",
+          "a": 50,
+          "op": ">",
+          "b": 200,
+          "unit": "D"
+        },
+        {
+          "id": "quality-11",
+          "on": true,
+          "type": "maRising",
+          "n": 200,
+          "lookback": 20,
+          "unit": "D"
+        },
+        {
+          "id": "quality-12",
+          "on": true,
+          "type": "priceMaDist",
+          "n": 50,
+          "unit": "D",
+          "min": -5,
+          "max": 20
+        },
+        {
+          "id": "quality-13",
+          "on": true,
+          "type": "rs",
+          "min": 55
+        }
+      ]
+    }
+  ]
+}
