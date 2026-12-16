@@ -10,6 +10,7 @@ const fail = (code, message, extra = {}) => Object.assign(new Error(message), { 
 
 export async function renew({ env, tokenFile, tokenEndpoint = AS + '/token', fetchImpl = fetch, tmpDir }) {
   const { TCBS_CLIENT_ID: id, TCBS_CLIENT_SECRET: clientSecret, TCBS_REFRESH_TOKEN: secret, TOKEN_KEY: key } = env;
+  if (!tmpDir) throw fail('missing_input', 'Thiếu tmpDir');
   if (!key) throw fail('missing_secret', 'Thiếu secret TOKEN_KEY');
   if (!id) throw fail('missing_secret', 'Thiếu secret TCBS_CLIENT_ID');
   if (!clientSecret) throw fail('missing_secret', 'Thiếu secret TCBS_CLIENT_SECRET');

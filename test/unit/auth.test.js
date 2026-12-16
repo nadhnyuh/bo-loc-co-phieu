@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { renew } from '../../scanner/auth.mjs';
-import { load, fingerprint } from '../../scanner/token-store.mjs';
+import { load, save, fingerprint } from '../../scanner/token-store.mjs';
 import { startFakeTcbs } from '../helpers/fake-tcbs.mjs';
 
 const KEY = 'fake-key';
@@ -103,5 +103,24 @@ test('save failure after a good /token call -> save_failed, no access file', asy
     const opts = { ...mk(), tokenFile: path.join(blocker, 'sub', 't.enc') }; // parent is a file -> mkdir fails
     await assert.rejects(() => captureStdout(() => renew(opts)), (e) => e.code === 'save_failed' && !e.message.includes(fake.issuedRefreshTokens[0]));
     await assert.rejects(fs.stat(path.join(dir, 'tcbs-access')));
+  } finally { await fake.close(); }
+});
+
+test('token saved by the spike (spike-formula seed) is used, not the dead secret', async () => {
+  const { fake, tokenFile, mk } = await setup(['live-rt']); // 'seed-rt' is unknown to the fake
+  try {
+    save(tokenFile, { rt: 'live-rt', seed: '0aaf355937edc0be' }, KEY); // sha256('tcbs-seed:seed-rt')[0..16]
+    const { result: r } = await captureStdout(() => renew(mk()));
+    assert.equal(r.source, 'saved');
+    assert.equal(fake.tokenRequests.length, 1);
+    assert.equal(fake.tokenRequests[0].refresh_token, 'live-rt');
+  } finally { await fake.close(); }
+});
+
+test('missing tmpDir -> error before any /token call', async () => {
+  const { fake, mk } = await setup(['seed-rt']);
+  try {
+    await assert.rejects(() => renew({ ...mk(), tmpDir: undefined }), (e) => typeof e.code === 'string');
+    assert.equal(fake.tokenRequests.length, 0);
   } finally { await fake.close(); }
 });

@@ -53,3 +53,7 @@ test('fingerprint is 16 hex chars, stable, and differs per secret', () => {
 });
 
 test('TOKEN_FILE path', () => assert.equal(TOKEN_FILE, 'state/tcbs-token.enc'));
+
+test('fingerprint is pinned to the spike formula sha256("tcbs-seed:" + secret)', () => {
+  assert.equal(fingerprint('x'), '1ea11e3f9e21ce02');
+});

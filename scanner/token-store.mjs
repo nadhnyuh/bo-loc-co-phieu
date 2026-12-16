@@ -25,8 +25,8 @@ export function decrypt(text, secret) {
 
 export const TOKEN_FILE = 'state/tcbs-token.enc';
 
-// First 16 hex chars of sha256(secret): says which secret a saved token was seeded from, without revealing it.
-export const fingerprint = (secret) => createHash('sha256').update(String(secret)).digest('hex').slice(0, 16);
+// First 16 hex chars of sha256('tcbs-seed:' + secret) (same formula as the spike, so the saved file stays valid): says which secret a saved token was seeded from, without revealing it.
+export const fingerprint = (secret) => createHash('sha256').update('tcbs-seed:' + secret).digest('hex').slice(0, 16);
 
 // Returns the saved {rt, seed}, or null when there is no file or it cannot be decrypted/parsed with this key.
 export function load(path, secret) {
