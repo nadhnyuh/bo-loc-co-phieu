@@ -27,10 +27,10 @@ Cập nhật lần cuối: 16/12/2026.
 | 2 | Khung dự án, chép lõi 2b, định dạng giá | Xong |
 | 3 | Mã hóa dùng chung | Xong |
 | 4 | Tính chỉ số cơ bản và cổ tức | Xong |
-| 5 | Mở rộng bộ lọc và bộ lọc mẫu | Đang làm |
+| 5 | Mở rộng bộ lọc và bộ lọc mẫu | Xong (còn bổ sung test bộ lọc mẫu ở đợt sửa cuối) |
 | 6 | Client TCBS qua HTTP | Xong |
 | 7 | Lưu và gia hạn mã TCBS | Xong (đã sửa 1 lỗi nặng: mã đã lưu sẽ không được dùng) |
-| 8 | Đọc/ghi nhánh `data` | Chưa |
+| 8 | Đọc/ghi nhánh `data` | Đang làm |
 | 9 | Đóng gói dữ liệu, đổi mật khẩu | Chưa |
 | 10 | Lịch chạy, quét nến hằng ngày | Chưa |
 | 11 | Lịch sử nến dài, quét cơ bản hằng tuần | Chưa |
