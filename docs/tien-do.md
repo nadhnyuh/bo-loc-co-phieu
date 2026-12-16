@@ -42,8 +42,8 @@ Cập nhật lần cuối: 16/12/2026.
 | 12 | Telegram | Xong |
 | 13 | Điều phối và workflow | Xong |
 | 14 | Backtest bộ Breakout | Xong |
-| 15 | Theo dõi tín hiệu, thống kê | Đang kiểm (400 test đạt) |
-| 16–17 | Trang lọc | Chưa |
+| 15 | Theo dõi tín hiệu, thống kê | Xong |
+| 16–17 | Trang lọc | Đang làm |
 | 18 | Kiểm thử trình duyệt với dữ liệu giả | Chưa |
 | 19 | Trang tạo mật khẩu dữ liệu | Chưa |
 | 20 | Chuyển mã TCBS, dọn bản thử, nghiệm thu | Chưa |
