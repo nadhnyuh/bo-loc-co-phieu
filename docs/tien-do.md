@@ -1,0 +1,56 @@
+# Tiến độ phase 3 — quét tự động trên GitHub
+
+Cập nhật sau mỗi bước lớn. Nhánh làm việc: `phase3-github-scanner`.
+Tài liệu gốc: thiết kế `docs/superpowers/specs/2026-12-16-phase3-github-scanner-design.md`, kế hoạch `docs/superpowers/plans/2026-12-16-phase3-github-scanner.md` (20 task).
+
+Cập nhật lần cuối: 16/12/2026.
+
+## Quyết định đã chốt
+
+- Chạy trên GitHub Actions của repo công khai này, trang lọc trên GitHub Pages, báo qua Telegram. Không cần mở laptop.
+- Nguồn dữ liệu duy nhất: TCBS. Đã bỏ Vietcap.
+- Dữ liệu trên nhánh `data` được mã hóa bằng mật khẩu (AES-GCM, khóa từ PBKDF2 600k vòng). Mã hóa chỉ giảm rủi ro, không thay cho việc đọc điều khoản TCBS (điều khoản **chưa được kiểm**). Chia sẻ mật khẩu cho bạn bè là rủi ro của chủ dự án.
+- Lịch quét: 15:47, quét bù 19:07 nếu thiếu dữ liệu.
+- Giá hiển thị kiểu vi-VN: 48.350.
+- Mục tiêu bộ lọc mẫu: kỳ vọng dương — tỉ lệ thắng khoảng 45–60%, lãi trung bình ≥ 1,5 lần lỗ trung bình (thay cho mục tiêu thắng 80%, không thực tế).
+- Mã Telegram nằm trong secret `TELEGRAM_BOT_TOKEN`. Mã cũ đã thu hồi.
+- Lịch sử nến: 750 phiên, lấy bằng 3 lần gọi 250 nến (TCBS giới hạn 250/lần, đã kiểm tải lùi theo trang chạy đúng).
+- TCBS không có CASA, CAR, ROIC, DCF. Chỉ số ngân hàng còn lại có đủ: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng.
+- Tỉ suất cổ tức tự tính: tổng cổ tức tiền mặt 365 ngày gần nhất ÷ giá đóng cửa.
+- Artifact claude.ai bản 2b giữ làm dự phòng.
+
+## Tiến độ
+
+| Task | Nội dung | Trạng thái |
+|---|---|---|
+| 1 | Thăm dò TCBS thật, ghi kết quả vào thiết kế | Xong |
+| 2 | Khung dự án, chép lõi 2b, định dạng giá | Xong |
+| 3 | Mã hóa dùng chung | Xong |
+| 4 | Tính chỉ số cơ bản và cổ tức | Đã viết, đang kiểm tra |
+| 5 | Mở rộng bộ lọc và bộ lọc mẫu | Chưa |
+| 6 | Client TCBS qua HTTP | Xong |
+| 7 | Lưu và gia hạn mã TCBS | Xong (đã sửa 1 lỗi nặng: mã đã lưu sẽ không được dùng) |
+| 8 | Đọc/ghi nhánh `data` | Chưa |
+| 9 | Đóng gói dữ liệu, đổi mật khẩu | Chưa |
+| 10 | Lịch chạy, quét nến hằng ngày | Chưa |
+| 11 | Lịch sử nến dài, quét cơ bản hằng tuần | Chưa |
+| 12 | Telegram | Chưa |
+| 13 | Điều phối và workflow | Chưa |
+| 14 | Backtest bộ Breakout | Chưa |
+| 15 | Theo dõi tín hiệu, thống kê | Chưa |
+| 16–17 | Trang lọc | Chưa |
+| 18 | Kiểm thử trình duyệt với dữ liệu giả | Chưa |
+| 19 | Trang tạo mật khẩu dữ liệu | Chưa |
+| 20 | Chuyển mã TCBS, dọn bản thử, nghiệm thu | Chưa |
+
+Mỗi task: một người viết, một người kiểm tra độc lập; phần khó (Task 3, 7, 13, 14) có thêm lượt kiểm tra chéo.
+
+## Việc còn lại
+
+- Task 4–20 như bảng trên, rồi một lượt kiểm tra toàn nhánh.
+- Việc chủ dự án tự làm khi xong:
+  - Thêm secret `DATA_PASSPHRASE` (ít nhất 12 ký tự).
+  - Chạy tay workflow `scan.yml` với `mode=all` lần đầu.
+- Chưa kiểm: quy định T+2 và biên độ giá (thiết kế mục 6.8) còn đúng ở thời điểm làm.
+- Để sau: 4 dashboard.
+- Khi chạy thử GitHub xong: viết file bàn giao để mở phiên mới.
