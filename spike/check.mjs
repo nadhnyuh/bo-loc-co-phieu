@@ -1,0 +1,92 @@
+// Throwaway feasibility check: can a GitHub Actions runner reach TCBS MCP with a stored refresh token?
+// Logs of a public repo are public: this script never prints tokens, ids or personal data.
+import { appendFileSync } from 'node:fs';
+
+const AS = 'https://mcp.tcbs.com.vn/tcinvest';
+const RESOURCE = 'https://mcp.tcbs.com.vn/mcp/tcinvest';
+const MCP = RESOURCE + '/';
+const { TCBS_CLIENT_ID, TCBS_CLIENT_SECRET, TCBS_REFRESH_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } = process.env;
+
+const mask = (v) => { if (v) console.log(`::add-mask::${v}`); };
+const summary = (line) => { console.log(line); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n'); };
+
+async function refresh() {
+  const r = await fetch(AS + '/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: TCBS_REFRESH_TOKEN,
+      client_id: TCBS_CLIENT_ID, client_secret: TCBS_CLIENT_SECRET, resource: RESOURCE }),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok || !body.access_token) throw new Error(`refresh failed: HTTP ${r.status} ${body.error || ''} ${body.error_description || ''}`);
+  mask(body.access_token); mask(body.refresh_token);
+  return body;
+}
+
+function mcpClient(token) {
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${token}` };
+  let id = 0;
+  const parse = (t) => {
+    const line = t.split('\n').filter((l) => l.startsWith('data:')).pop();
+    return JSON.parse(line ? line.slice(5) : t);
+  };
+  async function rpc(method, params, notify = false) {
+    const r = await fetch(MCP, { method: 'POST', headers, body: JSON.stringify(notify ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id: ++id, method, params }) });
+    if (method === 'initialize') { const sid = r.headers.get('mcp-session-id'); if (sid) { mask(sid); headers['mcp-session-id'] = sid; } }
+    if (notify) return null;
+    const text = await r.text();
+    if (!r.ok) throw new Error(`${method}: HTTP ${r.status} ${text.slice(0, 200)}`);
+    const msg = parse(text);
+    if (msg.error) throw new Error(`${method}: ${JSON.stringify(msg.error).slice(0, 200)}`);
+    return msg.result;
+  }
+  return { rpc };
+}
+
+const payload = (res) => JSON.parse((res.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''));
+
+async function main() {
+  for (const k of ['TCBS_CLIENT_ID', 'TCBS_CLIENT_SECRET', 'TCBS_REFRESH_TOKEN']) if (!process.env[k]) throw new Error(`missing secret ${k}`);
+  mask(TCBS_CLIENT_SECRET); mask(TCBS_REFRESH_TOKEN); mask(TELEGRAM_BOT_TOKEN); mask(TELEGRAM_CHAT_ID);
+
+  const tok = await refresh();
+  const rotated = !!tok.refresh_token && tok.refresh_token !== TCBS_REFRESH_TOKEN;
+  summary(`- Gia hạn từ GitHub: OK (truy cập ${tok.expires_in ? Math.round(tok.expires_in / 60) + ' phút' : 'không rõ'}; mã gia hạn đổi mới: ${rotated ? 'CÓ' : 'KHÔNG'})`);
+
+  const mcp = mcpClient(tok.access_token);
+  await mcp.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'screener-spike', version: '0.1' } });
+  await mcp.rpc('notifications/initialized', undefined, true);
+  const tools = (await mcp.rpc('tools/list')).tools.map((t) => t.name);
+  summary(`- MCP: ${tools.length} công cụ: ${tools.join(', ')}`);
+
+  const pick = (suffix) => tools.find((n) => n.endsWith(suffix));
+  const t0 = Date.now();
+  const ratio = payload(await mcp.rpc('tools/call', { name: pick('getStockRatio'), arguments: { ticker: 'FPT' } }));
+  summary(`- getStockRatio FPT: P/E ${ratio.pe ?? ratio.priceToEarning ?? '?'}, ROE ${ratio.roe ?? '?'} (${Date.now() - t0} ms)`);
+  const t1 = Date.now();
+  const to = Math.floor(Date.now() / 1000);
+  const candles = payload(await mcp.rpc('tools/call', { name: pick('getLongTermCandleChart'),
+    arguments: { type: 'stock', ticker: 'FPT', resolution: 'D', to, countBack: 5 } }));
+  const last = (candles.data || []).at(-1) || {};
+  summary(`- Nến FPT: ${(candles.data || []).length} phiên, đóng cửa gần nhất ${last.close ?? '?'} ngày ${String(last.tradingDate || '').slice(0, 10)} (${Date.now() - t1} ms)`);
+
+  if (TELEGRAM_BOT_TOKEN) {
+    let chat = TELEGRAM_CHAT_ID;
+    if (!chat) {
+      const u = await (await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates`)).json();
+      chat = u.result && u.result.length ? String(u.result.at(-1).message?.chat?.id ?? '') : '';
+      mask(chat);
+    }
+    if (!chat) summary('- Telegram: chưa thấy tin nhắn nào gửi tới bot. Mở bot trên Telegram, bấm Start rồi chạy lại.');
+    else {
+      const r = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chat, text: `Bộ lọc cổ phiếu (bản thử): GitHub đã gọi được TCBS. FPT đóng cửa ${last.close ?? '?'}.` }),
+      });
+      summary(`- Telegram: ${r.ok ? 'đã gửi tin thử' : 'gửi lỗi HTTP ' + r.status}`);
+    }
+  } else summary('- Telegram: chưa cài (bỏ qua)');
+
+  if (rotated) summary('- CHÚ Ý: TCBS đổi mã gia hạn sau mỗi lần dùng. Secret hiện tại có thể đã hết hiệu lực; Claude cần thêm bước tự lưu mã mới trước khi chạy lại.');
+}
+
+main().catch((e) => { summary(`- LỖI: ${e.message}`); process.exit(1); });

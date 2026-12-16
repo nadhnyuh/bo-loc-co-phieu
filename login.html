@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đăng nhập TCBS cho máy quét tự động (bản thử)</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; color: #222; }
+  h1 { font-size: 20px; } h2 { font-size: 17px; margin-top: 28px; }
+  button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 1px solid #888; background: #f4f4f4; cursor: pointer; }
+  button.primary { background: #1a5fd0; color: #fff; border-color: #1a5fd0; }
+  textarea { width: 100%; box-sizing: border-box; font: 13px monospace; padding: 8px; }
+  .box { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin: 10px 0; background: #fafafa; }
+  .warn { background: #fff4e5; border-color: #f0b35a; }
+  .ok { color: #11753a; } .bad { color: #b3261e; }
+  code { background: #eee; padding: 1px 4px; border-radius: 4px; word-break: break-all; }
+  .secret { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+  .secret code { flex: 1; max-height: 3.2em; overflow: hidden; }
+  #log { white-space: pre-wrap; font: 13px monospace; }
+</style>
+</head>
+<body>
+<h1>Đăng nhập TCBS cho máy quét tự động (bản thử)</h1>
+<p>Trang này chạy hoàn toàn trên trình duyệt của bạn. Nó chỉ nói chuyện với máy chủ MCP của TCBS
+(<code>mcp.tcbs.com.vn</code>), không gửi gì đi nơi khác. Đây không phải sản phẩm của TCBS.</p>
+
+<h2>Bước 1. Đăng nhập</h2>
+<p><button class="primary" id="start">Đăng nhập TCBS</button></p>
+<p>Sau khi đăng nhập xong, trình duyệt sẽ báo <b>"không kết nối được"</b> tới <code>127.0.0.1</code>.
+Đó là bình thường. Hãy <b>chép toàn bộ địa chỉ trên thanh địa chỉ</b> (bắt đầu bằng
+<code>http://127.0.0.1:53682/callback?code=</code>) rồi quay lại trang này.</p>
+
+<h2>Bước 2. Dán địa chỉ vừa chép</h2>
+<textarea id="cb" rows="3" placeholder="http://127.0.0.1:53682/callback?code=...&state=..."></textarea>
+<p><button class="primary" id="finish">Hoàn tất</button></p>
+
+<div id="out"></div>
+<div class="box"><b>Nhật ký</b><div id="log"></div></div>
+
+<script>
+const BASE = 'https://mcp.tcbs.com.vn';
+const AS = BASE + '/tcinvest';
+const RESOURCE = BASE + '/mcp/tcinvest';
+const MCP = RESOURCE + '/';
+const REDIRECT = 'http://127.0.0.1:53682/callback';
+const KEY = 'tcbs-login-spike';
+
+const $ = (id) => document.getElementById(id);
+const log = (m) => { $('log').textContent += m + '\n'; };
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const rand = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+
+function jwtExp(tok) {
+  try {
+    const p = JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return p.exp ? new Date(p.exp * 1000).toLocaleString('vi-VN') : null;
+  } catch { return null; }
+}
+
+async function postForm(url, params) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
+  const text = await r.text();
+  let body; try { body = JSON.parse(text); } catch { body = { raw: text.slice(0, 300) }; }
+  if (!r.ok) throw new Error(`HTTP ${r.status}: ${JSON.stringify(body).slice(0, 300)}`);
+  return body;
+}
+
+$('start').onclick = async () => {
+  try {
+    log('Đăng ký ứng dụng với TCBS MCP...');
+    const r = await fetch(AS + '/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_name: 'bo-loc-co-phieu (ban thu)', redirect_uris: [REDIRECT],
+        grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'client_secret_post' }),
+    });
+    if (!r.ok) throw new Error('Đăng ký thất bại: HTTP ' + r.status);
+    const reg = await r.json();
+    const verifier = rand(48);
+    const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    const state = rand(16);
+    localStorage.setItem(KEY, JSON.stringify({ client_id: reg.client_id, client_secret: reg.client_secret, verifier, state }));
+    const u = new URL(AS + '/authorize');
+    Object.entries({ response_type: 'code', client_id: reg.client_id, redirect_uri: REDIRECT, code_challenge: challenge,
+      code_challenge_method: 'S256', state, resource: RESOURCE }).forEach(([k, v]) => u.searchParams.set(k, v));
+    log('Chuyển sang trang đăng nhập TCBS...');
+    location.href = u.toString();
+  } catch (e) { log('LỖI: ' + e.message); }
+};
+
+async function mcpTest(accessToken) {
+  // Optional: proves the access token works from a browser. Failures here are not fatal.
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: 'Bearer ' + accessToken };
+  const parse = async (r) => {
+    const t = await r.text();
+    const line = t.split('\n').filter((l) => l.startsWith('data:')).pop();
+    return JSON.parse(line ? line.slice(5) : t);
+  };
+  const r1 = await fetch(MCP, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize',
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'login-spike', version: '0.1' } } }) });
+  if (!r1.ok) throw new Error('initialize HTTP ' + r1.status);
+  await parse(r1);
+  const sid = r1.headers.get('mcp-session-id');
+  if (sid) headers['mcp-session-id'] = sid;
+  await fetch(MCP, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) });
+  const r2 = await fetch(MCP, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) });
+  const list = await parse(r2);
+  return (list.result && list.result.tools || []).map((t) => t.name);
+}
+
+$('finish').onclick = async () => {
+  const out = $('out'); out.innerHTML = '';
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (!saved) throw new Error('Không thấy phiên đăng nhập. Hãy bấm lại Bước 1 trên cùng trình duyệt này.');
+    const cb = new URL($('cb').value.trim());
+    const code = cb.searchParams.get('code');
+    if (!code) throw new Error('Địa chỉ dán vào không có "code=". ' + (cb.searchParams.get('error_description') || cb.searchParams.get('error') || ''));
+    if (cb.searchParams.get('state') !== saved.state) throw new Error('Mã state không khớp. Hãy làm lại từ Bước 1.');
+
+    log('Đổi mã lấy quyền truy cập...');
+    const t1 = await postForm(AS + '/token', { grant_type: 'authorization_code', code, redirect_uri: REDIRECT,
+      client_id: saved.client_id, client_secret: saved.client_secret, code_verifier: saved.verifier, resource: RESOURCE });
+    if (!t1.refresh_token) throw new Error('TCBS không trả mã gia hạn (refresh token). Phương án GitHub tự quét không làm được.');
+
+    log('Thử gia hạn một lần...');
+    const t2 = await postForm(AS + '/token', { grant_type: 'refresh_token', refresh_token: t1.refresh_token,
+      client_id: saved.client_id, client_secret: saved.client_secret, resource: RESOURCE });
+    const finalRefresh = t2.refresh_token || t1.refresh_token;
+    const rotated = !!t2.refresh_token && t2.refresh_token !== t1.refresh_token;
+
+    let tools = null, toolErr = null;
+    try { tools = await mcpTest(t2.access_token); } catch (e) { toolErr = e.message; }
+
+    localStorage.removeItem(KEY);
+    const info = [
+      ['Gia hạn được', '<span class="ok">CÓ</span>'],
+      ['Quyền truy cập hết hạn sau', t2.expires_in ? Math.round(t2.expires_in / 60) + ' phút' : (jwtExp(t2.access_token) || 'không rõ')],
+      ['Mã gia hạn hết hạn', t2.refresh_expires_in ? Math.round(t2.refresh_expires_in / 86400) + ' ngày'
+        : (t1.refresh_expires_in ? Math.round(t1.refresh_expires_in / 86400) + ' ngày' : (jwtExp(finalRefresh) || 'không rõ (TCBS không ghi)'))],
+      ['Mã gia hạn đổi mới mỗi lần dùng', rotated ? 'CÓ' : 'KHÔNG'],
+      ['Phạm vi quyền (scope)', t2.scope || t1.scope || '(không ghi)'],
+      ['Gọi thử MCP từ trình duyệt', tools ? `<span class="ok">được, ${tools.length} công cụ</span>` : `<span class="bad">không (${toolErr})</span> — không sao, GitHub sẽ thử`],
+    ];
+    out.innerHTML = `
+      <h2>Kết quả</h2>
+      <div class="box">${info.map(([k, v]) => `<div><b>${k}:</b> ${v}</div>`).join('')}</div>
+      <div class="box">Chép 3 dòng sau dán cho Claude (không có gì bí mật):<br>
+        <code>gia_han=co; doi_moi=${rotated ? 'co' : 'khong'}; het_han_ma_gia_han=${info[2][1]}; het_han_truy_cap=${info[1][1]}; mcp_trinh_duyet=${tools ? 'duoc' : 'khong'}</code>
+        ${tools ? `<br>Công cụ: <code>${tools.join(', ')}</code>` : ''}</div>
+      <h2>Bước 3. Lưu vào GitHub Secrets</h2>
+      <div class="box warn"><b>Ba giá trị dưới đây là chìa khoá vào dữ liệu TCBS của bạn.</b>
+        Chỉ dán vào mục <b>Settings → Secrets and variables → Actions → New repository secret</b> của repo.
+        <b>Không gửi cho ai, kể cả dán vào khung chat với Claude.</b></div>
+      ${[['TCBS_CLIENT_ID', saved.client_id], ['TCBS_CLIENT_SECRET', saved.client_secret], ['TCBS_REFRESH_TOKEN', finalRefresh]]
+        .map(([n, v]) => `<div class="secret"><b>${n}</b><code>${v.slice(0, 6)}…(${v.length} ký tự)</code><button data-v="${encodeURIComponent(v)}">Chép</button></div>`).join('')}
+      <p>Lưu xong 3 mục thì đóng trang này.</p>`;
+    out.querySelectorAll('button[data-v]').forEach((b) => b.onclick = async () => {
+      await navigator.clipboard.writeText(decodeURIComponent(b.dataset.v)); b.textContent = 'Đã chép';
+    });
+    log('Xong.');
+  } catch (e) { log('LỖI: ' + e.message); out.innerHTML = `<p class="bad">${e.message}</p>`; }
+};
+</script>
+</body>
+</html>
