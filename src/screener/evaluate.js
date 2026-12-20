@@ -117,14 +117,16 @@ function evalOnSeries(c, s, wv) {
       const hit = isLow ? brokeLow(s.close, s.low, c.n, c.k) : brokeHigh(s.close, s.high, c.n, c.k);
       if (hit && hit.missing) return miss(wv);
       if (!wv) return result(hit !== null);
-      // Reference: extreme of the n bars immediately before the last bar.
+      // Passed: the level of the bar that broke (up to k-1 bars back). Failed: the level of the
+      // n bars immediately before the last bar.
+      if (hit) return res(true, wv, pctOf(px, hit.level));
       const ref = isLow ? s.low : s.high;
       let lvl = isLow ? Infinity : -Infinity;
       for (let i = len - 1 - c.n; i < len - 1; i++) {
         if (i < 0) { lvl = NaN; break; }
         lvl = isLow ? Math.min(lvl, ref[i]) : Math.max(lvl, ref[i]);
       }
-      return res(hit !== null, wv, fin(lvl) ? pctOf(px, lvl) : null);
+      return res(false, wv, fin(lvl) ? pctOf(px, lvl) : null);
     }
     case 'closeNearHigh': {
       const px = last(s.close);

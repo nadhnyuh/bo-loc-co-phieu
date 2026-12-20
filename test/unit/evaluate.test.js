@@ -823,3 +823,22 @@ test('screen rows carry cv for every active valid condition, null when value mis
   assert.ok(r0, 'row exists');
   assert.deepEqual(r0.cv, { v: null });
 });
+
+test('breakHL value uses the level of the bar that broke (k > 1), not the last bar level', () => {
+  const pct = (a, b) => (a / b - 1) * 100;
+  // high: break at bar 9 against max high[4..8] = 108; bar 10 raises the last-bar level to 120.
+  const cH = [100, 100, 100, 100, 100, 100, 100, 100, 100, 109, 100, 110];
+  const hH = [100, 100, 100, 100, 108, 100, 100, 100, 100, 100, 120, 111];
+  const sH = stock('S', mkSeries(cH, { high: hH, low: cH.map((x) => x - 5) }));
+  const cHigh = cond({ type: 'breakHL', dir: 'high', scope: 'n', n: 5, k: 3, unit: 'D' });
+  checkValue(cHigh, sH, {}, pct(110, 108), true);
+  // low: mirror. Break at bar 9 against min low[4..8] = 92; bar 10 lowers the last-bar level to 80.
+  const cL = [100, 100, 100, 100, 100, 100, 100, 100, 100, 91, 100, 90];
+  const lL = [100, 100, 100, 100, 92, 100, 100, 100, 100, 100, 80, 89];
+  const sL = stock('S', mkSeries(cL, { high: cL.map((x) => x + 5), low: lL }));
+  const cLow = cond({ type: 'breakHL', dir: 'low', scope: 'n', n: 5, k: 3, unit: 'D' });
+  checkValue(cLow, sL, {}, pct(90, 92), true);
+  // no break: value falls back to the n bars before the last bar (max high[6..10] = 120)
+  const sF = stock('S', mkSeries([...cH.slice(0, 11), 100], { high: hH, low: cH.map((x) => x - 5) }));
+  checkValue(cHigh, sF, {}, pct(100, 120), false);
+});
