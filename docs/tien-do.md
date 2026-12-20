@@ -64,7 +64,18 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
   - Chạy tay workflow "Quet co phieu" với `mode=all` (sau 15:00 ngày giao dịch hoặc cuối tuần).
   - Kiểm nhánh `data`, phần tóm tắt, tin Telegram, trang lọc trên điện thoại.
   - (Tuỳ chọn) Trong một lượt `mode=daily` chạy tay, bấm Cancel một lần để xác nhận bước quét vẫn chạy tới khi lưu xong mã.
-- Task 20b (sau lượt chạy thật đạt): xoá `spike.yml`, `spike/`, `state/tcbs-token.enc` trên main, sửa test liên quan, chạy `mode=daily` một lần.
+- Lượt chạy thật đạt: nhánh `data` có đủ `state/tcbs-token.enc`, `manifest.json` và 6 file `.bin` (kiểm 20/12/2026).
+- Task 20b xong 20/12/2026: đã xoá `spike.yml`, `spike/`, `state/tcbs-token.enc` trên main; nâng `actions/checkout` và `actions/setup-node` lên `@v6` (chạy node24) và Node 24 cho cả 2 job. Còn: chủ dự án chạy một lượt `mode=daily` để xác nhận.
+
+## Lộ trình sau góp ý 20/12/2026 (đã duyệt thứ tự)
+
+1. Task 20b + Node 24 — xong, chờ lượt `mode=daily`.
+2. Sửa backtest: nhãn phí (code tính 0,5% **mỗi chiều**, giao diện ghi "khứ hồi"), cắt lịch sử còn 3 năm lịch (hiện mã ít giao dịch kéo về tận 2010), ghi chú "chưa tính RS". Đổi tab "Hiệu quả" thành tab Backtest tóm tắt theo bộ lọc.
+3. Đợt giao diện + điều kiện kỹ thuật (viết thiết kế ngắn, duyệt rồi mới làm): tên công ty, ngành (getTickerOverview hằng tuần), cột giá trị điều kiện, sửa bộ lọc đã lưu (chưa lưu / Cập nhật / Lưu mới / Hoàn tác), nhóm "Kỹ thuật", khoảng cách MA n – MA m (trộn ngày/tuần/tháng), chu kỳ RSI n và RS n, nền tích luỹ (biên độ n tuần ≤ x%), % mua chủ động trong ngày (`bp` của getMarketVolatility, định nghĩa chưa kiểm), đồng bộ danh sách bằng Gist (PAT chỉ quyền Gist), nút "Thử bộ lọc đang chọn" chạy backtest ngay trên trình duyệt từ `hist.bin` (chỉ điều kiện kỹ thuật ngày; luôn kèm nhóm đối chứng).
+4. Cơ bản: tăng trưởng n năm / quý (EPS, biên lãi), sở hữu nhà nước (ước tính theo tên cổ đông lớn).
+5. Phương án A (nhận xét theo luật, có cỡ mẫu, cảnh báo kỳ vọng âm trước) và icon Telegram.
+
+Kết luận backtest hiện tại: Breakout T+ (178 lệnh, kỳ vọng −1,3%) ngang nhóm đối chứng (−1,1 đến −1,2%), tức bộ lọc chưa tạo lợi thế; không tinh chỉnh tham số để "đẹp số" (curve-fit).
 - Chưa kiểm: quy định T+2 và biên độ giá (thiết kế mục 6.8) còn đúng ở thời điểm làm.
 - Để sau: 4 dashboard.
 - Khi chạy thử GitHub xong: viết file bàn giao để mở phiên mới.

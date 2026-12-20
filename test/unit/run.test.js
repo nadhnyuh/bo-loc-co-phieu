@@ -393,11 +393,9 @@ test('keepalive: commit nguoi dung moi -> khong lam gi', async () => {
 // ---- Vong sua 1 ----
 const readYml = (rel) => fs.readFileSync(new URL(`../../.github/workflows/${rel}`, import.meta.url), 'utf8');
 
-test('workflow: spike chan truoc moi buoc; scan.yml dat KEEPALIVE_BRANCH chi khi theo lich, test khong chan run.mjs', () => {
-  const spike = readYml('spike.yml');
-  const first = spike.indexOf('git ls-remote --exit-code');
-  assert.ok(first > 0 && first < spike.indexOf('actions/checkout@v4') && first < spike.indexOf('spike/check.mjs'));
-  assert.ok(spike.includes('Đã chuyển sang scan.yml'));
+test('workflow: da xoa spike; scan.yml dat KEEPALIVE_BRANCH chi khi theo lich, test khong chan run.mjs, Node 24', () => {
+  assert.ok(!fs.existsSync(new URL('../../.github/workflows/spike.yml', import.meta.url)));
+  assert.ok(!fs.existsSync(new URL('../../spike', import.meta.url)));
   const scan = readYml('scan.yml');
   assert.equal(scan.split("KEEPALIVE_BRANCH: ${{ github.event_name == 'schedule' && github.ref_name || '' }}").length, 3);
   assert.equal(scan.split('continue-on-error: true').length, 3);
@@ -408,7 +406,10 @@ test('workflow: spike chan truoc moi buoc; scan.yml dat KEEPALIVE_BRANCH chi khi
     assert.ok(!/if:\s*(\$\{\{\s*)?(always\(\)|!cancelled\(\))\s*(\}\})?\s*$/.test(l), l);
   }
   const uses = [...scan.matchAll(/uses: (\S+)/g)].map((m) => m[1]);
-  assert.ok(uses.every((u) => u === 'actions/checkout@v4' || u === 'actions/setup-node@v4'));
+  assert.equal(uses.length, 4);
+  assert.ok(uses.every((u) => u === 'actions/checkout@v6' || u === 'actions/setup-node@v6'));
+  const nodes = [...scan.matchAll(/node-version: (\S+)/g)].map((m) => m[1]);
+  assert.deepEqual(nodes, ['24', '24']);
 });
 
 test('ngay nghi (VNINDEX moi nhat khong phai hom nay): chi gia han, khong quet, khong tin', async () => {

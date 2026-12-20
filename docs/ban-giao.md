@@ -1,35 +1,26 @@
 # Bàn giao — mở phiên mới đọc file này trước
 
-Cập nhật: 16/12/2026. Đọc kèm `docs/tien-do.md` (quyết định đã chốt), `docs/van-hanh.md` (sổ vận hành), `README.md` (cài đặt).
+Cập nhật: 20/12/2026. Đọc kèm `docs/tien-do.md` (quyết định đã chốt), `docs/van-hanh.md` (sổ vận hành), `README.md` (cài đặt).
 
 ## Trạng thái hiện tại
 
 - Phase 3 (quét tự động trên GitHub Actions, trang lọc GitHub Pages, báo Telegram) **đã gộp vào `main`** ngày 16/12/2026 (commit `dc41fb4`).
 - Đã qua kiểm tra toàn nhánh và 2 đợt sửa. Unit test 509/509 (`npm test`), kiểm thử trình duyệt 11/11 (`npm run e2e`).
-- **Chưa có lượt chạy thật** của workflow "Quet co phieu" trên `main`.
+- Lượt chạy thật đã đạt (nhánh `data` đủ file, mã TCBS đã chuyển sang nhánh `data`).
+- 20/12/2026: Task 20b xong (xoá spike, nâng actions `@v6` + Node 24). Unit test 509/509.
+- Lộ trình tiếp theo: mục "Lộ trình sau góp ý 20/12/2026" trong `docs/tien-do.md`.
 - Trang lọc: https://nadhnyuh.github.io/bo-loc-co-phieu/
 - Repo riêng `nadhnyuh/tcbs-dashboard` và artifact claude.ai bản 2b vẫn giữ làm dự phòng.
 
 ## Việc chủ dự án làm tiếp (không tốn token Claude)
 
-1. Kiểm đủ 7 secret: `TCBS_CLIENT_ID`, `TCBS_CLIENT_SECRET`, `TCBS_REFRESH_TOKEN`, `TOKEN_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DATA_PASSPHRASE`. `DATA_PASSPHRASE` tạo trên trang `login.html`.
-2. Actions → **Quet co phieu** → Run workflow → `mode=all`. Bấm sau 15:00 ngày giao dịch hoặc cuối tuần. **Không** chọn "Thu ket noi TCBS (ban thu)".
-3. Đợi chạy xong (có thể lâu). Không bấm "Force cancel".
-4. Kiểm: nhánh `data` có `state/tcbs-token.enc`, `manifest.json` và 6 file `.bin`; nhật ký có dòng `token migrated from main`; có tin Telegram; trang lọc mở được trên điện thoại.
-5. (Tuỳ chọn) Trong một lượt `mode=daily` chạy tay, bấm Cancel một lần để xem bước quét có chạy tiếp tới khi lưu xong mã không.
-
-**Hạn:** chạy lượt đầu trước khoảng **23/12/2026**, vì mã TCBS trên `main` hết hạn khoảng ngày đó. Trễ hơn thì đăng nhập lại ở `login.html` và cập nhật đủ 3 secret `TCBS_CLIENT_ID`, `TCBS_CLIENT_SECRET`, `TCBS_REFRESH_TOKEN`. Không bao giờ đổi `TOKEN_KEY`.
+1. Actions → **Quet co phieu** → Run workflow → `mode=daily` một lần sau khi đẩy Task 20b, để xác nhận Node 24 chạy đạt.
+2. Mã TCBS tự gia hạn mỗi lượt quét. Nếu nhận tin báo gia hạn hỏng: đăng nhập lại ở `login.html`, cập nhật 3 secret `TCBS_CLIENT_ID`, `TCBS_CLIENT_SECRET`, `TCBS_REFRESH_TOKEN`. Không bao giờ đổi `TOKEN_KEY`.
 
 ## Việc Claude làm ở phiên mới
 
-Khi chủ dự án gửi phần tóm tắt (summary) của lượt chạy thật:
-
-- **Chạy đạt → Task 20b** trên `main`:
-  - Xoá `.github/workflows/spike.yml`, thư mục `spike/` và `state/tcbs-token.enc`.
-  - Sửa test `test/unit/run.test.js` khoảng dòng 396–400 (đang kiểm `spike.yml`).
-  - Chạy `npm test`, rồi nhờ chủ dự án chạy một lượt `mode=daily`.
-  - Cập nhật `docs/tien-do.md` và file này.
-- **Chạy hỏng →** đọc summary và nhật ký, đối chiếu bảng lỗi trong `docs/van-hanh.md`, sửa có test rồi chạy lại.
+- Nếu lượt `mode=daily` sau Task 20b hỏng: đọc summary, đối chiếu `docs/van-hanh.md`, sửa có test.
+- Nếu đạt: làm bước 2 của lộ trình (sửa backtest), rồi viết thiết kế ngắn cho bước 3 để chủ dự án duyệt.
 
 Gộp hoặc đẩy vào `main` phải hỏi chủ dự án trước.
 
