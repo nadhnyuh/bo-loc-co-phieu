@@ -161,3 +161,10 @@ test('isDirty: legacy condition missing optional fields equals its normalised fo
   s.conditions = [{ ...legacy, op: '>=', n: 20 }];
   assert.equal(isDirty(s), false);
 });
+
+test('dieu kien bp da luu song sot qua parseState (khong bi loai)', () => {
+  const bp = { id: 'b1', on: true, type: 'bp', min: 55, max: 100 };
+  const back = roundTrip({ base: DEFAULT_BASE, conditions: [...conds(), bp] });
+  assert.deepEqual(back.conditions.at(-1), bp);
+  assert.equal(back.conditions.length, conds().length + 1);
+});

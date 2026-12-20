@@ -1,6 +1,6 @@
 // Filter page: loads the encrypted package (loader), screens it in the browser and renders. Never calls TCBS.
 import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
-import { screen, evalCondition, inScope } from '../screener/evaluate.js';
+import { screen, evalCondition, inScope, rsnContext } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { listPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
@@ -291,6 +291,7 @@ function renderSelected() {
   const ma = {};
   for (const n of [20, 50, 150, 200]) ma[n] = last(sma(d.close, n));
   const ctx = { market: dataset.market, session: dataset.session?.date };
+  ctx.rsn = rsnContext(dataset.stocks, state.conditions.filter((c) => c.on && !validateCondition(c)));
   const checks = state.conditions.filter((c) => c.on && !validateCondition(c)).map((c) => {
     const r = evalCondition(c, stock, ctx, { withValue: true });
     return { text: checkText(c, r.value), state: r.missing ? 'miss' : r.pass ? 'pass' : 'fail' };

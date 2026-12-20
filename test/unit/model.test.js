@@ -291,3 +291,107 @@ test('newCondition fund with metric override; bad metric throws', () => {
   assert.equal(newCondition('rsiRange', { metric: 'npl' }).metric, undefined);
   assert.equal(newCondition('fund').metric, 'roe');
 });
+
+// ---- Step 3b task 2: MA kinds, RSI period, maMa mixed units, rsN, base ----
+import * as M from '../../src/screener/model.js';
+const V = M.validateCondition;
+const EMA_ERR = (n) => `EMA ${n} cần ${3 * n} nến, tối đa 250 — dùng khung tuần hoặc giảm n`;
+
+test('3b withDefaults fills defaults on a copy; normalizeCondition adds nothing', () => {
+  const oldPm = { type: 'priceMa', op: 'above', n: 20, unit: 'D' };
+  assert.deepEqual(M.normalizeCondition(oldPm), oldPm);
+  for (const c of [{ type: 'priceMa', op: 'above', n: 20, unit: 'D' }, { type: 'maRising', n: 20, lookback: 5, unit: 'D' },
+    { type: 'priceMaDist', n: 20, unit: 'D', min: 0, max: 5 }]) {
+    const snap = structuredClone(c);
+    assert.equal(M.withDefaults(c).ma, 'sma');
+    assert.deepEqual(c, snap);
+  }
+  assert.equal(M.withDefaults({ type: 'rsiRange', min: 30, max: 70 }).period, 14);
+  assert.equal(M.withDefaults({ type: 'rsiCrossUp', level: 30, k: 3 }).period, 14);
+  const old = { type: 'maMa', a: 20, op: '>', b: 50, unit: 'W' };
+  const n = M.withDefaults(old);
+  assert.deepEqual([n.maA, n.maB, n.unitA, n.unitB], ['sma', 'sma', 'W', 'W']);
+  assert.equal('maA' in old, false);
+  const mixed = M.withDefaults({ type: 'maMa', a: 1, op: '>', b: 2, unit: 'D', unitA: 'D', unitB: 'W' });
+  assert.deepEqual([mixed.unitA, mixed.unitB], ['D', 'W']);
+});
+
+test('3b validateCondition: ma, period, EMA cap, maMa range, rsN, base', () => {
+  const pmE = (n, extra = {}) => ({ type: 'priceMa', op: 'above', n, unit: 'D', ma: 'ema', ...extra });
+  assert.ok(V({ ...pmE(20), ma: 'hma' }));
+  for (const p of [1, 51, 14.5]) assert.ok(V({ type: 'rsiRange', min: 30, max: 70, period: p }));
+  for (const p of [2, 50]) assert.equal(V({ type: 'rsiRange', min: 30, max: 70, period: p }), null);
+  assert.ok(V({ type: 'rsiCrossUp', level: 30, k: 3, period: 1 }));
+  assert.equal(V(pmE(83)), null);
+  assert.equal(V(pmE(84)), EMA_ERR(84));
+  const mm = (x) => ({ type: 'maMa', a: 20, b: 50, op: '>', unit: 'D', ...x });
+  assert.ok(V(mm({ op: 'range' })));
+  assert.ok(V(mm({ op: 'range', min: 5, max: 0 })));
+  assert.equal(V(mm({ op: 'range', min: 0, max: 5 })), null);
+  assert.equal(V(mm({ maA: 'ema', a: 100, unitA: 'W' })), EMA_ERR(100));
+  assert.equal(V(mm({ unitA: 'D', unitB: 'W' })), null);
+  assert.ok(V(mm({ unitB: 'X' })));
+  for (const n of [0, 1.5]) assert.ok(V({ type: 'rsN', n, min: 80 }));
+  for (const min of [0, 100]) assert.ok(V({ type: 'rsN', n: 63, min }));
+  assert.equal(V({ type: 'rsN', n: 63, min: 80 }), null);
+  assert.ok(V({ type: 'base', n: 1, unit: 'W', maxPct: 15 }));
+  assert.ok(V({ type: 'base', n: 6, unit: 'W', maxPct: 0 }));
+  assert.ok(V({ type: 'base', n: 6, unit: 'D', maxPct: 15 }));
+  assert.equal(V({ type: 'base', n: 6, unit: 'M', maxPct: 15 }), null);
+  for (const p of M.PRESETS) for (const c of p.conditions) assert.equal(V(c), null);
+});
+
+test('3b barsNeeded', () => {
+  const B = M.barsNeeded;
+  assert.equal(B({ type: 'priceMa', op: 'above', n: 20, unit: 'D', ma: 'ema' }), 60);
+  assert.equal(B({ type: 'priceMa', op: 'crossUp', n: 20, k: 3, unit: 'D', ma: 'ema' }), 63);
+  assert.equal(B({ type: 'maRising', ma: 'ema', n: 20, lookback: 5, unit: 'D' }), 65);
+  assert.equal(B({ type: 'rsiRange', min: 30, max: 70, period: 21 }), 22);
+  assert.equal(B({ type: 'rsiRange', min: 30, max: 70 }), 15);
+  assert.equal(B({ type: 'rsiCrossUp', level: 30, k: 3, period: 14 }), 18);
+  assert.equal(B({ type: 'rsN', n: 63, min: 80 }), 64);
+  assert.equal(B({ type: 'base', n: 6, unit: 'W', maxPct: 15 }), 6);
+  assert.equal(B({ type: 'maMa', a: 20, b: 50, op: '>', unit: 'D' }), 50);
+  assert.equal(B({ type: 'maMa', a: 20, b: 50, op: '>', unit: 'D', maA: 'ema' }), 60);
+});
+
+test('3b unitsNeeded, newCondition, maLabel, maLines', () => {
+  const on = (c) => ({ id: 'x', on: true, ...c });
+  assert.deepEqual(M.unitsNeeded([on({ type: 'maMa', a: 20, b: 10, op: '>', unit: 'D', unitA: 'D', unitB: 'W' })]), ['W']);
+  assert.deepEqual(M.unitsNeeded([on({ type: 'base', n: 6, unit: 'M', maxPct: 15 })]), ['M']);
+  const r = M.newCondition('rsN');
+  assert.deepEqual([r.n, r.min], [63, 80]);
+  assert.equal(V(r), null);
+  assert.equal(V(M.newCondition('base')), null);
+  assert.equal('maA' in M.newCondition('maMa'), false);
+  assert.equal(M.maLabel({ ma: 'ema', n: 20, unit: 'D' }), 'EMA20');
+  assert.equal(M.maLabel({ n: 10, unit: 'W' }), 'MA10 tuần');
+  assert.equal(M.maLabel({ ma: 'wma', n: 10, unit: 'W' }), 'WMA10 tuần');
+  assert.equal(M.maLabel({ ma: 'sma', n: 5, unit: 'M' }), 'MA5 tháng');
+  assert.deepEqual(M.MA_KINDS, ['sma', 'ema', 'wma', 'vwma']);
+  assert.equal(M.maNeed('ema', 7), 21);
+  assert.equal(M.maNeed('vwma', 7), 7);
+  const c = M.withDefaults({ type: 'maMa', a: 20, b: 10, op: '>', unit: 'D', unitB: 'W', maA: 'ema' });
+  assert.deepEqual(M.maLines(c), [{ ma: 'ema', n: 20, unit: 'D' }, { ma: 'sma', n: 10, unit: 'W' }]);
+});
+
+test('rsN goes through the generic too-many-bars check', () => {
+  assert.equal(validateCondition(cc({ type: 'rsN', n: 249, min: 80 })), null);
+  assert.match(validateCondition(cc({ type: 'rsN', n: 250, min: 80 })), /Cần 251 nến, tối đa 250/);
+  assert.ok(validateCondition(cc({ type: 'rsN', n: 300, min: 80 })));
+});
+
+test('bp: mac dinh, hop le, khoang sai, khong can nen/khung', () => {
+  const c = newCondition('bp');
+  assert.deepEqual({ min: c.min, max: c.max }, { min: 55, max: 100 });
+  assert.equal(validateCondition(c), null);
+  assert.deepEqual(UNITS_BY_TYPE.bp, []);
+  assert.equal(barsNeeded(c), 0);
+  assert.deepEqual(unitsNeeded([c]), []);
+  assert.ok(validateCondition({ ...c, min: 60, max: 50 }));
+  assert.ok(validateCondition({ ...c, max: 101 }));
+  assert.ok(validateCondition({ ...c, min: -1 }));
+  assert.ok(validateCondition({ ...c, min: NaN }));
+  assert.ok(validateCondition({ ...c, max: '100' }));
+  assert.equal(validateCondition({ ...c, min: 0, max: 100 }), null);
+});

@@ -1,12 +1,13 @@
 // Evaluator: applies conditions to a Dataset and builds result rows. Pure, no I/O.
 // "Not enough data" is neither pass nor fail: it is reported as missing.
 import {
-  sma, rsiWilder, crossedUp, crossedDown, crossedAboveLevel,
+  sma, maSeries, rsiWilder, crossedUp, crossedDown, crossedAboveLevel,
   highest, lowest, avgTradedValue, avgVolumeBefore,
   brokeHigh, brokeLow, allTimePrior,
 } from '../indicators/indicators.js';
+import { rankReturns } from './rank.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
-import { barsNeeded, validateCondition, normalizeCondition, unitsNeeded, UNITS_BY_TYPE } from './model.js';
+import { barsNeeded, validateCondition, withDefaults, unitsNeeded, UNITS_BY_TYPE, maNeed, maLabel, maLines } from './model.js';
 
 // One scope rule for the screen, the page, Telegram and the backtest: exchange, then industry.
 // Unknown industry (no f, or indId not a string) is kept: in scope, never counted as missing.
@@ -33,8 +34,9 @@ function cached(series, key, compute) {
   if (v === undefined) { v = compute(); m.set(key, v); }
   return v;
 }
-const maOf = (s, n) => cached(s, `sma:close:${n}`, () => sma(s.close, n));
-const rsiOf = (s) => cached(s, 'rsi:14', () => rsiWilder(s.close, 14));
+// SMA keeps its original cache key; the other kinds are keyed by kind (vwma reads the same series' volume).
+const maOf = (s, n, kind = 'sma') => cached(s, `${kind}:close:${n}`, () => (kind === 'sma' ? sma(s.close, n) : maSeries(kind, s, n)));
+const rsiOf = (s, period = 14) => cached(s, `rsi:${period}`, () => rsiWilder(s.close, period));
 
 const last = (a) => a[a.length - 1];
 
@@ -47,7 +49,7 @@ function evalOnSeries(c, s, wv) {
   const len = s.close.length;
   switch (c.type) {
     case 'priceMa': {
-      const ma = maOf(s, c.n);
+      const ma = maOf(s, c.n, c.ma);
       const m = last(ma);
       const px = last(s.close);
       if (!fin(m) || !fin(px)) return miss(wv);
@@ -57,28 +59,23 @@ function evalOnSeries(c, s, wv) {
       if (c.op === 'crossDown') return res(px < m && crossedDown(s.close, ma, c.k), wv, v);
       return res(c.op === 'above' ? px > m : px < m, wv, v);
     }
-    case 'maMa': {
-      const a = last(maOf(s, c.a));
-      const b = last(maOf(s, c.b));
-      if (!fin(a) || !fin(b)) return miss(wv);
-      return res(c.op === '>' ? a > b : a < b, wv, pctOf(a, b));
-    }
     case 'maRising': {
-      const ma = maOf(s, c.n);
+      const ma = maOf(s, c.n, c.ma);
       const now = last(ma);
       const before = ma[len - 1 - c.lookback];
       if (!fin(now) || !fin(before)) return miss(wv);
       return res(now > before, wv, pctOf(now, before));
     }
     case 'rsiRange': {
-      const r = last(rsiOf(s));
+      const r = last(rsiOf(s, c.period));
       if (!fin(r)) return miss(wv);
       return res(r >= c.min && r <= c.max, wv, r);
     }
     case 'rsiCrossUp': {
-      const r = last(rsiOf(s));
+      const rs = rsiOf(s, c.period);
+      const r = last(rs);
       if (!fin(r)) return miss(wv);
-      return res(r >= c.level && crossedAboveLevel(rsiOf(s), c.level, c.k), wv, r);
+      return res(r >= c.level && crossedAboveLevel(rs, c.level, c.k), wv, r);
     }
     case 'volSpike': {
       const avg = avgVolumeBefore(s.volume, c.n);
@@ -97,7 +94,7 @@ function evalOnSeries(c, s, wv) {
       return res(v > mx, wv, mx > 0 ? v / mx : null);
     }
     case 'priceMaDist': {
-      const m = last(maOf(s, c.n));
+      const m = last(maOf(s, c.n, c.ma));
       const px = last(s.close);
       if (!fin(m) || m === 0 || !fin(px)) return miss(wv);
       const pct = (px / m - 1) * 100;
@@ -143,6 +140,19 @@ function evalOnSeries(c, s, wv) {
       if (!fin(lo) || !fin(hi) || !fin(px)) return miss(wv);
       return res(px >= c.fromLow * lo && px >= c.fromHigh * hi, wv, pctOf(px, hi));
     }
+    case 'base': {
+      // Consolidation range over the last n bars, the last one included.
+      let hi = -Infinity;
+      let lo = Infinity;
+      for (let i = len - c.n; i < len; i++) {
+        if (!fin(s.high[i]) || !fin(s.low[i])) return miss(wv);
+        hi = Math.max(hi, s.high[i]);
+        lo = Math.min(lo, s.low[i]);
+      }
+      if (!(lo > 0)) return miss(wv);
+      const v = ((hi - lo) / lo) * 100;
+      return res(v <= c.maxPct, wv, v);
+    }
     default:
       return miss(wv);
   }
@@ -155,7 +165,7 @@ const seriesOf = (stock, unit) => (unit === 'W' ? stock.w : unit === 'M' ? stock
 // without it the shared frozen PASS/FAIL/MISSING objects, so the backtest allocates nothing.
 export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   const wv = opts.withValue === true;
-  const c = normalizeCondition(raw);
+  const c = withDefaults(raw);
   if (c.type === 'vnindexMa') {
     const s = ctx.market?.vnindex;
     if (!s || !s.close || s.close.length < c.n) return miss(wv);
@@ -166,6 +176,16 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   }
   if (c.type === 'rs') {
     return fin(stock.avgrs) ? res(stock.avgrs >= c.min, wv, stock.avgrs) : miss(wv);
+  }
+  if (c.type === 'bp') {
+    const v = fin(stock.bp) ? stock.bp * 100 : null;
+    return v === null ? miss(wv) : res(v >= c.min && v <= c.max, wv, v);
+  }
+  if (c.type === 'rsN') {
+    // A stock's own rsn (backtest, precomputed per day) wins, even when null; else the screen's ranking.
+    const own = stock.rsn && Object.hasOwn(stock.rsn, c.n);
+    const v = own ? stock.rsn[c.n] : ctx.rsn?.get(c.n)?.get(stock.t);
+    return fin(v) ? res(v >= c.min, wv, v) : miss(wv);
   }
   if (c.type === 'fund') {
     let v;
@@ -178,6 +198,18 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
     if (fin(c.min) && v < c.min) return res(false, wv, v);
     if (fin(c.max) && v > c.max) return res(false, wv, v);
     return res(true, wv, v);
+  }
+  if (c.type === 'maMa') {
+    // Each line is evaluated on its own series (own kind, own unit); the two last values are compared.
+    const [la, lb] = maLines(c).map((l) => {
+      const ls = seriesOf(stock, l.unit);
+      if (!ls || ls.close.length < maNeed(l.ma, l.n)) return null;
+      return last(maOf(ls, l.n, l.ma));
+    });
+    if (!fin(la) || !fin(lb)) return miss(wv);
+    const pct = pctOf(la, lb);
+    if (c.op === 'range') return res(pct !== null && pct >= c.min && pct <= c.max, wv, pct);
+    return res(c.op === '>' ? la > lb : la < lb, wv, pct);
   }
   if (c.type === 'breakHL' && c.scope === 'all') {
     const d = stock.d;
@@ -210,9 +242,9 @@ function buildRow(stock, tb20, maCond, active, ctx) {
   const prev = n >= 2 ? d.close[n - 2] : null;
   const rsi = last(rsiOf(d));
   const unit = maCond && maCond.unit ? maCond.unit : 'D';
-  const maN = maCond ? maCond.n : 50;
+  const mc = maCond ? withDefaults(maCond) : { ma: 'sma', n: 50, unit };
   const ms = seriesOf(stock, unit);
-  const ma = ms ? last(maOf(ms, maN)) : null;
+  const ma = ms ? last(maOf(ms, mc.n, mc.ma)) : null;
   const fundCond = active.find((c) => c.type === 'fund');
   let key = null;
   if (fundCond) {
@@ -233,7 +265,7 @@ function buildRow(stock, tb20, maCond, active, ctx) {
     chgPct: fin(prev) && prev !== 0 ? (price / prev - 1) * 100 : null,
     rsi: fin(rsi) ? rsi : null,
     maPct: fin(ma) && ma !== 0 ? (price / ma - 1) * 100 : null,
-    maLabel: `MA${maN}${unit === 'W' ? ' tuần' : unit === 'M' ? ' tháng' : ''}`,
+    maLabel: maLabel({ ma: mc.ma, n: mc.n, unit }),
     rs: fin(stock.avgrs) ? stock.avgrs : null,
     tb20Bn: tb20 / 1e9,
     name: typeof stock.f?.name === 'string' ? stock.f.name : null,
@@ -241,6 +273,18 @@ function buildRow(stock, tb20, maCond, active, ctx) {
     indId: typeof stock.f?.indId === 'string' ? stock.f.indId : null,
     cv,
   };
+}
+
+// One ranking per distinct n (rsN conditions), unless every stock already carries its own rsn[n].
+export function rsnContext(stocks, conditions) {
+  const rsn = new Map();
+  for (const c of conditions) {
+    if (!c.on || c.type !== 'rsN') continue;
+    const n = withDefaults(c).n;
+    if (rsn.has(n)) continue;
+    if (stocks.some((s) => !(s.rsn && Object.hasOwn(s.rsn, n)))) rsn.set(n, rankReturns(stocks, n));
+  }
+  return rsn;
 }
 
 export function screen(dataset, conditions, base) {
@@ -260,6 +304,7 @@ export function screen(dataset, conditions, base) {
   const maCond = maCondOf(active);
   const minVal = okMin ? base.minValueBn * 1e9 : 0;
   const ctx = { market: dataset.market, session: dataset.session?.date ?? dataset.session };
+  ctx.rsn = rsnContext(dataset.stocks, active);
   const rows = [];
   let missing = 0;
   let notLoaded = 0;

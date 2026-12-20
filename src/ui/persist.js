@@ -8,7 +8,7 @@ const TYPE_LABELS = {
   rsiRange: 'RSI trong khoảng',
   rsiCrossUp: 'RSI vừa cắt lên mức',
   volSpike: 'Khối lượng so với TB',
-  rs: 'RS (TCBS avgrs) tối thiểu',
+  rs: 'RS (TCBS) tối thiểu',
   range52: 'Vị trí trong biên 52 tuần',
   priceMaDist: 'Giá cách MA (%)',
   volHigh: 'KL cao nhất N phiên',
@@ -17,6 +17,9 @@ const TYPE_LABELS = {
   closeNearHigh: 'Đóng cửa gần đỉnh phiên',
   fund: 'Chỉ số cơ bản',
   vnindexMa: 'VN-Index so với MA',
+  rsN: 'RS n phiên (hạng %)',
+  bp: '% mua chủ động trong ngày (TCBS, lúc quét)',
+  base: 'Nền tích luỹ',
 };
 
 export { EXCHANGES };

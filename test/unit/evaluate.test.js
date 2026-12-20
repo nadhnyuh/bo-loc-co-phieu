@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { toSeries } from '../../src/data/parse.js';
+import { sma, ema, wma, vwma, rsiWilder } from '../../src/indicators/indicators.js';
 import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
-import { evalCondition, screen, inScope, maCondOf } from '../../src/screener/evaluate.js';
+import { evalCondition, screen, inScope, maCondOf, rsnContext } from '../../src/screener/evaluate.js';
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/${n}`, import.meta.url), 'utf8'));
 const FPT = toSeries(fx('candles-FPT-D.json'));
@@ -873,4 +874,177 @@ test('breakHL value uses the level of the bar that broke (k > 1), not the last b
   // no break: value falls back to the n bars before the last bar (max high[6..10] = 120)
   const sF = stock('S', mkSeries([...cH.slice(0, 11), 100], { high: hH, low: cH.map((x) => x - 5) }));
   checkValue(cHigh, sF, {}, pct(100, 120), false);
+});
+
+// ---- step 3b: MA kinds, RSI period, mixed-unit maMa, labels -------------------
+const lastOf = (a) => a[a.length - 1];
+const pct = (a, b) => (a / b - 1) * 100;
+const evv = (c, s) => evalCondition(cond(c), s, {}, { withValue: true });
+
+test('3b: priceMa with ma:ema uses the EMA value; missing ma stays SMA', () => {
+  const bumpy = synth(Array.from({ length: 250 }, (_, i) => 100 + i * 0.5 + (i % 5) * 4));
+  const px = lastOf(bumpy.close);
+  const base = { type: 'priceMa', op: 'above', n: 3, unit: 'D', k: 3 };
+  const r = evv({ ...base, ma: 'ema' }, stock('S', bumpy));
+  assert.ok(Math.abs(r.value - pct(px, lastOf(ema(bumpy.close, 3)))) < 1e-9);
+  const old = evv(base, stock('S', bumpy));
+  assert.ok(Math.abs(old.value - pct(px, lastOf(sma(bumpy.close, 3)))) < 1e-9);
+  assert.notEqual(r.value, old.value);
+});
+
+test('3b: wma and vwma kinds are evaluated with their own series', () => {
+  const px = lastOf(uptrend.close);
+  const w = evv({ type: 'priceMaDist', ma: 'wma', n: 5, unit: 'D', min: -100, max: 100 }, stock('S', uptrend));
+  assert.ok(Math.abs(w.value - pct(px, lastOf(wma(uptrend.close, 5)))) < 1e-9);
+  const v = evv({ type: 'maRising', ma: 'vwma', n: 5, lookback: 2, unit: 'D' }, stock('S', uptrend));
+  const vs = vwma(uptrend.close, uptrend.volume, 5);
+  assert.ok(Math.abs(v.value - pct(lastOf(vs), vs[vs.length - 3])) < 1e-9);
+});
+
+test('3b: EMA needs 3n bars before it can judge', () => {
+  const short = synth(Array.from({ length: 20 }, (_, i) => 100 + i));
+  const c = { type: 'priceMa', ma: 'ema', op: 'above', n: 10, unit: 'D', k: 3 };
+  assert.equal(evalCondition(cond(c), stock('S', short)).missing, true);
+  assert.equal(evalCondition(cond({ ...c, ma: 'sma' }), stock('S', short)).missing, false);
+});
+
+test('3b: rsiRange/rsiCrossUp honour period; missing period means 14', () => {
+  const closes = uptrend.close.map((v, i) => v + (i % 7) * 3);
+  const s = synth(closes);
+  const r7 = evv({ type: 'rsiRange', min: 0, max: 100, period: 7 }, stock('S', s));
+  assert.ok(Math.abs(r7.value - lastOf(rsiWilder(closes, 7))) < 1e-9);
+  const r14 = evv({ type: 'rsiRange', min: 0, max: 100 }, stock('S', s));
+  assert.ok(Math.abs(r14.value - lastOf(rsiWilder(closes, 14))) < 1e-9);
+  const x = evv({ type: 'rsiCrossUp', level: 50, k: 3, period: 7 }, stock('S', s));
+  assert.ok(Math.abs(x.value - lastOf(rsiWilder(closes, 7))) < 1e-9);
+  const tiny = synth(closes.slice(0, 10));
+  assert.equal(evalCondition(cond({ type: 'rsiRange', min: 0, max: 100, period: 14 }), stock('S', tiny)).missing, true);
+  assert.equal(evalCondition(cond({ type: 'rsiRange', min: 0, max: 100, period: 7 }), stock('S', tiny)).missing, false);
+});
+
+test('3b: maMa mixes units and kinds, compares in %, supports range', () => {
+  const st = stock('FPT', FPT, 50, { w: FPTW });
+  const c = { type: 'maMa', a: 5, unitA: 'D', b: 3, unitB: 'W', op: 'range', min: -100, max: 100, maA: 'sma', maB: 'ema' };
+  const want = pct(lastOf(sma(FPT.close, 5)), lastOf(ema(FPTW.close, 3)));
+  const r = evv(c, st);
+  assert.equal(r.pass, true);
+  assert.ok(Math.abs(r.value - want) < 1e-9);
+  assert.equal(evv({ ...c, min: want + 1, max: want + 2 }, st).pass, false);
+  assert.equal(evv({ ...c, min: want - 1, max: want + 1 }, st).pass, true);
+  assert.equal(evv({ ...c, op: '>' }, st).pass, want > 0);
+  assert.equal(evv({ ...c, op: '<' }, st).pass, want < 0);
+});
+
+test('3b: maMa with an unloaded or short series is missing, never throws', () => {
+  const c = { type: 'maMa', a: 5, unitA: 'D', b: 3, unitB: 'W', op: 'range', min: -100, max: 100, maA: 'sma', maB: 'sma' };
+  assert.deepEqual(evalCondition(cond(c), stock('FPT', FPT, 50, { w: null })), { pass: false, missing: true });
+  assert.equal(evv(c, stock('FPT', FPT)).missing, true);
+  const shortW = Object.fromEntries(Object.entries(FPTW).map(([k, v]) => [k, v.slice(0, 2)]));
+  assert.equal(evalCondition(cond(c), stock('FPT', FPT, 50, { w: shortW })).missing, true);
+  assert.equal(evalCondition(cond({ ...c, maB: 'ema', b: 3 }), stock('FPT', FPT, 50, { w: FPTW.close.length >= 9 ? Object.fromEntries(Object.entries(FPTW).map(([k, v]) => [k, v.slice(0, 5)])) : FPTW })).missing, true);
+});
+
+test('3b: old maMa (only unit) behaves as before: sma vs sma on one unit', () => {
+  const r = evv({ type: 'maMa', a: 20, op: '>', b: 50, unit: 'D' }, stock('FPT', FPT));
+  assert.ok(Math.abs(r.value - pct(lastOf(sma(FPT.close, 20)), lastOf(sma(FPT.close, 50)))) < 1e-9);
+});
+
+test('3b: buildRow label and maPct follow the MA kind of the row condition', () => {
+  const run = (extra, unit = 'D') => screen({ stocks: [stock('FPT', FPT, 50, { w: FPTW })] },
+    [cond({ type: 'priceMa', op: 'above', n: 20, unit, k: 3, ...extra })], { exchanges: ['HOSE'], minValueBn: 0 });
+  const e = run({ ma: 'ema' }).rows[0];
+  assert.ok(e, 'FPT passes above EMA20');
+  assert.equal(e.maLabel, 'EMA20');
+  assert.ok(Math.abs(e.maPct - pct(lastOf(FPT.close), lastOf(ema(FPT.close, 20)))) < 1e-9);
+  assert.equal(run({}).rows[0].maLabel, 'MA20');
+  assert.equal(run({ ma: 'sma' }).rows[0].maLabel, 'MA20');
+  const dist = screen({ stocks: [stock('FPT', FPT, 50, { w: FPTW })] },
+    [cond({ type: 'priceMaDist', ma: 'wma', n: 20, unit: 'W', min: -100, max: 100 })], { exchanges: ['HOSE'], minValueBn: 0 });
+  assert.equal(dist.rows[0].maLabel, 'WMA20 tuần');
+});
+
+// ---- rsN: cross-sectional rank ----------------------------------------
+const rsnSeries = (r) => synth([...Array(24).fill(100), 100 * (1 + r)]);
+const rsnSet = () => [stock('A', rsnSeries(-0.1)), stock('B', rsnSeries(0)), stock('C', rsnSeries(0.1))];
+
+test('rsN screen: only the strongest passes, cv is its rank', () => {
+  const r = screen({ stocks: rsnSet() }, [cond({ type: 'rsN', n: 5, min: 60 })], BASE);
+  assert.deepEqual(tickers(r), ['C']);
+  assert.equal(r.rows[0].cv.x, 99);
+});
+
+test('rsN: stock.rsn own field is used, no re-ranking', () => {
+  const s = stock('A', rsnSeries(-0.1), 50, { rsn: { 5: 70 } });
+  const r = evalCondition(cond({ type: 'rsN', n: 5, min: 60 }), s, {}, { withValue: true });
+  assert.deepEqual([r.pass, r.missing, r.value], [true, false, 70]);
+});
+
+test('rsN: stock.rsn null is missing', () => {
+  const s = stock('A', rsnSeries(0.1), 50, { rsn: { 5: null } });
+  const r = evalCondition(cond({ type: 'rsN', n: 5, min: 60 }), s, { rsn: new Map([[5, new Map([['A', 99]])]]) });
+  assert.equal(r.missing, true);
+});
+
+test('rsN: no rank available is missing', () => {
+  assert.equal(evalCondition(cond({ type: 'rsN', n: 5, min: 60 }), stock('A', rsnSeries(0.1))).missing, true);
+});
+
+// ---- base: consolidation range ----------------------------------------
+const baseW = (high, low) => ({ date: high.map((_, i) => `w${i}`), open: low, high, low, close: low, volume: high.map(() => 1e6) });
+const baseStock = (extra = {}) => stock('A', synth([100, 100, 100]), 50, extra);
+const baseC = (maxPct, n = 3) => cond({ type: 'base', n, unit: 'W', maxPct });
+
+test('base: range (max high - min low)/min low on the last n bars', () => {
+  const s = baseStock({ w: baseW([12, 11, 10.5], [10, 9.8, 10]) });
+  const want = ((12 - 9.8) / 9.8) * 100;
+  const ok = evalCondition(baseC(23), s, {}, { withValue: true });
+  assert.equal(ok.pass, true);
+  assert.ok(Math.abs(ok.value - want) < 1e-9);
+  assert.equal(evalCondition(baseC(20), s).pass, false);
+});
+
+test('base: only the last n bars count, including the last bar', () => {
+  const s = baseStock({ w: baseW([50, 12, 11, 10.5], [1, 10, 9.8, 10]) });
+  const r = evalCondition(baseC(23), s, {}, { withValue: true });
+  assert.equal(r.pass, true);
+  assert.ok(Math.abs(r.value - ((12 - 9.8) / 9.8) * 100) < 1e-9);
+});
+
+test('base: missing when no series, too short, non-finite or low <= 0', () => {
+  assert.equal(evalCondition(baseC(50), baseStock()).missing, true);
+  assert.equal(evalCondition(baseC(50, 4), baseStock({ w: baseW([12, 11, 10.5], [10, 9.8, 10]) })).missing, true);
+  assert.equal(evalCondition(baseC(50), baseStock({ w: baseW([12, NaN, 10.5], [10, 9.8, 10]) })).missing, true);
+  assert.equal(evalCondition(baseC(50), baseStock({ w: baseW([12, 11, 10.5], [10, 0, 10]) })).missing, true);
+});
+
+test('base: weekly condition with w null is notLoaded', () => {
+  const r = screen({ stocks: [baseStock()] }, [baseC(50)], BASE);
+  assert.equal(r.notLoaded, 1);
+  assert.equal(r.missing, 0);
+});
+
+test('bp: value = bp*100, dat khi trong [min,max]; khong phai so -> thieu du lieu', () => {
+  const c = { id: 'b', on: true, type: 'bp', min: 55, max: 100 };
+  const st = (bp) => ({ ...stock('FPT', FPT), bp });
+  const r = evalCondition(c, st(0.6), {}, { withValue: true });
+  assert.equal(r.pass, true);
+  assert.ok(Math.abs(r.value - 60) < 1e-9);
+  assert.deepEqual(evalCondition(c, st(0.5)), { pass: false, missing: false });
+  assert.deepEqual(evalCondition(c, st(1.0)), { pass: true, missing: false });
+  for (const bad of [null, undefined, NaN, 'x']) assert.deepEqual(evalCondition(c, st(bad)), { pass: false, missing: true });
+  assert.deepEqual(evalCondition(c, stock('FPT', cut(FPT, FPT.date[3]))).missing, true); // khong co bp
+  // chi can nen ngay ngan van danh gia duoc (bp khong can chuoi)
+  assert.equal(evalCondition(c, { ...stock('X', cut(FPT, FPT.date[3])), bp: 0.7 }).pass, true);
+});
+
+test('rsnContext: one ranking per distinct n, only for on rsN conditions; skipped when stocks carry own rsn', () => {
+  const set = rsnSet();
+  const m = rsnContext(set, [cond({ type: 'rsN', n: 5, min: 60 }), cond({ id: 'y', type: 'rsN', n: 5, min: 10 }),
+    cond({ id: 'z', type: 'rsN', n: 3, min: 10 }), cond({ id: 'o', type: 'rsN', n: 7, min: 10, on: false }), cond({ id: 'p', type: 'rsi' })]);
+  assert.deepEqual([...m.keys()].sort(), [3, 5]);
+  assert.equal(m.get(5).get('C'), 99);
+  assert.equal(evalCondition(cond({ type: 'rsN', n: 5, min: 60 }), set[2], { rsn: m }).pass, true);
+  const own = set.map((s) => ({ ...s, rsn: { 5: 50 } }));
+  assert.equal(rsnContext(own, [cond({ type: 'rsN', n: 5, min: 60 })]).size, 0);
+  assert.equal(rsnContext(set, []).size, 0);
 });
