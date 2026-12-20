@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { toSeries } from '../../src/data/parse.js';
+import { sma, ema, wma, vwma, rsiWilder } from '../../src/indicators/indicators.js';
 import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
 import { evalCondition, screen, inScope, maCondOf } from '../../src/screener/evaluate.js';
 
@@ -873,4 +874,91 @@ test('breakHL value uses the level of the bar that broke (k > 1), not the last b
   // no break: value falls back to the n bars before the last bar (max high[6..10] = 120)
   const sF = stock('S', mkSeries([...cH.slice(0, 11), 100], { high: hH, low: cH.map((x) => x - 5) }));
   checkValue(cHigh, sF, {}, pct(100, 120), false);
+});
+
+// ---- step 3b: MA kinds, RSI period, mixed-unit maMa, labels -------------------
+const lastOf = (a) => a[a.length - 1];
+const pct = (a, b) => (a / b - 1) * 100;
+const evv = (c, s) => evalCondition(cond(c), s, {}, { withValue: true });
+
+test('3b: priceMa with ma:ema uses the EMA value; missing ma stays SMA', () => {
+  const bumpy = synth(Array.from({ length: 250 }, (_, i) => 100 + i * 0.5 + (i % 5) * 4));
+  const px = lastOf(bumpy.close);
+  const base = { type: 'priceMa', op: 'above', n: 3, unit: 'D', k: 3 };
+  const r = evv({ ...base, ma: 'ema' }, stock('S', bumpy));
+  assert.ok(Math.abs(r.value - pct(px, lastOf(ema(bumpy.close, 3)))) < 1e-9);
+  const old = evv(base, stock('S', bumpy));
+  assert.ok(Math.abs(old.value - pct(px, lastOf(sma(bumpy.close, 3)))) < 1e-9);
+  assert.notEqual(r.value, old.value);
+});
+
+test('3b: wma and vwma kinds are evaluated with their own series', () => {
+  const px = lastOf(uptrend.close);
+  const w = evv({ type: 'priceMaDist', ma: 'wma', n: 5, unit: 'D', min: -100, max: 100 }, stock('S', uptrend));
+  assert.ok(Math.abs(w.value - pct(px, lastOf(wma(uptrend.close, 5)))) < 1e-9);
+  const v = evv({ type: 'maRising', ma: 'vwma', n: 5, lookback: 2, unit: 'D' }, stock('S', uptrend));
+  const vs = vwma(uptrend.close, uptrend.volume, 5);
+  assert.ok(Math.abs(v.value - pct(lastOf(vs), vs[vs.length - 3])) < 1e-9);
+});
+
+test('3b: EMA needs 3n bars before it can judge', () => {
+  const short = synth(Array.from({ length: 20 }, (_, i) => 100 + i));
+  const c = { type: 'priceMa', ma: 'ema', op: 'above', n: 10, unit: 'D', k: 3 };
+  assert.equal(evalCondition(cond(c), stock('S', short)).missing, true);
+  assert.equal(evalCondition(cond({ ...c, ma: 'sma' }), stock('S', short)).missing, false);
+});
+
+test('3b: rsiRange/rsiCrossUp honour period; missing period means 14', () => {
+  const closes = uptrend.close.map((v, i) => v + (i % 7) * 3);
+  const s = synth(closes);
+  const r7 = evv({ type: 'rsiRange', min: 0, max: 100, period: 7 }, stock('S', s));
+  assert.ok(Math.abs(r7.value - lastOf(rsiWilder(closes, 7))) < 1e-9);
+  const r14 = evv({ type: 'rsiRange', min: 0, max: 100 }, stock('S', s));
+  assert.ok(Math.abs(r14.value - lastOf(rsiWilder(closes, 14))) < 1e-9);
+  const x = evv({ type: 'rsiCrossUp', level: 50, k: 3, period: 7 }, stock('S', s));
+  assert.ok(Math.abs(x.value - lastOf(rsiWilder(closes, 7))) < 1e-9);
+  const tiny = synth(closes.slice(0, 10));
+  assert.equal(evalCondition(cond({ type: 'rsiRange', min: 0, max: 100, period: 14 }), stock('S', tiny)).missing, true);
+  assert.equal(evalCondition(cond({ type: 'rsiRange', min: 0, max: 100, period: 7 }), stock('S', tiny)).missing, false);
+});
+
+test('3b: maMa mixes units and kinds, compares in %, supports range', () => {
+  const st = stock('FPT', FPT, 50, { w: FPTW });
+  const c = { type: 'maMa', a: 5, unitA: 'D', b: 3, unitB: 'W', op: 'range', min: -100, max: 100, maA: 'sma', maB: 'ema' };
+  const want = pct(lastOf(sma(FPT.close, 5)), lastOf(ema(FPTW.close, 3)));
+  const r = evv(c, st);
+  assert.equal(r.pass, true);
+  assert.ok(Math.abs(r.value - want) < 1e-9);
+  assert.equal(evv({ ...c, min: want + 1, max: want + 2 }, st).pass, false);
+  assert.equal(evv({ ...c, min: want - 1, max: want + 1 }, st).pass, true);
+  assert.equal(evv({ ...c, op: '>' }, st).pass, want > 0);
+  assert.equal(evv({ ...c, op: '<' }, st).pass, want < 0);
+});
+
+test('3b: maMa with an unloaded or short series is missing, never throws', () => {
+  const c = { type: 'maMa', a: 5, unitA: 'D', b: 3, unitB: 'W', op: 'range', min: -100, max: 100, maA: 'sma', maB: 'sma' };
+  assert.deepEqual(evalCondition(cond(c), stock('FPT', FPT, 50, { w: null })), { pass: false, missing: true });
+  assert.equal(evv(c, stock('FPT', FPT)).missing, true);
+  const shortW = Object.fromEntries(Object.entries(FPTW).map(([k, v]) => [k, v.slice(0, 2)]));
+  assert.equal(evalCondition(cond(c), stock('FPT', FPT, 50, { w: shortW })).missing, true);
+  assert.equal(evalCondition(cond({ ...c, maB: 'ema', b: 3 }), stock('FPT', FPT, 50, { w: FPTW.close.length >= 9 ? Object.fromEntries(Object.entries(FPTW).map(([k, v]) => [k, v.slice(0, 5)])) : FPTW })).missing, true);
+});
+
+test('3b: old maMa (only unit) behaves as before: sma vs sma on one unit', () => {
+  const r = evv({ type: 'maMa', a: 20, op: '>', b: 50, unit: 'D' }, stock('FPT', FPT));
+  assert.ok(Math.abs(r.value - pct(lastOf(sma(FPT.close, 20)), lastOf(sma(FPT.close, 50)))) < 1e-9);
+});
+
+test('3b: buildRow label and maPct follow the MA kind of the row condition', () => {
+  const run = (extra, unit = 'D') => screen({ stocks: [stock('FPT', FPT, 50, { w: FPTW })] },
+    [cond({ type: 'priceMa', op: 'above', n: 20, unit, k: 3, ...extra })], { exchanges: ['HOSE'], minValueBn: 0 });
+  const e = run({ ma: 'ema' }).rows[0];
+  assert.ok(e, 'FPT passes above EMA20');
+  assert.equal(e.maLabel, 'EMA20');
+  assert.ok(Math.abs(e.maPct - pct(lastOf(FPT.close), lastOf(ema(FPT.close, 20)))) < 1e-9);
+  assert.equal(run({}).rows[0].maLabel, 'MA20');
+  assert.equal(run({ ma: 'sma' }).rows[0].maLabel, 'MA20');
+  const dist = screen({ stocks: [stock('FPT', FPT, 50, { w: FPTW })] },
+    [cond({ type: 'priceMaDist', ma: 'wma', n: 20, unit: 'W', min: -100, max: 100 })], { exchanges: ['HOSE'], minValueBn: 0 });
+  assert.equal(dist.rows[0].maLabel, 'WMA20 tuần');
 });
