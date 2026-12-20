@@ -59,6 +59,7 @@ Cách đã chọn là (a). Các cách đã cân nhắc nằm ở mục 5.
   - `ind`: `industry`, tối đa 60 ký tự, hoặc `null`;
   - `indId`: `industryIdLevel2` nếu khớp `/^\d{4}$/`, không thì `null`.
 - **Gọi `overview` lỗi:** lỗi thường (không phải lỗi đăng nhập hay lỗi làm dừng cả lượt quét theo `runQueue`) không được làm hỏng bản ghi của mã đó. Ba trường trên lấy lại từ `prev[t]`, còn chỉ số tài chính vẫn là số mới. Lỗi nghiêm trọng thì xử lý như các lệnh gọi khác.
+- **Gọi `overview` lỗi mà `prev[t]` cũng không có** (mã mới, hoặc lần quét đầu): vẫn ghi bản ghi, với `name`, `ind` và `indId` bằng `null`. Bản ghi vẫn tính là "mới" trong ngưỡng 98% của `fundAt`. Lần quét tuần sau sẽ gọi lại `overview` cho mọi mã nên tự bù (quyết định của Claude). Thiếu tên không đáng để chặn cả số liệu tài chính.
 - **Chi phí:** thêm 1 lệnh gọi cho mỗi mã, tức khoảng 400 lệnh mỗi tuần. Thời gian quét cơ bản tăng khoảng 25%. Lượt bù chủ nhật đã có sẵn nếu thứ Bảy hết giờ.
 - **Không in ra nhật ký:** tên công ty và ngành không được in ra (giữ đúng quy tắc hiện tại).
 - **Lần đầu:** tên và ngành chỉ có sau lần quét `fund` kế tiếp. Chủ dự án có thể chạy tay `mode=fund`. Trước đó giao diện phải chạy bình thường khi không có các trường này (xem 4.3 và 4.5).
@@ -82,15 +83,20 @@ Hiện quy tắc của `base` bị chép ở 3 nơi: `src/ui/persist.js` (`valid
 
 ### 4.3 Lọc theo ngành
 
-**Một hàm phạm vi dùng chung:** `inScope(stock, base)` trong `src/screener/evaluate.js`, cho biết mã có thuộc sàn đã chọn và ngành đã chọn hay không.
+**Một hàm phạm vi dùng chung, trả 3 trạng thái:** `scopeOf(stock, base)` trong `src/screener/evaluate.js` trả về:
+- `'out'`: không thuộc sàn đã chọn, hoặc có `indId` nhưng không thuộc ngành đã chọn;
+- `'unknown'`: thuộc sàn, đang lọc ngành, nhưng mã chưa có `indId`;
+- `'in'`: các trường hợp còn lại.
 
 Thay mọi chỗ đang lọc sàn bằng hàm này:
-- `screen()` (`evaluate.js:225`);
-- phần đếm phạm vi trong `main.js` (dòng 184);
-- `universe` trong `telegram.mjs` (dòng 108);
-- `scanner/backtest.mjs` (dòng 193). Vì backtest dùng base của bộ lọc mặc định, vốn không có ngành, nên kết quả không đổi.
+- **`screen()`** (`evaluate.js:225`): bỏ qua `'out'` (như mã khác sàn hiện nay). `'unknown'` thì đếm vào `missing` rồi bỏ qua, và việc này phải nằm **trước** phần đếm `notLoaded`. Không có ngành thì không khẳng định được mã thuộc ngành đã chọn, nên không được nới rộng kết quả.
+- **Phần đếm phạm vi trong `main.js`** (dòng 184) và **`universe` trong `telegram.mjs`** (dòng 108): đếm mã khác `'out'`, tức `'in'` cộng `'unknown'`. Nhờ vậy số "thiếu dữ liệu" không bao giờ lớn hơn mẫu số (quyết định của Claude, theo câu hỏi của người soát).
+- **`scanner/backtest.mjs`** (dòng 193): chỉ cần biết `'in'`. Backtest dùng base của bộ lọc mặc định, vốn không có ngành, nên kết quả không đổi.
 
-**Đang lọc ngành mà mã chưa có `indId`** (chưa quét cơ bản, hoặc TCBS bỏ trống): mã bị loại và được đếm vào `missing` ("thiếu dữ liệu"). Không có ngành thì không khẳng định được mã thuộc ngành đã chọn, nên không được nới rộng kết quả.
+**Trước khi có dữ liệu ngành** (trước lần quét `fund` đầu tiên):
+- Bộ lọc Telegram có `industries` sẽ ra 0 mã, kèm dòng "Thiếu dữ liệu N/N" sẵn có. Không cần thêm quy tắc riêng: dòng đó đã nói đúng sự thật (quyết định của Claude).
+- Trên trang, ô ngành bị khoá khi chưa có dữ liệu (xem dưới), nên chỉ tạo được bộ lọc như vậy bằng cách nhập file.
+- Sau khi gộp, chủ dự án nên chạy tay `mode=fund` một lần (ghi ở 4.7).
 
 **Giao diện:** nằm trong khung chọn sàn và GTGD, dùng `<details>` cho gọn trên điện thoại.
 ```
@@ -104,6 +110,7 @@ Ngành: Ngân hàng, Công nghệ… (3) ▾   (đóng, đang chọn 3)
 └──────────────────────────────┘
 ```
 - Danh sách ngành lấy từ dữ liệu đã tải (các cặp `indId` và `ind` khác nhau), xếp theo tên tiếng Việt (`localeCompare('vi')`).
+- Số đếm mỗi ngành chỉ tính mã thuộc các sàn đang chọn. Mã chưa có ngành không chọn được. Cuối danh sách có một dòng ghi chú (không có ô tích) "Chưa rõ ngành: n mã", để chủ dự án biết bao nhiêu mã sẽ bị loại khi bật lọc ngành.
 - Tích "Tất cả ngành" thì xoá lựa chọn. Bỏ tích ngành cuối cùng cũng quay về "Tất cả".
 - **Ngành không còn trong dữ liệu:** bộ lọc đã lưu có thể chứa mã ngành không thấy trong dữ liệu. Vẫn hiện nó, đã tích, với tên "Ngành <mã> (không có mã nào)", để chủ dự án bỏ tích được.
 - **Chưa có dữ liệu ngành:** khi không mã nào có `indId`, ô này bị khoá và ghi "Ngành: chưa có dữ liệu (cập nhật sau lần quét cơ bản)".
@@ -238,7 +245,7 @@ Thị trường
 
 **Unit (`npm test`):**
 - `validBase`/`validPreset` với `industries` hợp lệ, lỗi và không có. Bộ lọc cũ vẫn hợp lệ.
-- `inScope` có và không có ngành. Mã thiếu `indId` khi đang lọc ngành thì bị loại và đếm vào `missing`.
+- `scopeOf` trả đủ `'in'`/`'out'`/`'unknown'`. Trong `screen()`, mã `'unknown'` bị loại và đếm vào `missing`. Trong tin Telegram, số thiếu dữ liệu không vượt `universe`.
 - `value` của từng loại điều kiện ở bảng 4.5, khớp với ngưỡng đã lọc.
 - `row.cv` trong `screen()`.
 - `computeFund` với overview đầy đủ, thiếu trường, `null`.
