@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { toSeries } from '../../src/data/parse.js';
 import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
-import { evalCondition, screen } from '../../src/screener/evaluate.js';
+import { evalCondition, screen, inScope } from '../../src/screener/evaluate.js';
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/${n}`, import.meta.url), 'utf8'));
 const FPT = toSeries(fx('candles-FPT-D.json'));
@@ -665,4 +665,28 @@ test('row key: first enabled fund condition, else volume ratio', () => {
   const [b] = screen({ stocks: [stock('FPT', FPT)] }, [], BASE).rows;
   assert.equal(b.key.label, 'KL');
   assert.ok(Number.isFinite(b.key.value) && b.key.value > 0);
+});
+
+test('inScope: exchange and industry, unknown industry kept', () => {
+  const base = { exchanges: ['HOSE'], minValueBn: 0, industries: ['8300'] };
+  assert.equal(inScope({ ex: 'HOSE', f: { indId: '8300' } }, base), true);
+  assert.equal(inScope({ ex: 'HOSE', f: { indId: '9500' } }, base), false);
+  assert.equal(inScope({ ex: 'HOSE', f: { indId: null } }, base), true);
+  assert.equal(inScope({ ex: 'HOSE' }, base), true);
+  assert.equal(inScope({ ex: 'HNX', f: { indId: '8300' } }, base), false);
+  assert.equal(inScope({ ex: 'HOSE', f: { indId: '9500' } }, { exchanges: ['HOSE'], minValueBn: 0 }), true);
+  assert.equal(inScope({ ex: 'HOSE', f: { indId: '9500' } }, { exchanges: ['HOSE'], minValueBn: 0, industries: [] }), true);
+});
+
+test('screen with industries: other industry is out of scope, unknown industry passes and is not missing', () => {
+  const ds = { stocks: [
+    stock('AAA', FPT, 50, { f: { indId: '8300' } }),
+    stock('BBB', FPT, 50, { f: { indId: '9500' } }),
+    stock('CCC', FPT, 50),
+    stock('DDD', null, 50, { f: { indId: '9500' } }),
+  ] };
+  const r = screen(ds, [cond({ type: 'rsiRange', min: 0, max: 100 })], { ...BASE, industries: ['8300'] });
+  assert.deepEqual(tickers(r), ['AAA', 'CCC']);
+  assert.equal(r.missing, 0);
+  assert.equal(r.notLoaded, 0);
 });

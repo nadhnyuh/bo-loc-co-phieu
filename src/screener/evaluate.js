@@ -8,6 +8,16 @@ import {
 import { divYield } from '../shared/fund.js';
 import { barsNeeded, validateCondition, normalizeCondition, unitsNeeded, UNITS_BY_TYPE } from './model.js';
 
+// One scope rule for the screen, the page, Telegram and the backtest: exchange, then industry.
+// Unknown industry (no f, or indId not a string) is kept: in scope, never counted as missing.
+export function inScope(stock, base) {
+  if (!base.exchanges.includes(stock.ex)) return false;
+  const inds = base.industries;
+  if (!inds || inds.length === 0) return true;
+  const id = stock.f?.indId;
+  return typeof id !== 'string' || inds.includes(id);
+}
+
 const MISSING = Object.freeze({ pass: false, missing: true });
 const PASS = Object.freeze({ pass: true, missing: false });
 const FAIL = Object.freeze({ pass: false, missing: false });
@@ -222,7 +232,7 @@ export function screen(dataset, conditions, base) {
   let notLoaded = 0;
 
   for (const stock of dataset.stocks) {
-    if (!base.exchanges.includes(stock.ex)) continue;
+    if (!inScope(stock, base)) continue;
     const d = stock.d;
     if (!d || (units.includes('W') && !stock.w) || (units.includes('M') && !stock.m) || (units.includes('F') && !stock.f)) { notLoaded++; continue; }
     if (blocked) continue;

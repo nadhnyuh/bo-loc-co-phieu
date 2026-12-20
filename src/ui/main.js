@@ -1,6 +1,6 @@
 // Filter page: loads the encrypted package (loader), screens it in the browser and renders. Never calls TCBS.
 import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
-import { screen, evalCondition } from '../screener/evaluate.js';
+import { screen, evalCondition, inScope } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield } from '../shared/fund.js';
 import { listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL } from './presets.js';
@@ -181,12 +181,12 @@ function renderFreshness() {
 // Units (ngày/tuần/tháng) that some in-scope stock still lacks.
 function missingUnitNames() {
   const need = unitsNeeded(state.conditions);
-  const inScope = dataset.stocks.filter((s) => state.base.exchanges.includes(s.ex));
+  const scoped = dataset.stocks.filter((s) => inScope(s, state.base));
   const names = [];
-  if (inScope.some((s) => !s.d)) names.push('ngày');
-  if (need.includes('F') && inScope.some((s) => s.d && !s.f)) names.push('chỉ số cơ bản');
-  if (need.includes('W') && inScope.some((s) => s.d && !s.w)) names.push('tuần');
-  if (need.includes('M') && inScope.some((s) => s.d && !s.m)) names.push('tháng');
+  if (scoped.some((s) => !s.d)) names.push('ngày');
+  if (need.includes('F') && scoped.some((s) => s.d && !s.f)) names.push('chỉ số cơ bản');
+  if (need.includes('W') && scoped.some((s) => s.d && !s.w)) names.push('tuần');
+  if (need.includes('M') && scoped.some((s) => s.d && !s.m)) names.push('tháng');
   return names;
 }
 

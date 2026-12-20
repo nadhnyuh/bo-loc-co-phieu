@@ -2,7 +2,7 @@
 // Public repo + public Action logs: nothing here ever prints the token, chat id, message text,
 // preset conditions or Telegram API responses; failures give a generic ::warning:: only.
 import { PRESETS, TELEGRAM_DEFAULTS, normalizeCondition, validPreset, normBase } from '../src/screener/model.js';
-import { evalCondition } from '../src/screener/evaluate.js';
+import { evalCondition, inScope } from '../src/screener/evaluate.js';
 import { serializeState } from '../src/ui/persist.js';
 import { fmtPrice, fmtPct, fmtDate, fmtNum } from '../src/shared/format.js';
 
@@ -93,7 +93,7 @@ export function formatPresetMessage({ preset, result, dataset, session, pageUrl 
   }
   const lacking = (result.notLoaded || 0) + (result.missing || 0);
   if (lacking > 0) {
-    const universe = dataset.stocks.filter((s) => preset.base.exchanges.includes(s.ex)).length;
+    const universe = dataset.stocks.filter((s) => inScope(s, preset.base)).length;
     lines.push(`⚠️ Thiếu dữ liệu ${lacking}/${universe} mã`);
   }
   lines.push(`Mở bộ lọc: ${pageUrl}`);
