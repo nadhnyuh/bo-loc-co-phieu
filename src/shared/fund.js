@@ -83,7 +83,8 @@ export function overviewFields(ov) {
   return {
     name: clean(o.shortName, 80),
     ind: clean(o.industry, 60),
-    indId: typeof o.industryIdLevel2 === 'string' && /^\d{4}$/.test(o.industryIdLevel2) ? o.industryIdLevel2 : null,
+    // TCBS sends ICB 0500 (Dầu khí) as '500': pad 3-digit codes back to 4.
+    indId: typeof o.industryIdLevel2 === 'string' && /^\d{3,4}$/.test(o.industryIdLevel2) ? o.industryIdLevel2.padStart(4, '0') : null,
   };
 }
 
