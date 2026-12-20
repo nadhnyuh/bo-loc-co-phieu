@@ -374,3 +374,9 @@ test('3b unitsNeeded, newCondition, maLabel, maLines', () => {
   const c = M.withDefaults({ type: 'maMa', a: 20, b: 10, op: '>', unit: 'D', unitB: 'W', maA: 'ema' });
   assert.deepEqual(M.maLines(c), [{ ma: 'ema', n: 20, unit: 'D' }, { ma: 'sma', n: 10, unit: 'W' }]);
 });
+
+test('rsN goes through the generic too-many-bars check', () => {
+  assert.equal(validateCondition(cc({ type: 'rsN', n: 249, min: 80 })), null);
+  assert.match(validateCondition(cc({ type: 'rsN', n: 250, min: 80 })), /Cần 251 nến, tối đa 250/);
+  assert.ok(validateCondition(cc({ type: 'rsN', n: 300, min: 80 })));
+});

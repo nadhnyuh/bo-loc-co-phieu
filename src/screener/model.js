@@ -161,8 +161,9 @@ export function validateCondition(raw) {
       err = unit() || ints('n') || range();
       break;
     case 'rsN':
-      if (!isInt1(c.n)) return 'Nhập số nguyên ≥ 1';
-      return isNum(c.min) && c.min >= 1 && c.min <= 99 ? null : 'Hạng RS phải từ 1 đến 99';
+      err = (isInt1(c.n) ? null : 'Nhập số nguyên ≥ 1')
+        || (isNum(c.min) && c.min >= 1 && c.min <= 99 ? null : 'Hạng RS phải từ 1 đến 99');
+      break;
     case 'base':
       err = unit() || (isInt1(c.n) && c.n >= 2 ? null : 'Nhập số nguyên ≥ 2')
         || (isNum(c.maxPct) && c.maxPct > 0 ? null : 'Biên độ nền phải > 0');

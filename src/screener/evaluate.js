@@ -5,6 +5,7 @@ import {
   highest, lowest, avgTradedValue, avgVolumeBefore,
   brokeHigh, brokeLow, allTimePrior,
 } from '../indicators/indicators.js';
+import { rankReturns } from './rank.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { barsNeeded, validateCondition, withDefaults, unitsNeeded, UNITS_BY_TYPE, maNeed, maLabel, maLines } from './model.js';
 
@@ -163,6 +164,12 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   if (c.type === 'rs') {
     return fin(stock.avgrs) ? res(stock.avgrs >= c.min, wv, stock.avgrs) : miss(wv);
   }
+  if (c.type === 'rsN') {
+    // A stock's own rsn (backtest, precomputed per day) wins, even when null; else the screen's ranking.
+    const own = stock.rsn && Object.hasOwn(stock.rsn, c.n);
+    const v = own ? stock.rsn[c.n] : ctx.rsn?.get(c.n)?.get(stock.t);
+    return fin(v) ? res(v >= c.min, wv, v) : miss(wv);
+  }
   if (c.type === 'fund') {
     let v;
     if (c.metric === 'capBn') v = fin(stock.mc) ? stock.mc / 1e9 : null;
@@ -268,6 +275,14 @@ export function screen(dataset, conditions, base) {
   const maCond = maCondOf(active);
   const minVal = okMin ? base.minValueBn * 1e9 : 0;
   const ctx = { market: dataset.market, session: dataset.session?.date ?? dataset.session };
+  // One ranking per distinct n, unless every stock already carries its own rsn[n].
+  ctx.rsn = new Map();
+  for (const c of active) {
+    if (c.type !== 'rsN') continue;
+    const n = withDefaults(c).n;
+    if (ctx.rsn.has(n)) continue;
+    if (dataset.stocks.some((s) => !(s.rsn && Object.hasOwn(s.rsn, n)))) ctx.rsn.set(n, rankReturns(dataset.stocks, n));
+  }
   const rows = [];
   let missing = 0;
   let notLoaded = 0;

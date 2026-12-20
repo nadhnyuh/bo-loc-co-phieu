@@ -962,3 +962,29 @@ test('3b: buildRow label and maPct follow the MA kind of the row condition', () 
     [cond({ type: 'priceMaDist', ma: 'wma', n: 20, unit: 'W', min: -100, max: 100 })], { exchanges: ['HOSE'], minValueBn: 0 });
   assert.equal(dist.rows[0].maLabel, 'WMA20 tuần');
 });
+
+// ---- rsN: cross-sectional rank ----------------------------------------
+const rsnSeries = (r) => synth([...Array(24).fill(100), 100 * (1 + r)]);
+const rsnSet = () => [stock('A', rsnSeries(-0.1)), stock('B', rsnSeries(0)), stock('C', rsnSeries(0.1))];
+
+test('rsN screen: only the strongest passes, cv is its rank', () => {
+  const r = screen({ stocks: rsnSet() }, [cond({ type: 'rsN', n: 5, min: 60 })], BASE);
+  assert.deepEqual(tickers(r), ['C']);
+  assert.equal(r.rows[0].cv.x, 99);
+});
+
+test('rsN: stock.rsn own field is used, no re-ranking', () => {
+  const s = stock('A', rsnSeries(-0.1), 50, { rsn: { 5: 70 } });
+  const r = evalCondition(cond({ type: 'rsN', n: 5, min: 60 }), s, {}, { withValue: true });
+  assert.deepEqual([r.pass, r.missing, r.value], [true, false, 70]);
+});
+
+test('rsN: stock.rsn null is missing', () => {
+  const s = stock('A', rsnSeries(0.1), 50, { rsn: { 5: null } });
+  const r = evalCondition(cond({ type: 'rsN', n: 5, min: 60 }), s, { rsn: new Map([[5, new Map([['A', 99]])]]) });
+  assert.equal(r.missing, true);
+});
+
+test('rsN: no rank available is missing', () => {
+  assert.equal(evalCondition(cond({ type: 'rsN', n: 5, min: 60 }), stock('A', rsnSeries(0.1))).missing, true);
+});
