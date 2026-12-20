@@ -72,7 +72,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 1. Task 20b + Node 24 — xong, chờ lượt `mode=daily`.
 2. (Đã gộp vào main (e955119)) Sửa backtest: nhãn phí (code tính 0,5% **mỗi chiều**, giao diện ghi "khứ hồi"), cắt lịch sử còn 3 năm lịch (hiện mã ít giao dịch kéo về tận 2010), ghi chú "chưa tính RS". Đã làm: nhãn phí ghi "0,5% mỗi chiều, khứ hồi khoảng 1%" (giữ mức phí, không đổi số); chỉ xét tín hiệu trong 3 năm lịch gần nhất (nến cũ hơn chỉ dùng để khởi động chỉ báo; nhóm đối chứng cắt cùng mốc); ghi chú RS nói rõ backtest lỏng hơn bộ lọc thật. Việc đổi tab "Hiệu quả" chuyển sang thiết kế bước 3 (gắn với nút "Thử bộ lọc đang chọn").
 3. Chia thành bốn bước nhỏ:
-   - 3a. Giao diện: tên công ty, ngành (getTickerOverview hằng tuần), lọc theo ngành, cột giá trị điều kiện, sửa bộ lọc đã lưu (chưa lưu / Cập nhật / Lưu mới / Hoàn tác), ô "Thêm điều kiện" chia nhóm Kỹ thuật / Cơ bản / Thị trường. **Xong trên nhánh `ui-3a`, chờ duyệt gộp.**
+   - 3a. Giao diện: tên công ty, ngành (getTickerOverview hằng tuần), lọc theo ngành, cột giá trị điều kiện, sửa bộ lọc đã lưu (chưa lưu / Cập nhật / Lưu mới / Hoàn tác), ô "Thêm điều kiện" chia nhóm Kỹ thuật / Cơ bản / Thị trường. **Xong, đã gộp vào `main`.** Cần chạy mode=daily (kiểm Node 24) và mode=fund (điền tên, ngành), rồi xem tỷ lệ mã có ngành và cột Ngành trên điện thoại.
    - 3b. Điều kiện mới: khoảng cách MA n – MA m (trộn ngày/tuần/tháng), chu kỳ RSI n và RS n, nền tích luỹ (biên độ n tuần ≤ x%), % mua chủ động trong ngày (`bp` của getMarketVolatility, định nghĩa chưa kiểm).
    - 3c. Nút "Thử bộ lọc đang chọn": chạy backtest ngay trên trình duyệt từ `hist.bin` (chỉ điều kiện kỹ thuật ngày; luôn kèm nhóm đối chứng).
    - 3d. Đồng bộ danh sách bộ lọc bằng Gist (PAT chỉ quyền Gist).
