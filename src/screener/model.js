@@ -278,6 +278,39 @@ export const TELEGRAM_DEFAULTS = ['breakoutT', 'quality'];
 
 export const DEFAULT_BASE = { exchanges: ['HOSE', 'HNX', 'UPCOM'], minValueBn: 1 };
 
+// Base (scope) and preset rules shared by the page, saved filter sets and the Telegram scanner.
+export const EXCHANGES = ['HOSE', 'HNX', 'UPCOM'];
+export const MAX_INDUSTRIES = 30;
+const isObj = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+
+// undefined = no industry filter. Otherwise a list of unique ICB level-2 codes (4 digits).
+export const validIndustries = (x) => x === undefined
+  || (Array.isArray(x) && x.length <= MAX_INDUSTRIES && x.every((v) => typeof v === 'string' && /^\d{4}$/.test(v)) && new Set(x).size === x.length);
+
+export function validBase(b, { requireExchange = false } = {}) {
+  return Boolean(b) && typeof b === 'object' && Array.isArray(b.exchanges) && b.exchanges.every((e) => EXCHANGES.includes(e))
+    && (!requireExchange || b.exchanges.length > 0)
+    && typeof b.minValueBn === 'number' && Number.isFinite(b.minValueBn) && b.minValueBn >= 0
+    && validIndustries(b.industries);
+}
+
+// Same rules for saved sets and config/telegram.json, so what the page exports the scanner accepts.
+export function validPreset(p) {
+  if (!isObj(p) || typeof p.name !== 'string' || !p.name.trim()) return false;
+  if (!validBase(p.base, { requireExchange: true })) return false;
+  if (!Array.isArray(p.conditions) || p.conditions.length === 0) return false;
+  // An all-off list would match every stock: treat it as a broken config rather than widen the result.
+  if (!p.conditions.some((c) => isObj(c) && c.on === true)) return false;
+  return p.conditions.every((c) => isObj(c) && typeof c.id === 'string' && typeof c.on === 'boolean' && validateCondition(c) === null);
+}
+
+// Fresh object from a validBase input: exchanges in EXCHANGES order, industries sorted, empty list dropped.
+export function normBase(b) {
+  const out = { exchanges: EXCHANGES.filter((e) => b.exchanges.includes(e)), minValueBn: b.minValueBn };
+  if (Array.isArray(b.industries) && b.industries.length) out.industries = [...b.industries].sort();
+  return out;
+}
+
 // Extra units to fetch ('W','M','F'), only for enabled, valid conditions.
 export function unitsNeeded(conds) {
   const out = new Set();
@@ -318,7 +351,12 @@ function freshId() {
   return `c-${Date.now().toString(36)}-${counter}`;
 }
 
-export function newCondition(type) {
+export function newCondition(type, overrides = {}) {
   if (!Object.hasOwn(DEFAULTS, type)) throw new Error(`Loại điều kiện không hợp lệ: ${type}`);
-  return { id: freshId(), on: true, type, ...DEFAULTS[type]() };
+  const c = { id: freshId(), on: true, type, ...DEFAULTS[type]() };
+  if (type === 'fund' && overrides && overrides.metric !== undefined) {
+    if (!FUND_METRICS.includes(overrides.metric)) throw new Error(`Chỉ số không hợp lệ: ${overrides.metric}`);
+    Object.assign(c, { metric: overrides.metric }, fundDefaults(overrides.metric));
+  }
+  return c;
 }

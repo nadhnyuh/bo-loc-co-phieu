@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isBank, computeFund, parseDivDate, divYield } from '../../src/shared/fund.js';
+import { isBank, computeFund, overviewFields, parseDivDate, divYield } from '../../src/shared/fund.js';
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/fund/${n}.json`, import.meta.url), 'utf8'));
 const NOW = 1_800_000_000_000;
@@ -116,4 +116,22 @@ test('parseDivDate: nam 2 chu so la 20yy', () => {
   assert.equal(parseDivDate('15/06/2026'), '2026-06-15');
   assert.equal(parseDivDate('xx'), null);
   assert.equal(parseDivDate(null), null);
+});
+
+test('overviewFields: trims and caps, rejects bad industry ids', () => {
+  assert.deepEqual(overviewFields({ shortName: '  FPT Corp ', industry: 'Công nghệ Thông tin', industryIdLevel2: '9500' }),
+    { name: 'FPT Corp', ind: 'Công nghệ Thông tin', indId: '9500' });
+  assert.equal(overviewFields({ shortName: 'x'.repeat(90) }).name.length, 80);
+  assert.equal(overviewFields({ industry: 'y'.repeat(70) }).ind.length, 60);
+  for (const bad of ['950', '95000', 9500, 'abcd', '', null]) assert.equal(overviewFields({ industryIdLevel2: bad }).indId, null);
+  assert.deepEqual(overviewFields({ shortName: '   ', industry: 42 }), { name: null, ind: null, indId: null });
+  assert.deepEqual(overviewFields(null), { name: null, ind: null, indId: null });
+});
+test('computeFund carries name/ind/indId from ov, nulls without ov', () => {
+  const inputs = { ratio: fx('ratio-nonbank'), fin: fx('fin-nonbank'), cash: fx('cash'), div: fx('div') };
+  const r = computeFund({ ...inputs, ov: { shortName: 'FPT Corp', industry: 'Công nghệ Thông tin', industryIdLevel2: '9500' } }, NOW);
+  assert.deepEqual([r.name, r.ind, r.indId], ['FPT Corp', 'Công nghệ Thông tin', '9500']);
+  const n = computeFund({ ...inputs }, NOW);
+  assert.deepEqual([n.name, n.ind, n.indId], [null, null, null]);
+  assert.equal(n.pe, r.pe);
 });

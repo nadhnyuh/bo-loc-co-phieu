@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL, validPreset,
+  listPresets, savePreset, updatePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL, validPreset,
 } from '../../src/ui/presets.js';
 import { PRESETS, DEFAULT_BASE, validateCondition } from '../../src/screener/model.js';
 import { parseState } from '../../src/ui/persist.js';
@@ -152,4 +152,55 @@ test('validPreset: what the scanner would skip is flagged', () => {
   const ok = { name: 'A', base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: structuredClone(PRESETS[0].conditions) };
   assert.equal(validPreset(ok), true);
   assert.equal(validPreset({ ...ok, conditions: ok.conditions.map((c) => ({ ...c, on: false })) }), false);
+});
+
+test('industries survive savePreset -> telegramConfig', () => {
+  const s = memStore();
+  const st = stateOf();
+  st.base.industries = ['8300', '9500'];
+  const id = savePreset(s, 'Co nganh', st);
+  const mine = listPresets(s).find((p) => p.id === id);
+  assert.deepEqual(mine.base.industries, ['8300', '9500']);
+  const cfg = JSON.parse(telegramConfig([mine]));
+  assert.deepEqual(cfg.presets[0].base.industries, ['8300', '9500']);
+});
+
+test('updatePreset overwrites base and conditions, keeps id and name', () => {
+  const store = memStore();
+  const id = savePreset(store, 'MA50 của tui', stateOf());
+  updatePreset(store, id, { ...stateOf(1), base: { exchanges: ['HNX'], minValueBn: 3, industries: ['8300'] } });
+  const p = listPresets(store).find((x) => x.id === id);
+  assert.equal(p.name, 'MA50 của tui');
+  assert.deepEqual(p.base, { exchanges: ['HNX'], minValueBn: 3, industries: ['8300'] });
+  assert.deepEqual(p.conditions, PRESETS[1].conditions);
+});
+
+test('savePreset/updatePreset store the normalised base (sorted industries, empty dropped)', () => {
+  const store = memStore();
+  const id = savePreset(store, 'A', { ...stateOf(), base: { exchanges: ['HOSE'], minValueBn: 2, industries: [] } });
+  assert.deepEqual(listPresets(store).find((x) => x.id === id).base, { exchanges: ['HOSE'], minValueBn: 2 });
+  updatePreset(store, id, { ...stateOf(), base: { exchanges: ['HOSE'], minValueBn: 2, industries: ['8300', '1000'] } });
+  assert.deepEqual(listPresets(store).find((x) => x.id === id).base.industries, ['1000', '8300']);
+});
+
+test('updatePreset refuses built-in, unknown id and invalid state', () => {
+  const store = memStore();
+  const id = savePreset(store, 'X', stateOf());
+  assert.throws(() => updatePreset(store, PRESETS[0].id, stateOf()), { code: 'builtin' });
+  assert.throws(() => updatePreset(store, 'u999', stateOf()), { code: 'notfound' });
+  assert.throws(() => updatePreset(store, id, { ...stateOf(), base: { exchanges: [], minValueBn: 0 } }), { code: 'invalid' });
+  assert.throws(() => updatePreset(store, id, stateOf(0, NaN)), { code: 'invalid' });
+  assert.deepEqual(listPresets(store).find((x) => x.id === id).base, { exchanges: ['HOSE'], minValueBn: 2 }); // untouched
+});
+
+test('stored preset without base.exchanges: export and telegramConfig do not throw and omit it', () => {
+  const s = memStore();
+  const id = savePreset(s, 'Tốt', stateOf());
+  const raw = JSON.parse(s.getItem('bo-loc:presets:v1'));
+  raw.presets.push({ id: 'u9', name: 'Hỏng', base: { minValueBn: 1 }, conditions: structuredClone(PRESETS[0].conditions) });
+  s.setItem('bo-loc:presets:v1', JSON.stringify(raw));
+  assert.deepEqual(JSON.parse(exportPresets(s)).presets.map((p) => p.name), ['Tốt']);
+  assert.deepEqual(listPresets(s).filter((p) => !p.builtIn).map((p) => p.id), [id]);
+  const text = telegramConfig([{ name: 'Hỏng', base: { minValueBn: 1 }, conditions: [] }, { name: 'Tốt', base: stateOf().base, conditions: stateOf().conditions }]);
+  assert.deepEqual(JSON.parse(text).presets.map((p) => p.name), ['Tốt']);
 });

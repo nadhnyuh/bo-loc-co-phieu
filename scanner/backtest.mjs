@@ -1,7 +1,7 @@
 // Backtest hai bo Breakout tren hist.bin (spec 6.8, 12.2). Ham thuan: khong mang, khong fs, khong Date.now.
 // Tin hieu: chay chinh screen() tren chuoi cat toi phien t (chi them mot cong loc re, chac chan chi loai bo).
 // Lenh: simulateTrade() theo quy tac 12.2.
-import { screen } from '../src/screener/evaluate.js';
+import { screen, inScope } from '../src/screener/evaluate.js';
 import { barsNeeded, normalizeCondition, validateCondition } from '../src/screener/model.js';
 import { sma } from '../src/indicators/indicators.js';
 
@@ -190,7 +190,7 @@ function gateConds(conds) {
 export function scanSignals(stock, marketAt, preset, minT = 0, fromDate = null) {
   const base = preset.base;
   const res = { signals: [], noRsBars: 0 };
-  if (!stock.d || !base.exchanges.includes(stock.ex)) return res;
+  if (!stock.d || !inScope(stock, base)) return res;
   const d = stock.d;
   const n = d.close.length;
   const hasRs = preset.conditions.some((c) => c.on && c.type === 'rs');

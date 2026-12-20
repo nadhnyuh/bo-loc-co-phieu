@@ -1,15 +1,16 @@
 // Filter page: loads the encrypted package (loader), screens it in the browser and renders. Never calls TCBS.
-import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
-import { screen, evalCondition } from '../screener/evaluate.js';
+import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
+import { screen, evalCondition, inScope } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield } from '../shared/fund.js';
-import { listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL } from './presets.js';
+import { listPresets, savePreset, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
 import { renderStats } from './stats-view.js';
 import { createLoader, resolveDataBase } from './loader.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
-import { EXCHANGES, parseState, serializeState } from './persist.js';
+import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './persist.js';
 import {
-  h, parseNum, TYPE_LABELS, condRow, setRowError, describeCondition, renderTable, renderDetail, renderMarket,
+  h, parseNum, TYPE_LABELS, condRow, setRowError, renderTable, renderDetail, renderMarket,
+  condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
 } from './view.js';
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
@@ -19,7 +20,7 @@ const DEBOUNCE_MS = 150;
 const $ = (id) => document.getElementById(id);
 
 // ---------- state ----------
-const state = { base: structuredClone(DEFAULT_BASE), conditions: structuredClone(PRESETS[0].conditions) };
+const state = { base: structuredClone(DEFAULT_BASE), conditions: structuredClone(PRESETS[0].conditions), open: null };
 const loader = createLoader({ base: resolveDataBase(location) });
 let dataset = null;
 let manifest = null;
@@ -36,7 +37,12 @@ const memory = new Map();
 const safeStore = store ?? { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, String(v)); } };
 
 function loadState() {
-  try { Object.assign(state, parseState(JSON.parse(localStorage.getItem(STORE_KEY)))); } catch { Object.assign(state, parseState(null)); }
+  let parsed;
+  try { parsed = parseState(JSON.parse(localStorage.getItem(STORE_KEY))); } catch { parsed = parseState(null); }
+  const { open, ...rest } = parsed;
+  Object.assign(state, rest);
+  // An open filter that no longer exists (deleted in another tab) counts as none.
+  state.open = resolveOpen(open ?? null, listPresets(safeStore));
 }
 function saveState() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(serializeState(state))); } catch { /* private mode */ }
@@ -140,6 +146,7 @@ async function forget() {
 const needsLoad = () => Boolean(dataset) && baseValid() && needWM() && !haveWM && !wmUnavailable;
 function afterEdit() {
   saveState();
+  renderOpenBar();
   if (needsLoad()) doLoad(); else render();
 }
 let timer = null; // condition inputs
@@ -158,7 +165,7 @@ function sorted(rows) {
   const { key, dir } = sort;
   const m = dir === 'asc' ? 1 : -1;
   return [...rows].sort((a, b) => {
-    const x = a[key]; const y = b[key];
+    const x = sortValue(a, key); const y = sortValue(b, key);
     const xn = x == null; const yn = y == null;
     if (xn || yn) return xn === yn ? 0 : xn ? 1 : -1; // empty values last either way
     return (typeof x === 'string' ? x.localeCompare(y) : x - y) * m;
@@ -181,12 +188,12 @@ function renderFreshness() {
 // Units (ngày/tuần/tháng) that some in-scope stock still lacks.
 function missingUnitNames() {
   const need = unitsNeeded(state.conditions);
-  const inScope = dataset.stocks.filter((s) => state.base.exchanges.includes(s.ex));
+  const scoped = dataset.stocks.filter((s) => inScope(s, state.base));
   const names = [];
-  if (inScope.some((s) => !s.d)) names.push('ngày');
-  if (need.includes('F') && inScope.some((s) => s.d && !s.f)) names.push('chỉ số cơ bản');
-  if (need.includes('W') && inScope.some((s) => s.d && !s.w)) names.push('tuần');
-  if (need.includes('M') && inScope.some((s) => s.d && !s.m)) names.push('tháng');
+  if (scoped.some((s) => !s.d)) names.push('ngày');
+  if (need.includes('F') && scoped.some((s) => s.d && !s.f)) names.push('chỉ số cơ bản');
+  if (need.includes('W') && scoped.some((s) => s.d && !s.w)) names.push('tuần');
+  if (need.includes('M') && scoped.some((s) => s.d && !s.m)) names.push('tháng');
   return names;
 }
 
@@ -214,6 +221,7 @@ function render() {
   $('min-value').classList.toggle('bad', Boolean(baseMsg));
   $('invalid-msg').hidden = invalid.length === 0 && !baseMsg;
 
+  renderIndustryPicker();
   renderFreshness();
   let res = null;
   if (dataset) {
@@ -225,12 +233,43 @@ function render() {
     $('count').textContent = '';
   }
   const maLabel = lastRows[0]?.maLabel || 'MA50';
+  const condCols = condColumns(state.conditions);
+  sort = resolveSort(sort, condCols);
   renderTable($('tbl'), sorted(lastRows), sort, maLabel, (k) => {
-    sort = { key: k, dir: sort.key === k ? (sort.dir === 'asc' ? 'desc' : 'asc') : (k === 't' || k === 'ex' ? 'asc' : 'desc') };
+    sort = { key: k, dir: sort.key === k ? (sort.dir === 'asc' ? 'desc' : 'asc') : (k === 't' || k === 'ex' || k === 'ind' ? 'asc' : 'desc') };
     render();
-  }, pick, { fund: showFund() });
+  }, pick, condCols);
   renderNotes(res);
   renderSelected();
+}
+
+// ---------- industry picker ----------
+function setIndustries(ids) {
+  const next = normBase({ ...state.base, industries: ids });
+  if (next.industries) state.base.industries = next.industries; else delete state.base.industries;
+  afterEdit();
+}
+function renderIndustryPicker() {
+  const opts = industryOptions(dataset ? dataset.stocks : [], state.base);
+  const list = $('ind-list');
+  const det = $('ind-pick');
+  $('ind-sum').textContent = industrySummary(opts, state.base);
+  list.inert = !opts.hasData;
+  if (!opts.hasData) { det.open = false; list.replaceChildren(); return; }
+  const focusId = document.activeElement?.dataset?.ind ?? (document.activeElement?.id === 'ind-all' ? 'all' : null);
+  const chosen = opts.items.filter((i) => i.checked).map((i) => i.id);
+  const kids = [h('label', { class: 'chk' },
+    h('input', { type: 'checkbox', id: 'ind-all', checked: chosen.length === 0, onchange: () => setIndustries([]) }), 'Tất cả ngành')];
+  for (const it of opts.items) {
+    kids.push(h('label', { class: 'chk' },
+      h('input', {
+        type: 'checkbox', 'data-ind': it.id, checked: it.checked,
+        onchange: (e) => setIndustries(e.target.checked ? [...chosen, it.id] : chosen.filter((x) => x !== it.id)),
+      }), it.gone ? it.name : `${it.name} (${it.count})`));
+  }
+  if (opts.unknown > 0) kids.push(h('p', { class: 'hint' }, `Chưa rõ ngành: ${opts.unknown} mã (luôn được giữ khi lọc ngành)`));
+  list.replaceChildren(...kids);
+  if (focusId) (focusId === 'all' ? $('ind-all') : list.querySelector(`[data-ind="${focusId}"]`))?.focus();
 }
 
 // ---------- detail ----------
@@ -253,14 +292,14 @@ function renderSelected() {
   for (const n of [20, 50, 150, 200]) ma[n] = last(sma(d.close, n));
   const ctx = { market: dataset.market, session: dataset.session?.date };
   const checks = state.conditions.filter((c) => c.on && !validateCondition(c)).map((c) => {
-    const r = evalCondition(c, stock, ctx);
-    return { text: describeCondition(c), state: r.missing ? 'miss' : r.pass ? 'pass' : 'fail' };
+    const r = evalCondition(c, stock, ctx, { withValue: true });
+    return { text: checkText(c, r.value), state: r.missing ? 'miss' : r.pass ? 'pass' : 'fail' };
   });
   const fund = showFund() && stock.f
     ? { f: { ...stock.f, divYield: divYield(stock.f.div, last(d.close), ctx.session) }, mc: stock.mc } : null;
   renderDetail(el, {
     ...(fund ? { fund } : {}),
-    t: stock.t, ex: stock.ex, close: last(d.close), ma, rsi: last(rsiWilder(d.close, 14)),
+    t: stock.t, ex: stock.ex, name: stock.f?.name ?? null, ind: stock.f?.ind ?? null, close: last(d.close), ma, rsi: last(rsiWilder(d.close, 14)),
     hi52: highest(d.high, bars), lo52: lowest(d.low, bars), bars, checks,
     ...(stock.m && stock.m.high.length > 0
       ? { allHi: highest(stock.m.high, stock.m.high.length), allLo: lowest(stock.m.low, stock.m.low.length) } : {}),
@@ -286,12 +325,15 @@ function buildStaticUi() {
   for (const p of PRESETS) {
     $('presets').append(h('button', {
       class: 'btn preset', type: 'button',
-      onclick: () => applyPreset(p), // conditions and the preset's own base (exchanges, GTGD)
+      onclick: () => openPreset({ ...p, builtIn: true }), // conditions and the preset's own base (exchanges, GTGD)
     }, p.name));
   }
-  for (const [type, label] of Object.entries(TYPE_LABELS)) $('add-type').append(h('option', { value: type }, label));
+  for (const g of addTypeGroups()) {
+    $('add-type').append(h('optgroup', { label: g.label }, ...g.items.map(([v, t]) => h('option', { value: v }, t))));
+  }
   $('btn-add').addEventListener('click', () => {
-    state.conditions.push(newCondition($('add-type').value));
+    const { type, overrides } = parseAddValue($('add-type').value);
+    state.conditions.push(newCondition(type, overrides));
     renderConds(); afterEdit();
   });
   document.querySelectorAll('[data-ex]').forEach((cb) => {
@@ -303,7 +345,7 @@ function buildStaticUi() {
   });
   const mv = $('min-value');
   mv.value = String(state.base.minValueBn).replace('.', ',');
-  mv.addEventListener('input', () => { state.base.minValueBn = parseNum(mv.value); clearTimeout(minValueTimer); minValueTimer = setTimeout(() => { saveState(); render(); }, DEBOUNCE_MS); });
+  mv.addEventListener('input', () => { state.base.minValueBn = parseNum(mv.value); clearTimeout(minValueTimer); minValueTimer = setTimeout(() => { saveState(); renderOpenBar(); render(); }, DEBOUNCE_MS); });
   mv.addEventListener('change', () => { state.base.minValueBn = parseNum(mv.value); clearTimeout(minValueTimer); afterEdit(); });
   $('btn-reload').addEventListener('click', async () => {
     if (!(await loader.hasKey())) { showLock(); return; }
@@ -325,9 +367,71 @@ function buildStaticUi() {
 
 // ---------- saved filters, export/import, Telegram ----------
 function presetMsg(text) { const m = $('preset-msg'); m.textContent = text ?? ''; m.hidden = !text; }
-function applyPreset(p) {
+// Opens a saved or built-in filter: its base and conditions become the page state and its snapshot the clean reference.
+function openPreset(p) {
   state.base = structuredClone(p.base);
   state.conditions = structuredClone(p.conditions);
+  state.open = { id: p.id, builtIn: p.builtIn, snapshot: structuredClone({ base: state.base, conditions: state.conditions }) };
+  syncBaseInputs();
+  renderConds();
+  afterEdit();
+}
+function setOpenClean(id, builtIn) {
+  state.open = { id, builtIn, snapshot: structuredClone({ base: state.base, conditions: state.conditions }) };
+  saveState();
+  renderOpenBar();
+}
+// Why the current state cannot be saved, or null.
+function saveProblem() {
+  const s = serializeState(state);
+  return validPreset({ name: 'x', base: s.base ?? state.base, conditions: s.conditions })
+    ? null : INVALID_MSG;
+}
+function renderOpenBar() {
+  const bar = $('open-bar');
+  const cur = state.open ? listPresets(safeStore).find((p) => p.id === state.open.id) : null;
+  if (state.open && !cur) { state.open = null; saveState(); }
+  $('btn-save').hidden = Boolean(state.open);
+  bar.hidden = !state.open;
+  if (!state.open) { bar.replaceChildren(); return; }
+  const dirty = isDirty(state);
+  const kids = [h('span', { class: 'open-name' }, `Bộ lọc: ${cur.name}${state.open.builtIn ? ' (có sẵn)' : ''}${dirty ? ' • chưa lưu' : ''}`)];
+  if (dirty) {
+    const problem = saveProblem();
+    if (!state.open.builtIn) {
+      kids.push(h('button', {
+        class: 'btn', type: 'button', id: 'btn-update', ...(problem ? { disabled: true, title: problem } : {}),
+        onclick: () => {
+          if (!window.confirm(`Ghi đè bộ lọc «${cur.name}»?`)) return;
+          try { updatePreset(safeStore, cur.id, state); presetMsg(null); } catch (e) { presetMsg(e.message); return; }
+          setOpenClean(cur.id, false);
+          refreshPresetUi();
+        },
+      }, 'Cập nhật bộ lọc này'));
+    }
+    kids.push(h('button', {
+      class: 'btn', type: 'button', id: 'btn-save-new', ...(problem ? { disabled: true, title: problem } : {}),
+      onclick: () => saveAsNew(cur.name),
+    }, 'Lưu thành bộ lọc mới'));
+    kids.push(h('button', { class: 'btn', type: 'button', id: 'btn-revert', onclick: revert }, 'Hoàn tác'));
+    if (problem) kids.push(h('span', { class: 'hint' }, problem));
+  }
+  bar.replaceChildren(...kids);
+}
+function saveAsNew(defaultName) {
+  const name = window.prompt('Tên bộ lọc muốn lưu', defaultName);
+  if (name === null) return;
+  try {
+    const id = savePreset(safeStore, name, state);
+    presetMsg(`Đã lưu bộ lọc "${name.trim()}".`);
+    setOpenClean(id, false);
+  } catch (e) { presetMsg(e.message); }
+  refreshPresetUi();
+}
+function revert() {
+  const sn = structuredClone(state.open.snapshot);
+  state.base = sn.base;
+  state.conditions = sn.conditions;
   syncBaseInputs();
   renderConds();
   afterEdit();
@@ -339,7 +443,7 @@ function syncBaseInputs() {
 function renderUserPresets() {
   const mine = listPresets(safeStore).filter((p) => !p.builtIn);
   $('userpresets').replaceChildren(...mine.map((p) => h('div', { class: 'userpreset' },
-    h('button', { class: 'btn preset', type: 'button', onclick: () => applyPreset(p) }, p.name),
+    h('button', { class: 'btn preset', type: 'button', onclick: () => openPreset(p) }, p.name),
     h('button', { class: 'btn', type: 'button', 'aria-label': `Đổi tên ${p.name}`, onclick: () => {
       const name = window.prompt('Tên mới cho bộ lọc', p.name);
       if (name === null) return;
@@ -348,7 +452,7 @@ function renderUserPresets() {
     } }, 'Đổi tên'),
     h('button', { class: 'btn', type: 'button', 'aria-label': `Xoá ${p.name}`, onclick: () => {
       if (!window.confirm(`Xoá bộ lọc "${p.name}"?`)) return;
-      try { deletePreset(safeStore, p.id); presetMsg(null); } catch (e) { presetMsg(e.message); }
+      try { deletePreset(safeStore, p.id); presetMsg(null); if (state.open?.id === p.id) { state.open = null; saveState(); } } catch (e) { presetMsg(e.message); }
       refreshPresetUi();
     } }, 'Xoá'))));
 }
@@ -367,14 +471,11 @@ function updateTelegramText() {
   const ids = new Set([...$('tg-list').querySelectorAll('input:checked')].map((i) => i.value));
   $('tg-text').value = telegramConfig(listPresets(safeStore).filter((p) => ids.has(p.id)));
 }
-function refreshPresetUi() { renderUserPresets(); if (!$('tg-panel').hidden) renderTelegramPanel(); }
+function refreshPresetUi() { renderUserPresets(); renderOpenBar(); if (!$('tg-panel').hidden) renderTelegramPanel(); }
 
 function buildPresetTools() {
   $('btn-save').addEventListener('click', () => {
-    const name = window.prompt('Tên bộ lọc muốn lưu');
-    if (name === null) return;
-    try { savePreset(safeStore, name, state); presetMsg(`Đã lưu bộ lọc "${name.trim()}".`); } catch (e) { presetMsg(e.message); }
-    refreshPresetUi();
+    saveAsNew('');
   });
   $('btn-export').addEventListener('click', () => {
     const text = exportPresets(safeStore);
@@ -433,6 +534,7 @@ async function openTab(name) {
 async function main() {
   loadState();
   buildStaticUi();
+  renderOpenBar();
   renderConds();
   render();
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('detail').hidden) closeDetail(); });

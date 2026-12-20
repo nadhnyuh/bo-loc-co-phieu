@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   validateCondition, barsNeeded, PRESETS, DEFAULT_BASE, newCondition,
   normalizeCondition, unitsNeeded, UNITS_BY_TYPE, FUND_METRICS, FUND_GROUPS, fundDefaults, TELEGRAM_DEFAULTS,
+  validBase, validPreset, normBase,
 } from '../../src/screener/model.js';
 
 const pm = (o = {}) => ({ id: 'x', on: true, type: 'priceMa', op: 'above', n: 50, unit: 'D', k: 3, ...o });
@@ -257,4 +258,35 @@ test('vnindexMa: model', () => {
   const c = newCondition('vnindexMa');
   assert.equal(validateCondition(c), null);
   assert.deepEqual([c.op, c.n, c.unit], ['above', 50, 'D']);
+});
+
+test('validBase: industries optional, capped, 4-digit, unique', () => {
+  const b = { exchanges: ['HOSE'], minValueBn: 0 };
+  assert.equal(validBase(b), true);
+  assert.equal(validBase({ ...b, industries: [] }), true);
+  assert.equal(validBase({ ...b, industries: ['8300', '9500'] }), true);
+  for (const bad of [['830'], [8300], ['8300', '8300'], Array.from({ length: 31 }, (_, i) => String(1000 + i)), '8300', null])
+    assert.equal(validBase({ ...b, industries: bad }), false);
+  assert.equal(validBase({ exchanges: [], minValueBn: 0 }), true);
+  assert.equal(validBase({ exchanges: [], minValueBn: 0 }, { requireExchange: true }), false);
+});
+
+test('normBase sorts industries and drops an empty list', () => {
+  assert.deepEqual(normBase({ exchanges: ['UPCOM', 'HOSE'], minValueBn: 1, industries: ['9500', '8300'] }),
+    { exchanges: ['HOSE', 'UPCOM'], minValueBn: 1, industries: ['8300', '9500'] });
+  assert.equal('industries' in normBase({ exchanges: ['HOSE'], minValueBn: 1, industries: [] }), false);
+  const src = { exchanges: ['HOSE'], minValueBn: 1, industries: ['8300'] };
+  const out = normBase(src);
+  assert.notEqual(out.industries, src.industries);
+  assert.notEqual(out.exchanges, src.exchanges);
+});
+
+test('every built-in PRESET is still a validPreset', () => { for (const p of PRESETS) assert.equal(validPreset(p), true); });
+
+test('newCondition fund with metric override; bad metric throws', () => {
+  assert.equal(newCondition('fund', { metric: 'npl' }).metric, 'npl');
+  assert.equal(validateCondition(newCondition('fund', { metric: 'npl' })), null);
+  assert.throws(() => newCondition('fund', { metric: 'xyz' }), /Chỉ số không hợp lệ/);
+  assert.equal(newCondition('rsiRange', { metric: 'npl' }).metric, undefined);
+  assert.equal(newCondition('fund').metric, 'roe');
 });

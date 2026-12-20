@@ -1,6 +1,7 @@
 // DOM rendering helpers. Connector data only ever reaches the DOM through textContent.
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
-import { UNITS_BY_TYPE, FUND_GROUPS, normalizeCondition, fundDefaults } from '../screener/model.js';
+import { UNITS_BY_TYPE, FUND_GROUPS, normalizeCondition, fundDefaults, validateCondition } from '../screener/model.js';
+import { maCondOf } from '../screener/evaluate.js';
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -24,6 +25,23 @@ const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 export function parseNum(text) {
   const s = String(text).trim().replace(',', '.');
   return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
+}
+
+// ---- "Thêm điều kiện" picker ----
+export function addTypeGroups() {
+  const tech = Object.keys(TYPE_LABELS).filter((t) => t !== 'fund' && t !== 'vnindexMa').map((t) => [t, TYPE_LABELS[t]]);
+  return [
+    { label: 'Kỹ thuật', items: tech },
+    ...FUND_GROUPS.map((g) => ({ label: `Cơ bản · ${g.label}`, items: g.metrics.map((m) => [`fund:${m}`, FUND_INFO[m].label]) })),
+    { label: 'Thị trường', items: [['vnindexMa', TYPE_LABELS.vnindexMa]] },
+  ];
+}
+
+export function parseAddValue(v) {
+  const i = v.indexOf(':');
+  if (i < 0) return { type: v, overrides: {} };
+  const type = v.slice(0, i);
+  return { type, overrides: type === 'fund' ? { metric: v.slice(i + 1) } : {} };
 }
 
 // ---- condition editor ----
@@ -251,14 +269,72 @@ export function renderMarket(el, market) {
 }
 
 // ---- results table ----
-export const FUND_COLS = [['pe', 'P/E'], ['roe', 'ROE %'], ['growth5y', 'TT LN 5 năm %']];
-export const tableColumns = (maLabel, opts = {}) => [
-  ['t', 'Mã'], ['ex', 'Sàn'], ['price', 'Giá'], ['chgPct', '%ngày'], ['rsi', 'RSI'],
+const MA_UNIT = { D: '', W: ' tuần', M: ' tháng' };
+const BAR_UNIT = { D: ' phiên', W: ' tuần', M: ' tháng' };
+const PCT_TYPES = new Set(['priceMa', 'priceMaDist', 'maMa', 'maRising', 'range52', 'breakHL', 'priceChange', 'closeNearHigh']);
+const TIMES_TYPES = new Set(['volSpike', 'volHigh']);
+// Column header of a condition's value.
+export function condLabel(c) {
+  const um = MA_UNIT[c.unit] ?? '';
+  const ub = BAR_UNIT[c.unit] ?? BAR_UNIT.D;
+  switch (c.type) {
+    case 'priceMa': case 'priceMaDist': return `Giá vs MA${c.n}${um} %`;
+    case 'maMa': return `MA${c.a} vs MA${c.b}${um} %`;
+    case 'maRising': return `MA${c.n}${um} dốc ${c.lookback}${ub} %`;
+    case 'volSpike': return `KL/TB${c.n} (lần)`;
+    case 'volHigh': return `KL/đỉnh KL ${c.n}${ub}`;
+    case 'range52': return 'So đỉnh 52 tuần %';
+    case 'breakHL': {
+      const side = c.dir === 'low' ? 'đáy' : 'đỉnh';
+      return c.scope === 'all' ? `So ${side} lịch sử %` : `So ${side} ${c.n}${ub} %`;
+    }
+    case 'priceChange': return `Thay đổi ${c.n}${ub} %`;
+    case 'closeNearHigh': return 'Đóng cửa trong biên %';
+    case 'fund': {
+      const i = FUND_INFO[c.metric];
+      return !i ? c.type : i.unit === '%' ? `${i.label} %` : `${i.label} (${i.unit})`;
+    }
+    default: return c.type;
+  }
+}
+export function formatCondValue(c, v) {
+  if (!fin(v)) return '—';
+  if (c.type === 'fund') return fmtNum(v, c.metric === 'capBn' ? 0 : 1);
+  return fmtNum(v, TIMES_TYPES.has(c.type) ? 2 : 1);
+}
+export function condUnit(c) {
+  if (PCT_TYPES.has(c.type)) return '%';
+  if (TIMES_TYPES.has(c.type)) return ' lần';
+  const u = c.type === 'fund' ? FUND_INFO[c.metric]?.unit : null;
+  return !u ? '' : u === '%' ? '%' : ` ${u}`;
+}
+const NO_COL = new Set(['rsiRange', 'rsiCrossUp', 'rs', 'vnindexMa']);
+// One column per active condition that has a number to show (not RSI/RS/VN-Index, not the %so MA one).
+export function condColumns(conditions) {
+  const active = conditions.filter((c) => c.on && !validateCondition(c));
+  const maId = maCondOf(active)?.id;
+  const seen = new Map();
+  const out = [];
+  for (const c of active) {
+    if (NO_COL.has(c.type) || c.id === maId) continue;
+    const base = condLabel(c);
+    const n = (seen.get(base) || 0) + 1;
+    seen.set(base, n);
+    out.push({ key: `c:${c.id}`, id: c.id, label: n === 1 ? base : `${base} #${n}`, cond: c });
+  }
+  return out;
+}
+export const sortValue = (row, key) => (key.startsWith('c:') ? (row.cv?.[key.slice(2)] ?? null) : row[key]);
+export const resolveSort = (sort, condCols) =>
+  sort.key.startsWith('c:') && !condCols.some((c) => c.key === sort.key) ? { key: 'rs', dir: 'desc' } : sort;
+
+export const tableColumns = (maLabel, condCols = []) => [
+  ['t', 'Mã'], ['ind', 'Ngành'], ['ex', 'Sàn'], ['price', 'Giá'], ['chgPct', '%ngày'], ['rsi', 'RSI'],
   ['maPct', `%so ${maLabel}`], ['rs', 'RS'], ['tb20Bn', 'GTGD TB20 (tỷ)'],
-  ...(opts.fund ? FUND_COLS : []),
+  ...condCols.map((c) => [c.key, c.label]),
 ];
-export function renderTable(table, rows, sort, maLabel, onSort, onPick, opts = {}) {
-  const cols = tableColumns(maLabel, opts);
+export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols = []) {
+  const cols = tableColumns(maLabel, condCols);
   const tr = h('tr');
   for (const [k, label] of cols) {
     const th = h('th', { scope: 'col', 'aria-sort': sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
@@ -272,13 +348,18 @@ export function renderTable(table, rows, sort, maLabel, onSort, onPick, opts = {
   for (const r of rows) {
     const tk = h('td', { class: 'tk' }, h('button', { type: 'button', onclick: () => onPick(r.t) }, r.t));
     frag.append(h('tr', { 'data-t': r.t },
-      tk, h('td', null, r.ex), h('td', null, fmtNum(r.price)),
+      tk, h('td', { class: 'ind', title: r.ind || null }, r.ind ?? 'chưa rõ'),
+      h('td', null, r.ex), h('td', null, fmtNum(r.price)),
       h('td', { class: cls(r.chgPct) }, fmtPct(r.chgPct)), h('td', null, fmtNum(r.rsi, 1)),
       h('td', { class: cls(r.maPct) }, fmtPct(r.maPct)), h('td', null, fmtNum(r.rs)), h('td', null, fmtNum(r.tb20Bn, 1)),
-      ...(opts.fund ? [h('td', null, fmtNum(r.pe, 1)), h('td', null, fmtNum(r.roe, 1)), h('td', null, fmtNum(r.growth5y, 1))] : [])));
+      ...condCols.map((col) => h('td', null, formatCondValue(col.cond, r.cv?.[col.id])))));
   }
   table.tBodies[0].replaceChildren(frag);
 }
+
+export const detailTitle = (d) => [d.t, d.ex, d.name, d.ind].filter(Boolean).join(' · ');
+export const checkText = (c, value) =>
+  describeCondition(c) + (fin(value) ? ` · hiện ${formatCondValue(c, value)}${condUnit(c)}` : '');
 
 // ---- detail panel ----
 // dd/mm of the ICT calendar day of a timestamp.
@@ -301,7 +382,7 @@ export function renderDetail(el, d, onClose) {
   const mark = { pass: ['✓', 'pass', 'Đạt'], fail: ['✗', 'fail', 'Không đạt'], miss: ['—', 'miss', 'Thiếu dữ liệu'] };
   el.replaceChildren(h('div', { class: 'in' },
     h('div', { class: 'dhead' },
-      h('h2', null, `${d.t} · ${d.ex}`),
+      h('h2', null, detailTitle(d)),
       h('button', { class: 'btn', type: 'button', onclick: onClose }, 'Đóng')),
     h('div', { class: 'kv' },
       kv('Giá đóng cửa', fmtNum(d.close)),
@@ -318,4 +399,34 @@ export function renderDetail(el, d, onClose) {
     ...(d.fund ? [h('h3', { class: 'fund-h' }, `Chỉ số cơ bản${d.fund.f?.at != null ? ` · cập nhật ${ictDate(d.fund.f.at)}` : ''}`),
       h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v)))] : [])));
   el.hidden = false;
+}
+
+// ---- industry picker (pure) ----
+export function industryOptions(stocks, base) {
+  const byId = new Map();
+  let unknown = 0;
+  for (const s of stocks) {
+    const id = s.f?.indId;
+    const inEx = base.exchanges.includes(s.ex);
+    if (!id) { if (inEx) unknown++; continue; }
+    let it = byId.get(id);
+    if (!it) { it = { id, name: null, count: 0 }; byId.set(id, it); }
+    if (it.name == null && s.f.ind) it.name = s.f.ind;
+    if (inEx) it.count++;
+  }
+  const hasData = byId.size > 0;
+  const chosen = base.industries || [];
+  const items = [...byId.values()].map((it) => ({ id: it.id, name: it.name ?? `Ngành ${it.id}`, count: it.count, checked: chosen.includes(it.id), gone: false }));
+  for (const id of chosen) if (!byId.has(id)) items.push({ id, name: `Ngành ${id} (không có mã nào)`, count: 0, checked: true, gone: true });
+  items.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  return { hasData, unknown, items };
+}
+
+export function industrySummary(opts, base) {
+  if (!opts.hasData) return 'Ngành: chưa có dữ liệu (cập nhật sau lần quét cơ bản)';
+  const names = opts.items.filter((i) => i.checked).map((i) => i.name);
+  if (!(base.industries?.length) || names.length === 0) return 'Ngành: Tất cả';
+  let joined = names.join(', ');
+  if (joined.length > 24) joined = `${joined.slice(0, 24)}…`;
+  return `Ngành: ${joined}${names.length >= 2 ? ` (${names.length})` : ''}`;
 }

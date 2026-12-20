@@ -185,3 +185,28 @@ test('alertText: all kinds, Vietnamese, renew_failed links login.html', () => {
   assert.match(alertText('pass_rotated'), /lịch sử theo dõi tín hiệu bắt đầu lại/);
   assert.match(alertText('keepalive'), /đang chạy/);
 });
+
+test('loadTelegramConfig: base.industries accepted, invalid one dropped with the usual warning', () => {
+  const good = { name: 'Y', base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: PRESETS[0].conditions };
+  const mk = (industries) => JSON.stringify({ v: 1, presets: [{ name: 'X', base: { exchanges: ['HOSE'], minValueBn: 1, industries }, conditions: PRESETS[0].conditions }, good] });
+  const ok = loadTelegramConfig(mk(['8300']));
+  assert.deepEqual(ok.warnings, []);
+  assert.deepEqual(ok.presets[0].base.industries, ['8300']);
+  const bad = loadTelegramConfig(mk(['abc']));
+  assert.deepEqual(bad.presets.map((p) => p.name), ['Y']);
+  assert.deepEqual(bad.warnings, ['Bỏ qua bộ lọc «X»: cấu hình lỗi']);
+});
+
+test('⚠️ universe counts by inScope: other-industry stocks (even with d null) are not counted', () => {
+  const conds = [{ id: 'f', on: true, type: 'fund', metric: 'roe', min: 15, max: null }];
+  const base = { ...BASE, industries: ['8300'] };
+  const ds = { stocks: [
+    stock('AAA', { f: { roe: 20, indId: '8300' } }),
+    stock('BBB', { f: { indId: '8300' } }),
+    stock('CCC', { d: null, f: { indId: '9500' } }),
+    stock('DDD', { f: { roe: 20, indId: '9500' } }),
+  ] };
+  const result = screen(ds, conds, base);
+  const msg = formatPresetMessage({ preset: preset(conds, base), result, dataset: ds, session: '2026-12-16', pageUrl: URL_ });
+  assert.ok(msg.includes('⚠️ Thiếu dữ liệu 1/2 mã'), msg);
+});

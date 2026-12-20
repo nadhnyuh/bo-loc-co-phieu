@@ -1,7 +1,7 @@
 // User filter sets saved on this device (localStorage), export/import, and the Telegram config text.
 // Pure over a `store` with getItem/setItem, so it runs in Node tests without a DOM.
-import { PRESETS, normalizeCondition, validateCondition } from '../screener/model.js';
-import { EXCHANGES, serializeState } from './persist.js';
+import { PRESETS, normalizeCondition, validPreset, normBase } from '../screener/model.js';
+import { serializeState } from './persist.js';
 
 export const PRESETS_KEY = 'bo-loc:presets:v1';
 export const GITHUB_EDIT_URL = 'https://github.com/nadhnyuh/bo-loc-co-phieu/edit/main/config/telegram.json';
@@ -11,23 +11,17 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
 
 // The same rules the scanner applies to config/telegram.json, so what the page exports the scanner accepts.
 export const MAX_NAME = 60;
-export function validPreset(p) {
-  if (!isObj(p) || typeof p.name !== 'string' || !p.name.trim()) return false;
-  const b = p.base;
-  if (!isObj(b) || !Array.isArray(b.exchanges) || b.exchanges.length === 0 || !b.exchanges.every((e) => EXCHANGES.includes(e))) return false;
-  if (typeof b.minValueBn !== 'number' || !Number.isFinite(b.minValueBn) || b.minValueBn < 0) return false;
-  if (!Array.isArray(p.conditions) || p.conditions.length === 0) return false;
-  if (!p.conditions.some((c) => isObj(c) && c.on === true)) return false;
-  return p.conditions.every((c) => isObj(c) && typeof c.id === 'string' && typeof c.on === 'boolean' && validateCondition(c) === null);
-}
+export { validPreset };
+const clean = (p) => ({ name: p.name.trim().slice(0, MAX_NAME), base: normBase(p.base), conditions: p.conditions.map((c) => structuredClone(normalizeCondition(c))) });
 
-const clean = (p) => ({ name: p.name.trim().slice(0, MAX_NAME), base: structuredClone(p.base), conditions: p.conditions.map((c) => structuredClone(normalizeCondition(c))) });
+// Shape clean() needs; anything else in storage is treated as not there instead of throwing.
+const cleanable = (p) => isObj(p) && typeof p.name === 'string' && isObj(p.base) && Array.isArray(p.base.exchanges) && Array.isArray(p.conditions);
 
 function readUser(store) {
   try {
     const o = JSON.parse(store.getItem(PRESETS_KEY));
     if (!isObj(o) || o.v !== 1 || !Array.isArray(o.presets)) return [];
-    return o.presets.filter((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' && isObj(p.base) && Array.isArray(p.conditions));
+    return o.presets.filter((p) => isObj(p) && typeof p.id === 'string' && cleanable(p));
   } catch { return []; }
 }
 function writeUser(store, list) { store.setItem(PRESETS_KEY, JSON.stringify({ v: 1, presets: list })); }
@@ -52,6 +46,8 @@ export function listPresets(store) {
   ];
 }
 
+export const INVALID_MSG = 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.';
+
 // state: { base, conditions } as in the page. Returns the new id.
 export function savePreset(store, name, state) {
   const nm = String(name ?? '').trim().slice(0, MAX_NAME);
@@ -60,12 +56,25 @@ export function savePreset(store, name, state) {
   if (nameTaken(list, nm)) throw fail('exists', 'Đã có bộ lọc trùng tên');
   const s = serializeState(state);
   if (!validPreset({ name: nm, base: s.base ?? state.base, conditions: s.conditions })) {
-    throw fail('invalid', 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.');
+    throw fail('invalid', INVALID_MSG);
   }
   const id = newId(list);
-  list.push({ id, name: nm, base: structuredClone(s.base ?? state.base), conditions: structuredClone(s.conditions) });
+  list.push({ id, name: nm, base: normBase(s.base ?? state.base), conditions: structuredClone(s.conditions) });
   writeUser(store, list);
   return id;
+}
+
+// Overwrites base and conditions of one of the user's own sets; id and name stay.
+export function updatePreset(store, id, state) {
+  if (PRESETS.some((p) => p.id === id)) throw fail('builtin', 'Không ghi đè được bộ lọc có sẵn');
+  const list = readUser(store);
+  const p = list.find((x) => x.id === id);
+  if (!p) throw fail('notfound', 'Không tìm thấy bộ lọc');
+  const s = serializeState(state);
+  if (!validPreset({ name: p.name, base: s.base ?? state.base, conditions: s.conditions })) throw fail('invalid', INVALID_MSG);
+  p.base = normBase(s.base);
+  p.conditions = structuredClone(s.conditions);
+  writeUser(store, list);
 }
 
 export function renamePreset(store, id, name) {
@@ -112,5 +121,5 @@ export function importPresets(store, text) {
 
 // Text for config/telegram.json: { v: 1, presets: [{ name, base, conditions }] }.
 export function telegramConfig(selected) {
-  return `${JSON.stringify({ v: 1, presets: selected.map((p) => clean({ name: p.name, base: p.base, conditions: p.conditions })) }, null, 2)}\n`;
+  return `${JSON.stringify({ v: 1, presets: selected.filter(cleanable).map((p) => clean({ name: p.name, base: p.base, conditions: p.conditions })) }, null, 2)}\n`;
 }

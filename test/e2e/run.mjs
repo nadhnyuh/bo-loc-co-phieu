@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { makeFixture, PASSPHRASE } from './make-fixture.mjs';
 import { screen } from '../../src/screener/evaluate.js';
 import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
+import { fmtNum } from '../../src/shared/format.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -163,8 +164,17 @@ try {
       await preset(page, 'Breakout T+').click();
       const rowsBefore = await tickers(page);
       assert.deepEqual(rowsBefore, fx.expected);
+      // While a filter is open #btn-save is hidden (spec 4.4): drop `open` and reload so the same filter is on screen with none open.
+      assert.equal(await page.locator('#btn-save').isHidden(), true);
+      await page.evaluate(() => { const o = JSON.parse(localStorage.getItem('tcbs-screener:v1')); delete o.open; localStorage.setItem('tcbs-screener:v1', JSON.stringify(o)); });
+      await page.reload();
+      await rowsRendered(page);
+      await settled(page);
+      assert.deepEqual(await tickers(page), rowsBefore);
       page.once('dialog', (d) => d.accept('Bo loc thu nghiem'));
       await page.locator('#btn-save').click();
+      await page.waitForFunction(() => document.querySelector('#btn-save').hidden); // the saved filter is now open (clean)
+      assert.match(await page.locator('#open-bar').textContent(), /^Bộ lọc: Bo loc thu nghiem$/);
       const mine = page.locator('#userpresets .userpreset');
       await mine.first().waitFor();
       assert.equal(await mine.count(), 1);
@@ -193,6 +203,145 @@ try {
       assert.deepEqual(imported.base, presetOf('breakoutT').base);
       await mine.first().locator('button').first().click();
       assert.deepEqual(await tickers(page), rowsBefore);
+      await done();
+    }],
+
+    ['edit a saved filter: chưa lưu, hoàn tác, cập nhật, lưu mới; built-in cannot be overwritten', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      const bar = page.locator('#open-bar');
+      const btn = (n) => page.getByRole('button', { name: n, exact: true });
+      await preset(page, 'Breakout T+').click();
+      assert.equal(await bar.textContent(), 'Bộ lọc: Breakout T+ (có sẵn)');
+      const rows0 = await tickers(page);
+      const toggle = () => page.locator('#conds .cond input[type=checkbox]').first().click();
+      await toggle();
+      assert.match(await bar.textContent(), /Breakout T\+ \(có sẵn\) • chưa lưu/);
+      assert.equal(await btn('Cập nhật bộ lọc này').count(), 0);
+      await toggle(); // edit back: clean again
+      assert.equal(await bar.textContent(), 'Bộ lọc: Breakout T+ (có sẵn)');
+      await toggle();
+      await btn('Hoàn tác').click();
+      assert.equal(await bar.textContent(), 'Bộ lọc: Breakout T+ (có sẵn)');
+      assert.deepEqual(await tickers(page), rows0);
+      // Save as new from a built-in, then edit it and update.
+      await toggle();
+      page.once('dialog', (d) => d.accept('Sua duoc'));
+      await btn('Lưu thành bộ lọc mới').click();
+      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Sua duoc');
+      await toggle();
+      assert.match(await bar.textContent(), /Sua duoc • chưa lưu/);
+      await page.reload();
+      await rowsRendered(page);
+      await settled(page);
+      assert.match(await bar.textContent(), /Sua duoc • chưa lưu/); // survives reload
+      let msg = '';
+      page.once('dialog', (d) => { msg = d.message(); d.accept(); });
+      await btn('Cập nhật bộ lọc này').click();
+      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Sua duoc');
+      assert.equal(msg, 'Ghi đè bộ lọc «Sua duoc»?');
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:presets:v1')).presets[0].conditions[0].on);
+      assert.equal(saved, true, 'update must store the re-enabled condition, not leave the old value');
+      // Deleting the open filter closes the bar and shows #btn-save again.
+      page.once('dialog', (d) => d.accept());
+      await page.getByRole('button', { name: 'Xoá Sua duoc' }).click();
+      await page.waitForFunction(() => document.querySelector('#open-bar').hidden);
+      assert.equal(await page.locator('#btn-save').isVisible(), true);
+      await done();
+    }],
+
+    ['sua bo loc da luu: chưa lưu, hoàn tác, cập nhật (confirm), giữ sau reload; GTGD NaN khoá nút', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      const bar = page.locator('#open-bar');
+      const btn = (n) => page.getByRole('button', { name: n, exact: true });
+      const toggle = () => page.locator('#conds .cond input[type=checkbox]').first().click();
+      page.once('dialog', (d) => d.accept('Thử sửa'));
+      await page.locator('#btn-save').click();
+      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Thử sửa');
+      assert.doesNotMatch(await bar.textContent(), /chưa lưu/);
+      await toggle();
+      assert.match(await bar.textContent(), /Thử sửa • chưa lưu/);
+      await btn('Hoàn tác').click();
+      assert.doesNotMatch(await bar.textContent(), /chưa lưu/);
+      await toggle();
+      // Half-typed GTGD (NaN): still dirty, no error, both save buttons disabled.
+      await page.locator('#min-value').fill('abc');
+      await page.waitForFunction(() => document.querySelector('#btn-update')?.disabled === true); // input is debounced
+      assert.match(await bar.textContent(), /chưa lưu/);
+      assert.equal(await btn('Cập nhật bộ lọc này').isDisabled(), true);
+      assert.equal(await btn('Lưu thành bộ lọc mới').isDisabled(), true);
+      await page.locator('#min-value').fill(String(DEFAULT_BASE.minValueBn));
+      await page.waitForFunction(() => document.querySelector('#btn-update')?.disabled === false);
+      assert.equal(await btn('Cập nhật bộ lọc này').isDisabled(), false);
+      let msg = '';
+      page.once('dialog', (d) => { msg = d.message(); d.accept(); });
+      await btn('Cập nhật bộ lọc này').click();
+      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Thử sửa');
+      assert.equal(msg, 'Ghi đè bộ lọc «Thử sửa»?');
+      await page.reload();
+      await rowsRendered(page);
+      await settled(page);
+      assert.equal(await bar.textContent(), 'Bộ lọc: Thử sửa');
+      await done();
+    }],
+
+    ['bo loc co san khong co nut cap nhat', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      const bar = page.locator('#open-bar');
+      await preset(page, 'Minervini').click();
+      await page.locator('#conds .cond input[type=checkbox]').first().click();
+      const text = await bar.textContent();
+      assert.match(text, /\(có sẵn\)/);
+      assert.match(text, /• chưa lưu/);
+      assert.equal(await page.getByRole('button', { name: 'Cập nhật bộ lọc này', exact: true }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Lưu thành bộ lọc mới', exact: true }).isVisible(), true);
+      await done();
+    }],
+
+    ['loc nganh: chỉ ngành đã chọn + mã chưa rõ ngành, khớp Node; bỏ tích trả lại đủ', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      const all = await tickers(page);
+      await page.locator('#ind-pick summary').click();
+      await page.locator('#ind-list [data-ind="9500"]').check();
+      const node = sortedTickers(screen(fx.dataset, PRESETS[0].conditions, { ...DEFAULT_BASE, industries: ['9500'] }));
+      await page.waitForFunction((n) => document.querySelectorAll('#tbl tbody tr[data-t]').length === n, node.length);
+      const rows = await tickers(page);
+      assert.deepEqual(rows, node);
+      assert.notDeepEqual(rows, all, 'industry filter changed nothing');
+      assert.ok(!rows.includes('BBB'), 'BBB (1700) must be filtered out');
+      assert.match(await page.locator('#ind-list').textContent(), /Chưa rõ ngành: \d+ mã/);
+      assert.ok(rows.includes('AAA'), 'AAA (9500) must be in the result');
+      assert.match(await page.locator('tr[data-t="AAA"] td.ind').textContent(), /Công nghệ Thông tin/);
+      await page.locator('#ind-list [data-ind="9500"]').uncheck();
+      await page.waitForFunction((n) => document.querySelectorAll('#tbl tbody tr[data-t]').length === n, all.length);
+      assert.deepEqual(await tickers(page), all);
+      await done();
+    }],
+
+    ['cot dieu kien co ban: ROE co cot, so khop fund, sap xep tang dan', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await page.locator('#add-type').selectOption('fund:roe');
+      await page.locator('#btn-add').click();
+      await page.locator('.cond').last().locator('input[data-key="min"]').fill('0');
+      const th = page.locator('#tbl thead th button', { hasText: 'ROE %' });
+      await th.waitFor();
+      const idx = await page.$$eval('#tbl thead th', (ths) => ths.findIndex((t) => t.textContent.includes('ROE %')));
+      assert.ok(idx > 0);
+      const cell = (t) => page.locator(`tr[data-t="${t}"] td`).nth(idx).textContent();
+      const rows = await tickers(page);
+      assert.ok(rows.includes('AAA'));
+      assert.equal(await cell('AAA'), fmtNum(fx.dataset.stocks.find((s) => s.t === 'AAA').f.roe, 1));
+      await th.click();
+      await th.click();
+      const cells = await page.$$eval('#tbl tbody tr[data-t]', (trs, i) => trs.map((tr) => tr.children[i].textContent), idx);
+      const nums = cells.filter((c) => c !== '—').map((c) => Number(c.replace(/\./g, '').replace(',', '.')));
+      assert.deepEqual(nums, [...nums].sort((a, b) => a - b), 'not ascending');
+      // A stock with no value fails any fund condition (miss), so no '—' cell can appear while a ROE condition is on.
+      assert.ok(cells.every((c) => c !== '—'));
       await done();
     }],
 

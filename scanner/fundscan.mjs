@@ -1,6 +1,6 @@
-// Quet co ban hang tuan: ratio -> finRatio (+ cashFlow neu khong phai ngan hang) -> dividends -> computeFund.
+// Quet co ban hang tuan: ratio -> finRatio (+ cashFlow neu khong phai ngan hang) -> dividends -> overview -> computeFund.
 import { computeFund, isBank } from '../src/shared/fund.js';
-import { runQueue } from '../src/data/queue.js';
+import { runQueue, FATAL_CODES } from '../src/data/queue.js';
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Payload rong cua chung khoan/bao hiem (NonBank) khong phai loi: truong lien quan = null.
@@ -23,7 +23,18 @@ export async function runFund({
       cash = await orNull(client.cashFlow(t));
     }
     const div = await orNull(client.dividends(t));
-    f[t] = computeFund({ ratio, fin, cash, div }, nowMs);
+    // Overview is best-effort: fatal and retryable errors go back to the queue, anything else keeps the old name/industry.
+    let ov = null;
+    try { ov = await client.overview(t); } catch (e) {
+      if (FATAL_CODES.includes(e?.code) || e?.retryable === true) throw e;
+    }
+    const rec = computeFund({ ratio, fin, cash, div, ov }, nowMs);
+    // Per field: an overview that failed, came back empty or lacks a field keeps last week's value.
+    const old = prev?.[t];
+    rec.name ??= old?.name ?? null;
+    rec.ind ??= old?.ind ?? null;
+    rec.indId ??= old?.indId ?? null;
+    f[t] = rec;
     return true;
   };
   const ctl = new AbortController();

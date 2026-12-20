@@ -89,4 +89,5 @@ Trang nằm ở `nadhnyuh.github.io`. Mọi trang khác của cùng tài khoản
 - Nguồn dữ liệu chỉ có TCBS.
 - Không có CASA và CAR của ngân hàng.
 - Backtest dùng giả định T+2 (cổ phiếu về tài khoản sau hai ngày) và biên độ giá. Các giả định này chưa được đối chiếu với quy định sàn.
+- Tên và ngành có sau lần quét fund đầu tiên sau khi gộp 3a; có thể chạy tay workflow Quet co phieu với mode=fund.
 - Đơn vị của `cfo`, `fcf`, `epsGrowth` cần xác nhận lại với dữ liệu thật.

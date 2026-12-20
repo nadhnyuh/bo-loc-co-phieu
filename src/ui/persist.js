@@ -1,5 +1,5 @@
 // Saved UI state: pure parse/serialise, so it can be unit tested without a DOM.
-import { PRESETS, DEFAULT_BASE, normalizeCondition } from '../screener/model.js';
+import { PRESETS, DEFAULT_BASE, EXCHANGES, validBase, normBase, normalizeCondition } from '../screener/model.js';
 // Phase 3 has no view.js: TYPE_LABELS is copied verbatim from 2b view.js (only its keys are used here).
 const TYPE_LABELS = {
   priceMa: 'Giá so với MA',
@@ -19,32 +19,60 @@ const TYPE_LABELS = {
   vnindexMa: 'VN-Index so với MA',
 };
 
-export const EXCHANGES = ['HOSE', 'HNX', 'UPCOM'];
+export { EXCHANGES };
 
-const validBase = (b) => Boolean(b) && typeof b === 'object' && Array.isArray(b.exchanges) && b.exchanges.every((e) => EXCHANGES.includes(e))
-  && typeof b.minValueBn === 'number' && Number.isFinite(b.minValueBn) && b.minValueBn >= 0;
 const validConds = (list) => Array.isArray(list) && list.every((c) => c && typeof c === 'object'
   && typeof c.id === 'string' && typeof c.on === 'boolean' && Object.hasOwn(TYPE_LABELS, c.type));
 
 // Base and conditions are validated independently: one bad half never discards the other.
 export function parseState(raw) {
   const o = raw && typeof raw === 'object' ? raw : {};
-  return {
-    base: validBase(o.base)
-      ? { exchanges: EXCHANGES.filter((e) => o.base.exchanges.includes(e)), minValueBn: o.base.minValueBn }
-      : structuredClone(DEFAULT_BASE),
+  const out = {
+    base: validBase(o.base) ? normBase(o.base) : structuredClone(DEFAULT_BASE),
     conditions: validConds(o.conditions) ? o.conditions.map(normalizeCondition) : structuredClone(PRESETS[0].conditions),
   };
+  const open = parseOpen(o.open);
+  if (open) out.open = open;
+  return out;
+}
+
+// state.open = { id, builtIn, snapshot: { base, conditions } }; anything malformed is dropped (-> null).
+function parseOpen(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  const sn = x.snapshot;
+  if (typeof x.id !== 'string' || x.id.length < 1 || x.id.length > 64 || typeof x.builtIn !== 'boolean') return null;
+  if (!sn || typeof sn !== 'object' || !validBase(sn.base) || !validConds(sn.conditions)) return null;
+  return { id: x.id, builtIn: x.builtIn, snapshot: { base: normBase(sn.base), conditions: sn.conditions.map(normalizeCondition) } };
+}
+
+// The open filter only counts if it still exists among the saved/built-in ones (it may be deleted in another tab).
+export function resolveOpen(open, presets) {
+  if (!open || !Array.isArray(presets) || !presets.some((p) => p.id === open.id)) return null;
+  return open;
+}
+
+const sortKeys = (v) => {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])]));
+  return v;
+};
+// Normalised, key-ordered text of { base, conditions}; an invalid base (NaN while typing) becomes "invalid-base".
+export function canonical({ base, conditions }) {
+  const s = serializeState({ base, conditions });
+  return JSON.stringify(sortKeys({ base: s.base ?? 'invalid-base', conditions: s.conditions.map(normalizeCondition) }));
+}
+export function isDirty(state) {
+  return Boolean(state.open) && canonical(state) !== canonical(state.open.snapshot);
 }
 
 // An invalid (e.g. NaN while typing) base is left out, so the next load uses the default instead of a
 // null that would make the whole blob unreadable. NaN inside a condition becomes null in JSON, and
 // that condition is simply shown as invalid again.
 export function serializeState(state) {
-  const base = validBase(state.base) ? state.base : undefined;
+  const base = validBase(state.base) ? normBase(state.base) : undefined;
   // A mistyped fund end (NaN in memory) would become null, i.e. "no limit"; keep it visibly invalid.
   const bad = (v) => v !== null && !Number.isFinite(v);
   const conditions = state.conditions.map((c) => (c && c.type === 'fund'
     ? { ...c, min: bad(c.min) ? 'invalid' : c.min, max: bad(c.max) ? 'invalid' : c.max } : c));
-  return { base, conditions };
+  return state.open ? { base, conditions, open: state.open } : { base, conditions };
 }

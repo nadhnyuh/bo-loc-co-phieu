@@ -1,13 +1,12 @@
 // Telegram messages: per-preset result text, operational alerts and the (quiet) HTTP sender.
 // Public repo + public Action logs: nothing here ever prints the token, chat id, message text,
 // preset conditions or Telegram API responses; failures give a generic ::warning:: only.
-import { PRESETS, TELEGRAM_DEFAULTS, normalizeCondition, validateCondition } from '../src/screener/model.js';
-import { evalCondition } from '../src/screener/evaluate.js';
+import { PRESETS, TELEGRAM_DEFAULTS, normalizeCondition, validPreset, normBase } from '../src/screener/model.js';
+import { evalCondition, inScope } from '../src/screener/evaluate.js';
 import { serializeState } from '../src/ui/persist.js';
 import { fmtPrice, fmtPct, fmtDate, fmtNum } from '../src/shared/format.js';
 
 const MAX_ROWS = 15;
-const EXCHANGES = ['HOSE', 'HNX', 'UPCOM'];
 const API = 'https://api.telegram.org';
 
 const isObj = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
@@ -17,17 +16,6 @@ function defaultPresets() {
     const p = PRESETS.find((x) => x.id === id);
     return { name: p.name, ...structuredClone(serializeState({ base: p.base, conditions: p.conditions })) };
   });
-}
-
-function validPreset(p) {
-  if (!isObj(p) || typeof p.name !== 'string' || !p.name.trim()) return false;
-  const b = p.base;
-  if (!isObj(b) || !Array.isArray(b.exchanges) || b.exchanges.length === 0 || !b.exchanges.every((e) => EXCHANGES.includes(e))) return false;
-  if (typeof b.minValueBn !== 'number' || !Number.isFinite(b.minValueBn) || b.minValueBn < 0) return false;
-  if (!Array.isArray(p.conditions) || p.conditions.length === 0) return false;
-  // An all-off list would match every stock: treat it as a broken config rather than widen the result.
-  if (!p.conditions.some((c) => isObj(c) && c.on === true)) return false;
-  return p.conditions.every((c) => isObj(c) && typeof c.id === 'string' && typeof c.on === 'boolean' && validateCondition(c) === null);
 }
 
 // text: content of config/telegram.json, or null when the file is missing.
@@ -42,7 +30,7 @@ export function loadTelegramConfig(text) {
   const warnings = [];
   for (const p of cfg.presets) {
     if (validPreset(p)) {
-      presets.push({ name: p.name, base: structuredClone(p.base), conditions: p.conditions.map(normalizeCondition) });
+      presets.push({ name: p.name, base: normBase(p.base), conditions: p.conditions.map(normalizeCondition) });
     } else {
       const name = isObj(p) && typeof p.name === 'string' && p.name.trim() ? p.name.trim() : '?';
       warnings.push(`Bỏ qua bộ lọc «${name}»: cấu hình lỗi`);
@@ -105,7 +93,7 @@ export function formatPresetMessage({ preset, result, dataset, session, pageUrl 
   }
   const lacking = (result.notLoaded || 0) + (result.missing || 0);
   if (lacking > 0) {
-    const universe = dataset.stocks.filter((s) => preset.base.exchanges.includes(s.ex)).length;
+    const universe = dataset.stocks.filter((s) => inScope(s, preset.base)).length;
     lines.push(`⚠️ Thiếu dữ liệu ${lacking}/${universe} mã`);
   }
   lines.push(`Mở bộ lọc: ${pageUrl}`);

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows } from '../../src/ui/view.js';
+import { fmtNum } from '../../src/shared/format.js';
+import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, renderTable, condColumns, condLabel, sortValue, resolveSort, detailTitle, checkText, industryOptions, industrySummary, addTypeGroups, parseAddValue } from '../../src/ui/view.js';
 
 test('describeCondition formats numbers the Vietnamese way', () => {
   assert.equal(describeCondition({ type: 'volSpike', mult: 1.5 }), 'KL ≥ 1,5 × TB20 phiên trước');
@@ -125,9 +126,42 @@ test('fund editor: metric select, blank ends, bank note', () => {
   assert.equal(rowNote(c), null);
 });
 
-test('table columns: fund columns only with opts.fund', () => {
-  assert.ok(!tableColumns('MA50').some(([, l]) => l === 'P/E'));
-  assert.deepEqual(tableColumns('MA50', { fund: true }).slice(-3), [['pe', 'P/E'], ['roe', 'ROE %'], ['growth5y', 'TT LN 5 năm %']]);
+test('table columns: Ngành after Mã, no fund columns, condition columns appended', () => {
+  const cols = tableColumns('MA50');
+  assert.deepEqual(cols.slice(0, 3).map(([k]) => k), ['t', 'ind', 'ex']);
+  assert.ok(!cols.some(([, l]) => l === 'P/E'));
+  const cc = condColumns([{ id: 'a', on: true, type: 'fund', metric: 'npl', min: null, max: 2 }]);
+  assert.deepEqual(tableColumns('MA50', cc).at(-1), ['c:a', 'Nợ xấu %']);
+});
+test('condColumns skips off/invalid, RSI/RS/VN-Index and the %so MA condition; dedupes labels', () => {
+  const conds = [
+    { id: 'm', on: true, type: 'priceMa', n: 50, unit: 'D', op: 'above', k: 1 },
+    { id: 'v1', on: true, type: 'volSpike', n: 20, unit: 'D', op: '>=', mult: 1.5 },
+    { id: 'v2', on: true, type: 'volSpike', n: 20, unit: 'D', op: '>=', mult: 2 },
+    { id: 'r', on: true, type: 'rsiRange', min: 50, max: 70 },
+    { id: 'x', on: false, type: 'priceChange', n: 5, unit: 'W', min: 0, max: 10 },
+  ];
+  assert.deepEqual(condColumns(conds).map((c) => c.label), ['KL/TB20 (lần)', 'KL/TB20 (lần) #2']);
+});
+test('condLabel examples from the spec', () => {
+  assert.equal(condLabel({ type: 'priceMaDist', n: 20, unit: 'W', min: 0, max: 7 }), 'Giá vs MA20 tuần %');
+  assert.equal(condLabel({ type: 'maMa', a: 50, b: 200, unit: 'D', op: '>' }), 'MA50 vs MA200 %');
+  assert.equal(condLabel({ type: 'maRising', n: 200, lookback: 20, unit: 'D' }), 'MA200 dốc 20 phiên %');
+  assert.equal(condLabel({ type: 'priceChange', n: 5, unit: 'W', min: 0, max: 10 }), 'Thay đổi 5 tuần %');
+  assert.equal(condLabel({ type: 'breakHL', dir: 'high', n: 20, unit: 'D', k: 1, scope: 'n' }), 'So đỉnh 20 phiên %');
+});
+test('sortValue / resolveSort: condition key reads cv, vanished column falls back to RS desc', () => {
+  assert.equal(sortValue({ cv: { a: 1.8 } }, 'c:a'), 1.8);
+  assert.equal(sortValue({ cv: {} }, 'c:a'), null);
+  assert.deepEqual(resolveSort({ key: 'c:gone', dir: 'asc' }, []), { key: 'rs', dir: 'desc' });
+  assert.deepEqual(resolveSort({ key: 'price', dir: 'asc' }, []), { key: 'price', dir: 'asc' });
+});
+test('detailTitle drops missing parts; checkText appends the value', () => {
+  assert.equal(detailTitle({ t: 'FPT', ex: 'HOSE', name: 'FPT Corp', ind: 'Công nghệ Thông tin' }), 'FPT · HOSE · FPT Corp · Công nghệ Thông tin');
+  assert.equal(detailTitle({ t: 'AAA', ex: 'UPCOM', name: null, ind: null }), 'AAA · UPCOM');
+  const npl = { type: 'fund', metric: 'npl', min: null, max: 2 };
+  assert.ok(checkText(npl, 1.8).endsWith(' · hiện ' + fmtNum(1.8, 1) + '%'));
+  assert.equal(checkText(npl, null), describeCondition(npl));
 });
 
 test('fund detail rows show dashes for nulls and ICT date', () => {
@@ -230,4 +264,71 @@ test('view.js uses only the shared formatters (no local fmtPct/fmtInt/ictClock c
   for (const name of ['fmtInt', 'fmt1', 'fmt2', 'ictClock', 'ictDdmm', 'ddmm']) assert.ok(!new RegExp(`\\b${name}\\b`).test(src), name);
   assert.ok(!/export const fmtPct/.test(src));
   assert.equal(fundRows({ f: { roe: 1.25 }, mc: null }).find(([l]) => l === 'ROE %')[1], '1,3');
+});
+
+// A tiny DOM, just enough for h() and renderTable().
+function fakeDom() {
+  class N { constructor() { this.children = []; this.attrs = {}; this.className = ''; this.text = ''; }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    addEventListener() {}
+    append(...k) { for (const x of k) this.children.push(x); }
+    replaceChildren(...k) { this.children = k; } }
+  class T extends N { constructor(t) { super(); this.text = t; } }
+  globalThis.Node = N;
+  globalThis.document = {
+    createElement: (tag) => Object.assign(new N(), { tag }),
+    createTextNode: (t) => new T(t),
+    createDocumentFragment: () => new N(),
+  };
+}
+test('renderTable Ngành cell: text and title are the industry; unknown shows chưa rõ without a title', () => {
+  fakeDom();
+  const table = { tHead: document.createElement('thead'), tBodies: [document.createElement('tbody')] };
+  const base = { ex: 'HOSE', price: 1, chgPct: 0, rsi: 50, maPct: 0, rs: 80, tb20Bn: 5 };
+  renderTable(table, [
+    { ...base, t: 'AAA', name: 'Công ty AAA', ind: 'Công nghệ Thông tin' },
+    { ...base, t: 'BBB', name: 'Công ty BBB', ind: null },
+  ], { key: 'rs', dir: 'desc' }, 'MA50', () => {}, () => {}, []);
+  const [a, b] = table.tBodies[0].children[0].children.map((tr) => tr.children[1]);
+  assert.equal(a.attrs.class, undefined); assert.equal(a.className, 'ind');
+  assert.equal(a.children[0].text, 'Công nghệ Thông tin');
+  assert.equal(a.attrs.title, 'Công nghệ Thông tin');
+  assert.equal(b.children[0].text, 'chưa rõ');
+  assert.equal(b.attrs.title, undefined);
+});
+
+const S = (t, ex, indId, ind) => ({ t, ex, f: indId === undefined ? undefined : { indId, ind } });
+test('industryOptions: counts within selected exchanges, unknown note, gone ids kept checked', () => {
+  const stocks = [S('A', 'HOSE', '8300', 'Ngân hàng'), S('B', 'HNX', '8300', 'Ngân hàng'), S('C', 'HOSE', '9500', 'Công nghệ Thông tin'), S('D', 'HOSE'), S('E', 'HOSE', null, null)];
+  const o = industryOptions(stocks, { exchanges: ['HOSE'], minValueBn: 0, industries: ['8300', '1234'] });
+  assert.equal(o.hasData, true);
+  assert.equal(o.unknown, 2);
+  assert.deepEqual(o.items.map((i) => [i.id, i.count, i.checked, i.gone]),
+    [['9500', 1, false, false], ['1234', 0, true, true], ['8300', 1, true, false]]);
+});
+test('industryOptions without any indId: hasData false (old f.bin)', () => {
+  const base = { exchanges: ['HOSE'], minValueBn: 0 };
+  const o = industryOptions([S('A', 'HOSE', undefined), { t: 'B', ex: 'HOSE', f: { pe: 9 } }], base);
+  assert.equal(o.hasData, false);
+  assert.equal(industrySummary(o, base), 'Ngành: chưa có dữ liệu (cập nhật sau lần quét cơ bản)');
+});
+test('industrySummary', () => {
+  const stocks = [S('A', 'HOSE', '8300', 'Ngân hàng'), S('B', 'HOSE', '9500', 'Công nghệ Thông tin'), S('C', 'HOSE', '1000', 'Bất động sản')];
+  const sum = (industries) => { const b = { exchanges: ['HOSE'], minValueBn: 0, industries }; return industrySummary(industryOptions(stocks, b), b); };
+  assert.equal(sum(undefined), 'Ngành: Tất cả');
+  assert.equal(sum(['8300']), 'Ngành: Ngân hàng');
+  const three = sum(['8300', '9500', '1000']);
+  assert.equal(three, 'Ngành: Bất động sản, Công nghệ Thông tin, Ngân hàng'.slice(0, 7 + 24) + '… (3)');
+  assert.ok(three.endsWith('… (3)'));
+});
+
+test('addTypeGroups: Kỹ thuật first, one Cơ bản group per FUND_GROUPS, Thị trường last', () => {
+  const g = addTypeGroups();
+  assert.equal(g[0].label, 'Kỹ thuật');
+  assert.ok(!g[0].items.some(([v]) => v === 'fund' || v === 'vnindexMa'));
+  assert.deepEqual(g.slice(1, -1).map((x) => x.label), FUND_GROUPS.map((x) => `Cơ bản · ${x.label}`));
+  assert.deepEqual(g.at(-1), { label: 'Thị trường', items: [['vnindexMa', TYPE_LABELS.vnindexMa]] });
+  assert.deepEqual(g[1].items[0], ['fund:pe', FUND_INFO.pe.label]);
+  assert.deepEqual(parseAddValue('fund:npl'), { type: 'fund', overrides: { metric: 'npl' } });
+  assert.deepEqual(parseAddValue('rsiRange'), { type: 'rsiRange', overrides: {} });
 });
