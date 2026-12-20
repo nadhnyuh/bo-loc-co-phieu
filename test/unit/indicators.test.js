@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  sma, rsiWilder, crossedUp, crossedDown, crossedAboveLevel,
+  sma, ema, wma, vwma, maSeries, rsiWilder, crossedUp, crossedDown, crossedAboveLevel,
   highest, lowest, avgTradedValue, avgVolumeBefore,
   brokeHigh, brokeLow, allTimePrior,
 } from '../../src/indicators/indicators.js';
@@ -169,4 +169,47 @@ test('avgTradedValue / avgVolumeBefore are null when any volume in the window is
   const last = vol.slice(); last[29] = null; // the last bar is not part of avgVolumeBefore
   assert.equal(avgTradedValue(close, last, 20), null);
   assert.equal(avgVolumeBefore(last, 20), 100);
+});
+
+const closeArr = (actual, expected) => {
+  assert.equal(actual.length, expected.length);
+  expected.forEach((e, i) => {
+    if (e === null) assert.equal(actual[i], null, `index ${i}`);
+    else assert.ok(actual[i] !== null && Math.abs(actual[i] - e) < 1e-9, `index ${i}: ${actual[i]} vs ${e}`);
+  });
+};
+
+test('ema seeds with SMA then smooths with alpha 2/(n+1)', () => {
+  closeArr(ema([1, 2, 3, 4, 5], 3), [null, null, 2, 3, 4]);
+});
+
+test('ema turns null from a bad bar onwards', () => {
+  closeArr(ema([1, 2, NaN, 4, 5, 6], 2), [null, 1.5, null, null, null, null]);
+});
+
+test('ema is all null when the seed holds a bad bar or data is short', () => {
+  closeArr(ema([1, NaN, 3, 4], 3), [null, null, null, null]);
+  closeArr(ema([1, 2], 3), [null, null]);
+});
+
+test('wma weights linearly, newest heaviest', () => {
+  closeArr(wma([1, 2, 3, 4], 3), [null, null, (1 + 4 + 9) / 6, (2 + 6 + 12) / 6]);
+});
+
+test('wma nulls only windows containing a bad bar', () => {
+  closeArr(wma([1, null, 3, 4], 2), [null, null, null, (3 + 8) / 3]);
+});
+
+test('vwma weights by volume; zero volume is unknown', () => {
+  closeArr(vwma([10, 20, 30], [1, 1, 2], 2), [null, 15, (20 + 60) / 3]);
+  assert.equal(vwma([10, 20], [0, 0], 2)[1], null);
+});
+
+test('maSeries picks the function by kind', () => {
+  const s = { close: [10, 20, 30, 25, 15], volume: [1, 1, 2, 3, 1] };
+  assert.deepEqual(maSeries('sma', s, 3), sma(s.close, 3));
+  closeArr(maSeries('ema', s, 3), ema(s.close, 3));
+  closeArr(maSeries('wma', s, 3), wma(s.close, 3));
+  closeArr(maSeries('vwma', s, 2), vwma(s.close, s.volume, 2));
+  assert.throws(() => maSeries('bogus', s, 2));
 });

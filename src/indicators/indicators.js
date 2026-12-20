@@ -12,6 +12,75 @@ export function sma(values, n) {
   return out;
 }
 
+const fin = Number.isFinite;
+
+// Seeded with the SMA of the first n bars; a bad bar nulls everything after it.
+export function ema(values, n) {
+  const out = new Array(values.length).fill(null);
+  if (!(n > 0) || values.length < n) return out;
+  const alpha = 2 / (n + 1);
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    if (!fin(values[i])) return out;
+    sum += values[i];
+  }
+  let prev = sum / n;
+  out[n - 1] = prev;
+  for (let i = n; i < values.length; i++) {
+    if (!fin(values[i])) return out;
+    prev += alpha * (values[i] - prev);
+    out[i] = prev;
+  }
+  return out;
+}
+
+// Linear weights 1..n, newest bar heaviest.
+export function wma(values, n) {
+  const out = new Array(values.length).fill(null);
+  if (!(n > 0)) return out;
+  const den = (n * (n + 1)) / 2;
+  for (let i = n - 1; i < values.length; i++) {
+    let num = 0;
+    let ok = true;
+    for (let j = 0; j < n; j++) {
+      const v = values[i - n + 1 + j];
+      if (!fin(v)) { ok = false; break; }
+      num += v * (j + 1);
+    }
+    if (ok) out[i] = num / den;
+  }
+  return out;
+}
+
+// Volume-weighted; null when the window volume is zero or a bar is bad.
+export function vwma(close, volume, n) {
+  const len = Math.min(close.length, volume.length);
+  const out = new Array(close.length).fill(null);
+  if (!(n > 0)) return out;
+  for (let i = n - 1; i < len; i++) {
+    let pv = 0;
+    let v = 0;
+    let ok = true;
+    for (let j = i - n + 1; j <= i; j++) {
+      if (!fin(close[j]) || !fin(volume[j])) { ok = false; break; }
+      pv += close[j] * volume[j];
+      v += volume[j];
+    }
+    if (ok && v > 0) out[i] = pv / v;
+  }
+  return out;
+}
+
+export function maSeries(kind, series, n) {
+  switch (kind) {
+    case 'sma': return sma(series.close, n);
+    case 'ema': return ema(series.close, n);
+    case 'wma': return wma(series.close, n);
+    case 'vwma': return vwma(series.close, series.volume, n);
+    default: throw new Error(`unknown MA kind: ${kind}`);
+  }
+}
+
 export function rsiWilder(closes, period = 14) {
   const out = new Array(closes.length).fill(null);
   if (closes.length <= period) return out;
