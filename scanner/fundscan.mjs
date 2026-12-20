@@ -29,12 +29,11 @@ export async function runFund({
       if (FATAL_CODES.includes(e?.code) || e?.retryable === true) throw e;
     }
     const rec = computeFund({ ratio, fin, cash, div, ov }, nowMs);
-    if (ov === null) {
-      const old = prev?.[t];
-      rec.name = old?.name ?? null;
-      rec.ind = old?.ind ?? null;
-      rec.indId = old?.indId ?? null;
-    }
+    // Per field: an overview that failed, came back empty or lacks a field keeps last week's value.
+    const old = prev?.[t];
+    rec.name ??= old?.name ?? null;
+    rec.ind ??= old?.ind ?? null;
+    rec.indId ??= old?.indId ?? null;
     f[t] = rec;
     return true;
   };

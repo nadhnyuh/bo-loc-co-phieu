@@ -14,11 +14,14 @@ export const MAX_NAME = 60;
 export { validPreset };
 const clean = (p) => ({ name: p.name.trim().slice(0, MAX_NAME), base: normBase(p.base), conditions: p.conditions.map((c) => structuredClone(normalizeCondition(c))) });
 
+// Shape clean() needs; anything else in storage is treated as not there instead of throwing.
+const cleanable = (p) => isObj(p) && typeof p.name === 'string' && isObj(p.base) && Array.isArray(p.base.exchanges) && Array.isArray(p.conditions);
+
 function readUser(store) {
   try {
     const o = JSON.parse(store.getItem(PRESETS_KEY));
     if (!isObj(o) || o.v !== 1 || !Array.isArray(o.presets)) return [];
-    return o.presets.filter((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' && isObj(p.base) && Array.isArray(p.conditions));
+    return o.presets.filter((p) => isObj(p) && typeof p.id === 'string' && cleanable(p));
   } catch { return []; }
 }
 function writeUser(store, list) { store.setItem(PRESETS_KEY, JSON.stringify({ v: 1, presets: list })); }
@@ -43,7 +46,7 @@ export function listPresets(store) {
   ];
 }
 
-const INVALID_MSG = 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.';
+export const INVALID_MSG = 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.';
 
 // state: { base, conditions } as in the page. Returns the new id.
 export function savePreset(store, name, state) {
@@ -118,5 +121,5 @@ export function importPresets(store, text) {
 
 // Text for config/telegram.json: { v: 1, presets: [{ name, base, conditions }] }.
 export function telegramConfig(selected) {
-  return `${JSON.stringify({ v: 1, presets: selected.map((p) => clean({ name: p.name, base: p.base, conditions: p.conditions })) }, null, 2)}\n`;
+  return `${JSON.stringify({ v: 1, presets: selected.filter(cleanable).map((p) => clean({ name: p.name, base: p.base, conditions: p.conditions })) }, null, 2)}\n`;
 }

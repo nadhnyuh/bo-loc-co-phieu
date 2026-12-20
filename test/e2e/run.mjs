@@ -313,14 +313,15 @@ try {
       assert.notDeepEqual(rows, all, 'industry filter changed nothing');
       assert.ok(!rows.includes('BBB'), 'BBB (1700) must be filtered out');
       assert.match(await page.locator('#ind-list').textContent(), /Chưa rõ ngành: \d+ mã/);
-      if (rows.includes('AAA')) assert.match(await page.locator('tr[data-t="AAA"] td.ind').textContent(), /Công nghệ Thông tin/);
+      assert.ok(rows.includes('AAA'), 'AAA (9500) must be in the result');
+      assert.match(await page.locator('tr[data-t="AAA"] td.ind').textContent(), /Công nghệ Thông tin/);
       await page.locator('#ind-list [data-ind="9500"]').uncheck();
       await page.waitForFunction((n) => document.querySelectorAll('#tbl tbody tr[data-t]').length === n, all.length);
       assert.deepEqual(await tickers(page), all);
       await done();
     }],
 
-    ['cot dieu kien co ban: ROE co cot, so khop fund, sap xep tang dan, — cuoi', async () => {
+    ['cot dieu kien co ban: ROE co cot, so khop fund, sap xep tang dan', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
       await page.locator('#add-type').selectOption('fund:roe');
@@ -339,8 +340,8 @@ try {
       const cells = await page.$$eval('#tbl tbody tr[data-t]', (trs, i) => trs.map((tr) => tr.children[i].textContent), idx);
       const nums = cells.filter((c) => c !== '—').map((c) => Number(c.replace(/\./g, '').replace(',', '.')));
       assert.deepEqual(nums, [...nums].sort((a, b) => a - b), 'not ascending');
-      const firstDash = cells.indexOf('—');
-      if (firstDash >= 0) assert.ok(cells.slice(firstDash).every((c) => c === '—'), '— cells must be last');
+      // A stock with no value fails any fund condition (miss), so no '—' cell can appear while a ROE condition is on.
+      assert.ok(cells.every((c) => c !== '—'));
       await done();
     }],
 

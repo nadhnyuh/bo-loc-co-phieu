@@ -3,7 +3,7 @@ import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, valid
 import { screen, evalCondition, inScope } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield } from '../shared/fund.js';
-import { listPresets, savePreset, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL } from './presets.js';
+import { listPresets, savePreset, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
 import { renderStats } from './stats-view.js';
 import { createLoader, resolveDataBase } from './loader.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
@@ -385,7 +385,7 @@ function setOpenClean(id, builtIn) {
 function saveProblem() {
   const s = serializeState(state);
   return validPreset({ name: 'x', base: s.base ?? state.base, conditions: s.conditions })
-    ? null : 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.';
+    ? null : INVALID_MSG;
 }
 function renderOpenBar() {
   const bar = $('open-bar');

@@ -59,7 +59,7 @@ const sortKeys = (v) => {
 // Normalised, key-ordered text of { base, conditions}; an invalid base (NaN while typing) becomes "invalid-base".
 export function canonical({ base, conditions }) {
   const s = serializeState({ base, conditions });
-  return JSON.stringify(sortKeys({ base: s.base ?? 'invalid-base', conditions: s.conditions }));
+  return JSON.stringify(sortKeys({ base: s.base ?? 'invalid-base', conditions: s.conditions.map(normalizeCondition) }));
 }
 export function isDirty(state) {
   return Boolean(state.open) && canonical(state) !== canonical(state.open.snapshot);

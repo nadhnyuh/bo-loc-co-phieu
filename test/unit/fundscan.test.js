@@ -116,3 +116,13 @@ test('overview: retryable error is retried by the queue, not swallowed', async (
   assert.equal(r.f.FPT.name, 'Tên FPT');
   assert.equal(n, 2);
 });
+
+test('overview ok but empty: keeps prev name/ind/indId; new values win when present', async () => {
+  const prev = { FPT: { pe: 1, name: 'Cũ', ind: 'Ngành cũ', indId: '9500', at: 0 } };
+  const empty = fake({ overview: async () => ({}) });
+  const r = await runFund({ client: empty.client, tickers: ['FPT'], prev, nowMs: NOW, sleep: noSleep });
+  assert.deepEqual([r.f.FPT.name, r.f.FPT.ind, r.f.FPT.indId], ['Cũ', 'Ngành cũ', '9500']);
+  const full = fake();
+  const r2 = await runFund({ client: full.client, tickers: ['FPT'], prev, nowMs: NOW, sleep: noSleep });
+  assert.deepEqual([r2.f.FPT.name, r2.f.FPT.ind, r2.f.FPT.indId], ['Tên FPT', 'Ngành A', '1000']);
+});

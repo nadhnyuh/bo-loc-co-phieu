@@ -192,3 +192,15 @@ test('updatePreset refuses built-in, unknown id and invalid state', () => {
   assert.throws(() => updatePreset(store, id, stateOf(0, NaN)), { code: 'invalid' });
   assert.deepEqual(listPresets(store).find((x) => x.id === id).base, { exchanges: ['HOSE'], minValueBn: 2 }); // untouched
 });
+
+test('stored preset without base.exchanges: export and telegramConfig do not throw and omit it', () => {
+  const s = memStore();
+  const id = savePreset(s, 'Tốt', stateOf());
+  const raw = JSON.parse(s.getItem('bo-loc:presets:v1'));
+  raw.presets.push({ id: 'u9', name: 'Hỏng', base: { minValueBn: 1 }, conditions: structuredClone(PRESETS[0].conditions) });
+  s.setItem('bo-loc:presets:v1', JSON.stringify(raw));
+  assert.deepEqual(JSON.parse(exportPresets(s)).presets.map((p) => p.name), ['Tốt']);
+  assert.deepEqual(listPresets(s).filter((p) => !p.builtIn).map((p) => p.id), [id]);
+  const text = telegramConfig([{ name: 'Hỏng', base: { minValueBn: 1 }, conditions: [] }, { name: 'Tốt', base: stateOf().base, conditions: stateOf().conditions }]);
+  assert.deepEqual(JSON.parse(text).presets.map((p) => p.name), ['Tốt']);
+});

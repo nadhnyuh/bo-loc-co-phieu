@@ -153,3 +153,11 @@ test('resolveOpen: deleted preset -> null', () => {
   assert.equal(resolveOpen(null, [{ id: 'u1' }]), null);
   assert.equal(resolveOpen(o, [{ id: 'u1' }]), o);
 });
+
+test('isDirty: legacy condition missing optional fields equals its normalised form', () => {
+  const s = openState();
+  const legacy = { id: 'v1', on: true, type: 'volSpike', mult: 1.5 };
+  s.open.snapshot.conditions = [legacy];
+  s.conditions = [{ ...legacy, op: '>=', n: 20 }];
+  assert.equal(isDirty(s), false);
+});
