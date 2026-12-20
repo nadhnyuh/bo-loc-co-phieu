@@ -44,7 +44,7 @@ test('monthly unit words', () => {
 
 test('TYPE_LABELS keeps the old order and appends the new types', () => {
   assert.deepEqual(Object.keys(TYPE_LABELS), ['priceMa', 'maMa', 'maRising', 'rsiRange', 'rsiCrossUp', 'volSpike', 'rs', 'range52',
-    'priceMaDist', 'volHigh', 'breakHL', 'priceChange', 'closeNearHigh', 'fund', 'vnindexMa', 'rsN', 'base']);
+    'priceMaDist', 'volHigh', 'breakHL', 'priceChange', 'closeNearHigh', 'fund', 'vnindexMa', 'rsN', 'base', 'bp']);
   assert.equal(TYPE_LABELS.volSpike, 'Khối lượng so với TB');
   assert.equal(TYPE_LABELS.priceMaDist, 'Giá cách MA (%)');
   assert.equal(TYPE_LABELS.volHigh, 'KL cao nhất N phiên');
@@ -419,4 +419,14 @@ test('3b applySelect: only an edit writes the new fields', () => {
   applySelect(pm, 'ma', 'ema');
   assert.equal(pm.ma, 'ema');
   assert.ok(!('maA' in pm));
+});
+
+test('bp: nhan, mo ta, truong sua, cot ket qua, nhom Ky thuat', () => {
+  const c = { type: 'bp', min: 55, max: 100 };
+  assert.equal(TYPE_LABELS.bp, '% mua chủ động trong ngày (TCBS, lúc quét)');
+  assert.equal(describeCondition(c), '% mua chủ động từ 55% đến 100%');
+  assert.equal(condLabel(c), '% mua chủ động');
+  assert.deepEqual(editorFields(c).map((f) => f.key ?? f.text), ['min', '%', 'max', '%']);
+  assert.ok(addTypeGroups()[0].items.some(([t]) => t === 'bp'));
+  assert.deepEqual(condColumns([{ ...c, id: 'b', on: true }]).map((x) => x.key), ['c:b']);
 });

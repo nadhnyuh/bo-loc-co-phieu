@@ -1022,3 +1022,17 @@ test('base: weekly condition with w null is notLoaded', () => {
   assert.equal(r.notLoaded, 1);
   assert.equal(r.missing, 0);
 });
+
+test('bp: value = bp*100, dat khi trong [min,max]; khong phai so -> thieu du lieu', () => {
+  const c = { id: 'b', on: true, type: 'bp', min: 55, max: 100 };
+  const st = (bp) => ({ ...stock('FPT', FPT), bp });
+  const r = evalCondition(c, st(0.6), {}, { withValue: true });
+  assert.equal(r.pass, true);
+  assert.ok(Math.abs(r.value - 60) < 1e-9);
+  assert.deepEqual(evalCondition(c, st(0.5)), { pass: false, missing: false });
+  assert.deepEqual(evalCondition(c, st(1.0)), { pass: true, missing: false });
+  for (const bad of [null, undefined, NaN, 'x']) assert.deepEqual(evalCondition(c, st(bad)), { pass: false, missing: true });
+  assert.deepEqual(evalCondition(c, stock('FPT', cut(FPT, FPT.date[3]))).missing, true); // khong co bp
+  // chi can nen ngay ngan van danh gia duoc (bp khong can chuoi)
+  assert.equal(evalCondition(c, { ...stock('X', cut(FPT, FPT.date[3])), bp: 0.7 }).pass, true);
+});

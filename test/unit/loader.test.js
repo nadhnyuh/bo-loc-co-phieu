@@ -228,7 +228,7 @@ test('dataset shape and screen() equals the pre-pack dataset', async () => {
   assert.deepEqual(dataset.session, { date: SESSION, closed: true });
   assert.equal(dataset.universe, 3);
   assert.equal(dataset.loaded, 3);
-  assert.deepEqual(Object.keys(dataset.stocks[0]).sort(), ['avgrs', 'd', 'ex', 'f', 'm', 'mc', 't', 'w']);
+  assert.deepEqual(Object.keys(dataset.stocks[0]).sort(), ['avgrs', 'bp', 'd', 'ex', 'f', 'm', 'mc', 't', 'w']);
   assert.ok(dataset.market.vnindex.close.length === 260);
   const orig = {
     session: { date: SESSION, closed: true },

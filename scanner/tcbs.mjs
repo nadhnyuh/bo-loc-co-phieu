@@ -76,7 +76,7 @@ export function createTcbsClient(mcp) {
       const rows = [];
       for (const g of (Array.isArray(p.data) ? p.data : [])) {
         for (const r of (g && Array.isArray(g.data) ? g.data : [])) {
-          rows.push({ t: r.t, ex, val: r.val, avgrs: Number.isFinite(r.avgrs) ? r.avgrs : null, mc: num(r.mc) });
+          rows.push({ t: r.t, ex, val: r.val, avgrs: Number.isFinite(r.avgrs) ? r.avgrs : null, mc: num(r.mc), bp: Number.isFinite(r.bp) ? r.bp : null });
         }
       }
       return rows;

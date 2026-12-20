@@ -18,6 +18,7 @@ const TYPE_LABELS = {
   fund: 'Chỉ số cơ bản',
   vnindexMa: 'VN-Index so với MA',
   rsN: 'RS n phiên (hạng %)',
+  bp: '% mua chủ động trong ngày (TCBS, lúc quét)',
   base: 'Nền tích luỹ',
 };
 
