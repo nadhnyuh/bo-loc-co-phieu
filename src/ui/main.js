@@ -3,11 +3,11 @@ import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, valid
 import { screen, evalCondition, inScope } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield } from '../shared/fund.js';
-import { listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL } from './presets.js';
+import { listPresets, savePreset, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL } from './presets.js';
 import { renderStats } from './stats-view.js';
 import { createLoader, resolveDataBase } from './loader.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
-import { EXCHANGES, parseState, serializeState } from './persist.js';
+import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './persist.js';
 import {
   h, parseNum, TYPE_LABELS, condRow, setRowError, renderTable, renderDetail, renderMarket,
   condColumns, sortValue, resolveSort, checkText, industryOptions, industrySummary,
@@ -20,7 +20,7 @@ const DEBOUNCE_MS = 150;
 const $ = (id) => document.getElementById(id);
 
 // ---------- state ----------
-const state = { base: structuredClone(DEFAULT_BASE), conditions: structuredClone(PRESETS[0].conditions) };
+const state = { base: structuredClone(DEFAULT_BASE), conditions: structuredClone(PRESETS[0].conditions), open: null };
 const loader = createLoader({ base: resolveDataBase(location) });
 let dataset = null;
 let manifest = null;
@@ -37,7 +37,12 @@ const memory = new Map();
 const safeStore = store ?? { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, String(v)); } };
 
 function loadState() {
-  try { Object.assign(state, parseState(JSON.parse(localStorage.getItem(STORE_KEY)))); } catch { Object.assign(state, parseState(null)); }
+  let parsed;
+  try { parsed = parseState(JSON.parse(localStorage.getItem(STORE_KEY))); } catch { parsed = parseState(null); }
+  const { open, ...rest } = parsed;
+  Object.assign(state, rest);
+  // An open filter that no longer exists (deleted in another tab) counts as none.
+  state.open = resolveOpen(open ?? null, listPresets(safeStore));
 }
 function saveState() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(serializeState(state))); } catch { /* private mode */ }
@@ -141,6 +146,7 @@ async function forget() {
 const needsLoad = () => Boolean(dataset) && baseValid() && needWM() && !haveWM && !wmUnavailable;
 function afterEdit() {
   saveState();
+  renderOpenBar();
   if (needsLoad()) doLoad(); else render();
 }
 let timer = null; // condition inputs
@@ -319,7 +325,7 @@ function buildStaticUi() {
   for (const p of PRESETS) {
     $('presets').append(h('button', {
       class: 'btn preset', type: 'button',
-      onclick: () => applyPreset(p), // conditions and the preset's own base (exchanges, GTGD)
+      onclick: () => openPreset({ ...p, builtIn: true }), // conditions and the preset's own base (exchanges, GTGD)
     }, p.name));
   }
   for (const [type, label] of Object.entries(TYPE_LABELS)) $('add-type').append(h('option', { value: type }, label));
@@ -336,7 +342,7 @@ function buildStaticUi() {
   });
   const mv = $('min-value');
   mv.value = String(state.base.minValueBn).replace('.', ',');
-  mv.addEventListener('input', () => { state.base.minValueBn = parseNum(mv.value); clearTimeout(minValueTimer); minValueTimer = setTimeout(() => { saveState(); render(); }, DEBOUNCE_MS); });
+  mv.addEventListener('input', () => { state.base.minValueBn = parseNum(mv.value); clearTimeout(minValueTimer); minValueTimer = setTimeout(() => { saveState(); renderOpenBar(); render(); }, DEBOUNCE_MS); });
   mv.addEventListener('change', () => { state.base.minValueBn = parseNum(mv.value); clearTimeout(minValueTimer); afterEdit(); });
   $('btn-reload').addEventListener('click', async () => {
     if (!(await loader.hasKey())) { showLock(); return; }
@@ -358,9 +364,71 @@ function buildStaticUi() {
 
 // ---------- saved filters, export/import, Telegram ----------
 function presetMsg(text) { const m = $('preset-msg'); m.textContent = text ?? ''; m.hidden = !text; }
-function applyPreset(p) {
+// Opens a saved or built-in filter: its base and conditions become the page state and its snapshot the clean reference.
+function openPreset(p) {
   state.base = structuredClone(p.base);
   state.conditions = structuredClone(p.conditions);
+  state.open = { id: p.id, builtIn: p.builtIn, snapshot: structuredClone({ base: state.base, conditions: state.conditions }) };
+  syncBaseInputs();
+  renderConds();
+  afterEdit();
+}
+function setOpenClean(id, builtIn) {
+  state.open = { id, builtIn, snapshot: structuredClone({ base: state.base, conditions: state.conditions }) };
+  saveState();
+  renderOpenBar();
+}
+// Why the current state cannot be saved, or null.
+function saveProblem() {
+  const s = serializeState(state);
+  return validPreset({ name: 'x', base: s.base ?? state.base, conditions: s.conditions })
+    ? null : 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.';
+}
+function renderOpenBar() {
+  const bar = $('open-bar');
+  const cur = state.open ? listPresets(safeStore).find((p) => p.id === state.open.id) : null;
+  if (state.open && !cur) { state.open = null; saveState(); }
+  $('btn-save').hidden = Boolean(state.open);
+  bar.hidden = !state.open;
+  if (!state.open) { bar.replaceChildren(); return; }
+  const dirty = isDirty(state);
+  const kids = [h('span', { class: 'open-name' }, `Bộ lọc: ${cur.name}${state.open.builtIn ? ' (có sẵn)' : ''}${dirty ? ' • chưa lưu' : ''}`)];
+  if (dirty) {
+    const problem = saveProblem();
+    if (!state.open.builtIn) {
+      kids.push(h('button', {
+        class: 'btn', type: 'button', id: 'btn-update', ...(problem ? { disabled: true, title: problem } : {}),
+        onclick: () => {
+          if (!window.confirm(`Ghi đè bộ lọc «${cur.name}»?`)) return;
+          try { updatePreset(safeStore, cur.id, state); presetMsg(null); } catch (e) { presetMsg(e.message); return; }
+          setOpenClean(cur.id, false);
+          refreshPresetUi();
+        },
+      }, 'Cập nhật bộ lọc này'));
+    }
+    kids.push(h('button', {
+      class: 'btn', type: 'button', id: 'btn-save-new', ...(problem ? { disabled: true, title: problem } : {}),
+      onclick: () => saveAsNew(cur.name),
+    }, 'Lưu thành bộ lọc mới'));
+    kids.push(h('button', { class: 'btn', type: 'button', id: 'btn-revert', onclick: revert }, 'Hoàn tác'));
+    if (problem) kids.push(h('span', { class: 'hint' }, problem));
+  }
+  bar.replaceChildren(...kids);
+}
+function saveAsNew(defaultName) {
+  const name = window.prompt('Tên bộ lọc muốn lưu', defaultName);
+  if (name === null) return;
+  try {
+    const id = savePreset(safeStore, name, state);
+    presetMsg(`Đã lưu bộ lọc "${name.trim()}".`);
+    setOpenClean(id, false);
+  } catch (e) { presetMsg(e.message); }
+  refreshPresetUi();
+}
+function revert() {
+  const sn = structuredClone(state.open.snapshot);
+  state.base = sn.base;
+  state.conditions = sn.conditions;
   syncBaseInputs();
   renderConds();
   afterEdit();
@@ -372,7 +440,7 @@ function syncBaseInputs() {
 function renderUserPresets() {
   const mine = listPresets(safeStore).filter((p) => !p.builtIn);
   $('userpresets').replaceChildren(...mine.map((p) => h('div', { class: 'userpreset' },
-    h('button', { class: 'btn preset', type: 'button', onclick: () => applyPreset(p) }, p.name),
+    h('button', { class: 'btn preset', type: 'button', onclick: () => openPreset(p) }, p.name),
     h('button', { class: 'btn', type: 'button', 'aria-label': `Đổi tên ${p.name}`, onclick: () => {
       const name = window.prompt('Tên mới cho bộ lọc', p.name);
       if (name === null) return;
@@ -381,7 +449,7 @@ function renderUserPresets() {
     } }, 'Đổi tên'),
     h('button', { class: 'btn', type: 'button', 'aria-label': `Xoá ${p.name}`, onclick: () => {
       if (!window.confirm(`Xoá bộ lọc "${p.name}"?`)) return;
-      try { deletePreset(safeStore, p.id); presetMsg(null); } catch (e) { presetMsg(e.message); }
+      try { deletePreset(safeStore, p.id); presetMsg(null); if (state.open?.id === p.id) { state.open = null; saveState(); } } catch (e) { presetMsg(e.message); }
       refreshPresetUi();
     } }, 'Xoá'))));
 }
@@ -400,14 +468,11 @@ function updateTelegramText() {
   const ids = new Set([...$('tg-list').querySelectorAll('input:checked')].map((i) => i.value));
   $('tg-text').value = telegramConfig(listPresets(safeStore).filter((p) => ids.has(p.id)));
 }
-function refreshPresetUi() { renderUserPresets(); if (!$('tg-panel').hidden) renderTelegramPanel(); }
+function refreshPresetUi() { renderUserPresets(); renderOpenBar(); if (!$('tg-panel').hidden) renderTelegramPanel(); }
 
 function buildPresetTools() {
   $('btn-save').addEventListener('click', () => {
-    const name = window.prompt('Tên bộ lọc muốn lưu');
-    if (name === null) return;
-    try { savePreset(safeStore, name, state); presetMsg(`Đã lưu bộ lọc "${name.trim()}".`); } catch (e) { presetMsg(e.message); }
-    refreshPresetUi();
+    saveAsNew('');
   });
   $('btn-export').addEventListener('click', () => {
     const text = exportPresets(safeStore);
@@ -466,6 +531,7 @@ async function openTab(name) {
 async function main() {
   loadState();
   buildStaticUi();
+  renderOpenBar();
   renderConds();
   render();
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('detail').hidden) closeDetail(); });

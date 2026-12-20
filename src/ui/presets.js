@@ -43,6 +43,8 @@ export function listPresets(store) {
   ];
 }
 
+const INVALID_MSG = 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.';
+
 // state: { base, conditions } as in the page. Returns the new id.
 export function savePreset(store, name, state) {
   const nm = String(name ?? '').trim().slice(0, MAX_NAME);
@@ -51,12 +53,25 @@ export function savePreset(store, name, state) {
   if (nameTaken(list, nm)) throw fail('exists', 'Đã có bộ lọc trùng tên');
   const s = serializeState(state);
   if (!validPreset({ name: nm, base: s.base ?? state.base, conditions: s.conditions })) {
-    throw fail('invalid', 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.');
+    throw fail('invalid', INVALID_MSG);
   }
   const id = newId(list);
-  list.push({ id, name: nm, base: structuredClone(s.base ?? state.base), conditions: structuredClone(s.conditions) });
+  list.push({ id, name: nm, base: normBase(s.base ?? state.base), conditions: structuredClone(s.conditions) });
   writeUser(store, list);
   return id;
+}
+
+// Overwrites base and conditions of one of the user's own sets; id and name stay.
+export function updatePreset(store, id, state) {
+  if (PRESETS.some((p) => p.id === id)) throw fail('builtin', 'Không ghi đè được bộ lọc có sẵn');
+  const list = readUser(store);
+  const p = list.find((x) => x.id === id);
+  if (!p) throw fail('notfound', 'Không tìm thấy bộ lọc');
+  const s = serializeState(state);
+  if (!validPreset({ name: p.name, base: s.base ?? state.base, conditions: s.conditions })) throw fail('invalid', INVALID_MSG);
+  p.base = normBase(s.base);
+  p.conditions = structuredClone(s.conditions);
+  writeUser(store, list);
 }
 
 export function renamePreset(store, id, name) {

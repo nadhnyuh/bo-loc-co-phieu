@@ -163,8 +163,17 @@ try {
       await preset(page, 'Breakout T+').click();
       const rowsBefore = await tickers(page);
       assert.deepEqual(rowsBefore, fx.expected);
+      // While a filter is open #btn-save is hidden (spec 4.4): drop `open` and reload so the same filter is on screen with none open.
+      assert.equal(await page.locator('#btn-save').isHidden(), true);
+      await page.evaluate(() => { const o = JSON.parse(localStorage.getItem('tcbs-screener:v1')); delete o.open; localStorage.setItem('tcbs-screener:v1', JSON.stringify(o)); });
+      await page.reload();
+      await rowsRendered(page);
+      await settled(page);
+      assert.deepEqual(await tickers(page), rowsBefore);
       page.once('dialog', (d) => d.accept('Bo loc thu nghiem'));
       await page.locator('#btn-save').click();
+      await page.waitForFunction(() => document.querySelector('#btn-save').hidden); // the saved filter is now open (clean)
+      assert.match(await page.locator('#open-bar').textContent(), /^Bộ lọc: Bo loc thu nghiem$/);
       const mine = page.locator('#userpresets .userpreset');
       await mine.first().waitFor();
       assert.equal(await mine.count(), 1);
@@ -193,6 +202,50 @@ try {
       assert.deepEqual(imported.base, presetOf('breakoutT').base);
       await mine.first().locator('button').first().click();
       assert.deepEqual(await tickers(page), rowsBefore);
+      await done();
+    }],
+
+    ['edit a saved filter: chưa lưu, hoàn tác, cập nhật, lưu mới; built-in cannot be overwritten', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      const bar = page.locator('#open-bar');
+      const btn = (n) => page.getByRole('button', { name: n, exact: true });
+      await preset(page, 'Breakout T+').click();
+      assert.equal(await bar.textContent(), 'Bộ lọc: Breakout T+ (có sẵn)');
+      const rows0 = await tickers(page);
+      const toggle = () => page.locator('#conds .cond input[type=checkbox]').first().click();
+      await toggle();
+      assert.match(await bar.textContent(), /Breakout T\+ \(có sẵn\) • chưa lưu/);
+      assert.equal(await btn('Cập nhật bộ lọc này').count(), 0);
+      await toggle(); // edit back: clean again
+      assert.equal(await bar.textContent(), 'Bộ lọc: Breakout T+ (có sẵn)');
+      await toggle();
+      await btn('Hoàn tác').click();
+      assert.equal(await bar.textContent(), 'Bộ lọc: Breakout T+ (có sẵn)');
+      assert.deepEqual(await tickers(page), rows0);
+      // Save as new from a built-in, then edit it and update.
+      await toggle();
+      page.once('dialog', (d) => d.accept('Sua duoc'));
+      await btn('Lưu thành bộ lọc mới').click();
+      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Sua duoc');
+      await toggle();
+      assert.match(await bar.textContent(), /Sua duoc • chưa lưu/);
+      await page.reload();
+      await rowsRendered(page);
+      await settled(page);
+      assert.match(await bar.textContent(), /Sua duoc • chưa lưu/); // survives reload
+      let msg = '';
+      page.once('dialog', (d) => { msg = d.message(); d.accept(); });
+      await btn('Cập nhật bộ lọc này').click();
+      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Sua duoc');
+      assert.equal(msg, 'Ghi đè bộ lọc «Sua duoc»?');
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:presets:v1')).presets[0].conditions[0].on);
+      assert.equal(typeof saved, 'boolean');
+      // Deleting the open filter closes the bar and shows #btn-save again.
+      page.once('dialog', (d) => d.accept());
+      await page.getByRole('button', { name: 'Xoá Sua duoc' }).click();
+      await page.waitForFunction(() => document.querySelector('#open-bar').hidden);
+      assert.equal(await page.locator('#btn-save').isVisible(), true);
       await done();
     }],
 

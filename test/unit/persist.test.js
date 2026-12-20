@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseState, serializeState } from '../../src/ui/persist.js';
+import { parseState, serializeState, isDirty, resolveOpen, canonical } from '../../src/ui/persist.js';
 import { DEFAULT_BASE, PRESETS, validateCondition } from '../../src/screener/model.js';
 
 const conds = () => structuredClone(PRESETS[0].conditions);
@@ -93,4 +93,63 @@ test('base.industries round-trips; empty is dropped; invalid base falls back but
   const r = parseState({ base: { ...base, industries: ['xx'] }, conditions });
   assert.deepEqual(r.base, DEFAULT_BASE);
   assert.equal(r.conditions.length, conditions.length);
+});
+
+const baseSnap = () => ({ base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: conds() });
+const openState = () => { const snap = baseSnap(); return { ...structuredClone(snap), open: { id: 'u1', builtIn: false, snapshot: structuredClone(snap) } }; };
+
+test('isDirty: edit then edit back is clean; on/off, exchanges, industries count', () => {
+  const s = openState();
+  assert.equal(isDirty(s), false);
+  s.conditions[0].on = !s.conditions[0].on; assert.equal(isDirty(s), true);
+  s.conditions[0].on = !s.conditions[0].on; assert.equal(isDirty(s), false);
+  s.base.exchanges = ['HOSE', 'HNX']; assert.equal(isDirty(s), true);
+  s.base.exchanges = ['HOSE']; assert.equal(isDirty(s), false);
+  s.base.industries = ['8300']; assert.equal(isDirty(s), true);
+  s.base.industries = []; assert.equal(isDirty(s), false); // empty = no industry filter
+  s.base.minValueBn = NaN; assert.equal(isDirty(s), true); // no throw
+  assert.equal(isDirty({ ...baseSnap(), open: null }), false);
+});
+
+test('isDirty compares the normalised form: industry order and [] vs absent do not matter', () => {
+  const s = openState();
+  s.open.snapshot.base.industries = ['1000', '8300'];
+  s.base.industries = ['8300', '1000'];
+  assert.equal(isDirty(s), false);
+  s.open.snapshot.base.industries = [];
+  s.base.industries = undefined; delete s.base.industries;
+  assert.equal(isDirty(s), false);
+});
+
+test('canonical is key-order independent and marks invalid base', () => {
+  const a = { base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: [{ id: 'a', on: true, type: 'rs', min: 70 }] };
+  const b = { conditions: [{ min: 70, type: 'rs', on: true, id: 'a' }], base: { minValueBn: 1, exchanges: ['HOSE'] } };
+  assert.equal(canonical(a), canonical(b));
+  assert.match(canonical({ ...a, base: { exchanges: ['HOSE'], minValueBn: NaN } }), /"invalid-base"/);
+});
+
+test('open persists through serialize/parse; broken open is dropped; old blobs have no open', () => {
+  const s = openState();
+  s.conditions[0].on = !s.conditions[0].on;
+  assert.deepEqual(roundTrip(s).open, s.open);
+  const good = JSON.parse(JSON.stringify(serializeState(s)));
+  const mut = (f) => { const o = structuredClone(good); f(o.open); return parseState(o); };
+  for (const f of [(o) => { o.id = 5; }, (o) => { o.id = ''; }, (o) => { o.id = 'x'.repeat(65); }, (o) => { o.builtIn = 'no'; }, (o) => { delete o.snapshot; },
+    (o) => { o.snapshot.base = { exchanges: ['XYZ'], minValueBn: 1 }; }, (o) => { o.snapshot.conditions = [{ id: 'a' }]; }]) {
+    const back = mut(f);
+    assert.ok(!('open' in back));
+    assert.deepEqual(back.base, s.base); // the rest survives
+  }
+  assert.ok(!('open' in parseState({ ...good, open: 'u1' })));
+  const old = { base: { exchanges: ['HOSE'], minValueBn: 2.5 }, conditions: conds() };
+  assert.ok(!('open' in parseState(old)));
+  assert.ok(!('open' in serializeState(old)));
+  assert.deepEqual(roundTrip(old), old);
+});
+
+test('resolveOpen: deleted preset -> null', () => {
+  const o = { id: 'u1', builtIn: false, snapshot: {} };
+  assert.equal(resolveOpen(o, [{ id: 'u2' }]), null);
+  assert.equal(resolveOpen(null, [{ id: 'u1' }]), null);
+  assert.equal(resolveOpen(o, [{ id: 'u1' }]), o);
 });

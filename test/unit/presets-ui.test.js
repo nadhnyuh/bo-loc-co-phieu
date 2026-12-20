@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  listPresets, savePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL, validPreset,
+  listPresets, savePreset, updatePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL, validPreset,
 } from '../../src/ui/presets.js';
 import { PRESETS, DEFAULT_BASE, validateCondition } from '../../src/screener/model.js';
 import { parseState } from '../../src/ui/persist.js';
@@ -163,4 +163,32 @@ test('industries survive savePreset -> telegramConfig', () => {
   assert.deepEqual(mine.base.industries, ['8300', '9500']);
   const cfg = JSON.parse(telegramConfig([mine]));
   assert.deepEqual(cfg.presets[0].base.industries, ['8300', '9500']);
+});
+
+test('updatePreset overwrites base and conditions, keeps id and name', () => {
+  const store = memStore();
+  const id = savePreset(store, 'MA50 của tui', stateOf());
+  updatePreset(store, id, { ...stateOf(1), base: { exchanges: ['HNX'], minValueBn: 3, industries: ['8300'] } });
+  const p = listPresets(store).find((x) => x.id === id);
+  assert.equal(p.name, 'MA50 của tui');
+  assert.deepEqual(p.base, { exchanges: ['HNX'], minValueBn: 3, industries: ['8300'] });
+  assert.deepEqual(p.conditions, PRESETS[1].conditions);
+});
+
+test('savePreset/updatePreset store the normalised base (sorted industries, empty dropped)', () => {
+  const store = memStore();
+  const id = savePreset(store, 'A', { ...stateOf(), base: { exchanges: ['HOSE'], minValueBn: 2, industries: [] } });
+  assert.deepEqual(listPresets(store).find((x) => x.id === id).base, { exchanges: ['HOSE'], minValueBn: 2 });
+  updatePreset(store, id, { ...stateOf(), base: { exchanges: ['HOSE'], minValueBn: 2, industries: ['8300', '1000'] } });
+  assert.deepEqual(listPresets(store).find((x) => x.id === id).base.industries, ['1000', '8300']);
+});
+
+test('updatePreset refuses built-in, unknown id and invalid state', () => {
+  const store = memStore();
+  const id = savePreset(store, 'X', stateOf());
+  assert.throws(() => updatePreset(store, PRESETS[0].id, stateOf()), { code: 'builtin' });
+  assert.throws(() => updatePreset(store, 'u999', stateOf()), { code: 'notfound' });
+  assert.throws(() => updatePreset(store, id, { ...stateOf(), base: { exchanges: [], minValueBn: 0 } }), { code: 'invalid' });
+  assert.throws(() => updatePreset(store, id, stateOf(0, NaN)), { code: 'invalid' });
+  assert.deepEqual(listPresets(store).find((x) => x.id === id).base, { exchanges: ['HOSE'], minValueBn: 2 }); // untouched
 });
