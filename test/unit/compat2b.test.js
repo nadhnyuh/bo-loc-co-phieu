@@ -57,8 +57,11 @@ for (const st of states) {
       assert.equal(parsed.conditions.length, conditions.length);
       const want = old2b.screen(dataset, parsed.conditions, parsed.base);
       const got = screen(dataset, parsed.conditions, parsed.base);
-      // `key` is a phase-3 addition to the row; everything else must be identical.
-      assert.deepEqual({ ...got, rows: got.rows.map(({ key, ...r }) => r) }, want);
+      // `key`, name/ind/indId and cv are later additions to the row; pe/roe/growth5y were dropped
+      // in step 3a (the table shows each condition's own value in cv). Everything else must be identical.
+      const strip = ({ key, name, ind, indId, cv, ...r }) => r;
+      const dropped = ({ pe, roe, growth5y, ...r }) => r;
+      assert.deepEqual({ ...got, rows: got.rows.map(strip) }, { ...want, rows: want.rows.map(dropped) });
     });
   }
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { toSeries } from '../../src/data/parse.js';
 import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
-import { evalCondition, screen, inScope } from '../../src/screener/evaluate.js';
+import { evalCondition, screen, inScope, maCondOf } from '../../src/screener/evaluate.js';
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/${n}`, import.meta.url), 'utf8'));
 const FPT = toSeries(fx('candles-FPT-D.json'));
@@ -582,12 +582,17 @@ test('screen: F needed and f missing is notLoaded; capBn alone is evaluated with
   assert.deepEqual(tickers(cap), ['FPT']);
 });
 
-test('screen rows carry pe, roe, growth5y from f, else null', () => {
-  const s = { ...stock('FPT', FPT, 50), f: { pe: 8.9, roe: 26.2, growth5y: 18 }, mc: 1e11 };
+test('screen rows carry name/ind/indId from f, else null', () => {
+  const s = { ...stock('FPT', FPT, 50), f: { pe: 8.9, roe: 26.2, name: 'Cong ty A', ind: 'Cong nghe', indId: '8300' }, mc: 1e11 };
   const [r1] = screen({ stocks: [s] }, [fund('roe', 15)], BASE).rows;
-  assert.deepEqual([r1.pe, r1.roe, r1.growth5y], [8.9, 26.2, 18]);
-  const [r2] = screen({ stocks: [stock('FPT', FPT, 50)] }, [], BASE).rows;
-  assert.deepEqual([r2.pe, r2.roe, r2.growth5y], [null, null, null]);
+  assert.deepEqual([r1.name, r1.ind, r1.indId], ['Cong ty A', 'Cong nghe', '8300']);
+  assert.ok(!('pe' in r1) && !('roe' in r1) && !('growth5y' in r1));
+  // old-style f record (no name) and no f at all
+  const old = { ...stock('FPT', FPT, 50), f: { pe: 8.9 }, mc: 1e11 };
+  const [r2] = screen({ stocks: [old] }, [fund('pe', 1)], BASE).rows;
+  assert.deepEqual([r2.name, r2.ind, r2.indId], [null, null, null]);
+  const [r3] = screen({ stocks: [stock('FPT', FPT, 50)] }, [], BASE).rows;
+  assert.deepEqual([r3.name, r3.ind, r3.indId], [null, null, null]);
 });
 
 // ---- vnindexMa, divYield, missing data (phase 3) ----
@@ -689,4 +694,132 @@ test('screen with industries: other industry is out of scope, unknown industry p
   assert.deepEqual(tickers(r), ['AAA', 'CCC']);
   assert.equal(r.missing, 0);
   assert.equal(r.notLoaded, 0);
+});
+
+// ---- evalCondition value (step 3a) ----
+const mkSeries = (close, { high, low, volume, start = '2025-01-01' } = {}) => {
+  const date = close.map((_, i) => new Date(Date.parse(start) + i * 864e5).toISOString().slice(0, 10));
+  return { date, open: close, close, high: high || close, low: low || close, volume: volume || close.map(() => 1000) };
+};
+const near0 = (a, b) => assert.ok(typeof a === 'number' && Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
+function checkValue(c, st, ctx, expected, pass) {
+  const withV = evalCondition(c, st, ctx, { withValue: true });
+  const plain = evalCondition(c, st, ctx);
+  assert.equal(withV.pass, plain.pass, `${c.type} pass agrees`);
+  assert.equal(withV.missing, plain.missing);
+  if (pass !== undefined) assert.equal(withV.pass, pass);
+  if (expected === null) assert.equal(withV.value, null);
+  else near0(withV.value, expected);
+}
+
+test('evalCondition value matches what it compared, per type', () => {
+  const pct = (a, b) => (a / b - 1) * 100;
+  const c1 = [...flat(10, 100), 103];
+  const s1 = stock('S', mkSeries(c1));
+  const ma5 = (100 * 4 + 103) / 5;
+  checkValue(cond({ type: 'priceMa', op: 'above', n: 5, unit: 'D', k: 3 }), s1, {}, pct(103, ma5), true);
+  checkValue(cond({ type: 'priceMa', op: 'below', n: 5, unit: 'D', k: 3 }), s1, {}, pct(103, ma5), false);
+  checkValue(cond({ type: 'priceMaDist', n: 5, unit: 'D', min: 0, max: 5 }), s1, {}, pct(103, ma5), true);
+  checkValue(cond({ type: 'priceMaDist', n: 5, unit: 'D', min: 0, max: 2 }), s1, {}, pct(103, ma5), false);
+  // maMa: MA2 vs MA4
+  checkValue(cond({ type: 'maMa', a: 2, op: '>', b: 4, unit: 'D' }), s1, {}, pct((100 + 103) / 2, (300 + 103) / 4), true);
+  // maRising n=3, lookback 2: closes ... 100 100 100 103 -> make rising tail
+  const c2 = [...flat(6, 100), 101, 104, 110];
+  const s2 = stock('S', mkSeries(c2));
+  const m = (end) => (c2[end] + c2[end - 1] + c2[end - 2]) / 3;
+  checkValue(cond({ type: 'maRising', n: 3, lookback: 2, unit: 'D' }), s2, {}, pct(m(8), m(6)), true);
+  // volSpike n=3 (default op >=): v/avg of 3 prior bars
+  const sv = stock('S', mkSeries(flat(10, 50), { volume: [10, 10, 10, 10, 10, 10, 10, 10, 10, 30] }));
+  checkValue(cond({ type: 'volSpike', mult: 2, n: 3 }), sv, {}, 3, true);
+  checkValue(cond({ type: 'volSpike', mult: 5, n: 3 }), sv, {}, 3, false);
+  // volHigh n=4: max of the 3 bars before the last
+  const sh = stock('S', mkSeries(flat(8, 50), { volume: [5, 5, 5, 5, 8, 6, 7, 10] }));
+  checkValue(cond({ type: 'volHigh', n: 4 }), sh, {}, 10 / 8, true);
+  const sh0 = stock('S', mkSeries(flat(8, 50), { volume: [0, 0, 0, 0, 0, 0, 0, 10] }));
+  checkValue(cond({ type: 'volHigh', n: 4 }), sh0, {}, null, true);
+  // range52
+  const cr = flat(300, 100); cr[100] = 200;
+  const hiArr = cr.map((x) => x + 1);
+  const s52 = stock('S', mkSeries(cr, { high: hiArr, low: cr }));
+  checkValue(cond({ type: 'range52', fromLow: 1, fromHigh: 0.4 }), s52, {}, pct(100, 201), true);
+  checkValue(cond({ type: 'range52', fromLow: 1, fromHigh: 0.6 }), s52, {}, pct(100, 201), false);
+  // breakHL n scope: ref = max high of n bars before the last
+  const cb = [...flat(9, 100), 110];
+  const hb = [...flat(4, 100), 108, 100, 100, 100, 100, 111];
+  const sb = stock('S', mkSeries(cb, { high: hb, low: cb.map((x) => x - 5) }));
+  checkValue(cond({ type: 'breakHL', dir: 'high', scope: 'n', n: 5, k: 1, unit: 'D' }), sb, {}, pct(110, 108), true);
+  const sbl = stock('S', mkSeries([...flat(9, 100), 90], { high: flat(10, 101), low: [100, 100, 100, 100, 95, 100, 100, 100, 100, 88] }));
+  checkValue(cond({ type: 'breakHL', dir: 'low', scope: 'n', n: 5, k: 1, unit: 'D' }), sbl, {}, pct(90, 95), true);
+  // breakHL all-time: level from allTimePrior
+  const dd = mkSeries([...flat(5, 100), 130], { high: [100, 100, 100, 100, 100, 130], start: '2026-03-01' });
+  const mm = mkSeries([100, 120], { high: [150, 140], low: [90, 90], start: '2026-01-31' });
+  const sa = { ...stock('S', dd), m: mm };
+  checkValue(cond({ type: 'breakHL', dir: 'high', scope: 'all', unit: 'D' }), sa, {}, pct(130, 150), false);
+  // priceChange n=2
+  checkValue(cond({ type: 'priceChange', n: 2, unit: 'D', min: 0, max: 10 }), stock('S', mkSeries([100, 102, 105])), {}, 5, true);
+  // closeNearHigh pos
+  const sn = stock('S', mkSeries([100, 100, 106], { high: [100, 100, 110], low: [100, 100, 100] }));
+  checkValue(cond({ type: 'closeNearHigh', min: 50 }), sn, {}, 60, true);
+  // rsi on a monotone rise is 100
+  const sr = stock('S', mkSeries(Array.from({ length: 40 }, (_, i) => 100 + i)));
+  checkValue(cond({ type: 'rsiRange', min: 50, max: 100 }), sr, {}, 100, true);
+  checkValue(cond({ type: 'rsiCrossUp', level: 50, k: 3 }), sr, {}, 100);
+  // rs
+  checkValue(cond({ type: 'rs', min: 70 }), stock('S', mkSeries(c1), 77), {}, 77, true);
+  // vnindexMa: same inputs as pass logic
+  const vn = vnSeries(Array.from({ length: 60 }, (_, i) => 1000 + i));
+  const vma = (1000 + 10 + 1000 + 59) / 2;
+  checkValue(vnc(), s1, { market: { vnindex: vn } }, pct(1059, vma), true);
+  // fund incl. capBn and divYield
+  const sf = { ...stock('S', mkSeries(c1)), f: { npl: 1.8, roe: 12, div: [{ date: '2026-03-01', pct: 0.1 }] }, mc: 5e11 };
+  checkValue(cond({ type: 'fund', metric: 'npl', min: null, max: 2 }), sf, {}, 1.8, true);
+  checkValue(cond({ type: 'fund', metric: 'roe', min: 15, max: null }), sf, {}, 12, false);
+  checkValue(cond({ type: 'fund', metric: 'capBn', min: 100, max: null }), sf, {}, 500, true);
+  checkValue(cond({ type: 'fund', metric: 'divYield', min: 1, max: null }), sf, { session: '2026-12-16' }, (0.1 * 10000 / 103) * 100, true);
+});
+
+test('value is null when missing, but pass/missing unchanged', () => {
+  checkValue(cond({ type: 'rs', min: 70 }), stock('S', mkSeries([1, 2, 3]), null), {}, null, false);
+  const r = evalCondition(cond({ type: 'priceMa', op: 'above', n: 50, unit: 'D', k: 3 }), stock('S', mkSeries([1, 2, 3])), {}, { withValue: true });
+  assert.deepEqual(r, { pass: false, missing: true, value: null });
+  // zero denominator: pe/pb <= 0 fails, value is still the metric
+  const z = { ...stock('S', mkSeries(flat(10, 0))), f: {} };
+  checkValue(cond({ type: 'priceMaDist', n: 5, unit: 'D', min: -5, max: 5 }), z, {}, null);
+});
+
+test('without withValue evalCondition returns the frozen PASS/FAIL/MISSING objects', () => {
+  const st = stock('S', mkSeries([...flat(10, 100), 103]));
+  const c = cond({ type: 'priceMa', op: 'above', n: 5, unit: 'D', k: 3 });
+  assert.ok(Object.isFrozen(evalCondition(c, st, {})));
+  assert.equal('value' in evalCondition(c, st, {}), false);
+  assert.ok(Object.isFrozen(evalCondition(cond({ type: 'rs', min: 1 }), stock('S', mkSeries([1]), 5))));
+  assert.ok(Object.isFrozen(evalCondition(cond({ type: 'rs', min: 1 }), stock('S', mkSeries([1]), null))));
+  assert.equal(evalCondition(c, st, {}), evalCondition(c, st, {}));
+});
+
+test('maCondOf: first priceMa, else first priceMaDist, else null', () => {
+  const ma = cond({ id: 'a', type: 'priceMa', op: 'above', n: 20, unit: 'D', k: 3 });
+  const dist = cond({ id: 'b', type: 'priceMaDist', n: 30, unit: 'D', min: 0, max: 5 });
+  assert.equal(maCondOf([dist, ma]), ma);
+  assert.equal(maCondOf([cond({ type: 'rs', min: 1 }), dist]), dist);
+  assert.equal(maCondOf([cond({ type: 'rs', min: 1 })]), null);
+  assert.equal(maCondOf([]), null);
+});
+
+test('screen rows carry cv for every active valid condition, null when value missing', () => {
+  const s = { ...stock('FPT', FPT, 50), f: { roe: 26.2 }, mc: 1e11 };
+  const rsC = cond({ id: 'r1', type: 'rs', min: 10 });
+  const roeC = cond({ id: 'f1', type: 'fund', metric: 'roe', min: 15, max: null });
+  const off = cond({ id: 'off', on: false, type: 'rs', min: 99 });
+  const { rows } = screen({ stocks: [s] }, [rsC, roeC, off], BASE);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(Object.keys(rows[0].cv).sort(), ['f1', 'r1']);
+  assert.equal(rows[0].cv.r1, 50);
+  assert.equal(rows[0].cv.f1, 26.2);
+  // volHigh with an all-zero history passes (v > 0) but has no ratio: cv is null, key present
+  const vol = [...flat(59, 0), 10];
+  const [r0] = screen({ stocks: [stock('Z', mkSeries(flat(60, 100), { volume: vol.map((x) => x * 1e6) }))] },
+    [cond({ id: 'v', type: 'volHigh', n: 4 })], { exchanges: ['HOSE'], minValueBn: 0 }).rows;
+  assert.ok(r0, 'row exists');
+  assert.deepEqual(r0.cv, { v: null });
 });
