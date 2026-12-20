@@ -30,19 +30,33 @@ const dayNum = (iso) => {
 // firstBarIso: first trading day when the stock listed inside the data window.
 // TCBS lists pre-listing payments with placeholder dates (31/12/yy); those are
 // dropped, since no market price existed then. null keeps every payment.
-export function divYield(div, lastClose, sessionIso, firstBarIso = null) {
-  if (!Array.isArray(div)) return null;
-  const px = num(lastClose);
+// Sum of pct over (session - days, session], or null without rows or session.
+function windowSum(rows, sessionIso, firstBarIso, days) {
+  if (!Array.isArray(rows)) return null;
   const end = dayNum(sessionIso);
-  if (px === null || px <= 0 || end === null) return null;
-  const start = Math.max(end - 365, (dayNum(firstBarIso) ?? -Infinity) - 1);
+  if (end === null) return null;
+  const start = Math.max(end - days, (dayNum(firstBarIso) ?? -Infinity) - 1);
   let sum = 0;
-  for (const d of div) {
+  for (const d of rows) {
     const t = dayNum(d?.date);
     const p = num(d?.pct);
     if (t !== null && p !== null && t <= end && t > start) sum += p;
   }
-  return (sum * 10000) / px * 100;
+  return sum;
+}
+
+export function divYield(div, lastClose, sessionIso, firstBarIso = null) {
+  const px = num(lastClose);
+  if (px === null || px <= 0) return null;
+  const sum = windowSum(div, sessionIso, firstBarIso, 365);
+  return sum === null ? null : (sum * 10000) / px * 100;
+}
+
+// Stock dividends (and bonus shares, which TCBS lists the same way) in the 3 years
+// (1095 days) up to the session, in % of shares held: 0.15 -> 15. Same listing rule.
+export function shareDiv(divShare, sessionIso, firstBarIso = null) {
+  const sum = windowSum(divShare, sessionIso, firstBarIso, 1095);
+  return sum === null ? null : sum * 100;
 }
 
 // First bar of a daily series that is shorter than the fetch window (the stock
@@ -107,12 +121,13 @@ export function computeFund({ ratio, fin, cash, div, ov } = {}, nowMs) {
   const netProfit = num(r.netProfit);
   const cf = bank ? { cfo: null, fcf: null, cfoProfit: null } : cashFlow(rows(cash), netProfit);
   const divRaw = div == null ? null : Array.isArray(div) ? div : div.listDividendPaymentHis;
-  const divRows = Array.isArray(divRaw)
+  // TCBS sends 'share' for stock dividends (its docs say 'stock'); the rate sits in cashDividendPercentage.
+  const divOf = (methods) => (Array.isArray(divRaw)
     ? divRaw
-      .filter((d) => d?.issueMethod === 'cash' && num(d.cashDividendPercentage) !== null)
+      .filter((d) => methods.includes(d?.issueMethod) && num(d.cashDividendPercentage) !== null)
       .map((d) => ({ date: parseDivDate(d.exerciseDate), pct: d.cashDividendPercentage }))
       .filter((d) => d.date !== null)
-    : null;
+    : null);
   return {
     pe: num(r.priceToEarning),
     pb: num(r.priceToBook),
@@ -136,7 +151,8 @@ export function computeFund({ ratio, fin, cash, div, ov } = {}, nowMs) {
     ldr: bank ? scale(q.loanOnDeposit, 100) : null,
     loanGrowth: bank ? scale(q.loanGrowth, 100) : null,
     netProfit,
-    div: divRows,
+    div: divOf(['cash']),
+    divShare: divOf(['share', 'stock']),
     ...overviewFields(ov ?? null),
     at: nowMs,
   };

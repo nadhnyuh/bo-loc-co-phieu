@@ -31,20 +31,20 @@ export const FUND_GROUPS = [
   { label: 'Tăng trưởng', metrics: ['growth5y', 'epsGrowth'] },
   { label: 'Sức khoẻ tài chính', metrics: ['de', 'debtEq', 'ebitInt'] },
   { label: 'Dòng tiền', metrics: ['cfo', 'fcf', 'cfoProfit'] },
-  { label: 'Cổ tức', metrics: ['divYield'] },
+  { label: 'Cổ tức', metrics: ['divYield', 'stockDiv3y'] },
   { label: 'Ngân hàng', metrics: ['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth'] },
 ];
 
 export const FUND_METRICS = [
   'pe', 'pb', 'roe', 'growth5y', 'de', 'ebitInt', 'divYield', 'capBn',
   'evEbitda', 'roa', 'epsGrowth', 'debtEq', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit',
-  'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth',
+  'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'stockDiv3y',
 ];
 
 // Starting ends per fund metric (old eight kept in step with the quality preset: ROE/growth min 15, P/E max 20).
 const FUND_DEFAULT_ENDS = {
   pe: { min: null, max: 20 }, pb: { min: null, max: 3 }, roe: { min: 15, max: null }, growth5y: { min: 15, max: null },
-  de: { min: null, max: 1 }, ebitInt: { min: 3, max: null }, divYield: { min: 3, max: null }, capBn: { min: 1000, max: null },
+  de: { min: null, max: 1 }, ebitInt: { min: 3, max: null }, divYield: { min: 3, max: null }, stockDiv3y: { min: 10, max: null }, capBn: { min: 1000, max: null },
   evEbitda: { min: null, max: 12 }, roa: { min: 1, max: null }, epsGrowth: { min: 10, max: null },
   debtEq: { min: null, max: 1 }, grossMargin: { min: 20, max: null }, netMargin: { min: 8, max: null },
   cfo: { min: 0, max: null }, fcf: { min: 0, max: null }, cfoProfit: { min: 0.8, max: null },

@@ -2,7 +2,7 @@
 import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
 import { screen, evalCondition, inScope } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
-import { divYield, listedSince } from '../shared/fund.js';
+import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { listPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
 import { renderStats } from './stats-view.js';
 import { createLoader, resolveDataBase } from './loader.js';
@@ -296,7 +296,8 @@ function renderSelected() {
     return { text: checkText(c, r.value), state: r.missing ? 'miss' : r.pass ? 'pass' : 'fail' };
   });
   const fund = showFund() && stock.f
-    ? { f: { ...stock.f, divYield: divYield(stock.f.div, last(d.close), ctx.session, listedSince(d)) }, mc: stock.mc } : null;
+    ? { f: { ...stock.f, divYield: divYield(stock.f.div, last(d.close), ctx.session, listedSince(d)),
+      stockDiv3y: shareDiv(stock.f.divShare, ctx.session, listedSince(d)) }, mc: stock.mc } : null;
   renderDetail(el, {
     ...(fund ? { fund } : {}),
     t: stock.t, ex: stock.ex, name: stock.f?.name ?? null, ind: stock.f?.ind ?? null, close: last(d.close), ma, rsi: last(rsiWilder(d.close, 14)),

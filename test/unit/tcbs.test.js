@@ -69,7 +69,7 @@ test('finRatio / cashFlow / dividends call the right tools with the right args',
       ['getFinancialRatioForBank', { ticker: 'VCB', yearly: 0, fromYear: y }],
       ['getFinancialRatioForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y }],
       ['getCashFlowForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y }],
-      ['getDividendPaymentHistories', { ticker: 'FPT', size: 10 }],
+      ['getDividendPaymentHistories', { ticker: 'FPT', size: 20 }],
     ]);
     assert.equal(client.calls, 4);
   } finally { await fake.close(); }

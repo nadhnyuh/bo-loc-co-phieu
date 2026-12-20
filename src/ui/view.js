@@ -92,6 +92,7 @@ export const FUND_INFO = {
   fcf: { label: 'Dòng tiền tự do (4 quý)', unit: 'tỉ đồng' },
   cfoProfit: { label: 'Dòng tiền KD/Lợi nhuận', unit: 'lần' },
   divYield: { label: 'Cổ tức', unit: '%' },
+  stockDiv3y: { label: 'Cổ tức cổ phiếu 3 năm', unit: '%' },
   npl: { label: 'Nợ xấu', unit: '%' },
   coverage: { label: 'Bao phủ nợ xấu', unit: '%' },
   nim: { label: 'NIM', unit: '%' },
@@ -370,7 +371,7 @@ export function fundRows(fund) {
   const bn = fund.mc != null && Number.isFinite(fund.mc) ? fund.mc / 1e9 : null;
   return [
     ['P/E', fmtNum(f.pe, 1)], ['P/B', fmtNum(f.pb, 2)], ['ROE %', fmtNum(f.roe, 1)], ['TT LN 5 năm %/năm', fmtNum(f.growth5y, 1)],
-    ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)],
+    ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)], ['CT cổ phiếu 3 năm %', fmtNum(f.stockDiv3y, 0)],
     ['EPS', fmtNum(f.eps)], ['LN sau thuế (tỉ)', fmtNum(f.netProfit)], ['Doanh thu (tỉ)', fmtNum(f.revenue)],
     ['Vốn hoá (tỉ)', fmtNum(bn)],
     ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],

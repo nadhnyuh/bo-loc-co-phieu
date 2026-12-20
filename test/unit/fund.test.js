@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isBank, computeFund, overviewFields, parseDivDate, divYield, listedSince } from '../../src/shared/fund.js';
+import { isBank, computeFund, overviewFields, parseDivDate, divYield, shareDiv, listedSince } from '../../src/shared/fund.js';
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/fund/${n}.json`, import.meta.url), 'utf8'));
 const NOW = 1_800_000_000_000;
@@ -161,4 +161,30 @@ test('computeFund carries name/ind/indId from ov, nulls without ov', () => {
   const n = computeFund({ ...inputs }, NOW);
   assert.deepEqual([n.name, n.ind, n.indId], [null, null, null]);
   assert.equal(n.pe, r.pe);
+});
+
+test('divShare: chi lay dong chia co phieu (TCBS ghi share, tai lieu ghi stock); div van chi tien mat', () => {
+  const raw = { listDividendPaymentHis: [
+    { exerciseDate: '27/11/26', cashDividendPercentage: 0.1, issueMethod: 'cash' },
+    { exerciseDate: '05/07/23', cashDividendPercentage: 0.15, issueMethod: 'share' },
+    { exerciseDate: '13/06/22', cashDividendPercentage: 0.2, issueMethod: 'stock' },
+    { exerciseDate: 'xx', cashDividendPercentage: 0.2, issueMethod: 'share' },
+  ] };
+  const f = computeFund({ div: raw }, NOW);
+  assert.deepEqual(f.div, [{ date: '2026-11-27', pct: 0.1 }]);
+  assert.deepEqual(f.divShare, [{ date: '2023-07-05', pct: 0.15 }, { date: '2022-06-13', pct: 0.2 }]);
+  assert.equal(computeFund({ div: null }, NOW).divShare, null);
+  assert.deepEqual(computeFund({ div: [] }, NOW).divShare, []);
+});
+
+test('shareDiv: tong % chia co phieu trong 3 nam (1095 ngay) den phien', () => {
+  const rows = [{ date: '2023-12-22', pct: 0.15 }, { date: '2023-12-21', pct: 0.2 }, { date: '2026-06-01', pct: 0.1 }, { date: '2026-12-21', pct: 0.3 }];
+  // 2023-12-22 counts; 2023-12-21 is exactly 1095 days back and drops out (same edge rule as divYield); 2026-12-21 is after the session
+  near(shareDiv(rows, '2026-12-20'), 25);
+  assert.equal(shareDiv([], '2026-12-20'), 0);
+  assert.equal(shareDiv(null, '2026-12-20'), null);
+  assert.equal(shareDiv(undefined, '2026-12-20'), null); // fund data scanned before this field existed
+  assert.equal(shareDiv(rows, null), null);
+  // listed inside the window: placeholder rows before the first bar are dropped
+  near(shareDiv([{ date: '2025-12-31', pct: 0.5 }, { date: '2026-10-01', pct: 0.1 }], '2026-12-18', '2026-08-01'), 10);
 });

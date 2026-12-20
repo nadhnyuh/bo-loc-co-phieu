@@ -227,7 +227,8 @@ test('presets: base and note per spec 6.8', () => {
 });
 
 test('fund metrics: 23 codes, groups cover each once, defaults valid', () => {
-  assert.equal(FUND_METRICS.length, 23);
+  assert.equal(FUND_METRICS.length, 24);
+  assert.equal(FUND_METRICS.at(-1), 'stockDiv3y');
   assert.deepEqual(FUND_METRICS.slice(0, 8), ['pe', 'pb', 'roe', 'growth5y', 'de', 'ebitInt', 'divYield', 'capBn']);
   assert.deepEqual(FUND_GROUPS.map((g) => g.label), ['Định giá', 'Hiệu quả', 'Tăng trưởng', 'Sức khoẻ tài chính', 'Dòng tiền', 'Cổ tức', 'Ngân hàng']);
   assert.deepEqual(FUND_GROUPS.flatMap((g) => g.metrics).sort(), [...FUND_METRICS].sort());

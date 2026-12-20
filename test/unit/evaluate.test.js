@@ -661,6 +661,23 @@ test('divYield: stock listed inside the window drops pre-listing placeholder div
   assert.ok(Math.abs(evalCondition(dy, full, ctx, { withValue: true }).value - 60) < 1e-9);
 });
 
+test('stockDiv3y: % chia co phieu 3 nam tinh luc loc; ket hop divYield loc ma co ca hai', () => {
+  const both = { ...stock('FPT', FPT), f: { div: [{ date: '2026-09-01', pct: 0.2 }], divShare: [{ date: '2024-07-05', pct: 0.15 }] } };
+  const cashOnly = { ...stock('VCB', VCB), f: { div: [{ date: '2026-09-01', pct: 0.2 }], divShare: [] } };
+  const old = { ...stock('HPG', FPT), f: { div: [{ date: '2026-09-01', pct: 0.2 }] } }; // scanned before divShare existed
+  const sd = (min) => cond({ type: 'fund', metric: 'stockDiv3y', min, max: null });
+  const ctx = { session: '2026-12-16' };
+  assert.ok(Math.abs(evalCondition(sd(10), both, ctx, { withValue: true }).value - 15) < 1e-9);
+  assert.deepEqual(evalCondition(sd(10), cashOnly, ctx), F);
+  assert.deepEqual(evalCondition(sd(10), old, ctx), MISS);
+  const conds = [sd(1), cond({ type: 'fund', metric: 'divYield', min: 1, max: null })];
+  const r = screen({ stocks: [both, cashOnly], session: '2026-12-16' }, conds, BASE);
+  assert.deepEqual(tickers(r), ['FPT']);
+  const [row] = screen({ stocks: [both], session: '2026-12-16' }, [sd(1)], BASE).rows;
+  assert.equal(row.key.label, 'stockDiv3y');
+  assert.ok(Math.abs(row.key.value - 15) < 1e-9);
+});
+
 test('stock with d but no f never lands in rows for a fund condition', () => {
   const r = screen({ stocks: [stock('FPT', FPT)] }, [fund('roe', 15)], BASE);
   assert.deepEqual(r.rows, []);

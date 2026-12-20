@@ -94,7 +94,7 @@ export function createTcbsClient(mcp) {
     },
     finRatio(t, bank) { return call(bank ? 'getFinancialRatioForBank' : 'getFinancialRatioForNonBank', { ticker: t, yearly: 0, fromYear: year() }); },
     cashFlow(t) { return call('getCashFlowForNonBank', { ticker: t, yearly: 0, fromYear: year() }); },
-    dividends(t) { return call('getDividendPaymentHistories', { ticker: t, size: 10 }); },
+    dividends(t) { return call('getDividendPaymentHistories', { ticker: t, size: 20 }); },
     overview(t) { return call('getTickerOverview', { ticker: t }); },
     get calls() { return calls; },
   };

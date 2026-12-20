@@ -43,11 +43,11 @@ export function loadTelegramConfig(text) {
   return { presets, warnings };
 }
 
-const PCT_METRICS = new Set(['roe', 'roa', 'growth5y', 'epsGrowth', 'grossMargin', 'netMargin', 'divYield',
+const PCT_METRICS = new Set(['roe', 'roa', 'growth5y', 'epsGrowth', 'grossMargin', 'netMargin', 'divYield', 'stockDiv3y',
   'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
 const METRIC_LABEL = {
   pe: 'P/E', pb: 'P/B', roe: 'ROE', roa: 'ROA', growth5y: 'TT 5 năm', epsGrowth: 'TT EPS', de: 'D/E', debtEq: 'Nợ/VCSH',
-  ebitInt: 'EBIT/lãi vay', divYield: 'Cổ tức', capBn: 'Vốn hóa', evEbitda: 'EV/EBITDA', grossMargin: 'Biên gộp',
+  ebitInt: 'EBIT/lãi vay', divYield: 'Cổ tức', stockDiv3y: 'CT cổ phiếu 3 năm', capBn: 'Vốn hóa', evEbitda: 'EV/EBITDA', grossMargin: 'Biên gộp',
   netMargin: 'Biên ròng', cfo: 'CFO', fcf: 'FCF', cfoProfit: 'CFO/LN', npl: 'Nợ xấu', coverage: 'Bao phủ nợ xấu',
   nim: 'NIM', cir: 'CIR', ldr: 'LDR', loanGrowth: 'TT tín dụng',
 };
