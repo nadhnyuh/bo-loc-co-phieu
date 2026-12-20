@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fmtNum } from '../../src/shared/format.js';
-import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, condColumns, condLabel, sortValue, resolveSort, detailTitle, checkText } from '../../src/ui/view.js';
+import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, renderTable, condColumns, condLabel, sortValue, resolveSort, detailTitle, checkText } from '../../src/ui/view.js';
 
 test('describeCondition formats numbers the Vietnamese way', () => {
   assert.equal(describeCondition({ type: 'volSpike', mult: 1.5 }), 'KL ≥ 1,5 × TB20 phiên trước');
@@ -264,4 +264,35 @@ test('view.js uses only the shared formatters (no local fmtPct/fmtInt/ictClock c
   for (const name of ['fmtInt', 'fmt1', 'fmt2', 'ictClock', 'ictDdmm', 'ddmm']) assert.ok(!new RegExp(`\\b${name}\\b`).test(src), name);
   assert.ok(!/export const fmtPct/.test(src));
   assert.equal(fundRows({ f: { roe: 1.25 }, mc: null }).find(([l]) => l === 'ROE %')[1], '1,3');
+});
+
+// A tiny DOM, just enough for h() and renderTable().
+function fakeDom() {
+  class N { constructor() { this.children = []; this.attrs = {}; this.className = ''; this.text = ''; }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    addEventListener() {}
+    append(...k) { for (const x of k) this.children.push(x); }
+    replaceChildren(...k) { this.children = k; } }
+  class T extends N { constructor(t) { super(); this.text = t; } }
+  globalThis.Node = N;
+  globalThis.document = {
+    createElement: (tag) => Object.assign(new N(), { tag }),
+    createTextNode: (t) => new T(t),
+    createDocumentFragment: () => new N(),
+  };
+}
+test('renderTable Ngành cell: text and title are the industry; unknown shows chưa rõ without a title', () => {
+  fakeDom();
+  const table = { tHead: document.createElement('thead'), tBodies: [document.createElement('tbody')] };
+  const base = { ex: 'HOSE', price: 1, chgPct: 0, rsi: 50, maPct: 0, rs: 80, tb20Bn: 5 };
+  renderTable(table, [
+    { ...base, t: 'AAA', name: 'Công ty AAA', ind: 'Công nghệ Thông tin' },
+    { ...base, t: 'BBB', name: 'Công ty BBB', ind: null },
+  ], { key: 'rs', dir: 'desc' }, 'MA50', () => {}, () => {}, []);
+  const [a, b] = table.tBodies[0].children[0].children.map((tr) => tr.children[1]);
+  assert.equal(a.attrs.class, undefined); assert.equal(a.className, 'ind');
+  assert.equal(a.children[0].text, 'Công nghệ Thông tin');
+  assert.equal(a.attrs.title, 'Công nghệ Thông tin');
+  assert.equal(b.children[0].text, 'chưa rõ');
+  assert.equal(b.attrs.title, undefined);
 });

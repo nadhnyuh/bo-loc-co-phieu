@@ -331,7 +331,7 @@ export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols
   for (const r of rows) {
     const tk = h('td', { class: 'tk' }, h('button', { type: 'button', onclick: () => onPick(r.t) }, r.t));
     frag.append(h('tr', { 'data-t': r.t },
-      tk, h('td', { class: 'ind', title: r.name || r.ind || null }, r.ind ?? 'chưa rõ'),
+      tk, h('td', { class: 'ind', title: r.ind || null }, r.ind ?? 'chưa rõ'),
       h('td', null, r.ex), h('td', null, fmtNum(r.price)),
       h('td', { class: cls(r.chgPct) }, fmtPct(r.chgPct)), h('td', null, fmtNum(r.rsi, 1)),
       h('td', { class: cls(r.maPct) }, fmtPct(r.maPct)), h('td', null, fmtNum(r.rs)), h('td', null, fmtNum(r.tb20Bn, 1)),
