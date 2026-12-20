@@ -300,6 +300,32 @@ try {
       await done();
     }],
 
+    ['luu bo co san thanh bo moi: goi y ten (2) luu duoc; go trung ten thi hoi lai', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      const bar = page.locator('#open-bar');
+      await preset(page, 'Minervini').click();
+      await page.locator('#conds .cond input[type=checkbox]').first().click();
+      let suggested = '';
+      page.once('dialog', (d) => { suggested = d.defaultValue(); d.accept(suggested); }); // OK on the pre-filled name
+      await page.getByRole('button', { name: 'Lưu thành bộ lọc mới', exact: true }).click();
+      await page.waitForFunction(() => /\(2\)$/.test(document.querySelector('#open-bar').textContent));
+      assert.match(suggested, /^.*Minervini.* \(2\)$/);
+      assert.equal(await bar.textContent(), `Bộ lọc: ${suggested}`);
+      // Typing a taken name re-prompts with the reason instead of silently doing nothing.
+      await page.locator('#conds .cond input[type=checkbox]').first().click();
+      const msgs = [];
+      page.on('dialog', async (d) => {
+        msgs.push(d.message());
+        await d.accept(msgs.length === 1 ? suggested : 'Bộ thứ ba');
+      });
+      await page.getByRole('button', { name: 'Lưu thành bộ lọc mới', exact: true }).click();
+      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Bộ thứ ba');
+      assert.equal(msgs.length, 2);
+      assert.match(msgs[1], /trùng tên/);
+      await done();
+    }],
+
     ['loc nganh: chỉ ngành đã chọn + mã chưa rõ ngành, khớp Node; bỏ tích trả lại đủ', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);

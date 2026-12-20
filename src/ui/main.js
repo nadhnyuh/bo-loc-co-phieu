@@ -3,7 +3,7 @@ import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, valid
 import { screen, evalCondition, inScope } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield, listedSince } from '../shared/fund.js';
-import { listPresets, savePreset, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
+import { listPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
 import { renderStats } from './stats-view.js';
 import { createLoader, resolveDataBase } from './loader.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
@@ -419,13 +419,24 @@ function renderOpenBar() {
   bar.replaceChildren(...kids);
 }
 function saveAsNew(defaultName) {
-  const name = window.prompt('Tên bộ lọc muốn lưu', defaultName);
-  if (name === null) return;
-  try {
-    const id = savePreset(safeStore, name, state);
-    presetMsg(`Đã lưu bộ lọc "${name.trim()}".`);
-    setOpenClean(id, false);
-  } catch (e) { presetMsg(e.message); }
+  let ask = 'Tên bộ lọc muốn lưu';
+  let name = defaultName ? suggestName(safeStore, defaultName) : '';
+  for (;;) {
+    name = window.prompt(ask, name);
+    if (name === null) return;
+    try {
+      const id = savePreset(safeStore, name, state);
+      presetMsg(`Đã lưu bộ lọc "${name.trim()}".`);
+      setOpenClean(id, false);
+      break;
+    } catch (e) {
+      // Name problems are fixable right here: ask again with the reason and a free name.
+      if (e.code === 'exists') { ask = `${e.message}. Nhập tên khác:`; name = suggestName(safeStore, name); continue; }
+      if (e.code === 'empty') { ask = `${e.message}. Nhập tên:`; continue; }
+      presetMsg(e.message);
+      break;
+    }
+  }
   refreshPresetUi();
 }
 function revert() {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  listPresets, savePreset, updatePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL, validPreset,
+  listPresets, savePreset, updatePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL, validPreset, suggestName,
 } from '../../src/ui/presets.js';
 import { PRESETS, DEFAULT_BASE, validateCondition } from '../../src/screener/model.js';
 import { parseState } from '../../src/ui/persist.js';
@@ -203,4 +203,14 @@ test('stored preset without base.exchanges: export and telegramConfig do not thr
   assert.deepEqual(listPresets(s).filter((p) => !p.builtIn).map((p) => p.id), [id]);
   const text = telegramConfig([{ name: 'Hỏng', base: { minValueBn: 1 }, conditions: [] }, { name: 'Tốt', base: stateOf().base, conditions: stateOf().conditions }]);
   assert.deepEqual(JSON.parse(text).presets.map((p) => p.name), ['Tốt']);
+});
+
+test('suggestName: tên trùng bộ có sẵn hoặc bộ đã lưu -> thêm (2), (3); tên trống chỗ giữ nguyên', () => {
+  const s = memStore();
+  assert.equal(suggestName(s, PRESETS[0].name), `${PRESETS[0].name} (2)`);
+  assert.equal(suggestName(s, '  Bộ mới  '), 'Bộ mới');
+  savePreset(s, `${PRESETS[0].name} (2)`, stateOf());
+  assert.equal(suggestName(s, PRESETS[0].name), `${PRESETS[0].name} (3)`);
+  savePreset(s, suggestName(s, PRESETS[0].name), stateOf()); // tên gợi ý luôn lưu được
+  assert.equal(s.m.size, 1);
 });

@@ -49,6 +49,12 @@ export function listPresets(store) {
 export const INVALID_MSG = 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.';
 
 // state: { base, conditions } as in the page. Returns the new id.
+// A name savePreset will accept: the trimmed name itself, or "<name> (2)", "(3)"…
+// when a built-in or saved preset already has it.
+export function suggestName(store, name) {
+  return uniqueName(readUser(store), String(name ?? '').trim().slice(0, MAX_NAME));
+}
+
 export function savePreset(store, name, state) {
   const nm = String(name ?? '').trim().slice(0, MAX_NAME);
   if (!nm) throw fail('empty', 'Tên bộ lọc không được để trống');
