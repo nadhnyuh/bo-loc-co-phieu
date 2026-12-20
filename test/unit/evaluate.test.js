@@ -988,3 +988,37 @@ test('rsN: stock.rsn null is missing', () => {
 test('rsN: no rank available is missing', () => {
   assert.equal(evalCondition(cond({ type: 'rsN', n: 5, min: 60 }), stock('A', rsnSeries(0.1))).missing, true);
 });
+
+// ---- base: consolidation range ----------------------------------------
+const baseW = (high, low) => ({ date: high.map((_, i) => `w${i}`), open: low, high, low, close: low, volume: high.map(() => 1e6) });
+const baseStock = (extra = {}) => stock('A', synth([100, 100, 100]), 50, extra);
+const baseC = (maxPct, n = 3) => cond({ type: 'base', n, unit: 'W', maxPct });
+
+test('base: range (max high - min low)/min low on the last n bars', () => {
+  const s = baseStock({ w: baseW([12, 11, 10.5], [10, 9.8, 10]) });
+  const want = ((12 - 9.8) / 9.8) * 100;
+  const ok = evalCondition(baseC(23), s, {}, { withValue: true });
+  assert.equal(ok.pass, true);
+  assert.ok(Math.abs(ok.value - want) < 1e-9);
+  assert.equal(evalCondition(baseC(20), s).pass, false);
+});
+
+test('base: only the last n bars count, including the last bar', () => {
+  const s = baseStock({ w: baseW([50, 12, 11, 10.5], [1, 10, 9.8, 10]) });
+  const r = evalCondition(baseC(23), s, {}, { withValue: true });
+  assert.equal(r.pass, true);
+  assert.ok(Math.abs(r.value - ((12 - 9.8) / 9.8) * 100) < 1e-9);
+});
+
+test('base: missing when no series, too short, non-finite or low <= 0', () => {
+  assert.equal(evalCondition(baseC(50), baseStock()).missing, true);
+  assert.equal(evalCondition(baseC(50, 4), baseStock({ w: baseW([12, 11, 10.5], [10, 9.8, 10]) })).missing, true);
+  assert.equal(evalCondition(baseC(50), baseStock({ w: baseW([12, NaN, 10.5], [10, 9.8, 10]) })).missing, true);
+  assert.equal(evalCondition(baseC(50), baseStock({ w: baseW([12, 11, 10.5], [10, 0, 10]) })).missing, true);
+});
+
+test('base: weekly condition with w null is notLoaded', () => {
+  const r = screen({ stocks: [baseStock()] }, [baseC(50)], BASE);
+  assert.equal(r.notLoaded, 1);
+  assert.equal(r.missing, 0);
+});

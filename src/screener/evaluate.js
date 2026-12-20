@@ -140,6 +140,19 @@ function evalOnSeries(c, s, wv) {
       if (!fin(lo) || !fin(hi) || !fin(px)) return miss(wv);
       return res(px >= c.fromLow * lo && px >= c.fromHigh * hi, wv, pctOf(px, hi));
     }
+    case 'base': {
+      // Consolidation range over the last n bars, the last one included.
+      let hi = -Infinity;
+      let lo = Infinity;
+      for (let i = len - c.n; i < len; i++) {
+        if (!fin(s.high[i]) || !fin(s.low[i])) return miss(wv);
+        hi = Math.max(hi, s.high[i]);
+        lo = Math.min(lo, s.low[i]);
+      }
+      if (!(lo > 0)) return miss(wv);
+      const v = ((hi - lo) / lo) * 100;
+      return res(v <= c.maxPct, wv, v);
+    }
     default:
       return miss(wv);
   }
