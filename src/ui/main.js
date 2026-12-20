@@ -9,7 +9,8 @@ import { createLoader, resolveDataBase } from './loader.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState } from './persist.js';
 import {
-  h, parseNum, TYPE_LABELS, condRow, setRowError, describeCondition, renderTable, renderDetail, renderMarket,
+  h, parseNum, TYPE_LABELS, condRow, setRowError, renderTable, renderDetail, renderMarket,
+  condColumns, sortValue, resolveSort, checkText,
 } from './view.js';
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
@@ -158,7 +159,7 @@ function sorted(rows) {
   const { key, dir } = sort;
   const m = dir === 'asc' ? 1 : -1;
   return [...rows].sort((a, b) => {
-    const x = a[key]; const y = b[key];
+    const x = sortValue(a, key); const y = sortValue(b, key);
     const xn = x == null; const yn = y == null;
     if (xn || yn) return xn === yn ? 0 : xn ? 1 : -1; // empty values last either way
     return (typeof x === 'string' ? x.localeCompare(y) : x - y) * m;
@@ -225,10 +226,12 @@ function render() {
     $('count').textContent = '';
   }
   const maLabel = lastRows[0]?.maLabel || 'MA50';
+  const condCols = condColumns(state.conditions);
+  sort = resolveSort(sort, condCols);
   renderTable($('tbl'), sorted(lastRows), sort, maLabel, (k) => {
-    sort = { key: k, dir: sort.key === k ? (sort.dir === 'asc' ? 'desc' : 'asc') : (k === 't' || k === 'ex' ? 'asc' : 'desc') };
+    sort = { key: k, dir: sort.key === k ? (sort.dir === 'asc' ? 'desc' : 'asc') : (k === 't' || k === 'ex' || k === 'ind' ? 'asc' : 'desc') };
     render();
-  }, pick, { fund: showFund() });
+  }, pick, condCols);
   renderNotes(res);
   renderSelected();
 }
@@ -253,14 +256,14 @@ function renderSelected() {
   for (const n of [20, 50, 150, 200]) ma[n] = last(sma(d.close, n));
   const ctx = { market: dataset.market, session: dataset.session?.date };
   const checks = state.conditions.filter((c) => c.on && !validateCondition(c)).map((c) => {
-    const r = evalCondition(c, stock, ctx);
-    return { text: describeCondition(c), state: r.missing ? 'miss' : r.pass ? 'pass' : 'fail' };
+    const r = evalCondition(c, stock, ctx, { withValue: true });
+    return { text: checkText(c, r.value), state: r.missing ? 'miss' : r.pass ? 'pass' : 'fail' };
   });
   const fund = showFund() && stock.f
     ? { f: { ...stock.f, divYield: divYield(stock.f.div, last(d.close), ctx.session) }, mc: stock.mc } : null;
   renderDetail(el, {
     ...(fund ? { fund } : {}),
-    t: stock.t, ex: stock.ex, close: last(d.close), ma, rsi: last(rsiWilder(d.close, 14)),
+    t: stock.t, ex: stock.ex, name: stock.f?.name ?? null, ind: stock.f?.ind ?? null, close: last(d.close), ma, rsi: last(rsiWilder(d.close, 14)),
     hi52: highest(d.high, bars), lo52: lowest(d.low, bars), bars, checks,
     ...(stock.m && stock.m.high.length > 0
       ? { allHi: highest(stock.m.high, stock.m.high.length), allLo: lowest(stock.m.low, stock.m.low.length) } : {}),

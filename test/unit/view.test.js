@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows } from '../../src/ui/view.js';
+import { fmtNum } from '../../src/shared/format.js';
+import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, condColumns, condLabel, sortValue, resolveSort, detailTitle, checkText } from '../../src/ui/view.js';
 
 test('describeCondition formats numbers the Vietnamese way', () => {
   assert.equal(describeCondition({ type: 'volSpike', mult: 1.5 }), 'KL ≥ 1,5 × TB20 phiên trước');
@@ -125,9 +126,42 @@ test('fund editor: metric select, blank ends, bank note', () => {
   assert.equal(rowNote(c), null);
 });
 
-test('table columns: fund columns only with opts.fund', () => {
-  assert.ok(!tableColumns('MA50').some(([, l]) => l === 'P/E'));
-  assert.deepEqual(tableColumns('MA50', { fund: true }).slice(-3), [['pe', 'P/E'], ['roe', 'ROE %'], ['growth5y', 'TT LN 5 năm %']]);
+test('table columns: Ngành after Mã, no fund columns, condition columns appended', () => {
+  const cols = tableColumns('MA50');
+  assert.deepEqual(cols.slice(0, 3).map(([k]) => k), ['t', 'ind', 'ex']);
+  assert.ok(!cols.some(([, l]) => l === 'P/E'));
+  const cc = condColumns([{ id: 'a', on: true, type: 'fund', metric: 'npl', min: null, max: 2 }]);
+  assert.deepEqual(tableColumns('MA50', cc).at(-1), ['c:a', 'Nợ xấu %']);
+});
+test('condColumns skips off/invalid, RSI/RS/VN-Index and the %so MA condition; dedupes labels', () => {
+  const conds = [
+    { id: 'm', on: true, type: 'priceMa', n: 50, unit: 'D', op: 'above', k: 1 },
+    { id: 'v1', on: true, type: 'volSpike', n: 20, unit: 'D', op: '>=', mult: 1.5 },
+    { id: 'v2', on: true, type: 'volSpike', n: 20, unit: 'D', op: '>=', mult: 2 },
+    { id: 'r', on: true, type: 'rsiRange', min: 50, max: 70 },
+    { id: 'x', on: false, type: 'priceChange', n: 5, unit: 'W', min: 0, max: 10 },
+  ];
+  assert.deepEqual(condColumns(conds).map((c) => c.label), ['KL/TB20 (lần)', 'KL/TB20 (lần) #2']);
+});
+test('condLabel examples from the spec', () => {
+  assert.equal(condLabel({ type: 'priceMaDist', n: 20, unit: 'W', min: 0, max: 7 }), 'Giá vs MA20 tuần %');
+  assert.equal(condLabel({ type: 'maMa', a: 50, b: 200, unit: 'D', op: '>' }), 'MA50 vs MA200 %');
+  assert.equal(condLabel({ type: 'maRising', n: 200, lookback: 20, unit: 'D' }), 'MA200 dốc 20 phiên %');
+  assert.equal(condLabel({ type: 'priceChange', n: 5, unit: 'W', min: 0, max: 10 }), 'Thay đổi 5 tuần %');
+  assert.equal(condLabel({ type: 'breakHL', dir: 'high', n: 20, unit: 'D', k: 1, scope: 'n' }), 'So đỉnh 20 phiên %');
+});
+test('sortValue / resolveSort: condition key reads cv, vanished column falls back to RS desc', () => {
+  assert.equal(sortValue({ cv: { a: 1.8 } }, 'c:a'), 1.8);
+  assert.equal(sortValue({ cv: {} }, 'c:a'), null);
+  assert.deepEqual(resolveSort({ key: 'c:gone', dir: 'asc' }, []), { key: 'rs', dir: 'desc' });
+  assert.deepEqual(resolveSort({ key: 'price', dir: 'asc' }, []), { key: 'price', dir: 'asc' });
+});
+test('detailTitle drops missing parts; checkText appends the value', () => {
+  assert.equal(detailTitle({ t: 'FPT', ex: 'HOSE', name: 'FPT Corp', ind: 'Công nghệ Thông tin' }), 'FPT · HOSE · FPT Corp · Công nghệ Thông tin');
+  assert.equal(detailTitle({ t: 'AAA', ex: 'UPCOM', name: null, ind: null }), 'AAA · UPCOM');
+  const npl = { type: 'fund', metric: 'npl', min: null, max: 2 };
+  assert.ok(checkText(npl, 1.8).endsWith(' · hiện ' + fmtNum(1.8, 1) + '%'));
+  assert.equal(checkText(npl, null), describeCondition(npl));
 });
 
 test('fund detail rows show dashes for nulls and ICT date', () => {
