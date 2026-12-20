@@ -71,7 +71,23 @@ function cashFlow(cash, netProfit) {
   return { cfo, fcf, cfoProfit: netProfit !== null && netProfit > 0 ? cfo / netProfit : null };
 }
 
-export function computeFund({ ratio, fin, cash, div } = {}, nowMs) {
+const clean = (x, max) => {
+  if (typeof x !== 'string') return null;
+  const t = x.trim();
+  return t ? t.slice(0, max) : null;
+};
+
+// Company name and level-2 industry from getTickerOverview; anything unusable becomes null.
+export function overviewFields(ov) {
+  const o = ov && typeof ov === 'object' ? ov : {};
+  return {
+    name: clean(o.shortName, 80),
+    ind: clean(o.industry, 60),
+    indId: typeof o.industryIdLevel2 === 'string' && /^\d{4}$/.test(o.industryIdLevel2) ? o.industryIdLevel2 : null,
+  };
+}
+
+export function computeFund({ ratio, fin, cash, div, ov } = {}, nowMs) {
   const r = ratio || {};
   const bank = isBank(r);
   const q = rows(fin)[0] || {};
@@ -108,6 +124,7 @@ export function computeFund({ ratio, fin, cash, div } = {}, nowMs) {
     loanGrowth: bank ? scale(q.loanGrowth, 100) : null,
     netProfit,
     div: divRows,
+    ...overviewFields(ov ?? null),
     at: nowMs,
   };
 }

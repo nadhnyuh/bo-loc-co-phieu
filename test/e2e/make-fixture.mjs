@@ -83,6 +83,16 @@ const SPEC = [
   { t: 'HHH', ex: 'HOSE', kind: 'breakout', avgrs: 45, wm: 1, bank: true, fund: { ratio: { ticker: 'HHH', loanOnDeposit: 0.8, roe: 0.2, priceToEarning: 9, netProfit: 3000 } }, expected: false, quality: false }, // bank, RS 45
 ];
 
+// Company name / industry per ticker (fake). {} = industry unknown.
+const IT = { industry: 'Công nghệ Thông tin', industryIdLevel2: '9500' };
+const OVERVIEW = {
+  AAA: { shortName: 'Công ty AAA', ...IT },
+  BBB: { shortName: 'Công ty BBB', industry: 'Tài nguyên Cơ bản', industryIdLevel2: '1700' },
+  HHH: { shortName: 'Ngân hàng HHH', industry: 'Ngân hàng', industryIdLevel2: '8300' },
+  DDD: IT,
+  FFF: IT,
+};
+
 export const EXPECTED_BREAKOUT = SPEC.filter((s) => s.expected).map((s) => s.t).sort();
 export const EXPECTED_QUALITY = SPEC.filter((s) => s.quality).map((s) => s.t).sort();
 
@@ -111,6 +121,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = 
     getFinancialRatioForBank: (a) => by.get(a.ticker).fund?.fin ?? { result: [{ year: 2026, quarter: 3, netInterestMargin: 0.035 }] },
     getCashFlowForNonBank: (a) => (by.get(a.ticker).fund ? cash : { result: [] }),
     getDividendPaymentHistories: () => ({ listDividendPaymentHis: [] }),
+    getTickerOverview: (a) => OVERVIEW[a.ticker] ?? {},
   } });
   let daily; let fund;
   try {

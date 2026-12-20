@@ -21,6 +21,7 @@ function fake(overrides = {}) {
     }),
     cashFlow: rec('cash', async (t) => (t === 'SSI' ? [] : { result: quarters(4) })),
     dividends: rec('div', async () => ({ listDividendPaymentHis: [] })),
+    overview: rec('ov', async (t) => ({ shortName: 'Tên ' + t, industry: 'Ngành A', industryIdLevel2: '1000' })),
     ...overrides,
   };
   return { client, log };
@@ -29,7 +30,7 @@ function fake(overrides = {}) {
 test('FPT NonBank: du bon loi goi theo thu tu; computeFund nhan nowMs', async () => {
   const { client, log } = fake();
   const r = await runFund({ client, tickers: ['FPT'], nowMs: NOW, sleep: noSleep });
-  assert.deepEqual(log, ['ratio:FPT', 'fin:FPT', 'cash:FPT', 'div:FPT']);
+  assert.deepEqual(log, ['ratio:FPT', 'fin:FPT', 'cash:FPT', 'div:FPT', 'ov:FPT']);
   assert.equal(r.loaded, 1);
   assert.deepEqual(r.failed, []);
   assert.equal(r.f.FPT.at, NOW);
@@ -41,7 +42,7 @@ test('FPT NonBank: du bon loi goi theo thu tu; computeFund nhan nowMs', async ()
 test('VCB Bank: khong goi cash flow', async () => {
   const { client, log } = fake();
   const r = await runFund({ client, tickers: ['VCB'], nowMs: NOW, sleep: noSleep });
-  assert.deepEqual(log, ['ratio:VCB', 'fin:VCB', 'div:VCB']);
+  assert.deepEqual(log, ['ratio:VCB', 'fin:VCB', 'div:VCB', 'ov:VCB']);
   assert.equal(r.f.VCB.grossMargin, null);
   assert.equal(r.f.VCB.cfo, null);
   assert.equal(r.f.VCB.nim, 3);
@@ -77,4 +78,41 @@ test('qua han: khong goi ma nao, skipped, giu prev', async () => {
   assert.equal(r.aborted, true);
   assert.deepEqual(r.f, { FPT: prev.FPT });
   assert.equal(r.loaded, 0);
+});
+
+test('overview: plain error keeps fresh numbers and falls back to prev name/ind/indId', async () => {
+  const prev = { FPT: { pe: 1, name: 'Cũ', ind: 'Ngành cũ', indId: '9500', at: 0 } };
+  const { client } = fake({ overview: async () => { throw { code: 'empty' }; } });
+  const r = await runFund({ client, tickers: ['FPT'], prev, nowMs: NOW, sleep: noSleep });
+  assert.deepEqual([r.f.FPT.name, r.f.FPT.ind, r.f.FPT.indId], ['Cũ', 'Ngành cũ', '9500']);
+  assert.equal(r.f.FPT.at, NOW);
+  assert.notEqual(r.f.FPT.pe, 1);
+  assert.deepEqual(r.failed, []);
+});
+test('overview: plain error without prev writes nulls and still counts the record', async () => {
+  const { client } = fake({ overview: async () => { throw { code: 'empty' }; } });
+  const r = await runFund({ client, tickers: ['FPT'], nowMs: NOW, sleep: noSleep });
+  assert.deepEqual([r.f.FPT.name, r.f.FPT.ind, r.f.FPT.indId], [null, null, null]);
+  assert.equal(r.loaded, 1);
+});
+test('overview: prev record from before 3a falls back to nulls, never undefined', async () => {
+  const { client } = fake({ overview: async () => { throw { code: 'empty' }; } });
+  const r = await runFund({ client, tickers: ['FPT'], prev: { FPT: { pe: 1, at: 0 } }, nowMs: NOW, sleep: noSleep });
+  assert.deepEqual([r.f.FPT.name, r.f.FPT.ind, r.f.FPT.indId], [null, null, null]);
+});
+test('overview: unauthorized stays fatal', async () => {
+  const { client } = fake({ overview: async () => { throw { code: 'unauthorized' }; } });
+  const r = await runFund({ client, tickers: ['FPT'], nowMs: NOW, sleep: noSleep });
+  assert.equal(r.fatal.code, 'unauthorized');
+  assert.equal(r.f.FPT, undefined);
+});
+test('overview: retryable error is retried by the queue, not swallowed', async () => {
+  let n = 0;
+  const { client } = fake({ overview: async (t) => {
+    if (n++ === 0) throw { code: 'rate', retryable: true };
+    return { shortName: 'Tên ' + t, industry: 'Ngành A', industryIdLevel2: '1000' };
+  } });
+  const r = await runFund({ client, tickers: ['FPT'], nowMs: NOW, sleep: noSleep });
+  assert.equal(r.f.FPT.name, 'Tên FPT');
+  assert.equal(n, 2);
 });
