@@ -6,6 +6,17 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isInt1 = (v) => isNum(v) && Number.isInteger(v) && v >= 1;
 const isCross = (c) => c.op === 'crossUp' || c.op === 'crossDown';
 
+export const MA_KINDS = ['sma', 'ema', 'wma', 'vwma'];
+// Bars an MA of this kind needs: EMA needs 3n to converge, the others n.
+export const maNeed = (kind, n) => (kind === 'ema' ? 3 * n : n);
+// 'MA20' for sma (or missing kind), else 'EMA20'/'WMA20'/'VWMA20'; ' tuần'/' tháng' for W/M.
+export function maLabel({ ma, n, unit }) {
+  const kind = ma === undefined || ma === 'sma' ? 'MA' : String(ma).toUpperCase();
+  return `${kind}${n}${unit === 'W' ? ' tuần' : unit === 'M' ? ' tháng' : ''}`;
+}
+// The two lines of a normalized maMa condition.
+export const maLines = (c) => [{ ma: c.maA, n: c.a, unit: c.unitA }, { ma: c.maB, n: c.b, unit: c.unitB }];
+
 export const UNITS_BY_TYPE = {
   priceMa: ['D', 'W', 'M'],
   maMa: ['D', 'W', 'M'],
@@ -15,6 +26,8 @@ export const UNITS_BY_TYPE = {
   breakHL: ['D', 'W', 'M'],
   rsiRange: [],
   rsiCrossUp: [],
+  rsN: [],
+  base: ['W', 'M'],
   volSpike: [],
   volHigh: [],
   closeNearHigh: [],
@@ -53,7 +66,7 @@ const FUND_DEFAULT_ENDS = {
 };
 export const fundDefaults = (metric) => ({ ...(FUND_DEFAULT_ENDS[metric] || { min: null, max: null }) });
 
-// Old saved volSpike (milestone 1) has no op/n: means op '>=', n 20.
+// Old saved volSpike (milestone 1) has no op/n: means op '>=', n 20. Persisted shape: no other field is added.
 export function normalizeCondition(c) {
   if (c && typeof c === 'object' && c.type === 'volSpike') {
     return { ...c, op: c.op === undefined ? '>=' : c.op, n: c.n === undefined ? 20 : c.n };
@@ -61,17 +74,42 @@ export function normalizeCondition(c) {
   return c && typeof c === 'object' ? { ...c } : c;
 }
 
-export function barsNeeded(raw) {
+// Normalized copy with the 3b read-time defaults filled in (missing ma = sma, period = 14, maMa per-line kind/unit).
+// For validation and evaluation only: never store the result, so old saved conditions stay as the user left them.
+export function withDefaults(raw) {
   const c = normalizeCondition(raw);
+  if (!c || typeof c !== 'object') return c;
   switch (c.type) {
-    case 'priceMa': return c.n + (isCross(c) ? c.k : 0);
-    case 'maMa': return Math.max(c.a, c.b);
-    case 'maRising': return c.n + c.lookback;
-    case 'rsiRange': return 15;
-    case 'rsiCrossUp': return 15 + c.k;
+    case 'priceMa': case 'maRising': case 'priceMaDist':
+      if (c.ma === undefined) c.ma = 'sma';
+      break;
+    case 'rsiRange': case 'rsiCrossUp':
+      if (c.period === undefined) c.period = 14;
+      break;
+    case 'maMa':
+      if (c.maA === undefined) c.maA = 'sma';
+      if (c.maB === undefined) c.maB = 'sma';
+      if (c.unitA === undefined) c.unitA = c.unit;
+      if (c.unitB === undefined) c.unitB = c.unit;
+      break;
+    default:
+  }
+  return c;
+}
+
+export function barsNeeded(raw) {
+  const c = withDefaults(raw);
+  switch (c.type) {
+    case 'priceMa': return maNeed(c.ma, c.n) + (isCross(c) ? c.k : 0);
+    case 'maMa': return Math.max(maNeed(c.maA, c.a), maNeed(c.maB, c.b));
+    case 'maRising': return maNeed(c.ma, c.n) + c.lookback;
+    case 'rsiRange': return c.period + 1;
+    case 'rsiCrossUp': return c.period + 1 + c.k;
+    case 'rsN': return c.n + 1;
+    case 'base': return c.n;
     case 'volSpike': return c.n + 1;
     case 'range52': return 250;
-    case 'priceMaDist': return c.n;
+    case 'priceMaDist': return maNeed(c.ma, c.n);
     case 'volHigh': return c.n;
     case 'breakHL': return c.scope === 'all' ? 2 : c.n + c.k;
     case 'priceChange': return c.n + 1;
@@ -88,29 +126,46 @@ const RANGE_ERR = 'Cần min ≤ max';
 // Returns a Vietnamese error message, or null when the condition is valid.
 export function validateCondition(raw) {
   if (!raw || typeof raw !== 'object') return 'Điều kiện không hợp lệ';
-  const c = normalizeCondition(raw);
+  const c = withDefaults(raw);
   const ints = (...names) => names.every((k) => isInt1(c[k])) ? null : 'Nhập số nguyên ≥ 1';
   const unit = () => (UNITS_BY_TYPE[c.type] || []).includes(c.unit) ? null : UNIT_ERR;
   const range = () => {
     if (!isNum(c.min) || !isNum(c.max)) return 'Nhập số hợp lệ';
     return c.min <= c.max ? null : RANGE_ERR;
   };
+  const kind = (v) => (MA_KINDS.includes(v) ? null : 'Loại MA không hợp lệ');
+  const period = () => (isInt1(c.period) && c.period >= 2 && c.period <= 50 ? null : 'Chu kỳ RSI phải là số nguyên từ 2 đến 50');
+  const emaErr = (v, n) => (v === 'ema' && isInt1(n) && 3 * n > MAX_BARS
+    ? `EMA ${n} cần ${3 * n} nến, tối đa ${MAX_BARS} — dùng khung tuần hoặc giảm n` : null);
   let err;
   switch (c.type) {
     case 'priceMa':
       if (!PRICE_OPS.includes(c.op)) return 'Phép so sánh không hợp lệ';
-      err = unit() || ints('n', ...(isCross(c) ? ['k'] : []));
+      err = unit() || kind(c.ma) || ints('n', ...(isCross(c) ? ['k'] : [])) || emaErr(c.ma, c.n);
       break;
-    case 'maMa':
-      if (c.op !== '>' && c.op !== '<') return 'Phép so sánh không hợp lệ';
-      err = unit() || ints('a', 'b');
+    case 'maMa': {
+      if (c.op !== '>' && c.op !== '<' && c.op !== 'range') return 'Phép so sánh không hợp lệ';
+      const units = UNITS_BY_TYPE.maMa;
+      err = (units.includes(c.unitA) && units.includes(c.unitB) ? null : UNIT_ERR)
+        || kind(c.maA) || kind(c.maB) || ints('a', 'b') || (c.op === 'range' ? range() : null)
+        || emaErr(c.maA, c.a) || emaErr(c.maB, c.b);
       break;
+    }
     case 'maRising':
-      err = unit() || ints('n', 'lookback');
+      err = unit() || kind(c.ma) || ints('n', 'lookback') || emaErr(c.ma, c.n);
       break;
     case 'priceMaDist':
+      err = unit() || kind(c.ma) || ints('n') || range() || emaErr(c.ma, c.n);
+      break;
     case 'priceChange':
       err = unit() || ints('n') || range();
+      break;
+    case 'rsN':
+      if (!isInt1(c.n)) return 'Nhập số nguyên ≥ 1';
+      return isNum(c.min) && c.min >= 1 && c.min <= 99 ? null : 'Hạng RS phải từ 1 đến 99';
+    case 'base':
+      err = unit() || (isInt1(c.n) && c.n >= 2 ? null : 'Nhập số nguyên ≥ 2')
+        || (isNum(c.maxPct) && c.maxPct > 0 ? null : 'Biên độ nền phải > 0');
       break;
     case 'breakHL':
       if (c.dir !== 'high' && c.dir !== 'low') return 'Hướng phá không hợp lệ';
@@ -118,12 +173,13 @@ export function validateCondition(raw) {
       err = unit() || (c.scope === 'all' ? (c.unit === 'D' ? null : UNIT_ERR) : ints('n', 'k'));
       break;
     case 'rsiRange':
+      if (period()) return period();
       if (!isNum(c.min) || !isNum(c.max)) return 'Nhập số hợp lệ';
       if (c.min < 0 || c.max > 100 || c.min > c.max) return 'RSI cần 0 ≤ min ≤ max ≤ 100';
       return null;
     case 'rsiCrossUp':
       if (!isNum(c.level) || c.level < 0 || c.level > 100) return 'Mức RSI phải từ 0 đến 100';
-      err = ints('k');
+      err = period() || ints('k');
       break;
     case 'volSpike':
       if (c.op !== '>=' && c.op !== '<=') return 'Phép so sánh không hợp lệ';
@@ -316,10 +372,12 @@ export function unitsNeeded(conds) {
   const out = new Set();
   for (const raw of conds) {
     if (!raw.on || validateCondition(raw) !== null) continue;
-    const c = normalizeCondition(raw);
+    const c = withDefaults(raw);
     if (c.type === 'breakHL' && c.scope === 'all') out.add('M');
     else if (c.type === 'fund') { if (c.metric !== 'capBn') out.add('F'); }
-    else if ((UNITS_BY_TYPE[c.type] || []).length && (c.unit === 'W' || c.unit === 'M')) out.add(c.unit);
+    else if (c.type === 'maMa') {
+      for (const u of [c.unitA, c.unitB]) if (u === 'W' || u === 'M') out.add(u);
+    } else if ((UNITS_BY_TYPE[c.type] || []).length && (c.unit === 'W' || c.unit === 'M')) out.add(c.unit);
   }
   return ['W', 'M', 'F'].filter((u) => out.has(u));
 }
@@ -332,6 +390,8 @@ const DEFAULTS = {
   rsiCrossUp: () => ({ level: 30, k: 3 }),
   volSpike: () => ({ op: '>=', mult: 1.5, n: 20 }),
   rs: () => ({ min: 70 }),
+  rsN: () => ({ n: 63, min: 80 }),
+  base: () => ({ n: 6, unit: 'W', maxPct: 15 }),
   range52: () => ({ fromLow: 1.3, fromHigh: 0.75 }),
   priceMaDist: () => ({ n: 20, unit: 'D', min: -3, max: 0 }),
   volHigh: () => ({ n: 20 }),
