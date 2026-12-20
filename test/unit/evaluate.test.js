@@ -646,6 +646,21 @@ test('divYield computed at screen time from f.div and the last close', () => {
   assert.deepEqual(evalCondition(dy(1), { ...stock('FPT', d), f: { div: [{ date: '2025-01-01', pct: 0.1 }] } }, { session: '2026-12-16' }), F);
 });
 
+test('divYield: stock listed inside the window drops pre-listing placeholder dividends', () => {
+  // 100 bars from 2026-08-01 (listed then); TCBS placeholder 31/12/25 before listing.
+  const d = mkSeries(Array.from({ length: 100 }, () => 10000), { start: '2026-08-01', volume: Array(100).fill(1e6) });
+  const f = { div: [{ date: '2025-12-31', pct: 0.5 }, { date: '2026-10-01', pct: 0.1 }] };
+  const st = { ...stock('HPA', d), f };
+  const ctx = { session: '2026-12-18' };
+  const dy = cond({ type: 'fund', metric: 'divYield', min: 0, max: null });
+  assert.ok(Math.abs(evalCondition(dy, st, ctx, { withValue: true }).value - 10) < 1e-9);
+  const [row] = screen({ stocks: [st], session: '2026-12-18' }, [dy], BASE).rows;
+  assert.ok(Math.abs(row.key.value - 10) < 1e-9);
+  // full 250-bar history: every payment in the 365-day window counts
+  const full = { ...stock('HPA', mkSeries(Array.from({ length: 250 }, () => 10000), { start: '2026-01-01' })), f };
+  assert.ok(Math.abs(evalCondition(dy, full, ctx, { withValue: true }).value - 60) < 1e-9);
+});
+
 test('stock with d but no f never lands in rows for a fund condition', () => {
   const r = screen({ stocks: [stock('FPT', FPT)] }, [fund('roe', 15)], BASE);
   assert.deepEqual(r.rows, []);

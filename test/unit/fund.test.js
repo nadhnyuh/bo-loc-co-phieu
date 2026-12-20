@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isBank, computeFund, overviewFields, parseDivDate, divYield } from '../../src/shared/fund.js';
+import { isBank, computeFund, overviewFields, parseDivDate, divYield, listedSince } from '../../src/shared/fund.js';
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/fund/${n}.json`, import.meta.url), 'utf8'));
 const NOW = 1_800_000_000_000;
@@ -97,9 +97,11 @@ test('divYield', () => {
   const d = [{ date: '2026-06-20', pct: 0.1 }, { date: '2025-12-20', pct: 0.1 }];
   assert.ok(Math.abs(divYield([{ date: '2026-06-20', pct: 0.1 }, { date: '2025-12-10', pct: 0.1 }], 48350, '2026-12-16') - 1000 / 48350 * 100) < 0.01);
   near(divYield(d, 48350, '2026-12-16'), 2000 / 48350 * 100, 0.01);
-  // dung 365 ngay truoc: 2025-12-16 tinh, 2025-12-15 (366 ngay) khong
-  assert.equal(divYield([{ date: '2025-12-16', pct: 0.1 }], 10000, '2026-12-16'), 10);
-  assert.equal(divYield([{ date: '2025-12-15', pct: 0.1 }], 10000, '2026-12-16'), 0);
+  // cua so 365 ngay tinh ca phien: 2025-12-17 (364 ngay truoc) tinh, 2025-12-16 (dung 1 nam) khong,
+  // de co tuc hang nam cung ngay khong bi cong hai lan
+  assert.equal(divYield([{ date: '2025-12-17', pct: 0.1 }], 10000, '2026-12-16'), 10);
+  assert.equal(divYield([{ date: '2025-12-16', pct: 0.1 }], 10000, '2026-12-16'), 0);
+  near(divYield([{ date: '2025-12-16', pct: 0.1 }, { date: '2026-12-16', pct: 0.1 }], 10000, '2026-12-16'), 10, 1e-9);
   assert.equal(divYield([{ date: '2026-12-17', pct: 0.1 }], 10000, '2026-12-16'), 0);
   assert.equal(divYield([], 10000, '2026-12-16'), 0);
   assert.equal(divYield(null, 10000, '2026-12-16'), null);
@@ -107,6 +109,29 @@ test('divYield', () => {
   assert.equal(divYield(d, -5, '2026-12-16'), null);
   assert.equal(divYield(d, NaN, '2026-12-16'), null);
   assert.equal(divYield(d, 48350, null), null);
+});
+
+test('divYield bo co tuc truoc ngay niem yet (TCBS ghi ngay gia 31/12)', () => {
+  // Giong HPA: niem yet dau 2026; TCBS ghi cac dot chi truoc niem yet voi ngay 31/12/yy.
+  const hpa = [
+    { date: '2026-11-11', pct: 0.18 }, { date: '2026-05-18', pct: 0.21 },
+    { date: '2025-12-31', pct: 0.536 }, { date: '2024-12-31', pct: 0.372 },
+  ];
+  near(divYield(hpa, 23350, '2026-12-18', '2026-03-01'), (0.18 + 0.21) * 10000 / 23350 * 100);
+  // khong co ngay niem yet (du lich su): giu nguyen hanh vi cu
+  near(divYield(hpa, 23350, '2026-12-18', null), (0.18 + 0.21 + 0.536) * 10000 / 23350 * 100);
+  near(divYield(hpa, 23350, '2026-12-18'), (0.18 + 0.21 + 0.536) * 10000 / 23350 * 100);
+  // co tuc dung ngay phien dau van tinh
+  near(divYield([{ date: '2026-06-01', pct: 0.1 }], 10000, '2026-12-18', '2026-06-01'), 10);
+});
+
+test('listedSince: chi tra phien dau khi chuoi ngan hon cua so tai', () => {
+  const mk = (n) => ({ date: Array.from({ length: n }, (_, i) => `d${i}`) });
+  assert.equal(listedSince(mk(120)), 'd0');
+  assert.equal(listedSince(mk(249)), 'd0');
+  assert.equal(listedSince(mk(250)), null);
+  assert.equal(listedSince(mk(0)), null);
+  assert.equal(listedSince(null), null);
 });
 
 test('parseDivDate: nam 2 chu so la 20yy', () => {

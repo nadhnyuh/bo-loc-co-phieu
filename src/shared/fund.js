@@ -24,20 +24,32 @@ const dayNum = (iso) => {
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 : null;
 };
 
-// Cash dividends paid in the 365 days up to and including the session, as a %
-// of the latest close. pct is a fraction of the 10,000 VND par value.
-export function divYield(div, lastClose, sessionIso) {
+// Cash dividends paid in the 365 days up to and including the session (so an
+// annual payment on the same date is not counted twice), as a % of the latest
+// close. pct is a fraction of the 10,000 VND par value.
+// firstBarIso: first trading day when the stock listed inside the data window.
+// TCBS lists pre-listing payments with placeholder dates (31/12/yy); those are
+// dropped, since no market price existed then. null keeps every payment.
+export function divYield(div, lastClose, sessionIso, firstBarIso = null) {
   if (!Array.isArray(div)) return null;
   const px = num(lastClose);
   const end = dayNum(sessionIso);
   if (px === null || px <= 0 || end === null) return null;
+  const start = Math.max(end - 365, (dayNum(firstBarIso) ?? -Infinity) - 1);
   let sum = 0;
   for (const d of div) {
     const t = dayNum(d?.date);
     const p = num(d?.pct);
-    if (t !== null && p !== null && t <= end && t > end - 366) sum += p;
+    if (t !== null && p !== null && t <= end && t > start) sum += p;
   }
   return (sum * 10000) / px * 100;
+}
+
+// First bar of a daily series that is shorter than the fetch window (the stock
+// listed inside it), else null. Feeds divYield's firstBarIso.
+export const LISTING_WINDOW = 250;
+export function listedSince(d) {
+  return d && Array.isArray(d.date) && d.date.length > 0 && d.date.length < LISTING_WINDOW ? d.date[0] : null;
 }
 
 // Newest first; same quarter one year earlier, matched by year/quarter.

@@ -5,7 +5,7 @@ import {
   highest, lowest, avgTradedValue, avgVolumeBefore,
   brokeHigh, brokeLow, allTimePrior,
 } from '../indicators/indicators.js';
-import { divYield } from '../shared/fund.js';
+import { divYield, listedSince } from '../shared/fund.js';
 import { barsNeeded, validateCondition, normalizeCondition, unitsNeeded, UNITS_BY_TYPE } from './model.js';
 
 // One scope rule for the screen, the page, Telegram and the backtest: exchange, then industry.
@@ -170,7 +170,7 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   if (c.type === 'fund') {
     let v;
     if (c.metric === 'capBn') v = fin(stock.mc) ? stock.mc / 1e9 : null;
-    else if (c.metric === 'divYield') v = stock.f && stock.d ? divYield(stock.f.div, last(stock.d.close), ctx.session) : null;
+    else if (c.metric === 'divYield') v = stock.f && stock.d ? divYield(stock.f.div, last(stock.d.close), ctx.session, listedSince(stock.d)) : null;
     else v = stock.f?.[c.metric];
     if (!fin(v)) return miss(wv);
     if ((c.metric === 'pe' || c.metric === 'pb') && v <= 0) return res(false, wv, v);
@@ -215,7 +215,7 @@ function buildRow(stock, tb20, maCond, active, ctx) {
   const fundCond = active.find((c) => c.type === 'fund');
   let key = null;
   if (fundCond) {
-    const v = fundCond.metric === 'divYield' ? divYield(stock.f?.div, price, ctx.session)
+    const v = fundCond.metric === 'divYield' ? divYield(stock.f?.div, price, ctx.session, listedSince(d))
       : fundCond.metric === 'capBn' ? stock.mc / 1e9 : stock.f?.[fundCond.metric];
     key = { label: fundCond.metric, value: fin(v) ? v : null };
   } else {
