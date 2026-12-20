@@ -42,7 +42,13 @@ test('n < 30 warns "mẫu nhỏ"; noRs warns "chưa tính RS"', () => {
   assert.ok(d.backtest.rows[0].warnings.includes('mẫu nhỏ'));
   assert.ok(d.backtest.rows[0].warnings.includes('chưa tính RS'));
   assert.deepEqual(d.backtest.rows[1].warnings, []);
-  assert.ok(d.backtest.notes.includes('chưa tính RS'));
+  assert.ok(!d.backtest.notes.includes('chưa tính RS'));
+  assert.ok(d.backtest.notes.some((n) => n.startsWith('chưa tính RS: ') && n.includes('lỏng hơn')));
+});
+
+test('nhan phi ghi ro moi chieu va khu hoi gap doi', () => {
+  const d = describeStats(stats({ backtest: bt({ a: { name: 'A', main: main(), noRsBars: 0, warnings: [] } }) }));
+  assert.equal(d.backtest.fee, 'Phí giả định 0,5% mỗi chiều (mua và bán), khứ hồi khoảng 1%');
 });
 
 test('backtest with no closed trades, and backtest null', () => {

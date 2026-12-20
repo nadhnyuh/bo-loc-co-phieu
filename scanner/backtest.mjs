@@ -5,6 +5,8 @@ import { screen } from '../src/screener/evaluate.js';
 import { barsNeeded, normalizeCondition, validateCondition } from '../src/screener/model.js';
 import { sma } from '../src/indicators/indicators.js';
 
+export const BACKTEST_YEARS = 3;
+
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const EPS = 1e-12;
 const MAX_HOLD = 15;
@@ -184,7 +186,8 @@ function gateConds(conds) {
 
 // Quet cac phien tin hieu cua mot ma: { signals: [{ t, noRs }], noRsBars }.
 // noRsBars = so phien da chay screen() ma phai bo dieu kien rs (rs[t] khong phai so). `minT`: phien dau duoc xet.
-export function scanSignals(stock, marketAt, preset, minT = 0) {
+// `fromDate` (YYYY-MM-DD): chi xet phien tu ngay nay; nen truoc do van dung de khoi dong chi bao.
+export function scanSignals(stock, marketAt, preset, minT = 0, fromDate = null) {
   const base = preset.base;
   const res = { signals: [], noRsBars: 0 };
   if (!stock.d || !base.exchanges.includes(stock.ex)) return res;
@@ -193,7 +196,9 @@ export function scanSignals(stock, marketAt, preset, minT = 0) {
   const hasRs = preset.conditions.some((c) => c.on && c.type === 'rs');
   const noRsConds = preset.conditions.filter((c) => c.type !== 'rs');
   const gates = gateConds(preset.conditions).map((c) => ({ ma: sma(d.close, c.n) }));
-  for (let t = Math.max(warmupOf(preset) - 1, minT); t < n; t++) {
+  let startT = 0;
+  if (fromDate) while (startT < n && d.date[startT] < fromDate) startT++;
+  for (let t = Math.max(warmupOf(preset) - 1, minT, startT); t < n; t++) {
     let pass = true;
     for (const g of gates) if (!(fin(g.ma[t]) && d.close[t] > g.ma[t])) { pass = false; break; }
     if (!pass) continue;
@@ -280,7 +285,7 @@ export const medianDate = (dates) => {
 // Mo phong moi tin hieu, moi ma chi giu mot vi the: tin hieu nam trong [t, nen thoat cuoi] cua lenh dang mo
 // bi bo va dem la overlap. Lenh khong vao duoc (tran/gap/noData) khong chan tin hieu sau.
 // Tra ve { signals, signalDays, overlap, noRsSignals, noRsBars, sims: [{ex,date,byFee}] }.
-function runGroup(stocks, marketAt, preset, fees, ma10Of, minT = 0) {
+function runGroup(stocks, marketAt, preset, fees, ma10Of, minT = 0, fromDate = null) {
   const sims = [];
   let signals = 0;
   let overlap = 0;
@@ -288,7 +293,7 @@ function runGroup(stocks, marketAt, preset, fees, ma10Of, minT = 0) {
   let noRsBars = 0;
   const days = new Set();
   for (const st of stocks) {
-    const scan = scanSignals(st, marketAt, preset, minT);
+    const scan = scanSignals(st, marketAt, preset, minT, fromDate);
     noRsBars += scan.noRsBars;
     if (!scan.signals.length) continue;
     const ma10 = ma10Of(st);
@@ -347,8 +352,25 @@ export function describeSims(g, fees, splitDate) {
   };
 }
 
-export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0.8] }) {
+// Ngay cach `date` (YYYY-MM-DD) dung `years` nam lich ve truoc (29/02 -> 28/02).
+export function yearsBefore(date, years) {
+  const y = String(Number(date.slice(0, 4)) - years).padStart(4, '0');
+  const md = date.slice(4) === '-02-29' ? '-02-28' : date.slice(4);
+  return `${y}${md}`;
+}
+
+// `years`: chi xet tin hieu trong ngan ay nam lich gan nhat (0/null: toan bo lich su).
+export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0.8], years = BACKTEST_YEARS }) {
   const stocks = (hist?.stocks ?? []).filter((s) => s.d && s.d.close && s.d.close.length);
+  let first = null;
+  let to = null;
+  for (const s of stocks) {
+    const a = s.d.date[0];
+    const z = s.d.date[s.d.date.length - 1];
+    if (first === null || a < first) first = a;
+    if (to === null || z > to) to = z;
+  }
+  const fromDate = years > 0 && to ? yearsBefore(to, years) : null;
   const marketAt = marketAtFactory(hist?.market);
   const fees = [feePct, ...sensitivity.filter((f) => f !== feePct)];
   const ma10Cache = new WeakMap();
@@ -364,12 +386,12 @@ export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0
   let usesVn = false;
   for (const preset of presets) {
     if (preset.conditions.some((c) => c.on && c.type === 'vnindexMa')) usesVn = true;
-    const g = runGroup(stocks, marketAt, preset, fees, ma10Of);
+    const g = runGroup(stocks, marketAt, preset, fees, ma10Of, 0, fromDate);
     const minT = warmupOf(preset) - 1; // nhom doi chung chi xet tu phien bo co the cho tin hieu
     const key = `${JSON.stringify(preset.base)}|${minT}`;
     let cg = controlCache.get(key);
     if (!cg) {
-      cg = runGroup(stocks, marketAt, controlPreset(preset.base), fees, ma10Of, minT);
+      cg = runGroup(stocks, marketAt, controlPreset(preset.base), fees, ma10Of, minT, fromDate);
       controlCache.set(key, cg);
     }
     const split = medianDate(g.sims.map((s) => s.date)) ?? medianDate(cg.sims.map((s) => s.date));
@@ -382,14 +404,7 @@ export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0
     out[preset.id] = desc;
   }
 
-  let from = null;
-  let to = null;
-  for (const s of stocks) {
-    const a = s.d.date[0];
-    const z = s.d.date[s.d.date.length - 1];
-    if (from === null || a < from) from = a;
-    if (to === null || z > to) to = z;
-  }
+  const from = fromDate && first !== null && first < fromDate ? fromDate : first;
   const warnings = [
     'chỉ có mã còn niêm yết hiện nay, nên kết quả đẹp hơn thực tế (thiếu mã đã huỷ niêm yết)',
     'giai đoạn 3 năm có thể chỉ gồm một hai trạng thái thị trường',
@@ -398,5 +413,5 @@ export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0
   ];
   if (noRs) warnings.unshift('chưa tính RS');
   if (usesVn && !hist?.market?.vnindex) warnings.push('thiếu dữ liệu VN-Index nên bộ có điều kiện VN-Index không có tín hiệu');
-  return { feePct, sensitivity, noRs, range: { from, to }, stocks: stocks.length, presets: out, warnings };
+  return { feePct, sensitivity, noRs, years: years > 0 ? years : null, range: { from, to }, stocks: stocks.length, presets: out, warnings };
 }

@@ -63,6 +63,9 @@ function liveRow(name, s) {
   return row;
 }
 
+// Lich su RS khong co trong hist.bin nen backtest bo dieu kien RS.
+const RS_NOTE = 'chưa tính RS: không có lịch sử RS nên backtest bỏ điều kiện RS, tức lỏng hơn bộ lọc thật';
+
 export function describeStats(stats) {
   if (!stats) return { empty: EMPTY_STATS_TEXT };
   const out = {
@@ -73,9 +76,11 @@ export function describeStats(stats) {
   if (b && b.presets) {
     const notes = [...(b.warnings || [])];
     if (b.noRs && !notes.includes('chưa tính RS')) notes.unshift('chưa tính RS');
+    const rsAt = notes.indexOf('chưa tính RS');
+    if (rsAt >= 0) notes[rsAt] = RS_NOTE;
     out.backtest = {
       range: b.range?.from && b.range?.to ? `${fmtDate(b.range.from)} – ${fmtDate(b.range.to)}` : '',
-      fee: fin(b.feePct) ? `Phí khứ hồi giả định ${fmtNum(b.feePct, 1)}%` : '',
+      fee: fin(b.feePct) ? `Phí giả định ${fmtNum(b.feePct, 1)}% mỗi chiều (mua và bán), khứ hồi khoảng ${fmtNum(b.feePct * 2, 1).replace(/,0$/, '')}%` : '',
       notes,
       rows: Object.values(b.presets).map(backtestRow),
     };

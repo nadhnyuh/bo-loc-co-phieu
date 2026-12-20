@@ -70,7 +70,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 ## Lộ trình sau góp ý 20/12/2026 (đã duyệt thứ tự)
 
 1. Task 20b + Node 24 — xong, chờ lượt `mode=daily`.
-2. Sửa backtest: nhãn phí (code tính 0,5% **mỗi chiều**, giao diện ghi "khứ hồi"), cắt lịch sử còn 3 năm lịch (hiện mã ít giao dịch kéo về tận 2010), ghi chú "chưa tính RS". Đổi tab "Hiệu quả" thành tab Backtest tóm tắt theo bộ lọc.
+2. (Xong trên nhánh `backtest-fixes`, chờ gộp) Sửa backtest: nhãn phí (code tính 0,5% **mỗi chiều**, giao diện ghi "khứ hồi"), cắt lịch sử còn 3 năm lịch (hiện mã ít giao dịch kéo về tận 2010), ghi chú "chưa tính RS". Đã làm: nhãn phí ghi "0,5% mỗi chiều, khứ hồi khoảng 1%" (giữ mức phí, không đổi số); chỉ xét tín hiệu trong 3 năm lịch gần nhất (nến cũ hơn chỉ dùng để khởi động chỉ báo; nhóm đối chứng cắt cùng mốc); ghi chú RS nói rõ backtest lỏng hơn bộ lọc thật. Việc đổi tab "Hiệu quả" chuyển sang thiết kế bước 3 (gắn với nút "Thử bộ lọc đang chọn").
 3. Đợt giao diện + điều kiện kỹ thuật (viết thiết kế ngắn, duyệt rồi mới làm): tên công ty, ngành (getTickerOverview hằng tuần), cột giá trị điều kiện, sửa bộ lọc đã lưu (chưa lưu / Cập nhật / Lưu mới / Hoàn tác), nhóm "Kỹ thuật", khoảng cách MA n – MA m (trộn ngày/tuần/tháng), chu kỳ RSI n và RS n, nền tích luỹ (biên độ n tuần ≤ x%), % mua chủ động trong ngày (`bp` của getMarketVolatility, định nghĩa chưa kiểm), đồng bộ danh sách bằng Gist (PAT chỉ quyền Gist), nút "Thử bộ lọc đang chọn" chạy backtest ngay trên trình duyệt từ `hist.bin` (chỉ điều kiện kỹ thuật ngày; luôn kèm nhóm đối chứng).
 4. Cơ bản: tăng trưởng n năm / quý (EPS, biên lãi), sở hữu nhà nước (ước tính theo tên cổ đông lớn).
 5. Phương án A (nhận xét theo luật, có cỡ mẫu, cảnh báo kỳ vọng âm trước) và icon Telegram.

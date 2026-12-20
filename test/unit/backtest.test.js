@@ -719,3 +719,28 @@ test('bao cao co floorLocked, overlap, openTrades', () => {
   assert.equal(typeof p.openTrades, 'number');
   assert.equal(typeof p.control.floorLocked, 'number');
 });
+
+test('runBacktest: chi xet tin hieu trong 3 nam lich gan nhat; range.from = moc cat', () => {
+  // 1500 phien lich (~4,1 nam): ma A du lieu day du, khoi dong van dung nen truoc moc cat.
+  const a = genStock('A', 'HOSE', 7, 1500, 0.003);
+  const hist = { stocks: [a], market: { vnindex: genIndex(1500) } };
+  const loose = {
+    id: 'loose', name: 'loose', base: { exchanges: ['HOSE', 'HNX'], minValueBn: 1 },
+    conditions: [{ id: 'a', on: true, type: 'priceMa', op: 'above', n: 50, unit: 'D', k: 3 }],
+  };
+  const to = a.d.date[a.d.date.length - 1];
+  const cut = `${Number(to.slice(0, 4)) - 3}${to.slice(4)}`;
+  const rep = runBacktest({ hist, presets: [loose], feePct: 0.5, sensitivity: [] });
+  assert.equal(rep.range.from, cut);
+  assert.equal(rep.range.to, to);
+  assert.equal(rep.years, 3);
+  const all = runBacktest({ hist, presets: [loose], feePct: 0.5, sensitivity: [], years: 0 });
+  assert.equal(all.range.from, a.d.date[0]);
+  assert.ok(all.presets.loose.signals > rep.presets.loose.signals);
+  assert.ok(rep.presets.loose.signals > 0);
+  // Nhom doi chung cung bi cat cung moc.
+  assert.ok(all.presets.loose.control.signals > rep.presets.loose.control.signals);
+  // Ma it du lieu hon 3 nam: range.from la ngay dau cua du lieu.
+  const short = runBacktest({ hist: { stocks: [genStock('B', 'HOSE', 8, 400)], market: hist.market }, presets: [loose], feePct: 0.5, sensitivity: [] });
+  assert.equal(short.range.from, '2024-01-01');
+});
