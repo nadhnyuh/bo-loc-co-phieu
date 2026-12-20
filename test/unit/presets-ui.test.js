@@ -153,3 +153,14 @@ test('validPreset: what the scanner would skip is flagged', () => {
   assert.equal(validPreset(ok), true);
   assert.equal(validPreset({ ...ok, conditions: ok.conditions.map((c) => ({ ...c, on: false })) }), false);
 });
+
+test('industries survive savePreset -> telegramConfig', () => {
+  const s = memStore();
+  const st = stateOf();
+  st.base.industries = ['8300', '9500'];
+  const id = savePreset(s, 'Co nganh', st);
+  const mine = listPresets(s).find((p) => p.id === id);
+  assert.deepEqual(mine.base.industries, ['8300', '9500']);
+  const cfg = JSON.parse(telegramConfig([mine]));
+  assert.deepEqual(cfg.presets[0].base.industries, ['8300', '9500']);
+});

@@ -1,7 +1,7 @@
 // User filter sets saved on this device (localStorage), export/import, and the Telegram config text.
 // Pure over a `store` with getItem/setItem, so it runs in Node tests without a DOM.
-import { PRESETS, normalizeCondition, validateCondition } from '../screener/model.js';
-import { EXCHANGES, serializeState } from './persist.js';
+import { PRESETS, normalizeCondition, validPreset, normBase } from '../screener/model.js';
+import { serializeState } from './persist.js';
 
 export const PRESETS_KEY = 'bo-loc:presets:v1';
 export const GITHUB_EDIT_URL = 'https://github.com/nadhnyuh/bo-loc-co-phieu/edit/main/config/telegram.json';
@@ -11,17 +11,8 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
 
 // The same rules the scanner applies to config/telegram.json, so what the page exports the scanner accepts.
 export const MAX_NAME = 60;
-export function validPreset(p) {
-  if (!isObj(p) || typeof p.name !== 'string' || !p.name.trim()) return false;
-  const b = p.base;
-  if (!isObj(b) || !Array.isArray(b.exchanges) || b.exchanges.length === 0 || !b.exchanges.every((e) => EXCHANGES.includes(e))) return false;
-  if (typeof b.minValueBn !== 'number' || !Number.isFinite(b.minValueBn) || b.minValueBn < 0) return false;
-  if (!Array.isArray(p.conditions) || p.conditions.length === 0) return false;
-  if (!p.conditions.some((c) => isObj(c) && c.on === true)) return false;
-  return p.conditions.every((c) => isObj(c) && typeof c.id === 'string' && typeof c.on === 'boolean' && validateCondition(c) === null);
-}
-
-const clean = (p) => ({ name: p.name.trim().slice(0, MAX_NAME), base: structuredClone(p.base), conditions: p.conditions.map((c) => structuredClone(normalizeCondition(c))) });
+export { validPreset };
+const clean = (p) => ({ name: p.name.trim().slice(0, MAX_NAME), base: normBase(p.base), conditions: p.conditions.map((c) => structuredClone(normalizeCondition(c))) });
 
 function readUser(store) {
   try {

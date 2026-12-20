@@ -84,3 +84,13 @@ test('vnindexMa condition survives parseState', () => {
   const back = parseState(JSON.parse(JSON.stringify(serializeState({ base: DEFAULT_BASE, conditions: c }))));
   assert.deepEqual(back.conditions, c);
 });
+
+test('base.industries round-trips; empty is dropped; invalid base falls back but conditions stay', () => {
+  const conditions = structuredClone(PRESETS[0].conditions);
+  const base = { exchanges: ['HOSE'], minValueBn: 1, industries: ['8300'] };
+  assert.deepEqual(parseState(serializeState({ base, conditions })).base, base);
+  assert.equal('industries' in serializeState({ base: { ...base, industries: [] }, conditions }).base, false);
+  const r = parseState({ base: { ...base, industries: ['xx'] }, conditions });
+  assert.deepEqual(r.base, DEFAULT_BASE);
+  assert.equal(r.conditions.length, conditions.length);
+});

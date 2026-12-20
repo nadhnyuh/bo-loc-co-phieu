@@ -1,5 +1,5 @@
 // Saved UI state: pure parse/serialise, so it can be unit tested without a DOM.
-import { PRESETS, DEFAULT_BASE, normalizeCondition } from '../screener/model.js';
+import { PRESETS, DEFAULT_BASE, EXCHANGES, validBase, normBase, normalizeCondition } from '../screener/model.js';
 // Phase 3 has no view.js: TYPE_LABELS is copied verbatim from 2b view.js (only its keys are used here).
 const TYPE_LABELS = {
   priceMa: 'Giá so với MA',
@@ -19,10 +19,8 @@ const TYPE_LABELS = {
   vnindexMa: 'VN-Index so với MA',
 };
 
-export const EXCHANGES = ['HOSE', 'HNX', 'UPCOM'];
+export { EXCHANGES };
 
-const validBase = (b) => Boolean(b) && typeof b === 'object' && Array.isArray(b.exchanges) && b.exchanges.every((e) => EXCHANGES.includes(e))
-  && typeof b.minValueBn === 'number' && Number.isFinite(b.minValueBn) && b.minValueBn >= 0;
 const validConds = (list) => Array.isArray(list) && list.every((c) => c && typeof c === 'object'
   && typeof c.id === 'string' && typeof c.on === 'boolean' && Object.hasOwn(TYPE_LABELS, c.type));
 
@@ -30,9 +28,7 @@ const validConds = (list) => Array.isArray(list) && list.every((c) => c && typeo
 export function parseState(raw) {
   const o = raw && typeof raw === 'object' ? raw : {};
   return {
-    base: validBase(o.base)
-      ? { exchanges: EXCHANGES.filter((e) => o.base.exchanges.includes(e)), minValueBn: o.base.minValueBn }
-      : structuredClone(DEFAULT_BASE),
+    base: validBase(o.base) ? normBase(o.base) : structuredClone(DEFAULT_BASE),
     conditions: validConds(o.conditions) ? o.conditions.map(normalizeCondition) : structuredClone(PRESETS[0].conditions),
   };
 }
@@ -41,7 +37,7 @@ export function parseState(raw) {
 // null that would make the whole blob unreadable. NaN inside a condition becomes null in JSON, and
 // that condition is simply shown as invalid again.
 export function serializeState(state) {
-  const base = validBase(state.base) ? state.base : undefined;
+  const base = validBase(state.base) ? normBase(state.base) : undefined;
   // A mistyped fund end (NaN in memory) would become null, i.e. "no limit"; keep it visibly invalid.
   const bad = (v) => v !== null && !Number.isFinite(v);
   const conditions = state.conditions.map((c) => (c && c.type === 'fund'

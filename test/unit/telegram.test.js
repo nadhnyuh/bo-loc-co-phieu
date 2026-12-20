@@ -185,3 +185,14 @@ test('alertText: all kinds, Vietnamese, renew_failed links login.html', () => {
   assert.match(alertText('pass_rotated'), /lịch sử theo dõi tín hiệu bắt đầu lại/);
   assert.match(alertText('keepalive'), /đang chạy/);
 });
+
+test('loadTelegramConfig: base.industries accepted, invalid one dropped with the usual warning', () => {
+  const good = { name: 'Y', base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: PRESETS[0].conditions };
+  const mk = (industries) => JSON.stringify({ v: 1, presets: [{ name: 'X', base: { exchanges: ['HOSE'], minValueBn: 1, industries }, conditions: PRESETS[0].conditions }, good] });
+  const ok = loadTelegramConfig(mk(['8300']));
+  assert.deepEqual(ok.warnings, []);
+  assert.deepEqual(ok.presets[0].base.industries, ['8300']);
+  const bad = loadTelegramConfig(mk(['abc']));
+  assert.deepEqual(bad.presets.map((p) => p.name), ['Y']);
+  assert.deepEqual(bad.warnings, ['Bỏ qua bộ lọc «X»: cấu hình lỗi']);
+});
