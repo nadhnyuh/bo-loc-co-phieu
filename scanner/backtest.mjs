@@ -2,7 +2,8 @@
 // Tin hieu: chay chinh screen() tren chuoi cat toi phien t (chi them mot cong loc re, chac chan chi loai bo).
 // Lenh: simulateTrade() theo quy tac 12.2.
 import { screen, inScope } from '../src/screener/evaluate.js';
-import { barsNeeded, normalizeCondition, validateCondition } from '../src/screener/model.js';
+import { barsNeeded, validateCondition, withDefaults, unitsNeeded } from '../src/screener/model.js';
+import { rankReturnsByDate } from '../src/screener/rank.js';
 import { sma } from '../src/indicators/indicators.js';
 
 export const BACKTEST_YEARS = 3;
@@ -177,24 +178,27 @@ export function marketAtFactory(market) {
 
 // Cac dieu kien "gia dong cua > MA(n) ngay" dung lam cong loc re: neu khong qua thi screen() chac chan
 // khong tra ve dong nao (fail hoac thieu). sma() la tong chay nen gia tri tai t cua chuoi day du
-// trung tung bit voi gia tri cuoi cua chuoi cat toi t.
+// trung tung bit voi gia tri cuoi cua chuoi cat toi t. Chi nhan SMA (ma thieu = sma): EMA/WMA/VWMA khong dung sma().
 function gateConds(conds) {
   return conds.filter((c) => c.on && validateCondition(c) === null)
-    .map(normalizeCondition)
-    .filter((c) => c.type === 'priceMa' && c.op === 'above' && c.unit === 'D');
+    .map(withDefaults)
+    .filter((c) => c.type === 'priceMa' && c.op === 'above' && c.unit === 'D' && c.ma === 'sma');
 }
 
 // Quet cac phien tin hieu cua mot ma: { signals: [{ t, noRs }], noRsBars }.
 // noRsBars = so phien da chay screen() ma phai bo dieu kien rs (rs[t] khong phai so). `minT`: phien dau duoc xet.
 // `fromDate` (YYYY-MM-DD): chi xet phien tu ngay nay; nen truoc do van dung de khoi dong chi bao.
-export function scanSignals(stock, marketAt, preset, minT = 0, fromDate = null) {
+// `ranks`: Map<n, Map<ticker, (hang|null)[]>> tu rankReturnsByDate; thieu -> dieu kien rsN thieu du lieu.
+export function scanSignals(stock, marketAt, preset, minT = 0, fromDate = null, ranks = null) {
   const base = preset.base;
+  preset = { ...preset, conditions: preset.conditions.filter((c) => c.type !== 'bp') }; // bp khong co lich su
   const res = { signals: [], noRsBars: 0 };
   if (!stock.d || !inScope(stock, base)) return res;
   const d = stock.d;
   const n = d.close.length;
   const hasRs = preset.conditions.some((c) => c.on && c.type === 'rs');
   const noRsConds = preset.conditions.filter((c) => c.type !== 'rs');
+  const rsNs = [...new Set(preset.conditions.filter((c) => c.type === 'rsN' && Number.isInteger(c.n)).map((c) => c.n))];
   const gates = gateConds(preset.conditions).map((c) => ({ ma: sma(d.close, c.n) }));
   let startT = 0;
   if (fromDate) while (startT < n && d.date[startT] < fromDate) startT++;
@@ -205,8 +209,10 @@ export function scanSignals(stock, marketAt, preset, minT = 0, fromDate = null) 
     const rv = stock.rs?.[t];
     const useRs = fin(rv);
     const conds = useRs || !hasRs ? preset.conditions : noRsConds;
+    const sd = { t: stock.t, ex: stock.ex, d: sliceSeries(d, t + 1), avgrs: useRs ? rv : null };
+    if (rsNs.length) sd.rsn = Object.fromEntries(rsNs.map((k) => [k, ranks?.get(k)?.get(stock.t)?.[t] ?? null]));
     const ds = {
-      stocks: [{ t: stock.t, ex: stock.ex, d: sliceSeries(d, t + 1), avgrs: useRs ? rv : null }],
+      stocks: [sd],
       market: marketAt(d.date[t]),
     };
     if (hasRs && !useRs) res.noRsBars++;
@@ -285,7 +291,7 @@ export const medianDate = (dates) => {
 // Mo phong moi tin hieu, moi ma chi giu mot vi the: tin hieu nam trong [t, nen thoat cuoi] cua lenh dang mo
 // bi bo va dem la overlap. Lenh khong vao duoc (tran/gap/noData) khong chan tin hieu sau.
 // Tra ve { signals, signalDays, overlap, noRsSignals, noRsBars, sims: [{ex,date,byFee}] }.
-function runGroup(stocks, marketAt, preset, fees, ma10Of, minT = 0, fromDate = null) {
+function runGroup(stocks, marketAt, preset, fees, ma10Of, minT = 0, fromDate = null, ranks = null) {
   const sims = [];
   let signals = 0;
   let overlap = 0;
@@ -293,7 +299,7 @@ function runGroup(stocks, marketAt, preset, fees, ma10Of, minT = 0, fromDate = n
   let noRsBars = 0;
   const days = new Set();
   for (const st of stocks) {
-    const scan = scanSignals(st, marketAt, preset, minT, fromDate);
+    const scan = scanSignals(st, marketAt, preset, minT, fromDate, ranks);
     noRsBars += scan.noRsBars;
     if (!scan.signals.length) continue;
     const ma10 = ma10Of(st);
@@ -384,9 +390,22 @@ export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0
   const out = {};
   let noRs = false;
   let usesVn = false;
-  for (const preset of presets) {
+  // bp (% mua chu dong) khong co lich su: bo khoi bo truoc khi bat ky buoc nao nhin thay no.
+  const cleaned = presets.map((p) => ({
+    preset: { ...p, conditions: p.conditions.filter((c) => c.type !== 'bp') },
+    hadBp: p.conditions.some((c) => c.on && c.type === 'bp'),
+  }));
+  const ranks = new Map(); // n -> Map<ticker, hang theo ngay>, chi tinh khi co rsN dang bat
+  for (const { preset } of cleaned) {
+    for (const c of preset.conditions) {
+      if (c.on && c.type === 'rsN' && validateCondition(c) === null && !ranks.has(c.n)) {
+        ranks.set(c.n, rankReturnsByDate(stocks, c.n));
+      }
+    }
+  }
+  for (const { preset, hadBp } of cleaned) {
     if (preset.conditions.some((c) => c.on && c.type === 'vnindexMa')) usesVn = true;
-    const g = runGroup(stocks, marketAt, preset, fees, ma10Of, 0, fromDate);
+    const g = runGroup(stocks, marketAt, preset, fees, ma10Of, 0, fromDate, ranks);
     const minT = warmupOf(preset) - 1; // nhom doi chung chi xet tu phien bo co the cho tin hieu
     const key = `${JSON.stringify(preset.base)}|${minT}`;
     let cg = controlCache.get(key);
@@ -400,6 +419,8 @@ export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0
     desc.noRsSignals = g.noRsSignals;
     desc.noRsBars = g.noRsBars;
     if (g.noRsBars > 0) { noRs = true; desc.warnings.push('chưa tính RS'); }
+    if (hadBp) desc.warnings.push('Bỏ qua % mua chủ động (không có lịch sử)');
+    if (unitsNeeded(preset.conditions).some((u) => u === 'W' || u === 'M')) desc.warnings.push('Chưa backtest được điều kiện khung tuần/tháng');
     desc.control = describeSims(cg, fees, split);
     out[preset.id] = desc;
   }

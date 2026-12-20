@@ -6,6 +6,8 @@ import {
 } from '../../scanner/backtest.mjs';
 import { PRESETS } from '../../src/screener/model.js';
 import { screen } from '../../src/screener/evaluate.js';
+import { rankReturnsByDate } from '../../src/screener/rank.js';
+import { scanSignals } from '../../scanner/backtest.mjs';
 
 const FEE = 0.005;
 const RT = (buy, sell) => (sell * (1 - FEE) - buy * (1 + FEE)) / (buy * (1 + FEE));
@@ -743,4 +745,97 @@ test('runBacktest: chi xet tin hieu trong 3 nam lich gan nhat; range.from = moc 
   // Ma it du lieu hon 3 nam: range.from la ngay dau cua du lieu.
   const short = runBacktest({ hist: { stocks: [genStock('B', 'HOSE', 8, 400)], market: hist.market }, presets: [loose], feePct: 0.5, sensitivity: [] });
   assert.equal(short.range.from, '2024-01-01');
+});
+
+// ---------- Step 3b: rsN theo ngay, bo qua bp, ghi chu W/M, cong loc chi SMA ----------
+
+const mk = (t, dates, close) => ({ t, ex: 'HOSE', d: { date: dates, open: close, high: close, low: close, close, volume: close.map(() => 1e6) } });
+
+test('rankReturnsByDate: ngay dau null, cac ngay sau dung cong thuc, ngay lech chi xep voi ma cung ngay', () => {
+  const D = ['2024-01-01', '2024-01-02', '2024-01-03', '2024-01-04'];
+  const a = mk('A', D, [10, 11, 12, 13]);
+  const b = mk('B', D, [10, 10, 10, 10]);
+  const c = mk('C', D, [10, 9, 8, 7]);
+  const r = rankReturnsByDate([a, b, c], 1);
+  assert.equal(r.get('A')[0], null);
+  assert.equal(r.get('B')[0], null);
+  for (let i = 1; i < 4; i++) {
+    assert.equal(r.get('A')[i], 99);
+    assert.equal(r.get('B')[i], 50);
+    assert.equal(r.get('C')[i], 1);
+  }
+  // C thieu ngay 03 -> ngay do chi con A, B; ngay 04 C co lai (nhung thieu close[i-1] cung ngay -> theo chi so, van hop le)
+  const c2 = mk('C', ['2024-01-01', '2024-01-02', '2024-01-04'], [10, 9, 8]);
+  const r2 = rankReturnsByDate([a, b, c2], 1);
+  assert.equal(r2.get('C').length, 3);
+  assert.equal(r2.get('A')[2], 99); // 2024-01-03: chi A, B -> A cao nhat
+  assert.equal(r2.get('B')[2], 1);
+  assert.equal(r2.get('C')[2], 1); // 2024-01-04: C co loi suat -0.11 thap nhat
+  // mot ma duy nhat -> null het
+  assert.deepEqual(rankReturnsByDate([a], 1).get('A'), [null, null, null, null]);
+});
+
+const rsnPreset = (min = 90) => ({
+  id: 'r', name: 'r', base: { exchanges: ['HOSE'], minValueBn: 0 },
+  conditions: [{ id: 'x', on: true, type: 'rsN', n: 1, min }],
+});
+
+test('scanSignals rsN: tin hieu chi o phien hang >= min; ranks null -> khong tin hieu', () => {
+  const st = genStock('Z1', 'HOSE', 5, 60);
+  const hist = { market: { vnindex: genIndex(60) } };
+  const arr = st.d.date.map((_, i) => (i % 4 === 0 ? 95 : i % 4 === 1 ? 50 : null));
+  const ranks = new Map([[1, new Map([['Z1', arr]])]]);
+  const mAt = marketAtFactory(hist.market);
+  const got = scanSignals(st, mAt, rsnPreset(), 0, null, ranks).signals.map((x) => x.t);
+  const want = arr.map((v, i) => (v >= 90 ? i : -1)).filter((i) => i >= 0 && i >= 19);
+  assert.deepEqual(got, want);
+  assert.ok(got.length > 0);
+  assert.equal(scanSignals(st, mAt, rsnPreset(), 0, null, null).signals.length, 0);
+});
+
+test('runBacktest: preset co bp khong nem loi, bang preset bo bp, co canh bao; khong sua preset goc', () => {
+  const hist = genHist();
+  const core = { id: 'k', name: 'k', base: { exchanges: ['HOSE', 'HNX'], minValueBn: 1 }, conditions: [{ id: 'a', on: true, type: 'priceMa', op: 'above', n: 20, unit: 'D', k: 3 }] };
+  const withBp = { ...core, id: 'kb', conditions: [...core.conditions, { id: 'b', on: true, type: 'bp', min: 50, max: 100 }] };
+  const snap = JSON.stringify(withBp);
+  const rep = runBacktest({ hist, presets: [core, withBp] });
+  assert.equal(JSON.stringify(withBp), snap);
+  assert.equal(rep.presets.kb.signals, rep.presets.k.signals);
+  assert.ok(rep.presets.kb.signals > 0);
+  assert.ok(rep.presets.kb.warnings.includes('Bỏ qua % mua chủ động (không có lịch sử)'));
+  assert.ok(!rep.presets.k.warnings.includes('Bỏ qua % mua chủ động (không có lịch sử)'));
+});
+
+test('runBacktest: rsN dung hang theo ngay (khong nem loi, co tin hieu)', () => {
+  const hist = genHist();
+  const p = { ...rsnPreset(50), base: { exchanges: ['HOSE', 'HNX'], minValueBn: 1 } };
+  const rep = runBacktest({ hist, presets: [p], years: 0 });
+  assert.ok(rep.presets.r.signals > 0);
+});
+
+test('runBacktest: khung tuan/thang -> canh bao dung mot lan; khung ngay -> khong', () => {
+  const hist = genHist();
+  const mkp = (id, unit) => ({ id, name: id, base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: [
+    { id: 'a', on: true, type: 'priceMa', op: 'above', n: 5, unit, k: 3 },
+    { id: 'b', on: true, type: 'maMa', a: 5, op: '>', b: 10, unit: 'W' },
+  ] });
+  const msg = 'Chưa backtest được điều kiện khung tuần/tháng';
+  const rep = runBacktest({ hist, presets: [mkp('w', 'W'), { ...mkp('d', 'D'), conditions: [{ id: 'a', on: true, type: 'priceMa', op: 'above', n: 5, unit: 'D', k: 3 }] }] });
+  assert.equal(rep.presets.w.warnings.filter((w) => w === msg).length, 1);
+  assert.ok(!rep.presets.d.warnings.includes(msg));
+});
+
+test('gateConds: priceMa EMA khong bi cong loc SMA loai; khop screen() tung phien', () => {
+  const hist = genHist();
+  const preset = { id: 'e', name: 'e', base: { exchanges: ['HOSE', 'HNX'], minValueBn: 0 }, conditions: [
+    { id: 'a', on: true, type: 'priceMa', op: 'above', n: 5, unit: 'D', ma: 'ema', k: 3 },
+  ] };
+  let total = 0;
+  for (const st of hist.stocks) {
+    const got = findSignals(st, marketAtFactory(hist.market), preset).map((x) => x.t);
+    const want = naiveSignals(st, hist.market, preset).filter((t) => t >= 19);
+    assert.deepEqual(got, want, st.t);
+    total += want.length;
+  }
+  assert.ok(total > 0);
 });
