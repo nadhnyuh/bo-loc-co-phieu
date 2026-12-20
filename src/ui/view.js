@@ -1,6 +1,6 @@
 // DOM rendering helpers. Connector data only ever reaches the DOM through textContent.
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
-import { UNITS_BY_TYPE, FUND_GROUPS, normalizeCondition, fundDefaults, validateCondition } from '../screener/model.js';
+import { UNITS_BY_TYPE, FUND_GROUPS, withDefaults, fundDefaults, validateCondition, maLabel, maLines } from '../screener/model.js';
 import { maCondOf } from '../screener/evaluate.js';
 
 export function h(tag, attrs, ...kids) {
@@ -52,7 +52,7 @@ export const TYPE_LABELS = {
   rsiRange: 'RSI trong khoảng',
   rsiCrossUp: 'RSI vừa cắt lên mức',
   volSpike: 'Khối lượng so với TB',
-  rs: 'RS (TCBS avgrs) tối thiểu',
+  rs: 'RS (TCBS) tối thiểu',
   range52: 'Vị trí trong biên 52 tuần',
   priceMaDist: 'Giá cách MA (%)',
   volHigh: 'KL cao nhất N phiên',
@@ -61,6 +61,8 @@ export const TYPE_LABELS = {
   closeNearHigh: 'Đóng cửa gần đỉnh phiên',
   fund: 'Chỉ số cơ bản',
   vnindexMa: 'VN-Index so với MA',
+  rsN: 'RS n phiên (hạng %)',
+  base: 'Nền tích luỹ',
 };
 const UNIT_LABEL = { D: 'Ngày', W: 'Tuần', M: 'Tháng' };
 // The units a type offers, as [value, label] pairs; none for unit-less types.
@@ -68,9 +70,14 @@ export const unitOptions = (type) => (UNITS_BY_TYPE[type] || []).map((u) => [u, 
 const unitField = (c) => ({ key: 'unit', sel: unitOptions(c.type) });
 // Structural fields change which inputs the row shows, so the row is rebuilt.
 const STRUCTURAL = new Set(['op', 'scope', 'unit', 'metric']);
+const MA_SEL = [['sma', 'SMA'], ['ema', 'EMA'], ['wma', 'WMA'], ['vwma', 'VWMA']];
+const maSel = (key) => ({ key, sel: MA_SEL });
 const COUNT_NOUN = { D: 'phiên', W: 'tuần', M: 'tháng' };
 const nounOf = (c) => COUNT_NOUN[c.unit] || 'phiên';
-const SEL_ARIA = { metric: 'Chỉ số', dir: 'Đỉnh hoặc đáy', scope: 'Phạm vi', unit: 'Khung thời gian', op: 'So sánh' };
+const SEL_ARIA = {
+  metric: 'Chỉ số', dir: 'Đỉnh hoặc đáy', scope: 'Phạm vi', unit: 'Khung thời gian', op: 'So sánh',
+  ma: 'Loại MA', maA: 'Loại MA thứ nhất', maB: 'Loại MA thứ hai', unitA: 'Khung MA thứ nhất', unitB: 'Khung MA thứ hai',
+};
 const PRICE_OPS = [['above', 'Giá trên'], ['below', 'Giá dưới'], ['crossUp', 'Giá vừa cắt lên'], ['crossDown', 'Giá vừa cắt xuống']];
 const isCross = (c) => c.op === 'crossUp' || c.op === 'crossDown';
 // Fundamentals: label and unit per metric. A unit starting with % sits after each number.
@@ -132,15 +139,22 @@ export function noteRaw(c, key, text) {
 }
 export const editorFields = (c) => SCHEMA[c.type](c);
 const SCHEMA = {
-  priceMa: (c) => [{ key: 'op', sel: PRICE_OPS }, { key: 'n', label: 'MA' }, unitField(c), ...(isCross(c) ? [{ key: 'k', label: 'trong' }, { text: nounOf(c) }] : [])],
-  maMa: (c) => [{ key: 'a', label: 'MA' }, { key: 'op', sel: [['>', '>'], ['<', '<']] }, { key: 'b', label: 'MA' }, unitField(c)],
-  maRising: (c) => [{ key: 'n', label: 'MA' }, { key: 'lookback', label: 'so với' }, { text: `${nounOf(c)} trước` }, unitField(c)],
-  rsiRange: () => [{ key: 'min', label: 'Từ' }, { key: 'max', label: 'đến' }],
-  rsiCrossUp: () => [{ key: 'level', label: 'Mức' }, { key: 'k', label: 'trong' }, { text: 'phiên' }],
+  priceMa: (c) => [{ key: 'op', sel: PRICE_OPS }, maSel('ma'), { key: 'n', aria: 'Chu kỳ MA' }, unitField(c), ...(isCross(c) ? [{ key: 'k', label: 'trong' }, { text: nounOf(c) }] : [])],
+  maMa: (c) => [
+    maSel('maA'), { key: 'a', aria: 'Chu kỳ MA thứ nhất' }, { key: 'unitA', sel: unitOptions('maMa') },
+    { key: 'op', sel: [['>', '>'], ['<', '<'], ['range', 'khoảng %']] },
+    maSel('maB'), { key: 'b', aria: 'Chu kỳ MA thứ hai' }, { key: 'unitB', sel: unitOptions('maMa') },
+    ...(c.op === 'range' ? [{ key: 'min', label: 'từ' }, { text: '%' }, { key: 'max', label: 'đến' }, { text: '%' }] : []),
+  ],
+  maRising: (c) => [maSel('ma'), { key: 'n', aria: 'Chu kỳ MA' }, { key: 'lookback', label: 'so với' }, { text: `${nounOf(c)} trước` }, unitField(c)],
+  rsiRange: () => [{ key: 'period', label: 'chu kỳ' }, { key: 'min', label: 'Từ' }, { key: 'max', label: 'đến' }],
+  rsiCrossUp: () => [{ key: 'period', label: 'chu kỳ' }, { key: 'level', label: 'Mức' }, { key: 'k', label: 'trong' }, { text: 'phiên' }],
   volSpike: () => [{ key: 'op', sel: [['>=', 'KL ≥'], ['<=', 'KL ≤']] }, { key: 'mult', aria: 'Hệ số khối lượng' }, { text: '× TB' }, { key: 'n', aria: 'Số phiên trung bình' }, { text: 'phiên trước' }],
   rs: () => [{ key: 'min', label: 'RS ≥' }],
+  rsN: () => [{ key: 'n', aria: 'Số phiên' }, { text: 'phiên, hạng ≥' }, { key: 'min', aria: 'Hạng tối thiểu' }],
+  base: (c) => [{ key: 'n', aria: 'Số nến của nền' }, unitField(c), { key: 'maxPct', label: 'biên độ ≤' }, { text: '%' }],
   range52: () => [{ key: 'fromLow', label: 'Giá ≥' }, { text: '× đáy 52t,' }, { key: 'fromHigh', label: '≥' }, { text: '× đỉnh 52t' }],
-  priceMaDist: (c) => [{ key: 'n', label: 'MA' }, unitField(c), { key: 'min', label: 'từ' }, { text: '%' }, { key: 'max', label: 'đến' }, { text: '%' }],
+  priceMaDist: (c) => [maSel('ma'), { key: 'n', aria: 'Chu kỳ MA' }, unitField(c), { key: 'min', label: 'từ' }, { text: '%' }, { key: 'max', label: 'đến' }, { text: '%' }],
   volHigh: () => [{ key: 'n', label: 'KL cao nhất' }, { text: 'phiên' }],
   breakHL: (c) => [
     { key: 'dir', sel: [['high', 'Đỉnh'], ['low', 'Đáy']] },
@@ -160,8 +174,17 @@ const SCHEMA = {
 };
 
 // A select changed: store it, and reset what depends on it.
+// An old maMa has no per-line kind/unit; the first edit writes them (from the read-time defaults) so both lines stay as they were shown.
+function materializeMaMa(c) {
+  if (c.type !== 'maMa') return;
+  const d = withDefaults(c);
+  for (const k of ['maA', 'maB', 'unitA', 'unitB']) if (c[k] === undefined) c[k] = d[k];
+}
 export function applySelect(c, key, value) {
+  materializeMaMa(c);
   c[key] = value;
+  if (c.type === 'maMa' && key === 'unitA') c.unit = value; // `unit` keeps following the first line
+  if (c.type === 'maMa' && key === 'op' && value === 'range' && !(Number.isFinite(c.min) && Number.isFinite(c.max))) Object.assign(c, { min: 0, max: 5 });
   if (key === 'scope' && value === 'all') c.unit = 'D'; // all-time is daily only
   if (key === 'metric' && c.type === 'fund') Object.assign(c, fundDefaults(value)); // ends belong to the metric
 }
@@ -176,6 +199,7 @@ export function condRow(c, handlers) {
   el.append(h('div', { class: 'name' }, h('label', { class: 'chk' }, on, TYPE_LABELS[c.type])));
 
   const fields = h('div', { class: 'fields' });
+  const shown = withDefaults(c); // what the row displays; never written back
   for (const f of editorFields(c)) {
     if (f.text) { fields.append(h('span', null, f.text)); continue; }
     let input;
@@ -183,15 +207,16 @@ export function condRow(c, handlers) {
       const opt = ([v, t]) => h('option', { value: v }, t);
       input = h('select', { 'data-key': f.key, 'aria-label': f.aria || SEL_ARIA[f.key] || f.key },
         f.groups ? f.groups.map((g) => h('optgroup', { label: g.label }, g.items.map(opt))) : f.sel.map(opt));
-      input.value = String(c[f.key]);
+      input.value = String(shown[f.key]);
       input.addEventListener('change', () => {
         applySelect(c, f.key, input.value);
         handlers.change(c, STRUCTURAL.has(f.key));
       });
     } else {
       input = h('input', { type: 'text', inputmode: 'decimal', 'data-key': f.key, 'aria-label': f.label || f.aria });
-      input.value = fieldText(c, f.key);
+      input.value = c[f.key] === undefined && shown[f.key] !== undefined ? String(shown[f.key]) : fieldText(c, f.key);
       input.addEventListener('input', () => {
+        materializeMaMa(c);
         c[f.key] = readField(f, input.value, c.type === 'fund' ? c.metric : undefined);
         noteRaw(c, f.key, input.value);
         handlers.change(c, false);
@@ -215,24 +240,38 @@ export function setRowError(el, msg) {
 const numVi = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 4 });
 const vn = (x) => (fin(x) ? numVi.format(x) : String(x));
 
+// 'MA20' / 'EMA20' without any timeframe (the caller words the unit); and the RSI name, with its period unless it is 14.
+const plainMa = ({ ma, n }) => maLabel({ ma, n });
+const rsiName = (c) => (c.period === 14 || c.period === undefined ? 'RSI' : `RSI(${vn(c.period)})`);
 const UNIT_NOUN = { D: 'ngày', W: 'tuần', M: 'tháng' };
 const pct = (x) => vn(x).replace('-', '−'); // the typographic minus, as in the spec examples
 
 export function describeCondition(raw) {
-  const c = normalizeCondition(raw);
+  const c = withDefaults(raw);
   const u = UNIT_NOUN[c.unit] || 'ngày';
   const noun = COUNT_NOUN[c.unit] || 'phiên';
   const opTxt = { above: 'Giá trên', below: 'Giá dưới', crossUp: 'Giá vừa cắt lên', crossDown: 'Giá vừa cắt xuống' };
   switch (c.type) {
-    case 'priceMa': return `${opTxt[c.op]} MA${c.n} (${u})${isCross(c) ? `, trong ${c.k} ${noun}` : ''}`;
-    case 'maMa': return `MA${c.a} ${c.op} MA${c.b} (${u})`;
-    case 'maRising': return `MA${c.n} (${u}) cao hơn ${vn(c.lookback)} ${noun} trước`;
-    case 'rsiRange': return `RSI từ ${vn(c.min)} đến ${vn(c.max)}`;
-    case 'rsiCrossUp': return `RSI vừa cắt lên mức ${vn(c.level)} (trong ${c.k} phiên)`;
+    case 'priceMa': return `${opTxt[c.op]} ${plainMa(c)} (${u})${isCross(c) ? `, trong ${c.k} ${noun}` : ''}`;
+    case 'maMa': {
+      const [A, B] = maLines(c);
+      const uA = UNIT_NOUN[A.unit] || 'ngày'; const uB = UNIT_NOUN[B.unit] || 'ngày';
+      const same = A.unit === B.unit;
+      const left = `${plainMa(A)}${same ? '' : ` (${uA})`}`;
+      const right = `${plainMa(B)} (${uB})`;
+      return c.op === 'range'
+        ? `${left} cách ${right} từ ${pct(c.min)}% đến ${pct(c.max)}%`
+        : `${left} ${c.op} ${right}`;
+    }
+    case 'maRising': return `${plainMa(c)} (${u}) cao hơn ${vn(c.lookback)} ${noun} trước`;
+    case 'rsiRange': return `${rsiName(c)} từ ${vn(c.min)} đến ${vn(c.max)}`;
+    case 'rsiCrossUp': return `${rsiName(c)} vừa cắt lên mức ${vn(c.level)} (trong ${c.k} phiên)`;
+    case 'rsN': return `RS ${vn(c.n)} phiên ≥ ${vn(c.min)}`;
+    case 'base': return `Nền ${vn(c.n)} ${noun} biên độ ≤ ${vn(c.maxPct)}%`;
     case 'volSpike': return `KL ${c.op === '<=' ? '≤' : '≥'} ${vn(c.mult)} × TB${vn(c.n)} phiên trước`;
     case 'rs': return `RS (TCBS avgrs) ≥ ${vn(c.min)}`;
     case 'range52': return `Giá ≥ ${vn(c.fromLow)} × đáy 52t và ≥ ${vn(c.fromHigh)} × đỉnh 52t`;
-    case 'priceMaDist': return `Giá cách MA${c.n} (${u}) từ ${pct(c.min)}% đến ${pct(c.max)}%`;
+    case 'priceMaDist': return `Giá cách ${plainMa(c)} (${u}) từ ${pct(c.min)}% đến ${pct(c.max)}%`;
     case 'volHigh': return `KL cao nhất ${vn(c.n)} phiên`;
     case 'breakHL': {
       const side = c.dir === 'low' ? 'đáy' : 'đỉnh';
@@ -272,16 +311,22 @@ export function renderMarket(el, market) {
 // ---- results table ----
 const MA_UNIT = { D: '', W: ' tuần', M: ' tháng' };
 const BAR_UNIT = { D: ' phiên', W: ' tuần', M: ' tháng' };
-const PCT_TYPES = new Set(['priceMa', 'priceMaDist', 'maMa', 'maRising', 'range52', 'breakHL', 'priceChange', 'closeNearHigh']);
+const PCT_TYPES = new Set(['priceMa', 'priceMaDist', 'maMa', 'maRising', 'base', 'range52', 'breakHL', 'priceChange', 'closeNearHigh']);
 const TIMES_TYPES = new Set(['volSpike', 'volHigh']);
 // Column header of a condition's value.
-export function condLabel(c) {
-  const um = MA_UNIT[c.unit] ?? '';
+export function condLabel(raw) {
+  const c = withDefaults(raw);
   const ub = BAR_UNIT[c.unit] ?? BAR_UNIT.D;
   switch (c.type) {
-    case 'priceMa': case 'priceMaDist': return `Giá vs MA${c.n}${um} %`;
-    case 'maMa': return `MA${c.a} vs MA${c.b}${um} %`;
-    case 'maRising': return `MA${c.n}${um} dốc ${c.lookback}${ub} %`;
+    case 'priceMa': case 'priceMaDist': return `Giá vs ${maLabel(c)} %`;
+    case 'maMa': {
+      const [A, B] = maLines(c);
+      // Same timeframe on both lines keeps the old wording: the unit once, after the second line.
+      return A.unit === B.unit ? `${plainMa(A)} vs ${plainMa(B)}${MA_UNIT[B.unit] ?? ''} %` : `${maLabel(A)} vs ${maLabel(B)} %`;
+    }
+    case 'maRising': return `${maLabel(c)} dốc ${c.lookback}${ub} %`;
+    case 'rsN': return `RS ${c.n} phiên (hạng)`;
+    case 'base': return `Nền ${c.n}${ub} %`;
     case 'volSpike': return `KL/TB${c.n} (lần)`;
     case 'volHigh': return `KL/đỉnh KL ${c.n}${ub}`;
     case 'range52': return 'So đỉnh 52 tuần %';
@@ -301,6 +346,7 @@ export function condLabel(c) {
 export function formatCondValue(c, v) {
   if (!fin(v)) return '—';
   if (c.type === 'fund') return fmtNum(v, c.metric === 'capBn' ? 0 : 1);
+  if (c.type === 'rsN') return fmtNum(v, 0); // a rank: whole number, no %
   return fmtNum(v, TIMES_TYPES.has(c.type) ? 2 : 1);
 }
 export function condUnit(c) {

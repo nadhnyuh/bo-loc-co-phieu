@@ -44,7 +44,7 @@ test('monthly unit words', () => {
 
 test('TYPE_LABELS keeps the old order and appends the new types', () => {
   assert.deepEqual(Object.keys(TYPE_LABELS), ['priceMa', 'maMa', 'maRising', 'rsiRange', 'rsiCrossUp', 'volSpike', 'rs', 'range52',
-    'priceMaDist', 'volHigh', 'breakHL', 'priceChange', 'closeNearHigh', 'fund', 'vnindexMa']);
+    'priceMaDist', 'volHigh', 'breakHL', 'priceChange', 'closeNearHigh', 'fund', 'vnindexMa', 'rsN', 'base']);
   assert.equal(TYPE_LABELS.volSpike, 'Khối lượng so với TB');
   assert.equal(TYPE_LABELS.priceMaDist, 'Giá cách MA (%)');
   assert.equal(TYPE_LABELS.volHigh, 'KL cao nhất N phiên');
@@ -331,4 +331,92 @@ test('addTypeGroups: Kỹ thuật first, one Cơ bản group per FUND_GROUPS, Th
   assert.deepEqual(g[1].items[0], ['fund:pe', FUND_INFO.pe.label]);
   assert.deepEqual(parseAddValue('fund:npl'), { type: 'fund', overrides: { metric: 'npl' } });
   assert.deepEqual(parseAddValue('rsiRange'), { type: 'rsiRange', overrides: {} });
+});
+
+// ---- step 3b: ma kinds, maMa range/mixed units, rsi period, rsN, base ----
+import { formatCondValue, condUnit } from '../../src/ui/view.js';
+
+test('3b editor fields: ma kind select, maMa range ends, rsi period', () => {
+  const ma = editorFields({ type: 'priceMa', op: 'above', n: 50, unit: 'D', k: 3 }).find((f) => f.key === 'ma');
+  assert.deepEqual(ma.sel.map(([v]) => v), ['sma', 'ema', 'wma', 'vwma']);
+  assert.deepEqual(ma.sel.map(([, t]) => t), ['SMA', 'EMA', 'WMA', 'VWMA']);
+  for (const t of [{ type: 'maRising', n: 5, lookback: 2, unit: 'D' }, { type: 'priceMaDist', n: 5, unit: 'D', min: 0, max: 5 }]) {
+    assert.ok(editorFields(t).some((f) => f.key === 'ma'));
+  }
+  const keys = (c) => editorFields(c).map((f) => f.key ?? f.text);
+  const mm = { type: 'maMa', a: 20, op: '>', b: 50, unit: 'D' };
+  assert.ok(!keys(mm).includes('min'));
+  assert.deepEqual(keys({ ...mm, op: 'range', min: 0, max: 5 }), ['maA', 'a', 'unitA', 'op', 'maB', 'b', 'unitB', 'min', '%', 'max', '%']);
+  assert.equal(editorFields({ type: 'rsiRange', min: 30, max: 70 })[0].key, 'period');
+  assert.equal(editorFields({ type: 'rsiCrossUp', level: 30, k: 3 })[0].key, 'period');
+  assert.deepEqual(keys({ type: 'rsN', n: 63, min: 80 }), ['n', 'phiên, hạng ≥', 'min']);
+  assert.deepEqual(keys({ type: 'base', n: 6, unit: 'W', maxPct: 15 }), ['n', 'unit', 'maxPct', '%']);
+  assert.deepEqual(unitOptions('base').map(([v]) => v), ['W', 'M']);
+});
+
+test('3b labels and groups', () => {
+  assert.equal(TYPE_LABELS.rs, 'RS (TCBS) tối thiểu');
+  assert.equal(TYPE_LABELS.rsN, 'RS n phiên (hạng %)');
+  assert.equal(TYPE_LABELS.base, 'Nền tích luỹ');
+  const tech = addTypeGroups()[0].items.map(([v]) => v);
+  assert.ok(tech.includes('rsN') && tech.includes('base'));
+});
+
+test('3b describeCondition', () => {
+  assert.equal(describeCondition({ type: 'priceMa', op: 'above', n: 20, unit: 'D', k: 3, ma: 'ema' }), 'Giá trên EMA20 (ngày)');
+  assert.equal(describeCondition({ type: 'priceMa', op: 'above', n: 20, unit: 'D', k: 3, ma: 'sma' }), 'Giá trên MA20 (ngày)');
+  assert.equal(describeCondition({ type: 'maRising', n: 20, lookback: 5, unit: 'W', ma: 'wma' }), 'WMA20 (tuần) cao hơn 5 tuần trước');
+  assert.equal(describeCondition({ type: 'priceMaDist', n: 20, unit: 'D', min: 0, max: 5, ma: 'vwma' }), 'Giá cách VWMA20 (ngày) từ 0% đến 5%');
+  const mixed = { type: 'maMa', a: 20, op: '>', b: 10, unit: 'D', maA: 'ema', maB: 'sma', unitA: 'D', unitB: 'W' };
+  assert.equal(describeCondition(mixed), 'EMA20 (ngày) > MA10 (tuần)');
+  assert.equal(describeCondition({ ...mixed, op: 'range', min: 0, max: 5 }), 'EMA20 (ngày) cách MA10 (tuần) từ 0% đến 5%');
+  assert.equal(describeCondition({ type: 'maMa', a: 20, op: '>', b: 50, unit: 'D' }), 'MA20 > MA50 (ngày)');
+  assert.equal(describeCondition({ type: 'maMa', a: 20, op: 'range', b: 50, unit: 'D', min: 0, max: 5 }), 'MA20 cách MA50 (ngày) từ 0% đến 5%');
+  assert.equal(describeCondition({ type: 'rsiRange', min: 30, max: 70, period: 21 }), 'RSI(21) từ 30 đến 70');
+  assert.equal(describeCondition({ type: 'rsiRange', min: 30, max: 70, period: 14 }), 'RSI từ 30 đến 70');
+  assert.equal(describeCondition({ type: 'rsiCrossUp', level: 30, k: 3, period: 9 }), 'RSI(9) vừa cắt lên mức 30 (trong 3 phiên)');
+  assert.equal(describeCondition({ type: 'rsN', n: 63, min: 80 }), 'RS 63 phiên ≥ 80');
+  assert.equal(describeCondition({ type: 'base', n: 6, unit: 'W', maxPct: 15 }), 'Nền 6 tuần biên độ ≤ 15%');
+});
+
+test('3b condLabel: sma and old maMa keep their wording', () => {
+  assert.equal(condLabel({ type: 'priceMa', op: 'above', n: 20, unit: 'W', k: 3 }), 'Giá vs MA20 tuần %');
+  assert.equal(condLabel({ type: 'priceMa', op: 'above', n: 20, unit: 'D', k: 3, ma: 'ema' }), 'Giá vs EMA20 %');
+  assert.equal(condLabel({ type: 'priceMaDist', n: 20, unit: 'W', min: 0, max: 7, ma: 'wma' }), 'Giá vs WMA20 tuần %');
+  assert.equal(condLabel({ type: 'maMa', a: 50, b: 200, unit: 'W', op: '>' }), 'MA50 vs MA200 tuần %');
+  assert.equal(condLabel({ type: 'maMa', a: 20, b: 10, unit: 'D', op: '>', maA: 'ema', maB: 'sma', unitA: 'D', unitB: 'W' }), 'EMA20 vs MA10 tuần %');
+  assert.equal(condLabel({ type: 'maRising', n: 20, lookback: 5, unit: 'D', ma: 'vwma' }), 'VWMA20 dốc 5 phiên %');
+  assert.equal(condLabel({ type: 'rsN', n: 5, min: 50 }), 'RS 5 phiên (hạng)');
+  assert.equal(condLabel({ type: 'base', n: 6, unit: 'W', maxPct: 15 }), 'Nền 6 tuần %');
+});
+
+test('3b columns: rsN and base get a column; rank is a whole number without %', () => {
+  const conds = [{ id: 'a', on: true, type: 'rsN', n: 5, min: 50 }, { id: 'b', on: true, type: 'base', n: 6, unit: 'W', maxPct: 15 }];
+  assert.deepEqual(condColumns(conds).map((c) => c.label), ['RS 5 phiên (hạng)', 'Nền 6 tuần %']);
+  assert.equal(formatCondValue(conds[0], 73.4), fmtNum(73, 0));
+  assert.equal(condUnit(conds[0]), '');
+  assert.equal(condUnit(conds[1]), '%');
+});
+
+test('3b applySelect: only an edit writes the new fields', () => {
+  const old = { id: 'x', on: true, type: 'maMa', a: 50, op: '>', b: 200, unit: 'D' };
+  const snap = JSON.stringify(old);
+  editorFields(old); describeCondition(old); condLabel(old);
+  assert.equal(JSON.stringify(old), snap, 'reading never mutates');
+  applySelect(old, 'unitA', 'W');
+  assert.equal(old.unit, 'W');
+  assert.equal(old.unitA, 'W');
+  assert.equal(old.unitB, 'D', 'second line keeps its old timeframe');
+  assert.equal(old.maA, 'sma');
+  assert.equal(old.maB, 'sma');
+  const r = { id: 'y', on: true, type: 'maMa', a: 50, op: '>', b: 200, unit: 'D' };
+  applySelect(r, 'op', 'range');
+  assert.equal(r.min, 0); assert.equal(r.max, 5);
+  const keep = { id: 'z', on: true, type: 'maMa', a: 5, op: 'range', b: 9, unit: 'D', min: 1, max: 2 };
+  applySelect(keep, 'op', 'range');
+  assert.deepEqual([keep.min, keep.max], [1, 2]);
+  const pm = { id: 'p', on: true, type: 'priceMa', op: 'above', n: 20, unit: 'D', k: 3 };
+  applySelect(pm, 'ma', 'ema');
+  assert.equal(pm.ma, 'ema');
+  assert.ok(!('maA' in pm));
 });

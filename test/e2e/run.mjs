@@ -371,6 +371,47 @@ try {
       await done();
     }],
 
+    ['EMA chosen in the editor: description and column say EMA5, rows render', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await page.locator('#add-type').selectOption('priceMa');
+      await page.locator('#btn-add').click();
+      const row = page.locator('.cond').last();
+      assert.equal(await row.locator('select[data-key="ma"]').inputValue(), 'sma', 'a new condition shows SMA');
+      await row.locator('select[data-key="ma"]').selectOption('ema');
+      await row.locator('input[data-key="n"]').fill('5');
+      await row.locator('select[data-key="unit"]').selectOption('D');
+      await page.locator('#tbl thead th button', { hasText: 'Giá vs EMA5 %' }).waitFor();
+      await rowsRendered(page);
+      assert.equal(await row.locator('.err').isHidden(), true, 'no row error');
+      await page.locator(`${rowsSel} td.tk button`).first().click();
+      await page.locator('.checks').waitFor();
+      assert.match(await page.locator('.checks').textContent(), /EMA5/);
+      await done();
+    }],
+
+    ['RS n phiên: column appears and holds whole ranks 1..99', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await page.locator('#add-type').selectOption('rsN');
+      await page.locator('#btn-add').click();
+      const row = page.locator('.cond').last();
+      await row.locator('input[data-key="n"]').fill('5');
+      await row.locator('input[data-key="min"]').fill('50');
+      const th = page.locator('#tbl thead th button', { hasText: 'RS 5 phiên (hạng)' });
+      await th.waitFor();
+      await rowsRendered(page);
+      assert.equal(await row.locator('.err').isHidden(), true, 'no row error');
+      const idx = await page.$$eval('#tbl thead th', (ths) => ths.findIndex((t) => t.textContent.includes('RS 5 phiên (hạng)')));
+      const cells = await page.$$eval('#tbl tbody tr[data-t]', (trs, i) => trs.map((tr) => tr.children[i].textContent), idx);
+      assert.ok(cells.length > 0);
+      for (const c of cells) {
+        assert.match(c, /^\d{1,2}$/, `rank cell "${c}" is not a whole number`);
+        assert.ok(Number(c) >= 50 && Number(c) <= 99, `rank ${c} out of range`);
+      }
+      await done();
+    }],
+
     ['390 px viewport has no horizontal overflow', async () => {
       const { page, done } = await newPage({ viewport: { width: 390, height: 844 } });
       await unlockOk(page);
