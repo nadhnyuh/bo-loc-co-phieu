@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fmtNum } from '../../src/shared/format.js';
-import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, renderTable, condColumns, condLabel, sortValue, resolveSort, detailTitle, checkText, industryOptions, industrySummary } from '../../src/ui/view.js';
+import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, renderTable, condColumns, condLabel, sortValue, resolveSort, detailTitle, checkText, industryOptions, industrySummary, addTypeGroups, parseAddValue } from '../../src/ui/view.js';
 
 test('describeCondition formats numbers the Vietnamese way', () => {
   assert.equal(describeCondition({ type: 'volSpike', mult: 1.5 }), 'KL ≥ 1,5 × TB20 phiên trước');
@@ -320,4 +320,15 @@ test('industrySummary', () => {
   const three = sum(['8300', '9500', '1000']);
   assert.equal(three, 'Ngành: Bất động sản, Công nghệ Thông tin, Ngân hàng'.slice(0, 7 + 24) + '… (3)');
   assert.ok(three.endsWith('… (3)'));
+});
+
+test('addTypeGroups: Kỹ thuật first, one Cơ bản group per FUND_GROUPS, Thị trường last', () => {
+  const g = addTypeGroups();
+  assert.equal(g[0].label, 'Kỹ thuật');
+  assert.ok(!g[0].items.some(([v]) => v === 'fund' || v === 'vnindexMa'));
+  assert.deepEqual(g.slice(1, -1).map((x) => x.label), FUND_GROUPS.map((x) => `Cơ bản · ${x.label}`));
+  assert.deepEqual(g.at(-1), { label: 'Thị trường', items: [['vnindexMa', TYPE_LABELS.vnindexMa]] });
+  assert.deepEqual(g[1].items[0], ['fund:pe', FUND_INFO.pe.label]);
+  assert.deepEqual(parseAddValue('fund:npl'), { type: 'fund', overrides: { metric: 'npl' } });
+  assert.deepEqual(parseAddValue('rsiRange'), { type: 'rsiRange', overrides: {} });
 });

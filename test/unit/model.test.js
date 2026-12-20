@@ -282,3 +282,11 @@ test('normBase sorts industries and drops an empty list', () => {
 });
 
 test('every built-in PRESET is still a validPreset', () => { for (const p of PRESETS) assert.equal(validPreset(p), true); });
+
+test('newCondition fund with metric override; bad metric throws', () => {
+  assert.equal(newCondition('fund', { metric: 'npl' }).metric, 'npl');
+  assert.equal(validateCondition(newCondition('fund', { metric: 'npl' })), null);
+  assert.throws(() => newCondition('fund', { metric: 'xyz' }), /Chỉ số không hợp lệ/);
+  assert.equal(newCondition('rsiRange', { metric: 'npl' }).metric, undefined);
+  assert.equal(newCondition('fund').metric, 'roe');
+});

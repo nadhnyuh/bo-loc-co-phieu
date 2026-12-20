@@ -351,7 +351,12 @@ function freshId() {
   return `c-${Date.now().toString(36)}-${counter}`;
 }
 
-export function newCondition(type) {
+export function newCondition(type, overrides = {}) {
   if (!Object.hasOwn(DEFAULTS, type)) throw new Error(`Loại điều kiện không hợp lệ: ${type}`);
-  return { id: freshId(), on: true, type, ...DEFAULTS[type]() };
+  const c = { id: freshId(), on: true, type, ...DEFAULTS[type]() };
+  if (type === 'fund' && overrides && overrides.metric !== undefined) {
+    if (!FUND_METRICS.includes(overrides.metric)) throw new Error(`Chỉ số không hợp lệ: ${overrides.metric}`);
+    Object.assign(c, { metric: overrides.metric }, fundDefaults(overrides.metric));
+  }
+  return c;
 }

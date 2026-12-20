@@ -27,6 +27,23 @@ export function parseNum(text) {
   return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
 }
 
+// ---- "Thêm điều kiện" picker ----
+export function addTypeGroups() {
+  const tech = Object.keys(TYPE_LABELS).filter((t) => t !== 'fund' && t !== 'vnindexMa').map((t) => [t, TYPE_LABELS[t]]);
+  return [
+    { label: 'Kỹ thuật', items: tech },
+    ...FUND_GROUPS.map((g) => ({ label: `Cơ bản · ${g.label}`, items: g.metrics.map((m) => [`fund:${m}`, FUND_INFO[m].label]) })),
+    { label: 'Thị trường', items: [['vnindexMa', TYPE_LABELS.vnindexMa]] },
+  ];
+}
+
+export function parseAddValue(v) {
+  const i = v.indexOf(':');
+  if (i < 0) return { type: v, overrides: {} };
+  const type = v.slice(0, i);
+  return { type, overrides: type === 'fund' ? { metric: v.slice(i + 1) } : {} };
+}
+
 // ---- condition editor ----
 export const TYPE_LABELS = {
   priceMa: 'Giá so với MA',

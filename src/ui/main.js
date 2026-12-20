@@ -10,7 +10,7 @@ import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './persist.js';
 import {
   h, parseNum, TYPE_LABELS, condRow, setRowError, renderTable, renderDetail, renderMarket,
-  condColumns, sortValue, resolveSort, checkText, industryOptions, industrySummary,
+  condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
 } from './view.js';
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
@@ -328,9 +328,12 @@ function buildStaticUi() {
       onclick: () => openPreset({ ...p, builtIn: true }), // conditions and the preset's own base (exchanges, GTGD)
     }, p.name));
   }
-  for (const [type, label] of Object.entries(TYPE_LABELS)) $('add-type').append(h('option', { value: type }, label));
+  for (const g of addTypeGroups()) {
+    $('add-type').append(h('optgroup', { label: g.label }, ...g.items.map(([v, t]) => h('option', { value: v }, t))));
+  }
   $('btn-add').addEventListener('click', () => {
-    state.conditions.push(newCondition($('add-type').value));
+    const { type, overrides } = parseAddValue($('add-type').value);
+    state.conditions.push(newCondition(type, overrides));
     renderConds(); afterEdit();
   });
   document.querySelectorAll('[data-ex]').forEach((cb) => {
