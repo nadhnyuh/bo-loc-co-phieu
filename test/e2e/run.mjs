@@ -409,6 +409,12 @@ try {
         assert.match(c, /^\d{1,2}$/, `rank cell "${c}" is not a whole number`);
         assert.ok(Number(c) >= 50 && Number(c) <= 99, `rank ${c} out of range`);
       }
+      // The detail panel must rank too: the rsN check of a stock that passed is not "missing".
+      await page.locator(`${rowsSel} td.tk button`).first().click();
+      await page.locator('.checks').waitFor();
+      const marks = await page.$$eval('.checks li span', (sp) => sp.map((x) => x.className));
+      assert.equal(marks.at(-1), 'pass', `rsN check (last) in detail should pass, got ${marks}`);
+      assert.ok(!marks.includes('miss'), `no check is missing in detail: ${marks}`);
       await done();
     }],
 

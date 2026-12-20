@@ -18,7 +18,7 @@ test('constants', () => {
   assert.equal(AS, 'https://mcp.tcbs.com.vn/tcinvest');
 });
 
-test('snapshot maps rows to {t,ex,val,avgrs,mc} and counts calls', async () => {
+test('snapshot maps rows to {t,ex,val,avgrs,mc,bp} and counts calls', async () => {
   const { fake, client } = await setup({ fixtures: { getMarketVolatility: fx('snapshot-HOSE-ALL.json') } });
   try {
     const rows = await client.snapshot('HOSE');

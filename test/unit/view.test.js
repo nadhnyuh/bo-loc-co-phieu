@@ -8,7 +8,7 @@ test('describeCondition formats numbers the Vietnamese way', () => {
   assert.equal(describeCondition({ type: 'range52', fromLow: 1.3, fromHigh: 0.75 }), 'Giá ≥ 1,3 × đáy 52t và ≥ 0,75 × đỉnh 52t');
   assert.equal(describeCondition({ type: 'rsiRange', min: 32.5, max: 70 }), 'RSI từ 32,5 đến 70');
   assert.equal(describeCondition({ type: 'rsiCrossUp', level: 30.5, k: 3 }), 'RSI vừa cắt lên mức 30,5 (trong 3 phiên)');
-  assert.equal(describeCondition({ type: 'rs', min: 70.5 }), 'RS (TCBS avgrs) ≥ 70,5');
+  assert.equal(describeCondition({ type: 'rs', min: 70.5 }), 'RS (TCBS) ≥ 70,5');
 });
 
 test('maRising says tuần for weekly and phiên for daily', () => {

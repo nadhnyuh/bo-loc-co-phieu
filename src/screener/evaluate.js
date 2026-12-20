@@ -275,6 +275,18 @@ function buildRow(stock, tb20, maCond, active, ctx) {
   };
 }
 
+// One ranking per distinct n (rsN conditions), unless every stock already carries its own rsn[n].
+export function rsnContext(stocks, conditions) {
+  const rsn = new Map();
+  for (const c of conditions) {
+    if (!c.on || c.type !== 'rsN') continue;
+    const n = withDefaults(c).n;
+    if (rsn.has(n)) continue;
+    if (stocks.some((s) => !(s.rsn && Object.hasOwn(s.rsn, n)))) rsn.set(n, rankReturns(stocks, n));
+  }
+  return rsn;
+}
+
 export function screen(dataset, conditions, base) {
   const invalid = [];
   const active = [];
@@ -292,14 +304,7 @@ export function screen(dataset, conditions, base) {
   const maCond = maCondOf(active);
   const minVal = okMin ? base.minValueBn * 1e9 : 0;
   const ctx = { market: dataset.market, session: dataset.session?.date ?? dataset.session };
-  // One ranking per distinct n, unless every stock already carries its own rsn[n].
-  ctx.rsn = new Map();
-  for (const c of active) {
-    if (c.type !== 'rsN') continue;
-    const n = withDefaults(c).n;
-    if (ctx.rsn.has(n)) continue;
-    if (dataset.stocks.some((s) => !(s.rsn && Object.hasOwn(s.rsn, n)))) ctx.rsn.set(n, rankReturns(dataset.stocks, n));
-  }
+  ctx.rsn = rsnContext(dataset.stocks, active);
   const rows = [];
   let missing = 0;
   let notLoaded = 0;

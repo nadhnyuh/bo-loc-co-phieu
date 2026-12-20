@@ -839,3 +839,16 @@ test('gateConds: priceMa EMA khong bi cong loc SMA loai; khop screen() tung phie
   }
   assert.ok(total > 0);
 });
+
+test('bp la dieu kien bat duy nhat: sau khi bo bp khong con dieu kien nao -> khong tin hieu (khong khop moi ma), co canh bao bp', () => {
+  const hist = genHist();
+  const onlyBp = { id: 'ob', name: 'ob', base: { exchanges: ['HOSE', 'HNX'], minValueBn: 0 }, conditions: [{ id: 'b', on: true, type: 'bp', min: 50, max: 100 }] };
+  const offPlusBp = { ...onlyBp, id: 'ob2', conditions: [{ id: 'a', on: false, type: 'priceMa', op: 'above', n: 20, unit: 'D', k: 3 }, ...onlyBp.conditions] };
+  const st = genStock('Z1', 'HOSE', 5, 60);
+  assert.equal(scanSignals(st, marketAtFactory({ vnindex: genIndex(60) }), onlyBp).signals.length, 0);
+  const rep = runBacktest({ hist, presets: [onlyBp, offPlusBp] });
+  for (const id of ['ob', 'ob2']) {
+    assert.equal(rep.presets[id].signals, 0);
+    assert.ok(rep.presets[id].warnings.includes('Bỏ qua % mua chủ động (không có lịch sử)'));
+  }
+});

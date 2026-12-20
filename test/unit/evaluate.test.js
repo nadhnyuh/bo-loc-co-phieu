@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { toSeries } from '../../src/data/parse.js';
 import { sma, ema, wma, vwma, rsiWilder } from '../../src/indicators/indicators.js';
 import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
-import { evalCondition, screen, inScope, maCondOf } from '../../src/screener/evaluate.js';
+import { evalCondition, screen, inScope, maCondOf, rsnContext } from '../../src/screener/evaluate.js';
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/${n}`, import.meta.url), 'utf8'));
 const FPT = toSeries(fx('candles-FPT-D.json'));
@@ -1035,4 +1035,16 @@ test('bp: value = bp*100, dat khi trong [min,max]; khong phai so -> thieu du lie
   assert.deepEqual(evalCondition(c, stock('FPT', cut(FPT, FPT.date[3]))).missing, true); // khong co bp
   // chi can nen ngay ngan van danh gia duoc (bp khong can chuoi)
   assert.equal(evalCondition(c, { ...stock('X', cut(FPT, FPT.date[3])), bp: 0.7 }).pass, true);
+});
+
+test('rsnContext: one ranking per distinct n, only for on rsN conditions; skipped when stocks carry own rsn', () => {
+  const set = rsnSet();
+  const m = rsnContext(set, [cond({ type: 'rsN', n: 5, min: 60 }), cond({ id: 'y', type: 'rsN', n: 5, min: 10 }),
+    cond({ id: 'z', type: 'rsN', n: 3, min: 10 }), cond({ id: 'o', type: 'rsN', n: 7, min: 10, on: false }), cond({ id: 'p', type: 'rsi' })]);
+  assert.deepEqual([...m.keys()].sort(), [3, 5]);
+  assert.equal(m.get(5).get('C'), 99);
+  assert.equal(evalCondition(cond({ type: 'rsN', n: 5, min: 60 }), set[2], { rsn: m }).pass, true);
+  const own = set.map((s) => ({ ...s, rsn: { 5: 50 } }));
+  assert.equal(rsnContext(own, [cond({ type: 'rsN', n: 5, min: 60 })]).size, 0);
+  assert.equal(rsnContext(set, []).size, 0);
 });

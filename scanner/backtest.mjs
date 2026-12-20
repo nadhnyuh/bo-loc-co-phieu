@@ -193,6 +193,8 @@ export function scanSignals(stock, marketAt, preset, minT = 0, fromDate = null, 
   const base = preset.base;
   preset = { ...preset, conditions: preset.conditions.filter((c) => c.type !== 'bp') }; // bp khong co lich su
   const res = { signals: [], noRsBars: 0 };
+  // Khong con dieu kien bat nao (vd bp la dieu kien duy nhat): bo loc se khop moi ma o moi phien -> khong tin hieu.
+  if (!preset.conditions.some((c) => c.on)) return res;
   if (!stock.d || !inScope(stock, base)) return res;
   const d = stock.d;
   const n = d.close.length;
@@ -391,6 +393,7 @@ export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0
   let noRs = false;
   let usesVn = false;
   // bp (% mua chu dong) khong co lich su: bo khoi bo truoc khi bat ky buoc nao nhin thay no.
+  // Phong thu (phòng thủ): scanSignals cũng tự bỏ bp; ở đây bỏ sớm để warmupOf/rankReturnsByDate không thấy bp.
   const cleaned = presets.map((p) => ({
     preset: { ...p, conditions: p.conditions.filter((c) => c.type !== 'bp') },
     hadBp: p.conditions.some((c) => c.on && c.type === 'bp'),

@@ -272,7 +272,7 @@ export function describeCondition(raw) {
     case 'base': return `Nền ${vn(c.n)} ${noun} biên độ ≤ ${vn(c.maxPct)}%`;
     case 'volSpike': return `KL ${c.op === '<=' ? '≤' : '≥'} ${vn(c.mult)} × TB${vn(c.n)} phiên trước`;
     case 'bp': return `% mua chủ động từ ${pct(c.min)}% đến ${pct(c.max)}%`;
-    case 'rs': return `RS (TCBS avgrs) ≥ ${vn(c.min)}`;
+    case 'rs': return `RS (TCBS) ≥ ${vn(c.min)}`;
     case 'range52': return `Giá ≥ ${vn(c.fromLow)} × đáy 52t và ≥ ${vn(c.fromHigh)} × đỉnh 52t`;
     case 'priceMaDist': return `Giá cách ${plainMa(c)} (${u}) từ ${pct(c.min)}% đến ${pct(c.max)}%`;
     case 'volHigh': return `KL cao nhất ${vn(c.n)} phiên`;

@@ -42,10 +42,20 @@ const LEGACY = [
   { type: 'rsiCrossUp', level: 50, k: 3 },
   { type: 'priceMaDist', n: 20, unit: 'D', min: -3, max: 3 },
 ];
+// Extra legacy state (maRising on daily 'D') and a preset-like combination whose fixture gives non-empty rows.
+// Their EXPECTED values were produced by the BASE code (commit ec5354a, separate worktree), same fixtures.
+const LEGACY_D = { type: 'maRising', n: 20, lookback: 5, unit: 'D' };
+const TREND_LIKE = [
+  { type: 'priceMa', op: 'above', n: 50, unit: 'D', k: 3 },
+  { type: 'maMa', a: 20, op: '>', b: 50, unit: 'D' },
+  { type: 'rsiRange', min: 40, max: 75 },
+];
 const STATES = [
   ...PRESETS.map((p) => [p.id, p.conditions]),
   ...LEGACY.map((c, i) => [`legacy-${i}`, [c]]),
   ['legacy-all', LEGACY],
+  ['legacy-6', [LEGACY_D]],
+  ['trend-like', TREND_LIKE],
 ];
 const r6 = (x) => (x === null ? null : +x.toFixed(6));
 
@@ -82,6 +92,10 @@ const EXPECTED = {
   "legacy-5|hose": {"rows":[{"t":"HPG","maLabel":"MA20","maPct":-0.124224,"rsi":46.981668,"cv":{"c0":-0.124224}},{"t":"HPG2","maLabel":"MA20","maPct":1.070155,"rsi":53.070195,"cv":{"c0":1.070155}}],"missing":0,"notLoaded":0,"invalid":[]},
   "legacy-all|all": {"rows":[],"missing":0,"notLoaded":4,"invalid":[]},
   "legacy-all|hose": {"rows":[],"missing":0,"notLoaded":3,"invalid":[]},
+  "legacy-6|all": {"rows":[{"t":"HPG2","maLabel":"MA50","maPct":1.330409,"rsi":53.070195,"cv":{"c0":1.154679}}],"missing":0,"notLoaded":0,"invalid":[]},
+  "legacy-6|hose": {"rows":[{"t":"HPG2","maLabel":"MA50","maPct":1.330409,"rsi":53.070195,"cv":{"c0":1.154679}}],"missing":0,"notLoaded":0,"invalid":[]},
+  "trend-like|all": {"rows":[{"t":"HPG2","maLabel":"MA50","maPct":1.330409,"rsi":53.070195,"cv":{"c0":1.330409,"c1":0.257498,"c2":53.070195}}],"missing":0,"notLoaded":0,"invalid":[]},
+  "trend-like|hose": {"rows":[{"t":"HPG2","maLabel":"MA50","maPct":1.330409,"rsi":53.070195,"cv":{"c0":1.330409,"c1":0.257498,"c2":53.070195}}],"missing":0,"notLoaded":0,"invalid":[]},
 };
 
 for (const [name, conds] of STATES) {
