@@ -1,5 +1,5 @@
 // Filter page: loads the encrypted package (loader), screens it in the browser and renders. Never calls TCBS.
-import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
+import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
 import { screen, evalCondition, inScope } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield } from '../shared/fund.js';
@@ -10,7 +10,7 @@ import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState } from './persist.js';
 import {
   h, parseNum, TYPE_LABELS, condRow, setRowError, renderTable, renderDetail, renderMarket,
-  condColumns, sortValue, resolveSort, checkText,
+  condColumns, sortValue, resolveSort, checkText, industryOptions, industrySummary,
 } from './view.js';
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
@@ -215,6 +215,7 @@ function render() {
   $('min-value').classList.toggle('bad', Boolean(baseMsg));
   $('invalid-msg').hidden = invalid.length === 0 && !baseMsg;
 
+  renderIndustryPicker();
   renderFreshness();
   let res = null;
   if (dataset) {
@@ -234,6 +235,35 @@ function render() {
   }, pick, condCols);
   renderNotes(res);
   renderSelected();
+}
+
+// ---------- industry picker ----------
+function setIndustries(ids) {
+  const next = normBase({ ...state.base, industries: ids });
+  if (next.industries) state.base.industries = next.industries; else delete state.base.industries;
+  afterEdit();
+}
+function renderIndustryPicker() {
+  const opts = industryOptions(dataset ? dataset.stocks : [], state.base);
+  const list = $('ind-list');
+  const det = $('ind-pick');
+  $('ind-sum').textContent = industrySummary(opts, state.base);
+  list.inert = !opts.hasData;
+  if (!opts.hasData) { det.open = false; list.replaceChildren(); return; }
+  const focusId = document.activeElement?.dataset?.ind ?? (document.activeElement?.id === 'ind-all' ? 'all' : null);
+  const chosen = opts.items.filter((i) => i.checked).map((i) => i.id);
+  const kids = [h('label', { class: 'chk' },
+    h('input', { type: 'checkbox', id: 'ind-all', checked: chosen.length === 0, onchange: () => setIndustries([]) }), 'Tất cả ngành')];
+  for (const it of opts.items) {
+    kids.push(h('label', { class: 'chk' },
+      h('input', {
+        type: 'checkbox', 'data-ind': it.id, checked: it.checked,
+        onchange: (e) => setIndustries(e.target.checked ? [...chosen, it.id] : chosen.filter((x) => x !== it.id)),
+      }), it.gone ? it.name : `${it.name} (${it.count})`));
+  }
+  if (opts.unknown > 0) kids.push(h('p', { class: 'hint' }, `Chưa rõ ngành: ${opts.unknown} mã (luôn được giữ khi lọc ngành)`));
+  list.replaceChildren(...kids);
+  if (focusId) (focusId === 'all' ? $('ind-all') : list.querySelector(`[data-ind="${focusId}"]`))?.focus();
 }
 
 // ---------- detail ----------

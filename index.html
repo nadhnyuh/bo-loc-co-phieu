@@ -47,6 +47,9 @@ main{max-width:1100px;margin:0 auto;padding:14px 12px 120px;display:grid;grid-te
 .btn.primary:hover:not(:disabled){background:var(--accent);filter:brightness(1.08)}
 .btn.preset{font-weight:700}
 label.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+#ind-pick summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+#ind-list{display:flex;flex-direction:column}
+#ind-list[inert]{opacity:.5}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);margin:0}
 input[type=text],input[type=number],select{min-height:44px;padding:0 10px;font-size:16px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink)}
 input[type=text],input[type=number]{width:6.5em}
@@ -172,6 +175,7 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
       <label class="chk"><input type="checkbox" data-ex="UPCOM"> UPCOM</label>
       <label class="chk">GTGD TB20 ≥ <input type="text" inputmode="decimal" id="min-value" aria-label="GTGD TB20 tối thiểu (tỷ đồng)"> tỷ</label>
     </div>
+    <details id="ind-pick"><summary id="ind-sum"></summary><div id="ind-list"></div></details>
     <p class="field-err" id="base-err" hidden></p>
   </section>
   <section class="panel" aria-label="Điều kiện lọc">

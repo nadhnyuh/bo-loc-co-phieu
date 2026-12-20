@@ -383,3 +383,33 @@ export function renderDetail(el, d, onClose) {
       h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v)))] : [])));
   el.hidden = false;
 }
+
+// ---- industry picker (pure) ----
+export function industryOptions(stocks, base) {
+  const byId = new Map();
+  let unknown = 0;
+  for (const s of stocks) {
+    const id = s.f?.indId;
+    const inEx = base.exchanges.includes(s.ex);
+    if (!id) { if (inEx) unknown++; continue; }
+    let it = byId.get(id);
+    if (!it) { it = { id, name: null, count: 0 }; byId.set(id, it); }
+    if (it.name == null && s.f.ind) it.name = s.f.ind;
+    if (inEx) it.count++;
+  }
+  const hasData = byId.size > 0;
+  const chosen = base.industries || [];
+  const items = [...byId.values()].map((it) => ({ id: it.id, name: it.name ?? `Ngành ${it.id}`, count: it.count, checked: chosen.includes(it.id), gone: false }));
+  for (const id of chosen) if (!byId.has(id)) items.push({ id, name: `Ngành ${id} (không có mã nào)`, count: 0, checked: true, gone: true });
+  items.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  return { hasData, unknown, items };
+}
+
+export function industrySummary(opts, base) {
+  if (!opts.hasData) return 'Ngành: chưa có dữ liệu (cập nhật sau lần quét cơ bản)';
+  const names = opts.items.filter((i) => i.checked).map((i) => i.name);
+  if (!(base.industries?.length) || names.length === 0) return 'Ngành: Tất cả';
+  let joined = names.join(', ');
+  if (joined.length > 24) joined = `${joined.slice(0, 24)}…`;
+  return `Ngành: ${joined}${names.length >= 2 ? ` (${names.length})` : ''}`;
+}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fmtNum } from '../../src/shared/format.js';
-import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, renderTable, condColumns, condLabel, sortValue, resolveSort, detailTitle, checkText } from '../../src/ui/view.js';
+import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, renderTable, condColumns, condLabel, sortValue, resolveSort, detailTitle, checkText, industryOptions, industrySummary } from '../../src/ui/view.js';
 
 test('describeCondition formats numbers the Vietnamese way', () => {
   assert.equal(describeCondition({ type: 'volSpike', mult: 1.5 }), 'KL ≥ 1,5 × TB20 phiên trước');
@@ -295,4 +295,29 @@ test('renderTable Ngành cell: text and title are the industry; unknown shows ch
   assert.equal(a.attrs.title, 'Công nghệ Thông tin');
   assert.equal(b.children[0].text, 'chưa rõ');
   assert.equal(b.attrs.title, undefined);
+});
+
+const S = (t, ex, indId, ind) => ({ t, ex, f: indId === undefined ? undefined : { indId, ind } });
+test('industryOptions: counts within selected exchanges, unknown note, gone ids kept checked', () => {
+  const stocks = [S('A', 'HOSE', '8300', 'Ngân hàng'), S('B', 'HNX', '8300', 'Ngân hàng'), S('C', 'HOSE', '9500', 'Công nghệ Thông tin'), S('D', 'HOSE'), S('E', 'HOSE', null, null)];
+  const o = industryOptions(stocks, { exchanges: ['HOSE'], minValueBn: 0, industries: ['8300', '1234'] });
+  assert.equal(o.hasData, true);
+  assert.equal(o.unknown, 2);
+  assert.deepEqual(o.items.map((i) => [i.id, i.count, i.checked, i.gone]),
+    [['9500', 1, false, false], ['1234', 0, true, true], ['8300', 1, true, false]]);
+});
+test('industryOptions without any indId: hasData false (old f.bin)', () => {
+  const base = { exchanges: ['HOSE'], minValueBn: 0 };
+  const o = industryOptions([S('A', 'HOSE', undefined), { t: 'B', ex: 'HOSE', f: { pe: 9 } }], base);
+  assert.equal(o.hasData, false);
+  assert.equal(industrySummary(o, base), 'Ngành: chưa có dữ liệu (cập nhật sau lần quét cơ bản)');
+});
+test('industrySummary', () => {
+  const stocks = [S('A', 'HOSE', '8300', 'Ngân hàng'), S('B', 'HOSE', '9500', 'Công nghệ Thông tin'), S('C', 'HOSE', '1000', 'Bất động sản')];
+  const sum = (industries) => { const b = { exchanges: ['HOSE'], minValueBn: 0, industries }; return industrySummary(industryOptions(stocks, b), b); };
+  assert.equal(sum(undefined), 'Ngành: Tất cả');
+  assert.equal(sum(['8300']), 'Ngành: Ngân hàng');
+  const three = sum(['8300', '9500', '1000']);
+  assert.equal(three, 'Ngành: Bất động sản, Công nghệ Thông tin, Ngân hàng'.slice(0, 7 + 24) + '… (3)');
+  assert.ok(three.endsWith('… (3)'));
 });
