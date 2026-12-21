@@ -218,6 +218,10 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, no
   const growth = growthSeries(rows(fin), rows(inc), bank);
   // Revenue of the 4 newest consecutive quarters (bank: total operating income), billion VND; null if one is missing.
   const revenue = ttm(quarterly(rows(inc), (x) => (bank ? x.totalOperationIncome : x.revenue)), 0);
+  // Core profit (pre-tax): operating profit minus interest, 4 newest quarters. Non-bank only; any missing quarter -> null.
+  const core = bank ? null : round2(ttm(quarterly(rows(inc), (x) => (num(x.operationProfit) === null ? null : x.operationProfit - Math.abs(num(x.interestExpense) ?? 0))), 0));
+  const preTax = bank ? null : ttm(quarterly(rows(inc), (x) => x.preTaxProfit), 0);
+  const profitSeries = quarterly(rows(inc), (x) => x.shareHolderIncome);
   const divRaw = div == null ? null : Array.isArray(div) ? div : div.listDividendPaymentHis;
   // TCBS sends 'share' for stock dividends (its docs say 'stock'); the rate sits in cashDividendPercentage.
   const divOf = (methods) => (Array.isArray(divRaw)
@@ -253,6 +257,10 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, no
     revenue,
     ...growth,
     peg: pegOf(pe, growth.cagr.eps[2]),
+    coreProfit: core,
+    coreShare: preTax !== null && preTax > 0 && core !== null ? round2(core / preTax * 100) : null,
+    corePe: pe !== null && pe > 0 && preTax !== null && preTax > 0 && core !== null && core !== 0 ? round2(pe * preTax / core) : null,
+    yr: { profit: range(5).map((j) => round2(ttm(profitSeries, 4 * j))) },
     div: divOf(['cash']),
     divByYear: divByYearOf(divRaw),
     divShare: divOf(['share', 'stock']),

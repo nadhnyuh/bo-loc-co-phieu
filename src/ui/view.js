@@ -146,6 +146,10 @@ export const FUND_INFO = {
   nmQ: { label: 'Biên lãi ròng n quý liên tiếp', col: 'Biên lãi ròng', unit: '%' },
   cashDivYears: { label: 'Cổ tức tiền mặt mỗi năm, n năm gần nhất (% mệnh giá)', col: 'Cổ tức tiền mặt mỗi năm', unit: '%' },
   stockDivYears: { label: 'Cổ tức cổ phiếu mỗi năm, n năm gần nhất (%)', col: 'Cổ tức cổ phiếu mỗi năm', unit: '%' },
+  coreProfit: { label: 'LN cốt lõi 4 quý (trước thuế)', unit: 'tỉ đồng' },
+  coreShare: { label: 'Tỉ trọng LN cốt lõi / LN trước thuế', unit: '%' },
+  corePe: { label: 'P/E theo LN cốt lõi', unit: 'lần' },
+  profitYears: { label: 'LNST mỗi năm (4 quý), n năm gần nhất', col: 'LNST mỗi năm', unit: 'tỉ đồng' },
   peg: { label: 'PEG (P/E ÷ tăng trưởng EPS 3 năm)', unit: 'lần' },
   stateOwn: { label: 'Sở hữu nhà nước (ước tính, %)', unit: '%' },
   epsCagr: { label: 'Tăng trưởng kép EPS n năm', col: 'TT kép EPS', unit: '%/năm' },
@@ -154,16 +158,19 @@ export const FUND_INFO = {
 };
 const BANK_NOTE = 'Ngân hàng không có số liệu này — sẽ tính là thiếu dữ liệu';
 const BANK_ONLY_NOTE = 'Chỉ có ở ngân hàng — mã khác sẽ tính là thiếu dữ liệu';
-const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ']);
+const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ', 'coreProfit', 'coreShare', 'corePe']);
 const LOWEST_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n quý';
 const LOWEST_YEARS_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n năm; tính n năm tài chính đã chốt (không tính năm hiện tại), năm không chia = 0';
+const YEARS_NOTE = 'Mỗi năm = 4 quý liền nhau tính lùi từ quý mới nhất; để ≥ 0 là không lỗ năm nào. Cột kết quả hiện năm thấp nhất';
+const CORE_NOTE = 'LN cốt lõi = LN gộp − chi phí bán hàng, quản lý − lãi vay (trước thuế, không tính thu nhập tài chính, công ty liên kết, thu nhập khác)';
 const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
 // A fixed hint under a row, or null.
 export function rowNote(c) {
   if (c.type !== 'fund') return null;
   const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
   const kind = FUND_N[c.metric]?.kind;
-  const note = kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : null;
+  const note = kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : kind === 'a' ? YEARS_NOTE
+    : ['coreProfit', 'coreShare', 'corePe'].includes(c.metric) ? CORE_NOTE : null;
   return note ? (bank ? `${note}. ${bank}` : note) : bank;
 }
 // n written the way the condition reads it: clamped, '?' while mistyped.
@@ -172,7 +179,7 @@ const nText = (c) => { const n = withDefaults(c).n; return Number.isFinite(n) ? 
 const growthName = (c) => {
   const sp = FUND_N[c.metric];
   const base = `${FUND_INFO[c.metric].col} ${nText(c)} ${sp.noun}`;
-  return sp.kind === 'q' ? `${base} liên tiếp` : sp.kind === 'd' ? `${base} gần nhất` : base;
+  return sp.kind === 'q' ? `${base} liên tiếp` : (sp.kind === 'd' || sp.kind === 'a') ? `${base} gần nhất` : base;
 };
 // On leaving the n box: a number is rounded and clamped into range (the box then shows it). Returns the n, or null when nothing was done.
 export function commitN(c) {
@@ -444,7 +451,7 @@ export function condLabel(raw) {
       const i = FUND_INFO[c.metric];
       if (i && FUND_N[c.metric]) {
         const kind = FUND_N[c.metric].kind;
-        return kind === 'q' ? `${i.col}, thấp nhất ${nText(c)} quý %` : kind === 'd' ? `${i.col}, thấp nhất ${nText(c)} năm %` : `${i.col} ${nText(c)} năm (${i.unit})`;
+        return kind === 'q' ? `${i.col}, thấp nhất ${nText(c)} quý %` : kind === 'd' ? `${i.col}, thấp nhất ${nText(c)} năm %` : kind === 'a' ? `${i.col}, thấp nhất ${nText(c)} năm (tỉ đồng)` : `${i.col} ${nText(c)} năm (${i.unit})`;
       }
       return !i ? c.type : i.unit === '%' ? `${i.label} %` : `${i.label} (${i.unit})`;
     }
@@ -534,6 +541,7 @@ export function fundRows(fund) {
     ['EPS', fmtNum(f.eps)], ['LN sau thuế 4 quý (tỉ)', fmtNum(f.netProfit)], ['Doanh thu 4 quý (tỉ)', fmtNum(f.revenue)],
     ['Vốn hoá (tỉ)', fmtNum(bn)],
     ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['PEG', fmtNum(f.peg, 2)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
+    ['LN cốt lõi 4 quý (tỉ)', fmtNum(f.coreProfit)], ['Tỉ trọng LN cốt lõi %', fmtNum(f.coreShare, 1)], ['P/E cốt lõi', fmtNum(f.corePe, 1)],
   ];
 }
 // "Nhà nước (ước tính)" block of the detail panel: the total, the matching holders (names as plain text) and the caveat.

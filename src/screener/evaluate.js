@@ -174,6 +174,12 @@ function growthValues(f, c, ctx) {
     for (let i = 1; i <= c.n; i++) { const v = by[y - i]?.[sp.field]; vals.push(fin(v) ? v : 0); }
     return vals;
   }
+  if (sp.kind === 'a') {
+    const ys = f?.yr?.[sp.field];
+    if (!Array.isArray(ys)) return null;
+    const vals = ys.slice(0, c.n);
+    return vals.length === c.n && vals.every(fin) ? vals : null;
+  }
   const src = sp.kind === 'q' ? f?.gq?.[sp.field] : f?.cagr?.[sp.field];
   if (!Array.isArray(src)) return null;
   const vals = sp.kind === 'q' ? src.slice(0, c.n) : [src[c.n - 1]];
@@ -219,7 +225,7 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
     else if (c.metric === 'stockDiv3y') v = stock.f && stock.d ? shareDiv(stock.f.divShare, ctx.session, listedSince(stock.d)) : null;
     else v = stock.f?.[c.metric];
     if (!fin(v)) return miss(wv);
-    if ((c.metric === 'pe' || c.metric === 'pb') && v <= 0) return res(false, wv, v);
+    if ((c.metric === 'pe' || c.metric === 'pb' || c.metric === 'corePe') && v <= 0) return res(false, wv, v);
     if (fin(c.min) && v < c.min) return res(false, wv, v);
     if (fin(c.max) && v > c.max) return res(false, wv, v);
     return res(true, wv, v);
