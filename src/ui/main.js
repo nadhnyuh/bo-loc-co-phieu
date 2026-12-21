@@ -1,4 +1,5 @@
 // Filter page: loads the encrypted package (loader), screens it in the browser and renders. Never calls TCBS.
+import { clampSessions, FOREIGN_DEFAULT_N } from '../shared/foreign.js';
 import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
 import { screen, evalCondition, inScope, rsnContext } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
@@ -11,12 +12,13 @@ import { tickerNotes } from '../screener/comment.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './persist.js';
 import {
-  h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket,
+  h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket, renderForeign, foreignRows, industryNames,
   condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
   removeConds,
 } from './view.js';
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
+const FOREIGN_N_KEY = 'tcbs-screener:foreign-n';
 const THEME_KEY = 'tcbs-screener:theme';
 const FRESHNESS_TICK_MS = 60000;
 const DEBOUNCE_MS = 150;
@@ -184,6 +186,16 @@ function sorted(rows) {
   });
 }
 
+let foreignN = FOREIGN_DEFAULT_N;
+try { foreignN = clampSessions(localStorage.getItem(FOREIGN_N_KEY)); } catch { /* no storage: default */ }
+function renderForeignBlock() {
+  renderForeign($('foreign'), foreignRows(dataset?.market?.foreign, industryNames(dataset?.stocks), foreignN), foreignN, (raw) => {
+    foreignN = clampSessions(raw);
+    try { localStorage.setItem(FOREIGN_N_KEY, String(foreignN)); } catch { /* ignore */ }
+    renderForeignBlock();
+  });
+}
+
 function renderFreshness() {
   const now = Date.now();
   const el = $('freshness');
@@ -193,6 +205,7 @@ function renderFreshness() {
   el.classList.toggle('stale', stale);
   $('stale').hidden = !stale;
   renderMarket($('market'), dataset?.market?.close != null ? dataset.market : null);
+  renderForeignBlock();
   const note = unitsNeeded(state.conditions).includes('F') || !dataset ? fundNote(manifest, now) : null;
   $('fund-note').hidden = !note;
   $('fund-note').textContent = note ?? '';

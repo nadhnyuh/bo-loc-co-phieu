@@ -274,6 +274,7 @@ export async function main({
       } catch (e) { log(`::error::daily_failed code=${errCode(e)}`); fail(); }
       if (daily) {
         log(`daily: universe=${daily.universe} loaded=${daily.loaded} failed=${daily.failed.length} aborted=${daily.aborted}`);
+        if (daily.foreignTotal > 0) log(`foreign ok=${daily.foreignOk}/${daily.foreignTotal}`);
         if (daily.fatal) { log(`::error::tcbs_fatal code=${daily.fatal.code}`); fail(); dailyFatal = daily.fatal; }
         const prevLoaded = Number(mf.loaded) || 0;
         if (daily.universe > 0 && mf.session && mf.session !== daily.session.date

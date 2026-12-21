@@ -11,6 +11,7 @@ import { makeFixture, PASSPHRASE } from './make-fixture.mjs';
 import { screen } from '../../src/screener/evaluate.js';
 import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
 import { fmtNum } from '../../src/shared/format.js';
+import { foreignRows, industryNames } from '../../src/ui/view.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -134,6 +135,43 @@ try {
       await done();
     }],
 
+    ['foreign net block sits under VN-Index, collapsed, rows equal Node foreignRows', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      const box = page.locator('#foreign');
+      assert.equal(await box.isVisible(), true);
+      assert.equal(await page.locator('#foreign details').evaluate((d) => d.open), false);
+      assert.equal(await page.evaluate(() => document.querySelector('#market').nextElementSibling.id), 'foreign');
+      await page.locator('#foreign summary').click();
+      assert.equal(await page.locator('#foreign summary').textContent(), 'Khối ngoại mua/bán ròng (tỉ đồng)');
+      const names = industryNames(fx.dataset.stocks);
+      const f = (n) => (n === null ? '—' : `${n < 0 ? '−' : '+'}${fmtNum(Math.abs(n), 1)}`);
+      const table = async () => page.locator('#foreign tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.children].map((td) => td.textContent)));
+      assert.equal(await page.locator('#foreign-n').inputValue(), '20');
+      let want = foreignRows(fx.dataset.market.foreign, names, 20);
+      assert.ok(want.length >= 5);
+      assert.equal(await page.locator('#foreign thead th').nth(1).textContent(), 'Ròng 20 phiên');
+      assert.equal(await page.locator('#foreign thead th').count(), 2);
+      let got = await table();
+      assert.deepEqual(got, want.map((r) => [r.label, f(r.sum)]));
+      assert.deepEqual(got.slice(0, 3).map((r) => r[0]), ['HOSE', 'HNX', 'UPCOM']);
+      assert.ok(got.some((r) => r[0] === 'Ngân hàng') && got.some((r) => r[0] === 'Công nghệ Thông tin'));
+      assert.equal(await page.locator('#foreign tbody tr').first().locator('td').nth(1).getAttribute('class'), 'good');
+      assert.equal(await page.locator('#foreign tbody tr').nth(1).locator('td').nth(1).getAttribute('class'), 'bad');
+      // change n: re-rendered, details stays open, out-of-range is clamped, choice is remembered
+      await page.locator('#foreign-n').fill('5');
+      await page.locator('#foreign-n').dispatchEvent('change');
+      assert.equal(await page.locator('#foreign thead th').nth(1).textContent(), 'Ròng 5 phiên');
+      want = foreignRows(fx.dataset.market.foreign, names, 5);
+      assert.deepEqual(await table(), want.map((r) => [r.label, f(r.sum)]));
+      assert.equal(await page.locator('#foreign details').evaluate((d) => d.open), true);
+      await page.locator('#foreign-n').fill('999');
+      await page.locator('#foreign-n').dispatchEvent('change');
+      assert.equal(await page.locator('#foreign-n').inputValue(), '120');
+      assert.equal(await page.locator('#foreign thead th').nth(1).textContent(), 'Ròng 120 phiên');
+      assert.equal(await page.evaluate(() => localStorage.getItem('tcbs-screener:foreign-n')), '120');
+      await done();
+    }],
     ['wrong passphrase errors, right one shows rows, reload does not ask again', async () => {
       const { page, done } = await newPage();
       await unlock(page, 'sai-mat-khau-123');

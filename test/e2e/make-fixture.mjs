@@ -119,6 +119,17 @@ const dividendsFor = (t, Y) => {
   return [];
 };
 
+// Foreign net value: 70 days, newest first-ish (shuffled order like TCBS), value depends on the key so rows differ.
+const FOREIGN_SEED = { HOSE: 3, HNX: -2, UPCOM: 1, 8300: -5, 9500: 4, 1700: 2 };
+export function foreignPayload(a) {
+  const k = FOREIGN_SEED[a.exchange !== 'ALL' ? a.exchange : a.industry] ?? 0;
+  const data = Array.from({ length: 70 }, (_, i) => {
+    const d = new Date(Date.UTC(2026, 0, 1 + i));
+    return { v: k * (1 + (i % 3)) * 1e9, av: 0, t: `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/26` };
+  }).reverse();
+  return { e: a.exchange, i: a.industry, t: '1M', data: k === 0 ? [] : data };
+}
+
 export const EXPECTED_BREAKOUT = SPEC.filter((s) => s.expected).map((s) => s.t).sort();
 export const EXPECTED_QUALITY = SPEC.filter((s) => s.quality).map((s) => s.t).sort();
 
@@ -151,6 +162,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = 
     getDividendPaymentHistories: (a) => ({ listDividendPaymentHis: dividendsFor(a.ticker, new Date(end).getUTCFullYear()) }),
     getLargeShareHolders: (a) => ({ listShareHolder: HOLDERS[a.ticker] ?? [] }),
     getTickerOverview: (a) => OVERVIEW[a.ticker] ?? {},
+    getMarketForeignVal: (a) => foreignPayload(a),
   } });
   let daily; let fund;
   try {
@@ -174,7 +186,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = 
   const make = (withWM) => ({
     session: { date: daily.session.date, closed: daily.session.closed },
     stocks: dd.stocks.map((s) => ({ ...s, ...(withWM ? { w: wmBy.get(s.t)?.w, m: wmBy.get(s.t)?.m } : {}), f: fund.f[s.t] })),
-    market: { ...marketOf(dd.market.vnindex), vnindex: dd.market.vnindex },
+    market: { ...marketOf(dd.market.vnindex), vnindex: dd.market.vnindex, foreign: dd.market.foreign ?? null },
     universe: daily.universe, loaded: daily.loaded, hasWM: withWM,
   });
   return {

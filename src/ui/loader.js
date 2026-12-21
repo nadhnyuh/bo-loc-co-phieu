@@ -133,7 +133,7 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now,
     return {
       session: { date: manifest.session, closed: manifest.closed !== false },
       stocks: d.stocks.map((s) => ({ ...s, ...(needWM ? { w: wmBy.get(s.t)?.w, m: wmBy.get(s.t)?.m } : {}), f: f[s.t] })),
-      market: { ...marketOf(d.market?.vnindex), vnindex: d.market?.vnindex ?? null },
+      market: { ...marketOf(d.market?.vnindex), vnindex: d.market?.vnindex ?? null, foreign: d.market?.foreign ?? null },
       universe: manifest.universe ?? d.stocks.length,
       loaded: manifest.loaded ?? d.stocks.length,
       hasWM: needWM,

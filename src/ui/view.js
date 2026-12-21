@@ -3,6 +3,7 @@ import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { UNITS_BY_TYPE, FUND_GROUPS, FUND_HIDDEN, FUND_N, clampN, withDefaults, fundDefaults, validateCondition, maLabel, maLines } from '../screener/model.js';
 import { maCondOf } from '../screener/evaluate.js';
 import { FOOTNOTE } from '../screener/comment.js';
+import { sumLast, FOREIGN_KEEP, FOREIGN_DEFAULT_N } from '../shared/foreign.js';
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -416,6 +417,47 @@ export function renderMarket(el, market) {
   const score = (market.above ? 1 : 0) + (market.rising ? 1 : 0);
   el.textContent = `VN-Index ${fmtNum(market.close)} · ${market.above ? 'trên' : 'dưới'} MA20 · MA20 ${market.rising ? 'đi lên' : 'đi xuống'}`;
   el.className = score === 2 ? 'good' : score === 1 ? 'warn' : 'bad';
+  el.hidden = false;
+}
+
+// ---- foreign net buy/sell (below the VN-Index strip) ----
+// ICB level-2 id -> industry name, from the stocks' own fundamentals (an id with no name is simply absent).
+export function industryNames(stocks) {
+  const out = {};
+  for (const s of stocks || []) {
+    const id = s?.f?.indId;
+    if (id && s.f.ind && out[id] === undefined) out[id] = s.f.ind;
+  }
+  return out;
+}
+// Rows { label, sum } (billion VND, net of the last n sessions): the 3 exchanges first, then industries by `sum` ascending
+// (strongest net selling first); sum is null when a series has fewer than n sessions, and those rows go last.
+export function foreignRows(foreign, names, n = FOREIGN_DEFAULT_N) {
+  if (!foreign || typeof foreign !== 'object') return [];
+  const nameOf = (id) => (names instanceof Map ? names.get(id) : names?.[id]) || `Ngành ${id}`;
+  const row = (label, series) => ({ label, sum: sumLast(series, n) });
+  const ex = ['HOSE', 'HNX', 'UPCOM'].filter((k) => foreign.ex?.[k]).map((k) => row(k, foreign.ex[k]));
+  const ind = Object.entries(foreign.ind || {}).map(([id, series]) => row(nameOf(id), series));
+  ind.sort((a, b) => (a.sum === null) - (b.sum === null) || (a.sum ?? 0) - (b.sum ?? 0));
+  return [...ex, ...ind];
+}
+const tenth = (n) => Math.round(n * 10); // tenths of a billion: a value that shows as 0,0 has no sign and no colour
+const signed = (n) => (fin(n) ? (tenth(n) === 0 ? fmtNum(0, 1) : `${n < 0 ? '−' : '+'}${fmtNum(Math.abs(n), 1)}`) : '—');
+const signClass = (n) => (fin(n) && tenth(n) !== 0 ? (n > 0 ? 'good' : 'bad') : null);
+// onN(rawText) is called when the user commits a new session count (change event); the caller re-renders.
+export function renderForeign(el, rows, n = FOREIGN_DEFAULT_N, onN = null) {
+  if (!Array.isArray(rows) || rows.length === 0) { el.hidden = true; el.replaceChildren(); return; }
+  const wasOpen = Boolean(el.querySelector && el.querySelector('details')?.open);
+  const input = h('input', { type: 'number', id: 'foreign-n', min: 1, max: FOREIGN_KEEP, step: 1, inputmode: 'numeric', value: n, 'aria-label': 'Số phiên' });
+  input.value = String(n);
+  if (onN) input.addEventListener('change', () => onN(input.value));
+  el.replaceChildren(h('details', { open: wasOpen },
+    h('summary', null, 'Khối ngoại mua/bán ròng (tỉ đồng)'),
+    h('label', { class: 'fn' }, 'Số phiên ', input),
+    h('div', { class: 'fscroll' }, h('table', null,
+      h('thead', null, h('tr', null, h('th', null, 'Sàn/Ngành'), h('th', null, `Ròng ${n} phiên`))),
+      h('tbody', null, rows.map((r) => h('tr', null, h('td', null, r.label), h('td', { class: signClass(r.sum) }, signed(r.sum))))))),
+  ));
   el.hidden = false;
 }
 

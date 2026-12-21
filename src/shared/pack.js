@@ -25,7 +25,7 @@ export function unpackSeries(p) {
   return s;
 }
 
-// units: ['d'] cho d.bin, ['w','m'] cho wm.bin. market (tuy chon, d.bin): { vnindex: Series }.
+// units: ['d'] cho d.bin, ['w','m'] cho wm.bin. market (tuy chon, d.bin): { vnindex: Series, foreign?: { ex, ind } }.
 export function packStocks(stocks, units, market) {
   const out = {
     stocks: stocks.map((s) => {
@@ -36,7 +36,10 @@ export function packStocks(stocks, units, market) {
       return o;
     }),
   };
-  if (market) out.market = { vnindex: market.vnindex ? packSeries(market.vnindex) : null };
+  if (market) {
+    out.market = { vnindex: market.vnindex ? packSeries(market.vnindex) : null };
+    if (market.foreign && typeof market.foreign === 'object') out.market.foreign = market.foreign; // plain JSON: { ex: {HOSE:[[ymd, ti]]}, ind: {...} }
+  }
   return out;
 }
 
@@ -49,6 +52,10 @@ export function unpackStocks(json) {
       return o;
     }),
   };
-  if (json.market) out.market = { vnindex: json.market.vnindex ? unpackSeries(json.market.vnindex) : null };
+  if (json.market) {
+    out.market = { vnindex: json.market.vnindex ? unpackSeries(json.market.vnindex) : null };
+    const f = json.market.foreign; // an old pack has none
+    if (f && typeof f === 'object' && !Array.isArray(f)) out.market.foreign = f;
+  }
   return out;
 }

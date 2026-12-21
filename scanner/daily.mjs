@@ -1,11 +1,14 @@
 // Quet nen D/W/M hang ngay (spec 7.4). Tra du lieu trong bo nho; viec dong goi va day len la cua noi goi.
 import { runQueue } from '../src/data/queue.js';
+import { parseForeign } from '../src/shared/foreign.js';
 import { ictToday, resolveSession } from '../src/data/session.js';
 
 export const COUNT_BACK = 250; // TCBS chan 250 nen moi lan
 export const COARSE_DAYS = 22;
 export const MIN_AVG_VALUE = 0.25e9;
 export const EXCHANGES = ['HOSE', 'HNX', 'UPCOM'];
+// Nganh ICB cap 2 (4 chu so) cho khoi ngoai.
+export const ICB2 = ['0500', '1300', '1700', '2300', '2700', '3300', '3500', '3700', '4500', '5300', '5500', '5700', '6500', '7500', '8300', '8500', '8600', '8700', '9500'];
 const UNITS = [['d', 'D'], ['w', 'W'], ['m', 'M']];
 const FATAL = ['unauthorized', 'needs_reauth', 'not_granted'];
 
@@ -24,8 +27,28 @@ async function retryOnce(fn, sleep) {
   }
 }
 
+// Khoi ngoai: 3 san roi cac nganh, tuan tu. Loi mot khoa chi bo khoa do; loi FATAL dung phan nay (khong anh huong nen).
+// Tra { foreign: { ex, ind } | null, ok, total }.
+export async function fetchForeign({ client, sleep, clock = Date.now, deadlineMs = Infinity }) {
+  const keys = [...EXCHANGES.map((ex) => ['ex', ex, ex, 'ALL']), ...ICB2.map((id) => ['ind', id, 'ALL', id])];
+  const foreign = { ex: {}, ind: {} };
+  let ok = 0;
+  for (const [kind, key, exchange, industry] of keys) {
+    if (clock() >= deadlineMs) break;
+    try {
+      const series = parseForeign(await retryOnce(() => client.foreignVal(exchange, industry), sleep));
+      if (series.length === 0) continue;
+      foreign[kind][key] = series;
+      ok++;
+    } catch (e) {
+      if (FATAL.includes(e?.code)) break;
+    }
+  }
+  return { foreign: ok > 0 ? foreign : null, ok, total: keys.length };
+}
+
 // prev: { session: key | {date, closed}, stocks: [{ t, d, w, m }] } hoac null (du lieu da co, de chay tiep).
-// Tra { session, stocks, market: { vnindex }, universe, loaded, failed: [{t, code}], complete, snapshotErrors, fatal, aborted }.
+// Tra { session, stocks, market: { vnindex, foreign? }, foreignOk, foreignTotal, universe, loaded, failed: [{t, code}], complete, snapshotErrors, fatal, aborted }.
 export async function runDaily({
   client, prev = null, session: sessionIn = null, nowMs, deadlineMs = Infinity, concurrency = 4,
   sleep = defaultSleep, clock = Date.now,
@@ -94,6 +117,9 @@ export async function runDaily({
   } finally { if (timer) clearTimeout(timer); }
   if (fatal) aborted = true;
 
+  // 5. Khoi ngoai (phu): chi khi chua co loi nghiem trong, chua het gio.
+  const fv = fatal || aborted ? { foreign: null, ok: 0, total: 0 } : await fetchForeign({ client, sleep, clock, deadlineMs });
+
   const stocks = universeRows.map((r) => {
     const h = have.get(r.t);
     return { t: r.t, ex: r.ex, avgrs: r.avgrs ?? null, mc: Number.isFinite(r.mc) ? r.mc : null, d: h.d, w: h.w, m: h.m };
@@ -101,5 +127,5 @@ export async function runDaily({
   const loaded = stocks.filter((s) => s.d && s.w && s.m).length;
   const universe = stocks.length;
   const complete = universe > 0 && loaded === universe && failed.length === 0 && snapshotErrors.length === 0 && !aborted;
-  return { session, stocks, market: { vnindex: vn }, universe, loaded, failed, complete, snapshotErrors, fatal, aborted };
+  return { session, stocks, market: fv.foreign ? { vnindex: vn, foreign: fv.foreign } : { vnindex: vn }, foreignOk: fv.ok, foreignTotal: fv.total, universe, loaded, failed, complete, snapshotErrors, fatal, aborted };
 }

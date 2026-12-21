@@ -34,6 +34,14 @@ button,input,select{font:inherit;color:inherit}
 #freshness{flex:1 1 100%;margin:0;font-size:var(--fs-sm);opacity:.88;font-variant-numeric:tabular-nums}
 #freshness.stale{color:var(--band-warn);opacity:1;font-weight:700}
 #market{flex:1 1 100%;margin:0;font-size:13px;font-weight:700}
+#foreign{flex:1 1 100%;font-size:var(--fs-sm)}
+#foreign summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+#foreign .fscroll{overflow:auto;-webkit-overflow-scrolling:touch;max-height:min(50vh,420px);border:1px solid rgba(255,255,255,.3);border-radius:var(--radius-sm)}
+#foreign table{min-width:300px;color:var(--ink);background:var(--panel)}
+#foreign td{font-size:13px}
+#foreign .fn{display:flex;align-items:center;gap:var(--s2);min-height:44px}
+#foreign #foreign-n{width:5em}
+#foreign td.good{color:var(--ok)}#foreign td.bad{color:var(--err)}
 #market.good{color:var(--band-good)}#market.warn{color:var(--band-warn)}#market.bad{color:var(--band-bad)}
 #detail:focus{outline:none}
 #cache-note{flex:1 1 100%;margin:0;font-size:12px;opacity:.8}
@@ -202,6 +210,7 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
   </div>
   <p id="freshness"></p>
   <p id="market" hidden></p>
+  <div id="foreign" hidden></div>
 </div></header>
 <main id="tab-filter">
   <div class="alerts" id="alerts" aria-live="polite">
