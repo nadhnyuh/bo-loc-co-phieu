@@ -201,12 +201,17 @@ function ownershipFields(holders) {
   return { stateOwn: own.pct, stateHolders: top };
 }
 
+// PEG = P/E divided by the 3-year EPS growth (% a year). Only when both are positive; else null.
+const pegOf = (pe, g3) => (pe !== null && g3 !== null && pe > 0 && g3 > 0 ? round2(pe / g3) : null);
+
 export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, nowMs) {
   const r = ratio || {};
   const bank = isBank(r);
   const q = rows(fin)[0] || {};
   const netProfit = num(r.netProfit);
   const cf = bank ? { cfo: null, fcf: null, cfoProfit: null } : cashFlow(rows(cash), netProfit);
+  const pe = num(r.priceToEarning);
+  const growth = growthSeries(rows(fin), rows(inc), bank);
   const divRaw = div == null ? null : Array.isArray(div) ? div : div.listDividendPaymentHis;
   // TCBS sends 'share' for stock dividends (its docs say 'stock'); the rate sits in cashDividendPercentage.
   const divOf = (methods) => (Array.isArray(divRaw)
@@ -216,7 +221,7 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, no
       .filter((d) => d.date !== null)
     : null);
   return {
-    pe: num(r.priceToEarning),
+    pe,
     pb: num(r.priceToBook),
     roe: scale(r.roe, 100),
     growth5y: scale(r.profitGrowthAvarage, 100),
@@ -238,7 +243,8 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, no
     ldr: bank ? scale(q.loanOnDeposit, 100) : null,
     loanGrowth: bank ? scale(q.loanGrowth, 100) : null,
     netProfit,
-    ...growthSeries(rows(fin), rows(inc), bank),
+    ...growth,
+    peg: pegOf(pe, growth.cagr.eps[2]),
     div: divOf(['cash']),
     divByYear: divByYearOf(divRaw),
     divShare: divOf(['share', 'stock']),

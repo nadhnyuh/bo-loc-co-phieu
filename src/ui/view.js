@@ -116,6 +116,7 @@ export const FUND_INFO = {
   nmQ: { label: 'Biên lãi ròng n quý liên tiếp', col: 'Biên lãi ròng', unit: '%' },
   cashDivYears: { label: 'Cổ tức tiền mặt mỗi năm, n năm gần nhất (% mệnh giá)', col: 'Cổ tức tiền mặt mỗi năm', unit: '%' },
   stockDivYears: { label: 'Cổ tức cổ phiếu mỗi năm, n năm gần nhất (%)', col: 'Cổ tức cổ phiếu mỗi năm', unit: '%' },
+  peg: { label: 'PEG (P/E ÷ tăng trưởng EPS 3 năm)', unit: 'lần' },
   stateOwn: { label: 'Sở hữu nhà nước (ước tính, %)', unit: '%' },
   epsCagr: { label: 'Tăng trưởng kép EPS n năm', col: 'TT kép EPS', unit: '%/năm' },
   profitCagr: { label: 'Tăng trưởng kép LNST n năm', col: 'TT kép LNST', unit: '%/năm' },
@@ -500,7 +501,7 @@ export function fundRows(fund) {
     ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)],
     ['EPS', fmtNum(f.eps)], ['LN sau thuế (tỉ)', fmtNum(f.netProfit)], ['Doanh thu (tỉ)', fmtNum(f.revenue)],
     ['Vốn hoá (tỉ)', fmtNum(bn)],
-    ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
+    ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['PEG', fmtNum(f.peg, 2)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
   ];
 }
 // "Nhà nước (ước tính)" block of the detail panel: the total, the matching holders (names as plain text) and the caveat.
