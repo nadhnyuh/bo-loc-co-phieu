@@ -179,10 +179,6 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   if (c.type === 'rs') {
     return fin(stock.avgrs) ? res(stock.avgrs >= c.min, wv, stock.avgrs) : miss(wv);
   }
-  if (c.type === 'bp') {
-    const v = fin(stock.bp) ? stock.bp * 100 : null;
-    return v === null ? miss(wv) : res(v >= c.min && v <= c.max, wv, v);
-  }
   if (c.type === 'rsN') {
     // A stock's own rsn (backtest, precomputed per day) wins, even when null; else the screen's ranking.
     const own = stock.rsn && Object.hasOwn(stock.rsn, c.n);

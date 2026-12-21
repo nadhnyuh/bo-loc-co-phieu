@@ -111,12 +111,3 @@ test('25 loi lien tiep -> dung som', async () => {
   assert.equal(r.complete, false);
 });
 
-test('stock cua daily mang bp tu snapshot, mac dinh null', async () => {
-  const snap = { HOSE: [{ ...row('AAA', 1e9), bp: 0.6 }, row('BBB', 2e9)], HNX: [], UPCOM: [] };
-  const fake = await startFakeTcbs({ fixtures: { ...fixtures, getMarketVolatility: (a) => ({ data: [{ data: snap[a.exchange] }] }) } });
-  const client = createTcbsClient(createMcp({ accessToken: 'fake-access', endpoint: fake.url + '/mcp/' }));
-  try {
-    const r = await runDaily({ client, nowMs: NOW, sleep: noSleep });
-    assert.deepEqual(r.stocks.map((s) => [s.t, s.bp]), [['AAA', 0.6], ['BBB', null]]);
-  } finally { await fake.close(); }
-});

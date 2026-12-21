@@ -162,13 +162,6 @@ test('isDirty: legacy condition missing optional fields equals its normalised fo
   assert.equal(isDirty(s), false);
 });
 
-test('dieu kien bp da luu song sot qua parseState (khong bi loai)', () => {
-  const bp = { id: 'b1', on: true, type: 'bp', min: 55, max: 100 };
-  const back = roundTrip({ base: DEFAULT_BASE, conditions: [...conds(), bp] });
-  assert.deepEqual(back.conditions.at(-1), bp);
-  assert.equal(back.conditions.length, conds().length + 1);
-});
-
 test('open ends: a mistyped signed end stays invalid after reload, a null end stays no-limit', () => {
   const conditions = [
     { id: 'a', on: true, type: 'priceChange', n: 5, unit: 'D', min: NaN, max: null },
@@ -179,4 +172,12 @@ test('open ends: a mistyped signed end stays invalid after reload, a null end st
   assert.equal(back.conditions[0].max, null);
   assert.equal(validateCondition(back.conditions[0]), 'Nhập số hợp lệ');
   assert.ok(!('min' in back.conditions[1]) && !('max' in back.conditions[1]));
+});
+
+test('dieu kien bp da luu (cu) bi bo khi nap; cac dieu kien khac giu nguyen', () => {
+  const bp = { id: 'b1', on: true, type: 'bp', min: 55, max: 100 };
+  const back = roundTrip({ base: DEFAULT_BASE, conditions: [...conds(), bp] });
+  assert.deepEqual(back.conditions, conds());
+  const open = { id: 'u1', builtIn: false, snapshot: { base: DEFAULT_BASE, conditions: [bp, ...conds()] } };
+  assert.deepEqual(roundTrip({ base: DEFAULT_BASE, conditions: conds(), open }).open.snapshot.conditions, conds());
 });

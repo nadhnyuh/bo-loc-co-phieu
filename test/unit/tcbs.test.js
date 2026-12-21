@@ -18,12 +18,12 @@ test('constants', () => {
   assert.equal(AS, 'https://mcp.tcbs.com.vn/tcinvest');
 });
 
-test('snapshot maps rows to {t,ex,val,avgrs,mc,bp} and counts calls', async () => {
+test('snapshot maps rows to {t,ex,val,avgrs,mc} and counts calls', async () => {
   const { fake, client } = await setup({ fixtures: { getMarketVolatility: fx('snapshot-HOSE-ALL.json') } });
   try {
     const rows = await client.snapshot('HOSE');
     assert.ok(rows.length > 100);
-    assert.deepEqual(Object.keys(rows[0]), ['t', 'ex', 'val', 'avgrs', 'mc', 'bp']);
+    assert.deepEqual(Object.keys(rows[0]), ['t', 'ex', 'val', 'avgrs', 'mc']);
     assert.equal(rows[0].ex, 'HOSE');
     assert.deepEqual(fake.calls[0], { tool: 'getMarketVolatility', args: { exchange: 'HOSE', industrys: 'ALL' } });
     assert.equal(client.calls, 1);
@@ -123,12 +123,3 @@ test('fake /token: refresh token is single-use, reuse -> 502, new JWT with exp',
   } finally { await fake.close(); }
 });
 
-test('snapshot giu bp (ty le) khi la so huu han, thieu/khong hop le -> null', async () => {
-  const data = [{ data: [{ t: 'AAA', val: 1, avgrs: 50, mc: 1, bp: 0.4935 }, { t: 'BBB', val: 1, avgrs: 50, mc: 1 }, { t: 'CCC', val: 1, avgrs: 50, mc: 1, bp: 'x' }] }];
-  const { fake, client } = await setup({ fixtures: { getMarketVolatility: () => ({ data }) } });
-  try {
-    const rows = await client.snapshot('HOSE');
-    assert.deepEqual(rows.map((r) => r.bp), [0.4935, null, null]);
-    assert.ok(Object.keys(rows[0]).includes('bp'));
-  } finally { await fake.close(); }
-});

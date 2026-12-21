@@ -63,7 +63,6 @@ export const TYPE_LABELS = {
   vnindexMa: 'VN-Index so với MA',
   rsN: 'RS n phiên (hạng %)',
   base: 'Nền tích luỹ',
-  bp: '% mua chủ động trong ngày (TCBS, lúc quét)',
 };
 const UNIT_LABEL = { D: 'Ngày', W: 'Tuần', M: 'Tháng' };
 // The units a type offers, as [value, label] pairs; none for unit-less types.
@@ -153,7 +152,6 @@ const SCHEMA = {
   volSpike: () => [{ key: 'op', sel: [['>=', 'KL ≥'], ['<=', 'KL ≤']] }, { key: 'mult', aria: 'Hệ số khối lượng' }, { text: '× TB' }, { key: 'n', aria: 'Số phiên trung bình' }, { text: 'phiên trước' }],
   rs: () => [{ key: 'min', label: 'RS ≥' }],
   rsN: () => [{ key: 'n', aria: 'Số phiên' }, { text: 'phiên, hạng ≥' }, { key: 'min', aria: 'Hạng tối thiểu' }],
-  bp: () => [{ key: 'min', label: 'từ' }, { text: '%' }, { key: 'max', label: 'đến' }, { text: '%' }],
   base: (c) => [{ key: 'n', aria: 'Số nến của nền' }, unitField(c), { key: 'maxPct', label: 'biên độ ≤' }, { text: '%' }],
   range52: () => [{ key: 'fromLow', label: 'Giá ≥' }, { text: '× đáy 52t,' }, { key: 'fromHigh', label: '≥' }, { text: '× đỉnh 52t' }],
   priceMaDist: (c) => [maSel('ma'), { key: 'n', aria: 'Chu kỳ MA' }, unitField(c), { key: 'min', label: 'từ', blank: true, sign: true }, { text: '%' }, { key: 'max', label: 'đến', blank: true, sign: true }, { text: '%' }],
@@ -292,7 +290,6 @@ export function describeCondition(raw) {
     case 'rsN': return `RS ${vn(c.n)} phiên ≥ ${vn(c.min)}`;
     case 'base': return `Nền ${vn(c.n)} ${noun} biên độ ≤ ${vn(c.maxPct)}%`;
     case 'volSpike': return `KL ${c.op === '<=' ? '≤' : '≥'} ${vn(c.mult)} × TB${vn(c.n)} phiên trước`;
-    case 'bp': return `% mua chủ động từ ${pct(c.min)}% đến ${pct(c.max)}%`;
     case 'rs': return `RS (TCBS) ≥ ${vn(c.min)}`;
     case 'range52': return `Giá ≥ ${vn(c.fromLow)} × đáy 52t và ≥ ${vn(c.fromHigh)} × đỉnh 52t`;
     case 'priceMaDist': return `Giá cách ${plainMa(c)} (${u}) ${pctSpan(c)}`;
@@ -335,7 +332,7 @@ export function renderMarket(el, market) {
 // ---- results table ----
 const MA_UNIT = { D: '', W: ' tuần', M: ' tháng' };
 const BAR_UNIT = { D: ' phiên', W: ' tuần', M: ' tháng' };
-const PCT_TYPES = new Set(['priceMa', 'priceMaDist', 'maMa', 'maRising', 'base', 'range52', 'breakHL', 'priceChange', 'closeNearHigh', 'bp']);
+const PCT_TYPES = new Set(['priceMa', 'priceMaDist', 'maMa', 'maRising', 'base', 'range52', 'breakHL', 'priceChange', 'closeNearHigh']);
 const TIMES_TYPES = new Set(['volSpike', 'volHigh']);
 // Column header of a condition's value.
 export function condLabel(raw) {
@@ -349,7 +346,6 @@ export function condLabel(raw) {
       return A.unit === B.unit ? `${plainMa(A)} vs ${plainMa(B)}${MA_UNIT[B.unit] ?? ''} %` : `${maLabel(A)} vs ${maLabel(B)} %`;
     }
     case 'maRising': return `${maLabel(c)} dốc ${c.lookback}${ub} %`;
-    case 'bp': return '% mua chủ động';
     case 'rsN': return `RS ${c.n} phiên (hạng)`;
     case 'base': return `Nền ${c.n}${ub} %`;
     case 'volSpike': return `KL/TB${c.n} (lần)`;

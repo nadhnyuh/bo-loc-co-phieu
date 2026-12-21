@@ -381,21 +381,6 @@ test('rsN goes through the generic too-many-bars check', () => {
   assert.ok(validateCondition(cc({ type: 'rsN', n: 300, min: 80 })));
 });
 
-test('bp: mac dinh, hop le, khoang sai, khong can nen/khung', () => {
-  const c = newCondition('bp');
-  assert.deepEqual({ min: c.min, max: c.max }, { min: 55, max: 100 });
-  assert.equal(validateCondition(c), null);
-  assert.deepEqual(UNITS_BY_TYPE.bp, []);
-  assert.equal(barsNeeded(c), 0);
-  assert.deepEqual(unitsNeeded([c]), []);
-  assert.ok(validateCondition({ ...c, min: 60, max: 50 }));
-  assert.ok(validateCondition({ ...c, max: 101 }));
-  assert.ok(validateCondition({ ...c, min: -1 }));
-  assert.ok(validateCondition({ ...c, min: NaN }));
-  assert.ok(validateCondition({ ...c, max: '100' }));
-  assert.equal(validateCondition({ ...c, min: 0, max: 100 }), null);
-});
-
 test('open ends: signed ranges need one end, a null end is no limit, old two-ended filters unchanged', () => {
   const chg = (min, max) => ({ type: 'priceChange', n: 5, unit: 'D', min, max });
   assert.equal(validateCondition(chg(null, -5)), null);

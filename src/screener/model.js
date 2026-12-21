@@ -32,7 +32,6 @@ export const UNITS_BY_TYPE = {
   volHigh: [],
   closeNearHigh: [],
   rs: [],
-  bp: [],
   range52: [],
   fund: [],
   vnindexMa: ['D'],
@@ -66,6 +65,15 @@ const FUND_DEFAULT_ENDS = {
   cir: { min: null, max: 45 }, ldr: { min: null, max: 90 }, loanGrowth: { min: 8, max: 30 },
 };
 export const fundDefaults = (metric) => ({ ...(FUND_DEFAULT_ENDS[metric] || { min: null, max: null }) });
+
+// Condition types that no longer exist (removed from the app); saved filters may still carry them.
+const REMOVED_TYPES = new Set(['bp']);
+// -> { conditions, removed }: the list without removed-type conditions, and how many were dropped.
+export function stripRemoved(list) {
+  if (!Array.isArray(list)) return { conditions: list, removed: 0 };
+  const conditions = list.filter((c) => !(c && typeof c === 'object' && REMOVED_TYPES.has(c.type)));
+  return { conditions, removed: list.length - conditions.length };
+}
 
 // Old saved volSpike (milestone 1) has no op/n: means op '>=', n 20. Persisted shape: no other field is added.
 export function normalizeCondition(c) {
@@ -115,7 +123,7 @@ export function barsNeeded(raw) {
     case 'breakHL': return c.scope === 'all' ? 2 : c.n + c.k;
     case 'priceChange': return c.n + 1;
     case 'closeNearHigh': return 1;
-    case 'rs': case 'bp': return 0;
+    case 'rs': return 0;
     case 'vnindexMa': return c.n;
     default: return 0;
   }
@@ -203,9 +211,6 @@ export function validateCondition(raw) {
       return isNum(c.min) && c.min >= 0 && c.min <= 100 ? null : 'Vị trí đóng cửa phải từ 0 đến 100';
     case 'rs':
       return isNum(c.min) && c.min >= 0 && c.min <= 100 ? null : 'RS phải từ 0 đến 100';
-    case 'bp':
-      if (!isNum(c.min) || !isNum(c.max)) return 'Nhập số hợp lệ';
-      return c.min >= 0 && c.max <= 100 && c.min <= c.max ? null : '% mua chủ động cần 0 ≤ min ≤ max ≤ 100';
     case 'fund': {
       if (!FUND_METRICS.includes(c.metric)) return 'Chỉ số không hợp lệ';
       const ok = (v) => v === null || Number.isFinite(v);
@@ -400,7 +405,6 @@ const DEFAULTS = {
   rs: () => ({ min: 70 }),
   rsN: () => ({ n: 63, min: 80 }),
   base: () => ({ n: 6, unit: 'W', maxPct: 15 }),
-  bp: () => ({ min: 55, max: 100 }),
   range52: () => ({ fromLow: 1.3, fromHigh: 0.75 }),
   priceMaDist: () => ({ n: 20, unit: 'D', min: -3, max: 0 }),
   volHigh: () => ({ n: 20 }),

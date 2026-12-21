@@ -1,6 +1,6 @@
 // User filter sets saved on this device (localStorage), export/import, and the Telegram config text.
 // Pure over a `store` with getItem/setItem, so it runs in Node tests without a DOM.
-import { PRESETS, normalizeCondition, validPreset, normBase } from '../screener/model.js';
+import { PRESETS, normalizeCondition, validPreset, normBase, stripRemoved } from '../screener/model.js';
 import { serializeState } from './persist.js';
 
 export const PRESETS_KEY = 'bo-loc:presets:v1';
@@ -21,7 +21,8 @@ function readUser(store) {
   try {
     const o = JSON.parse(store.getItem(PRESETS_KEY));
     if (!isObj(o) || o.v !== 1 || !Array.isArray(o.presets)) return [];
-    return o.presets.filter((p) => isObj(p) && typeof p.id === 'string' && cleanable(p));
+    return o.presets.filter((p) => isObj(p) && typeof p.id === 'string' && cleanable(p))
+      .map((p) => ({ ...p, conditions: stripRemoved(p.conditions).conditions }));
   } catch { return []; }
 }
 function writeUser(store, list) { store.setItem(PRESETS_KEY, JSON.stringify({ v: 1, presets: list })); }
@@ -107,7 +108,7 @@ export function exportPresets(store) {
   return JSON.stringify({ v: 1, presets: readUser(store).map(clean) }, null, 2);
 }
 
-// -> { added, dropped }. Unreadable text throws code 'bad_format'. Never overwrites: a clashing name gets " (2)".
+// -> { added, dropped, removed }. Unreadable text throws code 'bad_format'. Never overwrites: a clashing name gets " (2)".
 export function importPresets(store, text) {
   let o;
   try { o = JSON.parse(text); } catch { throw fail('bad_format', 'Tệp không phải JSON hợp lệ'); }
@@ -115,14 +116,18 @@ export function importPresets(store, text) {
   const list = readUser(store);
   let added = 0;
   let dropped = 0;
-  for (const p of o.presets) {
+  let removed = 0; // conditions of a removed type, left out of the imported sets
+  for (const raw of o.presets) {
+    const sr = isObj(raw) ? stripRemoved(raw.conditions) : { conditions: undefined, removed: 0 };
+    const p = isObj(raw) ? { ...raw, conditions: sr.conditions } : raw;
     if (!validPreset(p)) { dropped++; continue; }
+    removed += sr.removed;
     const c = clean(p);
     list.push({ id: newId(list), ...c, name: uniqueName(list, c.name) });
     added++;
   }
   if (added > 0) writeUser(store, list);
-  return { added, dropped };
+  return removed ? { added, dropped, removed } : { added, dropped };
 }
 
 // Text for config/telegram.json: { v: 1, presets: [{ name, base, conditions }] }.
