@@ -168,7 +168,7 @@ test('fund detail rows show dashes for nulls and ICT date', () => {
   const rows = Object.fromEntries(fundRows({ f: { pe: 8.9, roe: null, netProfit: 1234 }, mc: 2.5e12 }));
   assert.equal(rows['P/E'], '8,9');
   assert.equal(rows['ROE %'], '—');
-  assert.equal(rows['LN sau thuế (tỉ)'], '1.234');
+  assert.equal(rows['LN sau thuế 4 quý (tỉ)'], '1.234');
   assert.equal(rows['Vốn hoá (tỉ)'], '2.500');
   assert.equal(Object.fromEntries(fundRows({ f: {}, mc: null }))['Vốn hoá (tỉ)'], '—');
 });

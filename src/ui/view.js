@@ -57,6 +57,14 @@ export function groupConds(list) {
   }
   return GROUP_ORDER.filter((k) => by.has(k)).map((k) => ({ label: k, conds: by.get(k) }));
 }
+// Quick clear: 'all' empties the list, 'off' keeps only conditions that are switched on, 'group' drops one heading's cards.
+// Returns a new array; an unknown mode or group changes nothing.
+export function removeConds(list, { mode, group } = {}) {
+  if (mode === 'all') return [];
+  if (mode === 'off') return list.filter((c) => c.on);
+  if (mode === 'group') return list.filter((c) => condGroupLabel(c) !== group);
+  return list.slice();
+}
 // Card title: the full name of the chosen fundamental (it wraps; a <select> cannot), else the type name.
 export const condTitle = (c) => (c.type === 'fund' && FUND_INFO[c.metric]?.label) || TYPE_LABELS[c.type];
 
@@ -523,7 +531,7 @@ export function fundRows(fund) {
   return [
     ['P/E', fmtNum(f.pe, 1)], ['P/B', fmtNum(f.pb, 2)], ['ROE %', fmtNum(f.roe, 1)], ['TT LN 5 năm %/năm', fmtNum(f.growth5y, 1)],
     ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fin(f.ebitInt) && f.ebitInt > EBIT_INT_CAP ? `> ${EBIT_INT_CAP}` : fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)],
-    ['EPS', fmtNum(f.eps)], ['LN sau thuế (tỉ)', fmtNum(f.netProfit)], ['Doanh thu 4 quý (tỉ)', fmtNum(f.revenue)],
+    ['EPS', fmtNum(f.eps)], ['LN sau thuế 4 quý (tỉ)', fmtNum(f.netProfit)], ['Doanh thu 4 quý (tỉ)', fmtNum(f.revenue)],
     ['Vốn hoá (tỉ)', fmtNum(bn)],
     ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['PEG', fmtNum(f.peg, 2)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
   ];

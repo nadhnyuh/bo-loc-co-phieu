@@ -825,6 +825,44 @@ try {
       assert.equal(await d2.page.evaluate(() => localStorage.getItem('bo-loc:sync:v1')), null);
       await d1.done(); await d2.done();
     }],
+    ['quick clear: untick then "Xoá đang tắt", "Xoá nhóm", "Xoá tất cả"; cancel changes nothing', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await preset(page, 'Breakout T+').click();
+      await page.locator('#add-type').selectOption('fund:pe');
+      await page.locator('#btn-add').click();
+      const count = () => page.locator('.cond').count();
+      const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('tcbs-screener:v1')).conditions.length);
+      const n = await count();
+      assert.ok(n >= 3);
+      assert.equal(await page.locator('#cond-tools').isVisible(), true);
+      assert.equal(await page.locator('#btn-clear-off').isHidden(), true);
+      const first = page.locator('.cond').first();
+      const id = await first.getAttribute('data-id');
+      await first.locator('input.on').uncheck();
+      assert.equal(await page.locator('#btn-clear-off').textContent(), 'Xoá đang tắt (1)');
+      page.once('dialog', (d) => d.dismiss());
+      await page.locator('#btn-clear-off').click();
+      assert.equal(await count(), n, 'cancel keeps every card');
+      let msg = '';
+      page.once('dialog', (d) => { msg = d.message(); d.accept(); });
+      await page.locator('#btn-clear-off').click();
+      assert.equal(msg, 'Xoá 1 điều kiện đang tắt?');
+      assert.equal(await count(), n - 1);
+      assert.equal(await page.locator(`.cond[data-id="${id}"]`).count(), 0);
+      assert.equal(await page.locator('#btn-clear-off').isHidden(), true);
+      page.once('dialog', (d) => d.accept());
+      await page.locator('.cond-group[data-group="Cơ bản · Định giá"] .clear-group').click();
+      assert.equal(await page.locator('.cond-group[data-group="Cơ bản · Định giá"]').count(), 0);
+      assert.equal(await count(), n - 2);
+      page.once('dialog', (d) => { msg = d.message(); d.accept(); });
+      await page.locator('#btn-clear-all').click();
+      assert.equal(msg, `Xoá tất cả ${n - 2} điều kiện?`);
+      assert.equal(await count(), 0);
+      assert.equal(await page.locator('#cond-tools').isHidden(), true);
+      assert.equal(await saved(), 0, 'the cleared list is saved');
+      await done();
+    }],
   ];
 
   total = scenarios.length;

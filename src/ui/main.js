@@ -13,6 +13,7 @@ import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './p
 import {
   h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket,
   condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
+  removeConds,
 } from './view.js';
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
@@ -353,13 +354,31 @@ const handlers = {
     }
     afterTyping();
   },
-  toggle() { afterEdit(); },
+  toggle() { renderCondTools(); afterEdit(); },
   remove(c) { state.conditions = state.conditions.filter((x) => x !== c); renderConds(); afterEdit(); },
 };
 // Cards are shown under a heading per group; the saved list (state.conditions) keeps its own order.
 function renderConds() {
-  $('conds').replaceChildren(...groupConds(state.conditions).map((g) => h('div', { class: 'cond-group', 'data-group': g.label, role: 'group', 'aria-label': g.label },
-    h('h3', { class: 'cond-group-h' }, g.label), ...g.conds.map((c) => condRow(c, handlers)))));
+  const groups = groupConds(state.conditions);
+  $('conds').replaceChildren(...groups.map((g) => h('div', { class: 'cond-group', 'data-group': g.label, role: 'group', 'aria-label': g.label },
+    h('div', { class: 'cond-group-top' }, h('h3', { class: 'cond-group-h' }, g.label),
+      groups.length > 1 ? h('button', { class: 'btn clear-group', type: 'button', 'aria-label': `Xoá nhóm ${g.label}`,
+        onclick: () => clearConds({ mode: 'group', group: g.label }, `Xoá ${g.conds.length} điều kiện trong nhóm «${g.label}»?`) }, 'Xoá nhóm') : null),
+    ...g.conds.map((c) => condRow(c, handlers)))));
+  renderCondTools();
+}
+// "Xoá đang tắt" doubles as multi-select: untick the cards to drop, then press it.
+function renderCondTools() {
+  const n = state.conditions.length, off = state.conditions.filter((c) => !c.on).length;
+  $('cond-tools').hidden = n === 0;
+  $('btn-clear-off').hidden = off === 0;
+  $('btn-clear-off').textContent = `Xoá đang tắt (${off})`;
+}
+function clearConds(how, question) {
+  const next = removeConds(state.conditions, how);
+  if (next.length === state.conditions.length || !window.confirm(question)) return;
+  state.conditions = next;
+  renderConds(); afterEdit();
 }
 
 function buildStaticUi() {
@@ -372,6 +391,8 @@ function buildStaticUi() {
   for (const g of addTypeGroups()) {
     $('add-type').append(h('optgroup', { label: g.label }, ...g.items.map(([v, t]) => h('option', { value: v }, t))));
   }
+  $('btn-clear-all').addEventListener('click', () => clearConds({ mode: 'all' }, `Xoá tất cả ${state.conditions.length} điều kiện?`));
+  $('btn-clear-off').addEventListener('click', () => clearConds({ mode: 'off' }, `Xoá ${state.conditions.filter((c) => !c.on).length} điều kiện đang tắt?`));
   $('btn-add').addEventListener('click', () => {
     const { type, overrides } = parseAddValue($('add-type').value);
     state.conditions.push(newCondition(type, overrides));
