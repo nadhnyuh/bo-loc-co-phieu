@@ -75,6 +75,8 @@ export function createTcbsClient(mcp) {
   const call = async (tool, args) => { calls++; return parsePayload(await mcp.call(tool, args)); };
   const empty = (msg) => fail('empty', msg);
   const year = () => new Date().getFullYear() - 1;
+  // Quarterly history for the growth conditions: about 24 quarters, newest first.
+  const histYear = () => new Date().getFullYear() - 6;
   return {
     async snapshot(ex) {
       const p = await call('getMarketVolatility', { exchange: ex, industrys: 'ALL' });
@@ -97,8 +99,9 @@ export function createTcbsClient(mcp) {
       if (Array.isArray(p) || typeof p.ticker !== 'string') throw empty(`Không có dữ liệu cơ bản cho ${t}`);
       return p;
     },
-    finRatio(t, bank) { return call(bank ? 'getFinancialRatioForBank' : 'getFinancialRatioForNonBank', { ticker: t, yearly: 0, fromYear: year() }); },
+    finRatio(t, bank) { return call(bank ? 'getFinancialRatioForBank' : 'getFinancialRatioForNonBank', { ticker: t, yearly: 0, fromYear: histYear() }); },
     cashFlow(t) { return call('getCashFlowForNonBank', { ticker: t, yearly: 0, fromYear: year() }); },
+    incomeStatement(t, bank) { return call(bank ? 'getIncomeStatementForBank' : 'getIncomeStatementForNonBank', { ticker: t, yearly: 0, fromYear: histYear() }); },
     dividends(t) { return call('getDividendPaymentHistories', { ticker: t, size: 20 }); },
     overview(t) { return call('getTickerOverview', { ticker: t }); },
     get calls() { return calls; },

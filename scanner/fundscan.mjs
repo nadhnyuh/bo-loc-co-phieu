@@ -1,4 +1,4 @@
-// Quet co ban hang tuan: ratio -> finRatio (+ cashFlow neu khong phai ngan hang) -> dividends -> overview -> computeFund.
+// Quet co ban hang tuan: ratio -> finRatio (+ cashFlow neu khong phai ngan hang) -> incomeStatement -> dividends -> overview -> computeFund.
 import { computeFund, isBank } from '../src/shared/fund.js';
 import { runQueue, FATAL_CODES } from '../src/data/queue.js';
 
@@ -17,18 +17,20 @@ export async function runFund({
     const ratio = await client.ratio(t);
     let fin;
     let cash = null;
-    if (isBank(ratio)) fin = await orNull(client.finRatio(t, true));
+    const bank = isBank(ratio);
+    if (bank) fin = await orNull(client.finRatio(t, true));
     else {
       fin = await orNull(client.finRatio(t, false));
       cash = await orNull(client.cashFlow(t));
     }
+    const inc = await orNull(client.incomeStatement(t, bank));
     const div = await orNull(client.dividends(t));
     // Overview is best-effort: fatal and retryable errors go back to the queue, anything else keeps the old name/industry.
     let ov = null;
     try { ov = await client.overview(t); } catch (e) {
       if (FATAL_CODES.includes(e?.code) || e?.retryable === true) throw e;
     }
-    const rec = computeFund({ ratio, fin, cash, div, ov }, nowMs);
+    const rec = computeFund({ ratio, fin, cash, div, ov, inc }, nowMs);
     // Per field: an overview that failed, came back empty or lacks a field keeps last week's value.
     const old = prev?.[t];
     rec.name ??= old?.name ?? null;

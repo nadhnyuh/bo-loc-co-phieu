@@ -97,6 +97,58 @@ function cashFlow(cash, netProfit) {
   return { cfo, fcf, cfoProfit: netProfit !== null && netProfit > 0 ? cfo / netProfit : null };
 }
 
+// ---- Growth by quarter / by year (gq, cagr) ----
+// Quarters are matched by (year, quarter), never by array position: a quarter TCBS left out is a hole (null), not a shift.
+export const GQ_LEN = 8; // quarters kept per series, newest first
+export const CAGR_YEARS = 5;
+const qIndex = (r) => (num(r?.year) !== null && Number.isInteger(r.quarter) && r.quarter >= 1 && r.quarter <= 4 ? r.year * 4 + r.quarter - 1 : null);
+const round2 = (x) => (x === null ? null : Math.round(x * 100) / 100);
+
+// field values by quarter index; the newest quarter that carries any row is the anchor.
+function quarterly(list, pick) {
+  const by = new Map();
+  let top = null;
+  for (const r of list) {
+    const k = qIndex(r);
+    if (k === null) continue;
+    if (top === null || k > top) top = k;
+    const v = num(pick(r));
+    if (v !== null && !by.has(k)) by.set(k, v);
+  }
+  return { by, top };
+}
+const at = (s, back) => (s.top === null ? null : s.by.get(s.top - back) ?? null);
+// Growth of x over the same quarter a year earlier, in %. Null when either end is missing or the base is not positive.
+const yoy = (cur, prev) => (cur === null || prev === null || prev <= 0 ? null : (cur / prev - 1) * 100);
+// Sum of 4 consecutive quarters ending `back` quarters before the newest; null if any is missing.
+function ttm(s, back) {
+  let sum = 0;
+  for (let j = 0; j < 4; j++) { const v = at(s, back + j); if (v === null) return null; sum += v; }
+  return sum;
+}
+const cagrOf = (end, start, n) => (end === null || start === null || start <= 0 || end <= 0 ? null : ((end / start) ** (1 / n) - 1) * 100);
+const range = (n) => Array.from({ length: n }, (_, i) => i);
+
+// -> { gq: {eps, profit, revenue, roe, gm, nm}: 8 values each, newest first; cagr: {eps, profit, revenue}: 5 values for n = 1..5 }
+function growthSeries(fin, inc, bank) {
+  const eps = quarterly(fin, (r) => r.earningPerShare);
+  const roe = quarterly(fin, (r) => r.roe);
+  const gm = quarterly(fin, (r) => r.grossProfitMargin);
+  const nm = quarterly(fin, (r) => r.postTaxMargin);
+  const profit = quarterly(inc, (r) => r.shareHolderIncome);
+  const revenue = quarterly(inc, (r) => (bank ? r.totalOperationIncome : r.revenue));
+  const growth = (s) => range(GQ_LEN).map((i) => round2(yoy(at(s, i), at(s, i + 4))));
+  const level = (s) => range(GQ_LEN).map((i) => round2(scale(at(s, i), 100)));
+  const none = () => Array(GQ_LEN).fill(null);
+  const years = (s, useTtm) => range(CAGR_YEARS).map((j) => round2(useTtm
+    ? cagrOf(ttm(s, 0), ttm(s, 4 * (j + 1)), j + 1)
+    : cagrOf(at(s, 0), at(s, 4 * (j + 1)), j + 1)));
+  return {
+    gq: { eps: growth(eps), profit: growth(profit), revenue: growth(revenue), roe: level(roe), gm: bank ? none() : level(gm), nm: bank ? none() : level(nm) },
+    cagr: { eps: years(eps, false), profit: years(profit, true), revenue: years(revenue, true) },
+  };
+}
+
 const clean = (x, max) => {
   if (typeof x !== 'string') return null;
   const t = x.trim();
@@ -114,7 +166,7 @@ export function overviewFields(ov) {
   };
 }
 
-export function computeFund({ ratio, fin, cash, div, ov } = {}, nowMs) {
+export function computeFund({ ratio, fin, cash, div, ov, inc } = {}, nowMs) {
   const r = ratio || {};
   const bank = isBank(r);
   const q = rows(fin)[0] || {};
@@ -151,6 +203,7 @@ export function computeFund({ ratio, fin, cash, div, ov } = {}, nowMs) {
     ldr: bank ? scale(q.loanOnDeposit, 100) : null,
     loanGrowth: bank ? scale(q.loanGrowth, 100) : null,
     netProfit,
+    ...growthSeries(rows(fin), rows(inc), bank),
     div: divOf(['cash']),
     divShare: divOf(['share', 'stock']),
     ...overviewFields(ov ?? null),
