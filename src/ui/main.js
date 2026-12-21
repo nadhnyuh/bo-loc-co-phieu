@@ -325,7 +325,12 @@ const handlers = {
   change(c, structural) {
     if (structural) {
       const old = document.querySelector(`.cond[data-id="${CSS.escape(c.id)}"]`);
-      if (old && old.parentElement.dataset.group !== condGroupLabel(c)) { renderConds(); document.querySelector(`.cond[data-id="${CSS.escape(c.id)}"] select[data-key="metric"]`)?.focus(); } // a new metric can move the card to another group
+      if (old && old.parentElement.dataset.group !== condGroupLabel(c)) { // a new metric can move the card to another group
+        renderConds();
+        // focus the card, not its <select>: focusing a <select> from code reopens the picker on iPhone
+        const card = document.querySelector(`.cond[data-id="${CSS.escape(c.id)}"]`);
+        if (card) { card.tabIndex = -1; card.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest' }); }
+      }
       else old?.replaceWith(condRow(c, handlers));
       render(); // re-applies inline errors to the new row
     }

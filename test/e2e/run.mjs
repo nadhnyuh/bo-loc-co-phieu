@@ -486,6 +486,23 @@ try {
       await done();
     }],
 
+    ['doi chi so sang nhom khac: the chuyen nhom, focus vao the (khong vao select de iPhone khong mo lai bang chon)', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await preset(page, 'Breakout T+').click();
+      await page.locator('#add-type').selectOption('fund:stateOwn');
+      await page.locator('#btn-add').click();
+      const sel = page.locator('.cond[data-type="fund"]').last().locator('select[data-key="metric"]');
+      const id = await page.locator('.cond[data-type="fund"]').last().getAttribute('data-id');
+      await sel.selectOption('stockDivYears');
+      const card = page.locator(`.cond[data-id="${id}"]`);
+      await card.waitFor();
+      assert.equal(await card.evaluate((el) => el.closest('.cond-group').dataset.group), 'Cơ bản · Cổ tức');
+      assert.equal(await page.evaluate((i) => document.activeElement === document.querySelector(`.cond[data-id="${i}"]`), id), true);
+      assert.equal(await page.evaluate(() => document.activeElement.tagName), 'DIV');
+      await done();
+    }],
+
     ['co tuc theo nam: them stockDivYears (n=3 -> AAA, n=1 -> AAA+BBB), bang Co tuc theo nam trong chi tiet', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
