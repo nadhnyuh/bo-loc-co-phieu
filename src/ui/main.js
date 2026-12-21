@@ -185,6 +185,7 @@ function renderFreshness() {
   const now = Date.now();
   const el = $('freshness');
   el.textContent = freshnessLabel(manifest);
+  $('res-asof').textContent = el.textContent;
   const stale = isStale(manifest, now);
   el.classList.toggle('stale', stale);
   $('stale').hidden = !stale;

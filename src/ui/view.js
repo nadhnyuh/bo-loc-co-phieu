@@ -530,7 +530,8 @@ function divBlock(f, year) {
 }
 function ownBlock(f, kv) {
   const o = ownershipRows(f);
-  return [h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', o.total)),
+  return [h('h3', { class: 'fund-h' }, 'Sở hữu'),
+    h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', o.total)),
     ...(o.holders.length ? [h('ul', { class: 'own' }, o.holders.map((x) => h('li', null, x)))] : []),
     h('p', { class: 'foot' }, o.note)];
 }
@@ -542,6 +543,7 @@ export function renderDetail(el, d, onClose) {
     h('div', { class: 'dhead' },
       h('h2', null, detailTitle(d)),
       h('button', { class: 'btn', type: 'button', onclick: onClose }, 'Đóng')),
+    h('h3', { class: 'fund-h first' }, 'Giá & kỹ thuật'),
     h('div', { class: 'kv' },
       kv('Giá đóng cửa', fmtNum(d.close)),
       ...[20, 50, 150, 200].map((n) => kv(`MA${n}`, fmtNum(d.ma[n]))),
