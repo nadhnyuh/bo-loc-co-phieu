@@ -26,9 +26,9 @@ test('volume null duoc giu, khong thanh 0', () => {
 test('packStocks/unpackStocks cho d.bin (kem market) va wm.bin', () => {
   const stocks = [{ t: 'FPT', ex: 'HOSE', avgrs: 80, mc: 7e13, d: FPT, w: FPT, m: FPT }];
   const dj = JSON.parse(JSON.stringify(packStocks(stocks, ['d'], { vnindex: FPT })));
-  assert.deepEqual(Object.keys(dj.stocks[0]).sort(), ['avgrs', 'bp', 'd', 'ex', 'mc', 't']);
+  assert.deepEqual(Object.keys(dj.stocks[0]).sort(), ['avgrs', 'd', 'ex', 'mc', 't']);
   const du = unpackStocks(dj);
-  assert.deepEqual(du.stocks[0], { t: 'FPT', ex: 'HOSE', avgrs: 80, mc: 7e13, bp: null, d: FPT });
+  assert.deepEqual(du.stocks[0], { t: 'FPT', ex: 'HOSE', avgrs: 80, mc: 7e13, d: FPT });
   assert.deepEqual(du.market.vnindex, FPT);
   const wj = JSON.parse(JSON.stringify(packStocks(stocks, ['w', 'm'])));
   assert.deepEqual(Object.keys(wj.stocks[0]).sort(), ['m', 't', 'w']);
@@ -36,15 +36,12 @@ test('packStocks/unpackStocks cho d.bin (kem market) va wm.bin', () => {
   assert.equal(wj.market, undefined);
 });
 
-test('bp di cung avgrs/mc trong d.bin, khong lam tron; goi cu khong co bp -> null; wm khong co bp', () => {
-  const stocks = [{ t: 'FPT', ex: 'HOSE', avgrs: 80, mc: 7e13, bp: 0.4935, d: FPT, w: FPT, m: FPT }, { t: 'VCB', ex: 'HOSE', avgrs: 70, mc: 1, bp: null, d: FPT }];
+
+test('goi cu con truong bp van doc duoc: bp bi bo qua', () => {
+  const stocks = [{ t: 'FPT', ex: 'HOSE', avgrs: 80, mc: 7e13, d: FPT }];
   const dj = JSON.parse(JSON.stringify(packStocks(stocks, ['d'])));
+  dj.stocks[0].bp = 0.4935;
   const du = unpackStocks(dj);
-  assert.equal(du.stocks[0].bp, 0.4935);
-  assert.equal(du.stocks[1].bp, null);
-  const old = JSON.parse(JSON.stringify(dj));
-  for (const s of old.stocks) delete s.bp;
-  assert.ok(unpackStocks(old).stocks.every((s) => s.bp === null));
-  const wj = JSON.parse(JSON.stringify(packStocks(stocks, ['w', 'm'])));
-  assert.equal(Object.hasOwn(unpackStocks(wj).stocks[0], 'bp'), false);
+  assert.equal(Object.hasOwn(du.stocks[0], 'bp'), false);
+  assert.deepEqual(du.stocks[0], { t: 'FPT', ex: 'HOSE', avgrs: 80, mc: 7e13, d: FPT });
 });

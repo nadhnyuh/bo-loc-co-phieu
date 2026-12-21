@@ -747,7 +747,7 @@ test('runBacktest: chi xet tin hieu trong 3 nam lich gan nhat; range.from = moc 
   assert.equal(short.range.from, '2024-01-01');
 });
 
-// ---------- Step 3b: rsN theo ngay, bo qua bp, ghi chu W/M, cong loc chi SMA ----------
+// ---------- Step 3b: rsN theo ngay, ghi chu W/M, cong loc chi SMA ----------
 
 const mk = (t, dates, close) => ({ t, ex: 'HOSE', d: { date: dates, open: close, high: close, low: close, close, volume: close.map(() => 1e6) } });
 
@@ -793,19 +793,6 @@ test('scanSignals rsN: tin hieu chi o phien hang >= min; ranks null -> khong tin
   assert.equal(scanSignals(st, mAt, rsnPreset(), 0, null, null).signals.length, 0);
 });
 
-test('runBacktest: preset co bp khong nem loi, bang preset bo bp, co canh bao; khong sua preset goc', () => {
-  const hist = genHist();
-  const core = { id: 'k', name: 'k', base: { exchanges: ['HOSE', 'HNX'], minValueBn: 1 }, conditions: [{ id: 'a', on: true, type: 'priceMa', op: 'above', n: 20, unit: 'D', k: 3 }] };
-  const withBp = { ...core, id: 'kb', conditions: [...core.conditions, { id: 'b', on: true, type: 'bp', min: 50, max: 100 }] };
-  const snap = JSON.stringify(withBp);
-  const rep = runBacktest({ hist, presets: [core, withBp] });
-  assert.equal(JSON.stringify(withBp), snap);
-  assert.equal(rep.presets.kb.signals, rep.presets.k.signals);
-  assert.ok(rep.presets.kb.signals > 0);
-  assert.ok(rep.presets.kb.warnings.includes('Bỏ qua % mua chủ động (không có lịch sử)'));
-  assert.ok(!rep.presets.k.warnings.includes('Bỏ qua % mua chủ động (không có lịch sử)'));
-});
-
 test('runBacktest: rsN dung hang theo ngay (khong nem loi, co tin hieu)', () => {
   const hist = genHist();
   const p = { ...rsnPreset(50), base: { exchanges: ['HOSE', 'HNX'], minValueBn: 1 } };
@@ -840,15 +827,3 @@ test('gateConds: priceMa EMA khong bi cong loc SMA loai; khop screen() tung phie
   assert.ok(total > 0);
 });
 
-test('bp la dieu kien bat duy nhat: sau khi bo bp khong con dieu kien nao -> khong tin hieu (khong khop moi ma), co canh bao bp', () => {
-  const hist = genHist();
-  const onlyBp = { id: 'ob', name: 'ob', base: { exchanges: ['HOSE', 'HNX'], minValueBn: 0 }, conditions: [{ id: 'b', on: true, type: 'bp', min: 50, max: 100 }] };
-  const offPlusBp = { ...onlyBp, id: 'ob2', conditions: [{ id: 'a', on: false, type: 'priceMa', op: 'above', n: 20, unit: 'D', k: 3 }, ...onlyBp.conditions] };
-  const st = genStock('Z1', 'HOSE', 5, 60);
-  assert.equal(scanSignals(st, marketAtFactory({ vnindex: genIndex(60) }), onlyBp).signals.length, 0);
-  const rep = runBacktest({ hist, presets: [onlyBp, offPlusBp] });
-  for (const id of ['ob', 'ob2']) {
-    assert.equal(rep.presets[id].signals, 0);
-    assert.ok(rep.presets[id].warnings.includes('Bỏ qua % mua chủ động (không có lịch sử)'));
-  }
-});

@@ -191,9 +191,8 @@ function gateConds(conds) {
 // `ranks`: Map<n, Map<ticker, (hang|null)[]>> tu rankReturnsByDate; thieu -> dieu kien rsN thieu du lieu.
 export function scanSignals(stock, marketAt, preset, minT = 0, fromDate = null, ranks = null) {
   const base = preset.base;
-  preset = { ...preset, conditions: preset.conditions.filter((c) => c.type !== 'bp') }; // bp khong co lich su
   const res = { signals: [], noRsBars: 0 };
-  // Khong con dieu kien bat nao (vd bp la dieu kien duy nhat): bo loc se khop moi ma o moi phien -> khong tin hieu.
+  // Khong co dieu kien bat nao: bo loc se khop moi ma o moi phien -> khong tin hieu.
   if (!preset.conditions.some((c) => c.on)) return res;
   if (!stock.d || !inScope(stock, base)) return res;
   const d = stock.d;
@@ -392,21 +391,15 @@ export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0
   const out = {};
   let noRs = false;
   let usesVn = false;
-  // bp (% mua chu dong) khong co lich su: bo khoi bo truoc khi bat ky buoc nao nhin thay no.
-  // Phong thu (phòng thủ): scanSignals cũng tự bỏ bp; ở đây bỏ sớm để warmupOf/rankReturnsByDate không thấy bp.
-  const cleaned = presets.map((p) => ({
-    preset: { ...p, conditions: p.conditions.filter((c) => c.type !== 'bp') },
-    hadBp: p.conditions.some((c) => c.on && c.type === 'bp'),
-  }));
   const ranks = new Map(); // n -> Map<ticker, hang theo ngay>, chi tinh khi co rsN dang bat
-  for (const { preset } of cleaned) {
+  for (const preset of presets) {
     for (const c of preset.conditions) {
       if (c.on && c.type === 'rsN' && validateCondition(c) === null && !ranks.has(c.n)) {
         ranks.set(c.n, rankReturnsByDate(stocks, c.n));
       }
     }
   }
-  for (const { preset, hadBp } of cleaned) {
+  for (const preset of presets) {
     if (preset.conditions.some((c) => c.on && c.type === 'vnindexMa')) usesVn = true;
     const g = runGroup(stocks, marketAt, preset, fees, ma10Of, 0, fromDate, ranks);
     const minT = warmupOf(preset) - 1; // nhom doi chung chi xet tu phien bo co the cho tin hieu
@@ -422,7 +415,6 @@ export function runBacktest({ hist, presets, feePct = 0.5, sensitivity = [0.3, 0
     desc.noRsSignals = g.noRsSignals;
     desc.noRsBars = g.noRsBars;
     if (g.noRsBars > 0) { noRs = true; desc.warnings.push('chưa tính RS'); }
-    if (hadBp) desc.warnings.push('Bỏ qua % mua chủ động (không có lịch sử)');
     if (unitsNeeded(preset.conditions).some((u) => u === 'W' || u === 'M')) desc.warnings.push('Chưa backtest được điều kiện khung tuần/tháng');
     desc.control = describeSims(cg, fees, split);
     out[preset.id] = desc;

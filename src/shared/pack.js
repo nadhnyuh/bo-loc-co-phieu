@@ -30,7 +30,7 @@ export function packStocks(stocks, units, market) {
   const out = {
     stocks: stocks.map((s) => {
       const o = {};
-      if (units.includes('d')) Object.assign(o, { t: s.t, ex: s.ex, avgrs: s.avgrs, mc: s.mc, bp: s.bp ?? null });
+      if (units.includes('d')) Object.assign(o, { t: s.t, ex: s.ex, avgrs: s.avgrs, mc: s.mc });
       else o.t = s.t;
       for (const u of units) if (s[u]) o[u] = packSeries(s[u]);
       return o;
@@ -44,7 +44,7 @@ export function unpackStocks(json) {
   const out = {
     stocks: json.stocks.map((s) => {
       const o = { ...s };
-      if (s.ex !== undefined) o.bp = s.bp ?? null; // d.bin stock; an old pack has no bp
+      delete o.bp; // an old pack still carries bp: ignored
       for (const u of ['d', 'w', 'm']) if (s[u]) o[u] = unpackSeries(s[u]);
       return o;
     }),

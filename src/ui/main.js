@@ -504,8 +504,8 @@ function buildPresetTools() {
     e.target.value = '';
     if (!file) return;
     try {
-      const { added, dropped } = importPresets(safeStore, await file.text());
-      presetMsg(`Đã nhập ${added} bộ lọc${dropped ? `, bỏ qua ${dropped} bộ bị lỗi` : ''}.`);
+      const { added, dropped, removed } = importPresets(safeStore, await file.text());
+      presetMsg(`Đã nhập ${added} bộ lọc${dropped ? `, bỏ qua ${dropped} bộ bị lỗi` : ''}.${removed ? ' Đã bỏ điều kiện % mua chủ động (không còn hỗ trợ).' : ''}`);
     } catch (err) { presetMsg(err.message); }
     refreshPresetUi();
   });

@@ -214,3 +214,20 @@ test('suggestName: tên trùng bộ có sẵn hoặc bộ đã lưu -> thêm (2)
   savePreset(s, suggestName(s, PRESETS[0].name), stateOf()); // tên gợi ý luôn lưu được
   assert.equal(s.m.size, 1);
 });
+
+test('bo loc cu co dieu kien bp: nhap/doc/telegram deu bo dieu kien bp, cac dieu kien khac giu nguyen', () => {
+  const bp = { id: 'b', on: true, type: 'bp', min: 55, max: 100 };
+  const rs = { id: 'r', on: true, type: 'rs', min: 70 };
+  const legacy = { name: 'Cu', base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: [rs, bp] };
+  const s = memStore();
+  const res = importPresets(s, JSON.stringify({ v: 1, presets: [legacy] }));
+  assert.deepEqual([res.added, res.dropped, res.removed], [1, 0, 1]);
+  assert.deepEqual(listPresets(s).find((p) => !p.builtIn).conditions, [rs]);
+  // luu thang vao localStorage theo dinh dang cu
+  const s2 = memStore();
+  s2.setItem('bo-loc:presets:v1', JSON.stringify({ v: 1, presets: [{ id: 'u1', ...legacy }] }));
+  assert.deepEqual(listPresets(s2).find((p) => !p.builtIn).conditions, [rs]);
+  const t = loadTelegramConfig(JSON.stringify({ v: 1, presets: [legacy] }));
+  assert.deepEqual(t.presets[0].conditions, [rs]);
+  assert.deepEqual(t.warnings, []);
+});

@@ -96,7 +96,7 @@ export async function runDaily({
 
   const stocks = universeRows.map((r) => {
     const h = have.get(r.t);
-    return { t: r.t, ex: r.ex, avgrs: r.avgrs ?? null, mc: Number.isFinite(r.mc) ? r.mc : null, bp: r.bp ?? null, d: h.d, w: h.w, m: h.m };
+    return { t: r.t, ex: r.ex, avgrs: r.avgrs ?? null, mc: Number.isFinite(r.mc) ? r.mc : null, d: h.d, w: h.w, m: h.m };
   });
   const loaded = stocks.filter((s) => s.d && s.w && s.m).length;
   const universe = stocks.length;

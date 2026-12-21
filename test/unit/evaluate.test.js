@@ -1023,20 +1023,6 @@ test('base: weekly condition with w null is notLoaded', () => {
   assert.equal(r.missing, 0);
 });
 
-test('bp: value = bp*100, dat khi trong [min,max]; khong phai so -> thieu du lieu', () => {
-  const c = { id: 'b', on: true, type: 'bp', min: 55, max: 100 };
-  const st = (bp) => ({ ...stock('FPT', FPT), bp });
-  const r = evalCondition(c, st(0.6), {}, { withValue: true });
-  assert.equal(r.pass, true);
-  assert.ok(Math.abs(r.value - 60) < 1e-9);
-  assert.deepEqual(evalCondition(c, st(0.5)), { pass: false, missing: false });
-  assert.deepEqual(evalCondition(c, st(1.0)), { pass: true, missing: false });
-  for (const bad of [null, undefined, NaN, 'x']) assert.deepEqual(evalCondition(c, st(bad)), { pass: false, missing: true });
-  assert.deepEqual(evalCondition(c, stock('FPT', cut(FPT, FPT.date[3]))).missing, true); // khong co bp
-  // chi can nen ngay ngan van danh gia duoc (bp khong can chuoi)
-  assert.equal(evalCondition(c, { ...stock('X', cut(FPT, FPT.date[3])), bp: 0.7 }).pass, true);
-});
-
 test('rsnContext: one ranking per distinct n, only for on rsN conditions; skipped when stocks carry own rsn', () => {
   const set = rsnSet();
   const m = rsnContext(set, [cond({ type: 'rsN', n: 5, min: 60 }), cond({ id: 'y', type: 'rsN', n: 5, min: 10 }),
@@ -1047,4 +1033,21 @@ test('rsnContext: one ranking per distinct n, only for on rsN conditions; skippe
   const own = set.map((s) => ({ ...s, rsn: { 5: 50 } }));
   assert.equal(rsnContext(own, [cond({ type: 'rsN', n: 5, min: 60 })]).size, 0);
   assert.equal(rsnContext(set, []).size, 0);
+});
+
+// ---- open-ended signed ranges: an empty end (null) is "no limit" ----
+test('open ends: priceChange, priceMaDist and maMa range accept a null end', () => {
+  const dn = mkS({ close: [100, 1, 1, 1, 1, 90] }); // -10% over 5 sessions
+  const chg = (min, max) => ({ type: 'priceChange', n: 5, unit: 'D', min, max });
+  assert.deepEqual(ev(chg(null, -5), dn), P);
+  assert.deepEqual(ev(chg(-5, null), dn), F);
+  assert.deepEqual(ev(chg(-20, null), dn), P);
+  const up = mkS({ close: [100, 110] }); // SMA1 110 vs SMA2 105: +4,76%
+  const mm = (min, max) => ({ type: 'maMa', a: 1, b: 2, unit: 'D', op: 'range', min, max });
+  assert.deepEqual(ev(mm(null, 5), up), P);
+  assert.deepEqual(ev(mm(null, 4), up), F);
+  assert.deepEqual(ev(mm(4, null), up), P);
+  const dist = (min, max) => ({ type: 'priceMaDist', n: 2, unit: 'D', min, max });
+  assert.deepEqual(ev(dist(null, 0), up), F);
+  assert.deepEqual(ev(dist(0, null), up), P);
 });

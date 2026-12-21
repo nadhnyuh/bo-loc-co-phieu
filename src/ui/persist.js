@@ -1,5 +1,5 @@
 // Saved UI state: pure parse/serialise, so it can be unit tested without a DOM.
-import { PRESETS, DEFAULT_BASE, EXCHANGES, validBase, normBase, normalizeCondition } from '../screener/model.js';
+import { PRESETS, DEFAULT_BASE, EXCHANGES, validBase, normBase, normalizeCondition, stripRemoved } from '../screener/model.js';
 // Phase 3 has no view.js: TYPE_LABELS is copied verbatim from 2b view.js (only its keys are used here).
 const TYPE_LABELS = {
   priceMa: 'Giá so với MA',
@@ -18,7 +18,6 @@ const TYPE_LABELS = {
   fund: 'Chỉ số cơ bản',
   vnindexMa: 'VN-Index so với MA',
   rsN: 'RS n phiên (hạng %)',
-  bp: '% mua chủ động trong ngày (TCBS, lúc quét)',
   base: 'Nền tích luỹ',
 };
 
@@ -30,9 +29,10 @@ const validConds = (list) => Array.isArray(list) && list.every((c) => c && typeo
 // Base and conditions are validated independently: one bad half never discards the other.
 export function parseState(raw) {
   const o = raw && typeof raw === 'object' ? raw : {};
+  const conds = stripRemoved(o.conditions).conditions; // saved filters may hold a removed condition type
   const out = {
     base: validBase(o.base) ? normBase(o.base) : structuredClone(DEFAULT_BASE),
-    conditions: validConds(o.conditions) ? o.conditions.map(normalizeCondition) : structuredClone(PRESETS[0].conditions),
+    conditions: validConds(conds) ? conds.map(normalizeCondition) : structuredClone(PRESETS[0].conditions),
   };
   const open = parseOpen(o.open);
   if (open) out.open = open;
@@ -42,7 +42,7 @@ export function parseState(raw) {
 // state.open = { id, builtIn, snapshot: { base, conditions } }; anything malformed is dropped (-> null).
 function parseOpen(x) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
-  const sn = x.snapshot;
+  const sn = x.snapshot && typeof x.snapshot === 'object' ? { ...x.snapshot, conditions: stripRemoved(x.snapshot.conditions).conditions } : x.snapshot;
   if (typeof x.id !== 'string' || x.id.length < 1 || x.id.length > 64 || typeof x.builtIn !== 'boolean') return null;
   if (!sn || typeof sn !== 'object' || !validBase(sn.base) || !validConds(sn.conditions)) return null;
   return { id: x.id, builtIn: x.builtIn, snapshot: { base: normBase(sn.base), conditions: sn.conditions.map(normalizeCondition) } };
@@ -71,11 +71,16 @@ export function isDirty(state) {
 // An invalid (e.g. NaN while typing) base is left out, so the next load uses the default instead of a
 // null that would make the whole blob unreadable. NaN inside a condition becomes null in JSON, and
 // that condition is simply shown as invalid again.
+const OPEN_ENDED = new Set(['fund', 'maMa', 'priceMaDist', 'priceChange']);
 export function serializeState(state) {
   const base = validBase(state.base) ? normBase(state.base) : undefined;
-  // A mistyped fund end (NaN in memory) would become null, i.e. "no limit"; keep it visibly invalid.
+  // A mistyped open-ended end (NaN in memory) would become null, i.e. "no limit"; keep it visibly invalid.
   const bad = (v) => v !== null && !Number.isFinite(v);
-  const conditions = state.conditions.map((c) => (c && c.type === 'fund'
-    ? { ...c, min: bad(c.min) ? 'invalid' : c.min, max: bad(c.max) ? 'invalid' : c.max } : c));
+  const conditions = state.conditions.map((c) => {
+    if (!c || !OPEN_ENDED.has(c.type)) return c;
+    // maMa without a range has no ends at all: leave missing keys missing.
+    const fix = (v) => (v === undefined && c.type !== 'fund' ? v : bad(v) ? 'invalid' : v);
+    return { ...c, min: fix(c.min), max: fix(c.max) };
+  });
   return state.open ? { base, conditions, open: state.open } : { base, conditions };
 }

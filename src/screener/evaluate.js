@@ -23,6 +23,8 @@ const MISSING = Object.freeze({ pass: false, missing: true });
 const PASS = Object.freeze({ pass: true, missing: false });
 const FAIL = Object.freeze({ pass: false, missing: false });
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
+// A signed % range where an empty end (null) means "no limit".
+const inRange = (v, c) => (c.min === null || v >= c.min) && (c.max === null || v <= c.max);
 const result = (ok) => (ok ? PASS : FAIL);
 
 // Indicator arrays memoized by Series object identity.
@@ -98,14 +100,14 @@ function evalOnSeries(c, s, wv) {
       const px = last(s.close);
       if (!fin(m) || m === 0 || !fin(px)) return miss(wv);
       const pct = (px / m - 1) * 100;
-      return res(pct >= c.min && pct <= c.max, wv, pct);
+      return res(inRange(pct, c), wv, pct);
     }
     case 'priceChange': {
       const px = last(s.close);
       const ref = s.close[len - 1 - c.n];
       if (!fin(px) || !fin(ref) || ref === 0) return miss(wv);
       const pct = (px / ref - 1) * 100;
-      return res(pct >= c.min && pct <= c.max, wv, pct);
+      return res(inRange(pct, c), wv, pct);
     }
     case 'breakHL': {
       const px = last(s.close);
@@ -177,10 +179,6 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   if (c.type === 'rs') {
     return fin(stock.avgrs) ? res(stock.avgrs >= c.min, wv, stock.avgrs) : miss(wv);
   }
-  if (c.type === 'bp') {
-    const v = fin(stock.bp) ? stock.bp * 100 : null;
-    return v === null ? miss(wv) : res(v >= c.min && v <= c.max, wv, v);
-  }
   if (c.type === 'rsN') {
     // A stock's own rsn (backtest, precomputed per day) wins, even when null; else the screen's ranking.
     const own = stock.rsn && Object.hasOwn(stock.rsn, c.n);
@@ -208,7 +206,7 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
     });
     if (!fin(la) || !fin(lb)) return miss(wv);
     const pct = pctOf(la, lb);
-    if (c.op === 'range') return res(pct !== null && pct >= c.min && pct <= c.max, wv, pct);
+    if (c.op === 'range') return res(pct !== null && inRange(pct, c), wv, pct);
     return res(c.op === '>' ? la > lb : la < lb, wv, pct);
   }
   if (c.type === 'breakHL' && c.scope === 'all') {

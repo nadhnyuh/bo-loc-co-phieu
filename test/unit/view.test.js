@@ -44,7 +44,7 @@ test('monthly unit words', () => {
 
 test('TYPE_LABELS keeps the old order and appends the new types', () => {
   assert.deepEqual(Object.keys(TYPE_LABELS), ['priceMa', 'maMa', 'maRising', 'rsiRange', 'rsiCrossUp', 'volSpike', 'rs', 'range52',
-    'priceMaDist', 'volHigh', 'breakHL', 'priceChange', 'closeNearHigh', 'fund', 'vnindexMa', 'rsN', 'base', 'bp']);
+    'priceMaDist', 'volHigh', 'breakHL', 'priceChange', 'closeNearHigh', 'fund', 'vnindexMa', 'rsN', 'base']);
   assert.equal(TYPE_LABELS.volSpike, 'Khối lượng so với TB');
   assert.equal(TYPE_LABELS.priceMaDist, 'Giá cách MA (%)');
   assert.equal(TYPE_LABELS.volHigh, 'KL cao nhất N phiên');
@@ -421,12 +421,21 @@ test('3b applySelect: only an edit writes the new fields', () => {
   assert.ok(!('maA' in pm));
 });
 
-test('bp: nhan, mo ta, truong sua, cot ket qua, nhom Ky thuat', () => {
-  const c = { type: 'bp', min: 55, max: 100 };
-  assert.equal(TYPE_LABELS.bp, '% mua chủ động trong ngày (TCBS, lúc quét)');
-  assert.equal(describeCondition(c), '% mua chủ động từ 55% đến 100%');
-  assert.equal(condLabel(c), '% mua chủ động');
-  assert.deepEqual(editorFields(c).map((f) => f.key ?? f.text), ['min', '%', 'max', '%']);
-  assert.ok(addTypeGroups()[0].items.some(([t]) => t === 'bp'));
-  assert.deepEqual(condColumns([{ ...c, id: 'b', on: true }]).map((x) => x.key), ['c:b']);
+test('open ends: describe wording, blank + sign fields, flipSign', async () => {
+  const { flipSign } = await import('../../src/ui/view.js');
+  assert.equal(describeCondition({ type: 'priceChange', n: 5, unit: 'D', min: null, max: -5 }), 'Giá tăng/giảm 5 phiên (ngày) ≤ −5%');
+  assert.equal(describeCondition({ type: 'priceMaDist', n: 20, unit: 'D', min: -3, max: null }), 'Giá cách MA20 (ngày) ≥ −3%');
+  assert.equal(describeCondition({ type: 'maMa', a: 50, op: 'range', b: 200, unit: 'D', min: -10, max: 0 }), 'MA50 cách MA200 (ngày) từ −10% đến 0%');
+  assert.equal(describeCondition({ type: 'maMa', a: 50, op: 'range', b: 200, unit: 'D', min: NaN, max: 5 }), 'MA50 cách MA200 (ngày) từ ?% đến 5%');
+  for (const c of [{ type: 'priceChange', n: 5, unit: 'D' }, { type: 'priceMaDist', n: 20, unit: 'D' },
+    { type: 'maMa', a: 50, op: 'range', b: 200, unit: 'D' }, { type: 'fund', metric: 'pe' }]) {
+    const ends = editorFields(c).filter((f) => f.key === 'min' || f.key === 'max');
+    assert.equal(ends.length, 2, c.type);
+    assert.ok(ends.every((f) => f.blank && f.sign), c.type);
+    assert.equal(readField(ends[0], '  '), null);
+  }
+  assert.equal(flipSign('5'), '-5');
+  assert.equal(flipSign('-5,5'), '5,5');
+  assert.equal(flipSign(''), '-');
+  assert.equal(flipSign('-'), '');
 });

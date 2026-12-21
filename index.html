@@ -88,6 +88,12 @@ tbody tr:hover{background:var(--hover)}
 td.tk button{border:0;background:transparent;padding:0 4px;min-height:32px;font-weight:700;color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
 @media (pointer:coarse){td.tk button{min-height:44px}}
 .up{color:var(--ok)}.down{color:var(--err)}
+/* The ticker column stays put while the table scrolls sideways (phone). */
+#tbl th:first-child,#tbl td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:1px 0 0 var(--line)}
+#tbl th:first-child{background:var(--hover);z-index:2}
+#tbl tbody tr:hover td:first-child{background:var(--hover)}
+.btn.sign{min-height:36px;min-width:36px;padding:0 8px;font-weight:700}
+@media (pointer:coarse){.btn.sign{min-height:44px;min-width:44px}}
 .cond .note{color:var(--muted);font-size:13px;flex:1 1 100%;margin:0}
 .fund-h{font-size:15px;margin:12px 0 4px}
 .foot{margin:8px 0 0;color:var(--muted);font-size:13px}

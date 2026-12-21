@@ -1,7 +1,7 @@
 // Telegram messages: per-preset result text, operational alerts and the (quiet) HTTP sender.
 // Public repo + public Action logs: nothing here ever prints the token, chat id, message text,
 // preset conditions or Telegram API responses; failures give a generic ::warning:: only.
-import { PRESETS, TELEGRAM_DEFAULTS, normalizeCondition, validPreset, normBase } from '../src/screener/model.js';
+import { PRESETS, TELEGRAM_DEFAULTS, normalizeCondition, validPreset, normBase, stripRemoved } from '../src/screener/model.js';
 import { evalCondition, inScope } from '../src/screener/evaluate.js';
 import { serializeState } from '../src/ui/persist.js';
 import { fmtPrice, fmtPct, fmtDate, fmtNum } from '../src/shared/format.js';
@@ -28,7 +28,8 @@ export function loadTelegramConfig(text) {
   }
   const presets = [];
   const warnings = [];
-  for (const p of cfg.presets) {
+  for (const raw of cfg.presets) {
+    const p = isObj(raw) && Array.isArray(raw.conditions) ? { ...raw, conditions: stripRemoved(raw.conditions).conditions } : raw;
     if (validPreset(p)) {
       presets.push({ name: p.name, base: normBase(p.base), conditions: p.conditions.map(normalizeCondition) });
     } else {
