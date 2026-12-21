@@ -522,6 +522,8 @@ try {
       assert.match(await detail.textContent(), new RegExp(hiddenT));
       // fundamentals show even when no fundamental condition is on (Breakout T+ is technical only)
       assert.match(await detail.textContent(), /Chỉ số cơ bản/);
+      assert.match(await detail.textContent(), /Nước ngoài/);
+      assert.match(await detail.textContent(), /Doanh thu 4 quý \(tỉ\)/);
       assert.match(await detail.textContent(), /Cổ tức theo năm/);
       assert.equal(await page.locator('#lookup-err').isHidden(), true);
       await detail.getByRole('button', { name: 'Đóng' }).click();
@@ -729,7 +731,7 @@ try {
       assert.deepEqual(await tickers(page), ['AAA']);
       await done();
     }],
-    ['nhan xet: muc Nhan xet trong chi tiet ma; khong con dong canh bao bo loc, khong tai stats.bin', async () => {
+    ['nhan xet: ma yen tinh khong co muc Nhan xet; khong con dong canh bao bo loc, khong tai stats.bin', async () => {
       const { page, done } = await newPage();
       const requested = [];
       page.on('request', (r) => requested.push(r.url()));
@@ -742,9 +744,10 @@ try {
       const detail = page.locator('#detail');
       await detail.waitFor({ state: 'visible' });
       const text = await detail.textContent();
-      assert.match(text, /Nhận xét/);
-      assert.match(text, /Cắt lỗ tham khảo [\d.]+ \(−\d+,\d%\)\./);
-      assert.match(text, /Nhận xét tự động theo quy tắc, không phải khuyến nghị mua bán\./);
+      // AAA is a quiet stock (no ceiling close, no stretch the preset leaves unchecked, liquid enough):
+      // with the stop-loss line gone it has no note, so the Nhận xét section and its footnote are not drawn.
+      assert.ok(!/Nhận xét/.test(text), 'no notes section for a quiet stock');
+      assert.ok(!/Cắt lỗ tham khảo/.test(text), 'no stop-loss note');
       assert.ok(!/Kiểm định|Theo dõi thật/.test(await page.locator('body').textContent()));
       assert.ok(!requested.some((u) => /stats\.bin|signals\.bin|hist\.bin/.test(u)), 'legacy files are never fetched');
       await done();

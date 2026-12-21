@@ -686,7 +686,8 @@ test('khong con do hieu qua: khong ghi hist/signals/stats, log khong co signals:
     assert.deepEqual(Object.keys((await pkgOf(t)).files).sort(), ['d', 'f', 'wm']);
     assert.ok(!r.lines.some((l) => /^(signals|measure|hist):|backtest/.test(l)));
     assert.ok(r.text.length >= 1 && r.text.every((x) => !/Kiểm định|Theo dõi thật|Hiệu quả bộ lọc/.test(x)));
-    assert.ok(r.text.some((x) => /Cắt lỗ tham khảo/.test(x)), 'nhan xet tung ma van co');
+    assert.ok(r.text.some((x) => /kéo căng/.test(x)), 'nhan xet tung ma van co');
+    assert.ok(r.text.every((x) => !/Cắt lỗ tham khảo/.test(x)), 'khong con dong cat lo');
   } finally { await t.close(); }
 });
 

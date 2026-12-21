@@ -145,14 +145,14 @@ test('parseDivDate: nam 2 chu so la 20yy', () => {
 
 test('overviewFields: trims and caps, rejects bad industry ids', () => {
   assert.deepEqual(overviewFields({ shortName: '  FPT Corp ', industry: 'Công nghệ Thông tin', industryIdLevel2: '9500' }),
-    { name: 'FPT Corp', ind: 'Công nghệ Thông tin', indId: '9500' });
+    { name: 'FPT Corp', ind: 'Công nghệ Thông tin', indId: '9500', foreign: null });
   assert.equal(overviewFields({ shortName: 'x'.repeat(90) }).name.length, 80);
   assert.equal(overviewFields({ industry: 'y'.repeat(70) }).ind.length, 60);
   for (const bad of ['95', '95000', 9500, 'abcd', '', null]) assert.equal(overviewFields({ industryIdLevel2: bad }).indId, null);
   // TCBS drops the leading zero of ICB 0500 (Dầu khí): '500' must become '0500', not be lost.
   assert.equal(overviewFields({ industry: 'Dầu khí', industryIdLevel2: '500' }).indId, '0500');
-  assert.deepEqual(overviewFields({ shortName: '   ', industry: 42 }), { name: null, ind: null, indId: null });
-  assert.deepEqual(overviewFields(null), { name: null, ind: null, indId: null });
+  assert.deepEqual(overviewFields({ shortName: '   ', industry: 42 }), { name: null, ind: null, indId: null, foreign: null });
+  assert.deepEqual(overviewFields(null), { name: null, ind: null, indId: null, foreign: null });
 });
 test('computeFund carries name/ind/indId from ov, nulls without ov', () => {
   const inputs = { ratio: fx('ratio-nonbank'), fin: fx('fin-nonbank'), cash: fx('cash'), div: fx('div') };

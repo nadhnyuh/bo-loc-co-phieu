@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { screen } from '../../src/screener/evaluate.js';
 import { PRESETS } from '../../src/screener/model.js';
+import { ceilingOf } from '../../src/screener/comment.js';
 import {
   loadTelegramConfig, formatPresetMessage, shouldSend, sendTelegram, resolveChatId, alertText,
 } from '../../scanner/telegram.mjs';
@@ -228,8 +229,11 @@ test('comment: without the notes option the message is byte-identical to the old
   assert.ok(!/Cắt lỗ|Kiểm định|Thanh khoản/.test(a));
 });
 
+// Last close at the ceiling: a note no preset condition or liquidity floor can suppress.
+const atCeiling = (t) => { const s = stock(t); s.d.close[59] = ceilingOf(s.d.close[58], 'HOSE'); return s; };
+
 test('comment: notes follow the rows, indented, no filter line after the title', () => {
-  const ds = { stocks: names(6).map((t) => stock(t)) };
+  const ds = { stocks: names(6).map((t) => atCeiling(t)) };
   const result = screen(ds, rsiAll, BASE);
   const bp = PRESETS.find((x) => x.id === 'breakoutT');
   const same = { name: bp.name, base: structuredClone(bp.base), conditions: structuredClone(bp.conditions) };
@@ -244,6 +248,7 @@ test('comment: notes follow the rows, indented, no filter line after the title',
 });
 
 test('comment: notes appear for the first 3 rows only; each row has <= 2 note lines', () => {
+  // These quiet stocks carry one note each (low liquidity); there is no stop-loss line any more.
   const ds = { stocks: names(8).map((t) => stock(t)) };
   const p = TRADE_PRESET();
   const result = screen(ds, rsiAll, p.base);
@@ -253,9 +258,10 @@ test('comment: notes appear for the first 3 rows only; each row has <= 2 note li
   assert.equal(rowIdx.length, 8);
   for (const [k, i] of rowIdx.entries()) {
     let c = 0; for (let j = i + 1; j < lines.length && lines[j].startsWith('  '); j++) c++;
-    assert.equal(c, k < 3 ? 2 : 0, `row ${k}`);
+    assert.equal(c, k < 3 ? 1 : 0, `row ${k}`);
   }
-  assert.equal(lines.filter((l) => l.startsWith('  ')).length, 6);
+  assert.equal(lines.filter((l) => l.startsWith('  ')).length, 3);
+  assert.ok(!/Cắt lỗ/.test(msg));
 });
 
 test('comment: notes appear for any preset name (no sample / edited distinction)', () => {
@@ -264,7 +270,7 @@ test('comment: notes appear for any preset name (no sample / edited distinction)
   const result = screen(ds, rsiAll, p.base);
   const m1 = formatPresetMessage({ preset: { ...p, name: 'Của tôi' }, result, dataset: ds, session: '2026-12-16', pageUrl: URL_, notes: true });
   assert.ok(!/Kiểm định|Bộ lọc đã sửa/.test(m1));
-  assert.ok(/Cắt lỗ tham khảo/.test(m1));
+  assert.ok(/Thanh khoản thấp/.test(m1));
 });
 
 test('comment: message is cut to <= 4000 chars by dropping notes first, never the stock rows', () => {

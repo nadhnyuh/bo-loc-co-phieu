@@ -3,13 +3,12 @@
 // Thiếu dữ liệu -> bỏ dòng, không đoán, không ném lỗi.
 import { withDefaults } from './model.js';
 import { sma, rsiWilder, avgTradedValue } from '../indicators/indicators.js';
-import { fmtNum, fmtPct, fmtPrice } from '../shared/format.js';
+import { fmtNum } from '../shared/format.js';
 
 // ---- ngưỡng (đặc tả bước 5) ----
 export const STRETCH_MA20_PCT = 15; // giá cao hơn SMA20 từ mức này (%) là đã kéo căng
 export const RSI_OVERBOUGHT = 75; // RSI14 từ mức này là vùng quá mua
 export const LOW_LIQUIDITY_BN = 1; // GTGD TB20 dưới mức này (tỉ đồng/phiên) là thanh khoản thấp
-export const STOP_FACTOR = 0.94; // cắt lỗ tham khảo: thấp hơn trong (đáy phiên, giá × STOP_FACTOR)
 export const MAX_NOTES = 3; // số dòng nhận xét tối đa cho một mã
 const STRETCH_MA_N = 20;
 const RSI_PERIOD = 14;
@@ -23,7 +22,6 @@ const last = (a) => (Array.isArray(a) && a.length ? a[a.length - 1] : null);
 const NONE = Object.freeze({ level: 'none', text: '' });
 
 // Bộ lọc có điều kiện cơ bản (fund) đang bật là loại đầu tư, còn lại là loại giao dịch.
-const kindOf = (preset) => (preset.conditions.some((c) => c && c.on && c.type === 'fund') ? 'invest' : 'trade');
 
 // Giá trần = đóng cửa phiên trước × (1 + biên sàn), làm tròn xuống bước giá. 
 const BAND = { HOSE: 0.07, HNX: 0.10, UPCOM: 0.15 };
@@ -75,14 +73,7 @@ export function tickerNotes({ stock = null, preset = null } = {}) {
     else if (hot) parts.push(`RSI ${fmtNum(rsi, 0)} — vùng quá mua.`);
     out.push(...parts);
 
-    // 3. Cắt lỗ tham khảo (chỉ bộ lọc loại trade)
-    const low = Array.isArray(d.low) ? d.low[d.low.length - 1] : null;
-    if (preset && Array.isArray(preset.conditions) && kindOf(preset) === 'trade' && fin(low) && price > 0) {
-      const stop = Math.min(low, price * STOP_FACTOR);
-      out.push(`Cắt lỗ tham khảo ${fmtPrice(stop)} (${fmtPct((stop / price - 1) * 100)}).`);
-    }
-
-    // 4. Thanh khoản
+    // 3. Thanh khoản
     const minBn = preset?.base?.minValueBn;
     const tv = Array.isArray(d.volume) ? avgTradedValue(d.close, d.volume, VOL_N) : null;
     if (fin(tv) && !(fin(minBn) && minBn >= LOW_LIQUIDITY_BN) && tv / 1e9 < LOW_LIQUIDITY_BN) {

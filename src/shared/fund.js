@@ -156,7 +156,9 @@ const clean = (x, max) => {
   return t ? t.slice(0, max) : null;
 };
 
-// Company name and level-2 industry from getTickerOverview; anything unusable becomes null.
+const foreignPct = (x) => { const v = num(x); return v === null || v < 0 || v > 1 ? null : Math.round(v * 10000) / 100; };
+
+// Company name, level-2 industry and foreign ownership from getTickerOverview; anything unusable becomes null.
 export function overviewFields(ov) {
   const o = ov && typeof ov === 'object' ? ov : {};
   return {
@@ -164,6 +166,8 @@ export function overviewFields(ov) {
     ind: clean(o.industry, 60),
     // TCBS sends ICB 0500 (Dầu khí) as '500': pad 3-digit codes back to 4.
     indId: typeof o.industryIdLevel2 === 'string' && /^\d{3,4}$/.test(o.industryIdLevel2) ? o.industryIdLevel2.padStart(4, '0') : null,
+    // Foreign ownership: TCBS sends a ratio 0-1; kept in % (2 decimals). Anything outside 0-1 is not trusted.
+    foreign: foreignPct(o.foreignPercent),
   };
 }
 
@@ -212,6 +216,8 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, no
   const cf = bank ? { cfo: null, fcf: null, cfoProfit: null } : cashFlow(rows(cash), netProfit);
   const pe = num(r.priceToEarning);
   const growth = growthSeries(rows(fin), rows(inc), bank);
+  // Revenue of the 4 newest consecutive quarters (bank: total operating income), billion VND; null if one is missing.
+  const revenue = ttm(quarterly(rows(inc), (x) => (bank ? x.totalOperationIncome : x.revenue)), 0);
   const divRaw = div == null ? null : Array.isArray(div) ? div : div.listDividendPaymentHis;
   // TCBS sends 'share' for stock dividends (its docs say 'stock'); the rate sits in cashDividendPercentage.
   const divOf = (methods) => (Array.isArray(divRaw)
@@ -243,6 +249,8 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, no
     ldr: bank ? scale(q.loanOnDeposit, 100) : null,
     loanGrowth: bank ? scale(q.loanGrowth, 100) : null,
     netProfit,
+    eps: num(q.earningPerShare) ?? num(r.earningPerShare),
+    revenue,
     ...growth,
     peg: pegOf(pe, growth.cagr.eps[2]),
     div: divOf(['cash']),

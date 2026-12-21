@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STRETCH_MA20_PCT, RSI_OVERBOUGHT, LOW_LIQUIDITY_BN, MAX_NOTES, STOP_FACTOR,
+  STRETCH_MA20_PCT, RSI_OVERBOUGHT, LOW_LIQUIDITY_BN, MAX_NOTES,
   tickerNotes, FOOTNOTE,
 } from '../../src/screener/comment.js';
 import { PRESETS } from '../../src/screener/model.js';
@@ -14,7 +14,6 @@ test('constants are named and match the spec', () => {
   assert.equal(RSI_OVERBOUGHT, 75);
   assert.equal(LOW_LIQUIDITY_BN, 1);
   assert.equal(MAX_NOTES, 3);
-  assert.equal(STOP_FACTOR, 0.94);
 });
 
 // ---------- tickerNotes ----------
@@ -29,10 +28,8 @@ function mk({ ex = 'HOSE', px = 50000, vol = 100000, mut } = {}) {
 const TRADE = { base: { exchanges: ['HOSE'], minValueBn: 0 }, conditions: [{ id: 'x', on: true, type: 'rs', min: 50 }] };
 const FUND = { base: TRADE.base, conditions: [{ id: 'x', on: true, type: 'fund', metric: 'roe', min: 15, max: null }] };
 
-test('tickerNotes: quiet stock -> only the stop-loss line (trade) ', () => {
-  const notes = tickerNotes({ stock: mk(), preset: TRADE });
-  assert.equal(notes.length, 1);
-  assert.match(notes[0], /^Cắt lỗ tham khảo /);
+test('tickerNotes: quiet stock -> no notes (no stop-loss line any more)', () => {
+  assert.deepEqual(tickerNotes({ stock: mk(), preset: TRADE }), []);
 });
 
 test('tickerNotes: ceiling close', () => {
@@ -113,29 +110,10 @@ test('tickerNotes: skips stretch parts the filter already checks (priceMaDist n=
   assert.ok(ma50.some((x) => /MA20/.test(x)) || ma50.some((x) => /RSI/.test(x)));
 });
 
-test('tickerNotes: stop-loss = lower of the day low and price x 0.94, formatted like the table', () => {
-  // low 3% below close -> stop is price x 0.94 (the lower one)
-  const a = tickerNotes({ stock: mk(), preset: TRADE });
-  assert.equal(a[0], 'Cắt lỗ tham khảo 47.000 (−6,0%).');
-  // low 10% below close -> stop is the low
-  const b = tickerNotes({ stock: mk({ mut: (d) => { d.low[59] = 45000; } }), preset: TRADE });
-  assert.equal(b[0], 'Cắt lỗ tham khảo 45.000 (−10,0%).');
-  assert.equal(STOP_FACTOR, 0.94);
-});
-
-test('tickerNotes: stop-loss only for trade filters (no active fund condition)', () => {
-  assert.ok(!tickerNotes({ stock: mk(), preset: FUND }).some((x) => /Cắt lỗ/.test(x)));
-  const off = { base: FUND.base, conditions: [{ ...FUND.conditions[0], on: false }, ...TRADE.conditions] };
-  assert.ok(tickerNotes({ stock: mk(), preset: off }).some((x) => /Cắt lỗ/.test(x)));
-  for (const p of PRESETS) {
-    const has = tickerNotes({ stock: mk(), preset: p }).some((x) => /Cắt lỗ/.test(x));
-    assert.equal(has, !p.conditions.some((c) => c.on && c.type === 'fund'), p.name);
+test('tickerNotes: never a stop-loss line, for any preset (the rule lives in the preset description)', () => {
+  for (const p of [TRADE, FUND, ...PRESETS]) {
+    assert.ok(!tickerNotes({ stock: mk({ mut: (d) => { d.low[59] = 45000; } }), preset: p }).some((x) => /Cắt lỗ/.test(x)), p.name || 'x');
   }
-});
-
-test('tickerNotes: stop-loss dropped when the low is missing (no guessing)', () => {
-  const stock = mk({ mut: (d) => { d.low[59] = null; } });
-  assert.ok(!tickerNotes({ stock, preset: TRADE }).some((x) => /Cắt lỗ/.test(x)));
 });
 
 test('tickerNotes: low liquidity < 1 bn, unless the base already demands >= 1 bn', () => {
@@ -148,14 +126,14 @@ test('tickerNotes: low liquidity < 1 bn, unless the base already demands >= 1 bn
   assert.ok(!tickerNotes({ stock: ok, preset: low }).some((x) => /Thanh khoản/.test(x)));
 });
 
-test('tickerNotes: at most 3, in priority order (ceiling, stretch, stop, liquidity)', () => {
+test('tickerNotes: at most 3, in priority order (ceiling, stretch, liquidity)', () => {
   const stock = mk({ px: 20000, vol: 30000, mut: (d) => { for (let i = 0; i < 59; i++) d.close[i] = 15000 + i * 30; d.close[59] = ceilingOf(d.close[58], 'HOSE'); d.low = d.close.map((c) => c * 0.97); d.volume = d.close.map(() => 30000); } });
   const low = { base: { exchanges: ['HOSE'], minValueBn: 0 }, conditions: TRADE.conditions };
   const notes = tickerNotes({ stock, preset: low });
   assert.equal(notes.length, MAX_NOTES);
   assert.match(notes[0], /giá trần/);
   assert.match(notes[1], /MA20|RSI/);
-  assert.match(notes[2], /^Cắt lỗ/);
+  assert.match(notes[2], /^Thanh khoản thấp/);
 });
 
 test('tickerNotes: missing or short data -> no lines, no throw', () => {

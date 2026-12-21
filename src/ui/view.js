@@ -514,14 +514,16 @@ export const checkText = (c, value) =>
 // ---- detail panel ----
 // dd/mm of the ICT calendar day of a timestamp.
 const ictDate = (ms) => fmtDate(new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10));
+// EBIT/interest above this reads as "> 100": near-zero interest makes the ratio huge and meaningless (display only; filters use the raw value).
+const EBIT_INT_CAP = 100;
 // The rows of the fundamentals block: [label, text].
 export function fundRows(fund) {
   const f = fund.f || {};
   const bn = fund.mc != null && Number.isFinite(fund.mc) ? fund.mc / 1e9 : null;
   return [
     ['P/E', fmtNum(f.pe, 1)], ['P/B', fmtNum(f.pb, 2)], ['ROE %', fmtNum(f.roe, 1)], ['TT LN 5 năm %/năm', fmtNum(f.growth5y, 1)],
-    ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)],
-    ['EPS', fmtNum(f.eps)], ['LN sau thuế (tỉ)', fmtNum(f.netProfit)], ['Doanh thu (tỉ)', fmtNum(f.revenue)],
+    ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fin(f.ebitInt) && f.ebitInt > EBIT_INT_CAP ? `> ${EBIT_INT_CAP}` : fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)],
+    ['EPS', fmtNum(f.eps)], ['LN sau thuế (tỉ)', fmtNum(f.netProfit)], ['Doanh thu 4 quý (tỉ)', fmtNum(f.revenue)],
     ['Vốn hoá (tỉ)', fmtNum(bn)],
     ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['PEG', fmtNum(f.peg, 2)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
   ];
@@ -531,7 +533,8 @@ const pct2 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 export function ownershipRows(f) {
   const own = fin(f?.stateOwn) ? f.stateOwn : null;
   const holders = Array.isArray(f?.stateHolders) ? f.stateHolders.filter((x) => x && typeof x.name === 'string' && fin(x.pct)) : [];
-  return { total: own === null ? '—' : `${pct2.format(own)}%`, holders: holders.map((x) => `${x.name} — ${pct2.format(x.pct)}%`), note: 'Ước tính theo tên cổ đông lớn TCBS công bố' };
+  const foreign = fin(f?.foreign) ? `${pct2.format(f.foreign)}%` : '—';
+  return { total: own === null ? '—' : `${pct2.format(own)}%`, foreign, holders: holders.map((x) => `${x.name} — ${pct2.format(x.pct)}%`), note: 'Ước tính theo tên cổ đông lớn TCBS công bố (nhà nước); nước ngoài là tỉ lệ TCBS công bố.' };
 }
 // Dividend table of the detail panel: the 5 newest financial years from the session year, as text. null without a session year.
 const pct1 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
@@ -553,7 +556,7 @@ function divBlock(f, year) {
 function ownBlock(f, kv) {
   const o = ownershipRows(f);
   return [h('h3', { class: 'fund-h' }, 'Sở hữu'),
-    h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', o.total)),
+    h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', o.total), kv('Nước ngoài', o.foreign)),
     ...(o.holders.length ? [h('ul', { class: 'own' }, o.holders.map((x) => h('li', null, x)))] : []),
     h('p', { class: 'foot' }, o.note)];
 }
