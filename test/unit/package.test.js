@@ -106,11 +106,15 @@ test('allowRotate=false: mat khau sai hoac manifest hong thi nem pass_mismatch, 
   const logs = [];
   const orig = console.log;
   console.log = (...a) => logs.push(a.join(' '));
-  try { await assert.rejects(openPackage({ dir, passphrase: PASS, iter: ITER, allowRotate: false }), { code: 'pass_mismatch' }); } finally { console.log = orig; }
+  let r;
+  try {
+    await assert.rejects(openPackage({ dir, passphrase: PASS, iter: ITER, allowRotate: false }), { code: 'pass_mismatch' });
+    // co allowRotate thi van xoay nhu cu (van chan console: manifest con hong nen lai in canh bao,
+    // khong de canh bao gia lot ra nhat ky Actions)
+    r = await openPackage({ dir, passphrase: PASS, iter: ITER, allowRotate: true });
+  } finally { console.log = orig; }
   assert.ok(logs.some((l) => l.startsWith('::warning::manifest_unreadable')));
   assert.ok(logs.every((l) => !l.includes(PASS) && !l.includes('khong phai json')));
-  // co allowRotate thi van xoay nhu cu
-  const r = await openPackage({ dir, passphrase: PASS, iter: ITER, allowRotate: true });
   assert.equal(r.rotated, true);
   // goi trong (lan dau): khong nem loi du allowRotate=false
   const fresh = await openPackage({ dir: await mk(), passphrase: PASS, iter: ITER, allowRotate: false });
