@@ -9,7 +9,7 @@ import { rankReturns } from './rank.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { barsNeeded, validateCondition, withDefaults, unitsNeeded, UNITS_BY_TYPE, maNeed, maLabel, maLines, FUND_N } from './model.js';
 
-// One scope rule for the screen, the page, Telegram and the backtest: exchange, then industry.
+// One scope rule for the screen, the page and Telegram: exchange, then industry.
 // Unknown industry (no f, or indId not a string) is kept: in scope, never counted as missing.
 export function inScope(stock, base) {
   if (!base.exchanges.includes(stock.ex)) return false;
@@ -177,7 +177,7 @@ const seriesOf = (stock, unit) => (unit === 'W' ? stock.w : unit === 'M' ? stock
 
 // ctx = { market, session }: without it every condition behaves exactly as in phase 2b.
 // opts.withValue: return { pass, missing, value } with the number the condition compared (or null);
-// without it the shared frozen PASS/FAIL/MISSING objects, so the backtest allocates nothing.
+// without it the shared frozen PASS/FAIL/MISSING objects, so a screen allocates nothing.
 export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   const wv = opts.withValue === true;
   const c = withDefaults(raw);
@@ -193,7 +193,7 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
     return fin(stock.avgrs) ? res(stock.avgrs >= c.min, wv, stock.avgrs) : miss(wv);
   }
   if (c.type === 'rsN') {
-    // A stock's own rsn (backtest, precomputed per day) wins, even when null; else the screen's ranking.
+    // A stock's own rsn (precomputed per day) wins, even when null; else the screen's ranking.
     const own = stock.rsn && Object.hasOwn(stock.rsn, c.n);
     const v = own ? stock.rsn[c.n] : ctx.rsn?.get(c.n)?.get(stock.t);
     return fin(v) ? res(v >= c.min, wv, v) : miss(wv);

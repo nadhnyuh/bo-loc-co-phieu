@@ -25,7 +25,7 @@ test('late: bat dau tre hon 30 phut so voi gio cron', () => {
 
 test('bu: phien du va da gui Telegram -> chi gia han', () => {
   const p = planRun({ event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), manifest: full, sessionIso: TODAY, today: TODAY });
-  assert.deepEqual([p.renewOnly, p.doDaily, p.doFund, p.doMeasure, p.catchUp], [true, false, false, false, false]);
+  assert.deepEqual([p.renewOnly, p.doDaily, p.doFund, p.catchUp], [true, false, false, false]);
 });
 
 test('bu: du 98% nhung chua gui Telegram -> quet bu', () => {
@@ -61,26 +61,27 @@ test('ngay le: phien moi nhat khac hom nay -> renewOnly o ca luot chinh va bu', 
 
 test('thu bay -> doFund', () => {
   const p = planRun({ event: 'schedule', cron: '23 2 * * 6', nowMs: at('2026-12-19', 2, 30), manifest: full, today: '2026-12-19' });
-  assert.deepEqual([p.doFund, p.doMeasure, p.doDaily, p.renewOnly], [true, false, false, false]);
+  assert.deepEqual([p.doFund, p.doDaily, p.renewOnly], [true, false, false]);
 });
 
-test('chu nhat: fundAt 3 ngay truoc -> chi doMeasure; 7 ngay truoc hoac thieu -> ca doFund', () => {
+test('chu nhat: fundAt 3 ngay truoc -> chi gia han ma; 7 ngay truoc hoac thieu -> doFund', () => {
   const now = at('2026-12-20', 2, 30);
   const base = { event: 'schedule', cron: '23 2 * * 0', nowMs: now, today: '2026-12-20' };
   const fresh = planRun({ ...base, manifest: { fundAt: now - 3 * DAY } });
-  assert.deepEqual([fresh.doFund, fresh.doMeasure], [false, true]);
+  assert.deepEqual([fresh.doFund, fresh.renewOnly, fresh.reason], [false, true, 'fund_backup_fresh']);
+  assert.equal('doMeasure' in fresh, false);
   const old = planRun({ ...base, manifest: { fundAt: now - 7 * DAY } });
-  assert.deepEqual([old.doFund, old.doMeasure], [true, true]);
+  assert.deepEqual([old.doFund, old.renewOnly], [true, false]);
   const none = planRun({ ...base, manifest: null });
-  assert.deepEqual([none.doFund, none.doMeasure], [true, true]);
+  assert.deepEqual([none.doFund, none.renewOnly], [true, false]);
 });
 
 test('workflow_dispatch theo mode', () => {
   const base = { event: 'workflow_dispatch', nowMs: at(TODAY, 3, 0), manifest: null, today: TODAY };
-  const pick = (mode) => { const p = planRun({ ...base, mode }); return [p.doDaily, p.doFund, p.doMeasure]; };
-  assert.deepEqual(pick('daily'), [true, false, false]);
-  assert.deepEqual(pick('fund'), [false, true, false]);
-  assert.deepEqual(pick('all'), [true, true, true]);
+  const pick = (mode) => { const p = planRun({ ...base, mode }); return [p.doDaily, p.doFund]; };
+  assert.deepEqual(pick('daily'), [true, false]);
+  assert.deepEqual(pick('fund'), [false, true]);
+  assert.deepEqual(pick('all'), [true, true]);
   assert.equal(planRun({ ...base, mode: 'x' }).renewOnly, true);
 });
 

@@ -488,13 +488,6 @@ export function fundRows(fund) {
     ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
   ];
 }
-// The filter line above the results table: { level, text } from comment.filterLine. Text only (textContent), hidden when empty.
-export function renderFilterLine(el, line) {
-  const text = line && typeof line.text === 'string' ? line.text : '';
-  el.className = `filter-line${line?.level === 'warn' ? ' warn' : ''}`;
-  el.textContent = text;
-  el.hidden = !text;
-}
 // d: { t, ex, close, ma: {20,50,150,200}, rsi, hi52, lo52, allHi?, allLo?, bars, checks: [{text, state: 'pass'|'fail'|'miss'}], notes?: string[] }
 export function renderDetail(el, d, onClose) {
   const kv = (label, v) => h('div', null, h('b', null, label), v);

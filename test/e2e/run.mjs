@@ -615,21 +615,15 @@ try {
       assert.deepEqual(await tickers(page), ['AAA']);
       await done();
     }],
-    ['nhan xet: dong bo loc tren bang (so kiem dinh, "da sua"), muc Nhan xet trong chi tiet ma, khong DOM tu du lieu', async () => {
-      const dirS = join(tmp, 'data-stats');
-      const stats = { v: 1, at: Date.now(), session: fx.manifest.session, bench: 'price', benchNote: '', live: {},
-        backtest: { feePct: 0.5, presets: { breakoutT: { name: 'Breakout T+', main: { n: 120, w1Rate: 0.52, expectancy: 0.012 } } } } };
-      await makeFixture(dirS, { stats });
-      dataDir = dirS;
+    ['nhan xet: muc Nhan xet trong chi tiet ma; khong con dong canh bao bo loc, khong tai stats.bin', async () => {
       const { page, done } = await newPage();
+      const requested = [];
+      page.on('request', (r) => requested.push(r.url()));
       await unlockOk(page);
-      const line = page.locator('#filter-line');
-      assert.equal(await line.isHidden(), true, 'no line for a filter that is not a sample');
+      assert.equal(await page.locator('#filter-line').count(), 0, 'no filter line element');
       await preset(page, 'Breakout T+').click();
-      await page.waitForFunction(() => !document.getElementById('filter-line').hidden);
-      assert.equal(await line.textContent(), 'Kiểm định 3 năm: thắng 52%, kỳ vọng +1,2%/lệnh, 120 lệnh (phí 0,5% mỗi chiều).');
-      // The line sits above the table.
-      assert.equal(await page.evaluate(() => document.getElementById('filter-line').compareDocumentPosition(document.getElementById('tbl')) & Node.DOCUMENT_POSITION_FOLLOWING), 4);
+      await rowsRendered(page);
+      assert.equal(await page.locator('#filter-line').count(), 0);
       await page.locator(`${rowsSel} td.tk button`).first().click();
       const detail = page.locator('#detail');
       await detail.waitFor({ state: 'visible' });
@@ -637,10 +631,8 @@ try {
       assert.match(text, /Nhận xét/);
       assert.match(text, /Cắt lỗ tham khảo [\d.]+ \(−\d+,\d%\)\./);
       assert.match(text, /Nhận xét tự động theo quy tắc, không phải khuyến nghị mua bán\./);
-      // Turning a condition off makes the filter "edited": the numbers no longer apply.
-      await page.locator('.cond input[type=checkbox]').first().uncheck();
-      await page.waitForFunction(() => document.getElementById('filter-line').textContent.startsWith('Bộ lọc đã sửa'));
-      assert.equal(await line.textContent(), 'Bộ lọc đã sửa — số liệu kiểm định không áp dụng');
+      assert.ok(!/Kiểm định|Theo dõi thật/.test(await page.locator('body').textContent()));
+      assert.ok(!requested.some((u) => /stats\.bin|signals\.bin|hist\.bin/.test(u)), 'legacy files are never fetched');
       await done();
     }],
     ['login.html generates a data passphrase (format, new value each click, no external request)', async () => {

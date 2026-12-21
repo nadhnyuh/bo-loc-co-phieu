@@ -12,7 +12,7 @@ export const FUND_STALE_MS = 6 * DAY_MS;
 export const COMPLETE_RATIO = 0.98;
 
 const plan = (reason, o = {}) => ({
-  renewOnly: false, doDaily: false, doFund: false, doMeasure: false, catchUp: false, late: false, reason, ...o,
+  renewOnly: false, doDaily: false, doFund: false, catchUp: false, late: false, reason, ...o,
 });
 
 // Gio bat dau theo lich (ms) cua cron trong ngay UTC cua nowMs; null neu cron khong co gio co dinh.
@@ -33,7 +33,7 @@ export function planRun({ event, cron, mode, nowMs, manifest = null, sessionIso 
   if (event === 'workflow_dispatch') {
     if (mode === 'daily') return plan('dispatch_daily', { doDaily: true });
     if (mode === 'fund') return plan('dispatch_fund', { doFund: true });
-    if (mode === 'all') return plan('dispatch_all', { doDaily: true, doFund: true, doMeasure: true });
+    if (mode === 'all') return plan('dispatch_all', { doDaily: true, doFund: true });
     return plan('unknown_mode', { renewOnly: true });
   }
   if (event !== 'schedule') return plan('unknown_event', { renewOnly: true });
@@ -54,7 +54,8 @@ export function planRun({ event, cron, mode, nowMs, manifest = null, sessionIso 
   if (c === CRON_FUND_BACKUP) {
     const fundAt = Number(manifest?.fundAt);
     const stale = !Number.isFinite(fundAt) || fundAt <= 0 || nowMs - fundAt > FUND_STALE_MS;
-    return plan(stale ? 'fund_backup_stale' : 'fund_backup_measure', { doFund: stale, doMeasure: true, late });
+    // Co ban con moi (quet thu 7 da xong): chi gia han ma, khong quet them.
+    return stale ? plan('fund_backup_stale', { doFund: true, late }) : plan('fund_backup_fresh', { renewOnly: true, late });
   }
   return plan('unknown_cron', { renewOnly: true, late });
 }

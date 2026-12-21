@@ -7,12 +7,12 @@ import { listPresets, savePreset, suggestName, renamePreset, updatePreset, delet
 import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
 import { createLoader, resolveDataBase } from './loader.js';
-import { filterLine, tickerNotes } from '../screener/comment.js';
+import { tickerNotes } from '../screener/comment.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './persist.js';
 import {
   h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, setRowError, renderTable, renderDetail, renderMarket,
-  renderFilterLine, condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
+  condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
 } from './view.js';
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
@@ -32,10 +32,6 @@ let loading = false;
 let sort = { key: 'rs', dir: 'desc' };
 let selected = null;
 let lastRows = [];
-let statsData = null; // stats.bin kept in memory, for the filter line
-let statsPending = null; // the one request in flight
-let statsStamp = null; // manifest.statsAt the kept stats belong to
-let statsGaveUp = false; // the filter line asked once and failed: do not ask on every redraw
 
 const store = (() => { try { return localStorage; } catch { return null; } })();
 const memory = new Map();
@@ -79,8 +75,6 @@ const baseValid = () => Number.isFinite(state.base.minValueBn) && state.base.min
 function applyResult(r, wm) {
   if (r.dataset) {
     dataset = r.dataset; manifest = r.manifest; haveWM = r.dataset.hasWM === true;
-    const at = r.manifest?.statsAt ?? null; // a newer stats.bin: forget the old numbers
-    if (at !== statsStamp) { statsStamp = at; statsData = null; statsGaveUp = false; }
   }
   else if (r.manifest && !dataset) manifest = r.manifest;
   if (r.status === 'ok' && wm && !haveWM) wmUnavailable = true;
@@ -151,7 +145,6 @@ async function unlock(ev) {
 async function forget() {
   await loader.forget();
   dataset = null; manifest = null; haveWM = false; wmUnavailable = false; selected = null;
-  statsData = null; statsGaveUp = false;
   $('btn-forget').hidden = true;
   showMsg(null);
   showLock('Đã quên mật khẩu trên máy này. Nhập lại để dùng tiếp.');
@@ -256,7 +249,6 @@ function render() {
     render();
   }, pick, condCols, dataset ? EMPTY_ROWS_TEXT : null);
   renderNotes(res);
-  renderFilterLineNow();
   renderSelected();
 }
 
@@ -287,24 +279,6 @@ function renderIndustryPicker() {
   if (opts.unknown > 0) kids.push(h('p', { class: 'hint' }, `Chưa rõ ngành: ${opts.unknown} mã (luôn được giữ khi lọc ngành)`));
   list.replaceChildren(...kids);
   if (focusId) (focusId === 'all' ? $('ind-all') : list.querySelector(`[data-ind="${focusId}"]`))?.focus();
-}
-
-// ---------- filter line (step 5) ----------
-// Stats come from the same loader as the "Hiệu quả" tab, loaded lazily and kept; a failure just hides the line.
-function fetchStats() {
-  if (statsData) return Promise.resolve(statsData);
-  statsPending ??= loader.loadStats().then((d) => { if (d) statsData = d; return d; }).finally(() => { statsPending = null; });
-  return statsPending;
-}
-function renderFilterLineNow() {
-  const open = state.open?.builtIn ? PRESETS.find((p) => p.id === state.open.id) ?? null : null;
-  const edited = Boolean(open) && isDirty(state);
-  const line = filterLine({ preset: open, edited, stats: statsData });
-  renderFilterLine($('filter-line'), line);
-  // Numbers need the stats: ask once, then redraw only the line.
-  if (open && !edited && !statsData && !statsGaveUp && dataset && !statsPending) {
-    fetchStats().then((d) => { if (!d) statsGaveUp = true; }, () => { statsGaveUp = true; }).then(renderFilterLineNow);
-  }
 }
 
 // ---------- detail ----------

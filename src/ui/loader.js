@@ -76,7 +76,7 @@ async function openKv(idb) {
 }
 
 // Which manifest field says "this file was rewritten": a cached copy is reused only if it, and the byte count, match.
-const STAMP = { d: 'scannedAt', wm: 'scannedAt', f: 'fundAt', stats: 'statsAt' };
+const STAMP = { d: 'scannedAt', wm: 'scannedAt', f: 'fundAt' };
 const sameFile = (a, b, name) => Boolean(a?.files?.[name]) && Boolean(b?.files?.[name])
   && a.files[name].bytes === b.files[name].bytes && a[STAMP[name]] === b[STAMP[name]];
 
@@ -239,20 +239,6 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now,
       }
       try { await store.set('pack', { manifest, bins: keep }); } catch { /* quota: next visit downloads again */ }
       return { dataset, manifest, status: 'ok' };
-    },
-
-    // stats.bin only when the "Hiệu quả" tab is opened. null: the package has no stats file yet.
-    // A size mismatch, timeout or decrypt failure throws code 'updating' (the CDN is catching up): never latch it.
-    async loadStats() {
-      const key = lastKey ?? await keyOf();
-      let manifest = lastManifest;
-      if (!manifest) { try { manifest = await getJson('manifest.json'); } catch { manifest = (await (await kv()).get('pack'))?.manifest ?? null; } }
-      if (!key || !manifest?.files?.stats) return null;
-      const updating = (cause) => Object.assign(new Error('Dữ liệu đang cập nhật — thử lại sau ít phút'), { code: 'updating', cause });
-      let bytes;
-      try { bytes = await getBin('stats', manifest); } catch (e) { throw updating(e); }
-      if (!bytes) throw updating();
-      try { return await decryptJson(key, bytes); } catch (e) { throw updating(e); }
     },
   };
 }

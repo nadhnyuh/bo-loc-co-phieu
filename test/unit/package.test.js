@@ -13,7 +13,7 @@ async function seed(dir) {
   const o = await openPackage({ dir, passphrase: PASS, iter: ITER });
   assert.equal(o.rotated, true);
   assert.equal(o.hadManifest, false);
-  const files = { d: { a: 1 }, wm: { b: [1, 2] }, f: { c: 'Việt' }, hist: { h: 1 }, signals: { s: 1 }, stats: { x: 1 } };
+  const files = { d: { a: 1 }, wm: { b: [1, 2] }, f: { c: 'Việt' } };
   const m = await writePackage({ dir, key: o.key, salt: o.salt, manifest: { ...o.manifest, session: '2026-12-16', telegramSentFor: '2026-12-16' }, files });
   return { o, files, m };
 }
@@ -34,7 +34,7 @@ test('round trip voi mat khau dung, giu salt va cac khoa khac', async () => {
 test('manifest.files[name].bytes bang kich thuoc file that', async () => {
   const dir = await mk();
   const { m } = await seed(dir);
-  for (const n of ['d', 'wm', 'f', 'hist', 'signals', 'stats']) {
+  for (const n of ['d', 'wm', 'f']) {
     assert.equal(m.files[n].bytes, (await stat(join(dir, `${n}.bin`))).size);
   }
 });
@@ -64,7 +64,7 @@ test('f.bin hong 1 byte: chi f rong, canh bao chi neu ten file', async () => {
   assert.equal(r.rotated, false);
   assert.equal(r.files.f, null);
   assert.deepEqual(r.files.d, files.d);
-  assert.deepEqual(r.files.stats, files.stats);
+  assert.deepEqual(r.files.wm, files.wm);
   assert.equal(logs.length, 1);
   assert.match(logs[0], /^::warning::f\.bin/);
   assert.ok(!logs[0].includes(PASS));
@@ -115,4 +115,19 @@ test('allowRotate=false: mat khau sai hoac manifest hong thi nem pass_mismatch, 
   // goi trong (lan dau): khong nem loi du allowRotate=false
   const fresh = await openPackage({ dir: await mk(), passphrase: PASS, iter: ITER, allowRotate: false });
   assert.equal(fresh.rotated, true);
+});
+
+test('file cu hist/signals/stats.bin nam yen: bo qua, khong canh bao, khong co khoa trong files', async () => {
+  const dir = await mk();
+  const { files } = await seed(dir);
+  for (const n of ['hist', 'signals', 'stats']) await writeFile(join(dir, `${n}.bin`), Buffer.from('cu-khong-doc-duoc'));
+  const logs = [];
+  const orig = console.log;
+  console.log = (...a) => logs.push(a.join(' '));
+  let r;
+  try { r = await openPackage({ dir, passphrase: PASS }); } finally { console.log = orig; }
+  assert.equal(r.rotated, false);
+  assert.deepEqual(r.files, { d: files.d, wm: files.wm, f: files.f });
+  assert.deepEqual(logs, []);
+  assert.equal(await readFile(join(dir, 'stats.bin'), 'utf8'), 'cu-khong-doc-duoc'); // khong dong den
 });

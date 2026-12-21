@@ -182,7 +182,8 @@ test('alertText: all kinds, Vietnamese, renew_failed links login.html', () => {
   assert.match(alertText('missing_secret', { names: ['DATA_PASSPHRASE'] }), /DATA_PASSPHRASE/);
   assert.match(alertText('catchup_incomplete', { loaded: 400, universe: 452 }), /400\/452/);
   assert.match(alertText('pass_rotated'), /Mật khẩu/);
-  assert.match(alertText('pass_rotated'), /lịch sử theo dõi tín hiệu bắt đầu lại/);
+  assert.ok(!/theo dõi tín hiệu/.test(alertText('pass_rotated')));
+  assert.match(alertText('measure_failed'), /Cảnh báo từ bộ quét/); // alert kind removed: falls to the default text
   assert.match(alertText('pass_mismatch'), /rotate_data/);
   assert.match(alertText('keepalive'), /đang chạy/);
 });
@@ -213,31 +214,30 @@ test('⚠️ universe counts by inScope: other-industry stocks (even with d null
 });
 
 // ---------- bước 5: nhận xét tự động ----------
-const BT = (n, w1Rate, expectancy) => ({ v: 1, backtest: { feePct: 0.5, presets: { breakoutT: { name: 'Breakout T+', main: { n, w1Rate, expectancy } } } }, live: {} });
 const TRADE_PRESET = () => {
   const p = PRESETS.find((x) => x.id === 'breakoutT');
   return { name: p.name, base: { exchanges: ['HOSE'], minValueBn: 0 }, conditions: rsiAll };
 };
 
-test('comment: without the stats option the message is byte-identical to the old one', () => {
+test('comment: without the notes option the message is byte-identical to the old one', () => {
   const ds = { stocks: names(20).map((t) => stock(t)) };
   const result = screen(ds, rsiAll, BASE);
   const a = formatPresetMessage({ preset: preset(), result, dataset: ds, session: '2026-12-16', pageUrl: URL_ });
-  const b = formatPresetMessage({ preset: preset(), result, dataset: ds, session: '2026-12-16', pageUrl: URL_, stats: undefined });
+  const b = formatPresetMessage({ preset: preset(), result, dataset: ds, session: '2026-12-16', pageUrl: URL_, notes: false });
   assert.equal(a, b);
   assert.ok(!/Cắt lỗ|Kiểm định|Thanh khoản/.test(a));
 });
 
-test('comment: filter line right after the title, notes only under the first 3 rows, max 2 lines each, indented', () => {
+test('comment: notes follow the rows, indented, no filter line after the title', () => {
   const ds = { stocks: names(6).map((t) => stock(t)) };
   const result = screen(ds, rsiAll, BASE);
   const bp = PRESETS.find((x) => x.id === 'breakoutT');
   const same = { name: bp.name, base: structuredClone(bp.base), conditions: structuredClone(bp.conditions) };
-  const msg = formatPresetMessage({ preset: same, result, dataset: ds, session: '2026-12-16', pageUrl: URL_, stats: BT(120, 0.52, 0.012) });
+  const msg = formatPresetMessage({ preset: same, result, dataset: ds, session: '2026-12-16', pageUrl: URL_, notes: true });
   const lines = msg.split('\n');
   assert.match(lines[0], /^📊 Breakout T\+ — \d+ mã khớp/);
-  assert.equal(lines[1], 'Kiểm định 3 năm: thắng 52%, kỳ vọng +1,2%/lệnh, 120 lệnh (phí 0,5% mỗi chiều).');
-  assert.match(lines[2], /^ABA {2}/);
+  assert.match(lines[1], /^ABA {2}/);
+  assert.ok(!/Kiểm định|Theo dõi thật|Cảnh báo: kỳ vọng/.test(msg));
   const noteLines = lines.filter((l) => l.startsWith('  '));
   assert.ok(noteLines.length >= 1 && noteLines.length <= 6, String(noteLines.length));
   assert.ok(noteLines.every((l) => /^ {2}\S/.test(l)));
@@ -247,7 +247,7 @@ test('comment: notes appear for the first 3 rows only; each row has <= 2 note li
   const ds = { stocks: names(8).map((t) => stock(t)) };
   const p = TRADE_PRESET();
   const result = screen(ds, rsiAll, p.base);
-  const msg = formatPresetMessage({ preset: p, result, dataset: ds, session: '2026-12-16', pageUrl: URL_, stats: null });
+  const msg = formatPresetMessage({ preset: p, result, dataset: ds, session: '2026-12-16', pageUrl: URL_, notes: true });
   const lines = msg.split('\n');
   const rowIdx = lines.map((l, i) => (/^AB[A-Z] {2}/.test(l) ? i : -1)).filter((i) => i >= 0);
   assert.equal(rowIdx.length, 8);
@@ -258,22 +258,13 @@ test('comment: notes appear for the first 3 rows only; each row has <= 2 note li
   assert.equal(lines.filter((l) => l.startsWith('  ')).length, 6);
 });
 
-test('comment: stats null -> no filter line but notes still appear; edited preset -> the "đã sửa" note', () => {
+test('comment: notes appear for any preset name (no sample / edited distinction)', () => {
   const ds = { stocks: names(2).map((t) => stock(t)) };
   const p = TRADE_PRESET();
   const result = screen(ds, rsiAll, p.base);
-  const m1 = formatPresetMessage({ preset: { ...p, name: 'Của tôi' }, result, dataset: ds, session: '2026-12-16', pageUrl: URL_, stats: null });
+  const m1 = formatPresetMessage({ preset: { ...p, name: 'Của tôi' }, result, dataset: ds, session: '2026-12-16', pageUrl: URL_, notes: true });
   assert.ok(!/Kiểm định|Bộ lọc đã sửa/.test(m1));
   assert.ok(/Cắt lỗ tham khảo/.test(m1));
-  const m2 = formatPresetMessage({ preset: p, result, dataset: ds, session: '2026-12-16', pageUrl: URL_, stats: BT(120, 0.52, 0.012) });
-  assert.equal(m2.split('\n')[1], 'Bộ lọc đã sửa — số liệu kiểm định không áp dụng');
-});
-
-test('comment: a custom filter (name not a sample) gets no filter line', () => {
-  const ds = { stocks: names(2).map((t) => stock(t)) };
-  const result = screen(ds, rsiAll, BASE);
-  const msg = formatPresetMessage({ preset: preset(), result, dataset: ds, session: '2026-12-16', pageUrl: URL_, stats: BT(120, 0.52, 0.012) });
-  assert.ok(!/Kiểm định|Bộ lọc đã sửa/.test(msg.split('\n')[1]));
 });
 
 test('comment: message is cut to <= 4000 chars by dropping notes first, never the stock rows', () => {
@@ -281,17 +272,18 @@ test('comment: message is cut to <= 4000 chars by dropping notes first, never th
   const p = { ...TRADE_PRESET(), name: 'X'.repeat(3300) };
   const result = screen(ds, rsiAll, p.base);
   const plain = formatPresetMessage({ preset: p, result, dataset: ds, session: '2026-12-16', pageUrl: URL_ });
-  const msg = formatPresetMessage({ preset: p, result, dataset: ds, session: '2026-12-16', pageUrl: URL_, stats: null });
+  const msg = formatPresetMessage({ preset: p, result, dataset: ds, session: '2026-12-16', pageUrl: URL_, notes: true });
   assert.ok(plain.length > 3600 && plain.length < 4000, String(plain.length));
   assert.ok(msg.length <= 4000, String(msg.length));
   for (const l of plain.split('\n')) assert.ok(msg.split('\n').includes(l), `row kept: ${l.slice(0, 20)}`);
   assert.ok(msg.split('\n').length < plain.split('\n').length + 6, 'some notes were dropped');
 });
 
-test('comment: result with no rows still carries the filter line after the title', () => {
+test('comment: result with no rows has no filter line', () => {
   const ds = { stocks: [] };
   const bp = PRESETS.find((x) => x.id === 'breakoutT');
   const same = { name: bp.name, base: structuredClone(bp.base), conditions: structuredClone(bp.conditions) };
-  const msg = formatPresetMessage({ preset: same, result: { rows: [], missing: 0, notLoaded: 0 }, dataset: ds, session: '2026-12-16', pageUrl: URL_, stats: BT(10, 0.5, 0.01) });
-  assert.equal(msg.split('\n')[1], 'Kiểm định: 10 lệnh — chưa đủ mẫu để kết luận.');
+  const msg = formatPresetMessage({ preset: same, result: { rows: [], missing: 0, notLoaded: 0 }, dataset: ds, session: '2026-12-16', pageUrl: URL_, notes: true });
+  assert.ok(!/Kiểm định|chưa đủ mẫu/.test(msg));
+  assert.match(msg.split('\n')[0], /không có mã nào khớp/);
 });

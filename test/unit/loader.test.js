@@ -253,25 +253,17 @@ test('marketOf: VN-Index light needs 25 bars and returns above/rising', () => {
   assert.equal(m.close, 1390);
 });
 
-test('loadStats: null when the manifest has no stats file, lazy fetch otherwise', async () => {
-  const none = await build();
-  const { indexedDB } = fakeIndexedDB();
-  const f0 = fakeFetch(none);
-  const l0 = createLoader({ fetchImpl: f0.impl, idb: indexedDB });
-  await l0.unlock(PASS);
-  await l0.load({ needWM: false });
-  assert.ok(!bins(f0.calls).includes('stats.bin'));
-  assert.equal(await l0.loadStats(), null);
-
-  const STATS = { v: 1, at: 5, session: SESSION, backtest: null, live: {} };
-  const withStats = await build({ stats: STATS });
-  const f1 = fakeFetch(withStats);
-  const l1 = createLoader({ fetchImpl: f1.impl, idb: fakeIndexedDB().indexedDB });
-  await l1.unlock(PASS);
-  await l1.load({ needWM: false });
-  assert.ok(!bins(f1.calls).includes('stats.bin'));
-  assert.deepEqual(await l1.loadStats(), STATS);
-  assert.ok(bins(f1.calls).includes('stats.bin'));
+test('an old package with stats.bin / signals.bin / hist.bin loads fine and never fetches them', async () => {
+  const OLD = { v: 1, at: 5, session: SESSION, backtest: null, live: {} };
+  const pkg = await build({ stats: OLD });
+  const f = fakeFetch(pkg);
+  const l = createLoader({ fetchImpl: f.impl, idb: fakeIndexedDB().indexedDB });
+  await l.unlock(PASS);
+  const r = await l.load({ needWM: true });
+  assert.equal(r.status, 'ok');
+  assert.equal(r.dataset.stocks.length, 3);
+  for (const n of ['stats.bin', 'signals.bin', 'hist.bin']) assert.ok(!bins(f.calls).includes(n), n);
+  assert.equal(l.loadStats, undefined);
 });
 
 // ---- fix round 1 ----
@@ -366,21 +358,6 @@ test('memoryOnly is true without IndexedDB', async () => {
   const l = createLoader({ fetchImpl: async () => new Response('{}'), idb: { open() { throw new Error('blocked'); } } });
   assert.equal(await l.memoryOnly(), true);
   assert.equal(await createLoader({ idb: fakeIndexedDB().indexedDB }).memoryOnly(), false);
-});
-
-test('loadStats: size mismatch or garbage throws updating (not null), missing file stays null', async () => {
-  const STATS = { v: 1, at: 5, session: SESSION, backtest: null, live: {} };
-  const pkg = await build({ stats: STATS });
-  const mk2 = async (bad) => {
-    const l = createLoader({ fetchImpl: fakeFetch(bad ?? pkg).impl, idb: fakeIndexedDB().indexedDB });
-    await l.unlock(PASS);
-    await l.load({ needWM: false });
-    return l;
-  };
-  await assert.rejects(async () => (await mk2({ manifest: { ...pkg.manifest, files: { ...pkg.manifest.files, stats: { bytes: 5 } } }, files: pkg.files })).loadStats(), { code: 'updating' });
-  const garbage = new Uint8Array(pkg.files.stats.length).fill(7);
-  await assert.rejects(async () => (await mk2({ manifest: pkg.manifest, files: { ...pkg.files, stats: garbage } })).loadStats(), { code: 'updating' });
-  assert.deepEqual(await (await mk2()).loadStats(), STATS);
 });
 
 test('resolveDataBase: ?data only on a localhost page and only to a loopback http(s) URL', async () => {
