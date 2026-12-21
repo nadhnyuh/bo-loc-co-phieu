@@ -5,8 +5,12 @@ import { PRESETS, TELEGRAM_DEFAULTS, normalizeCondition, validPreset, normBase, 
 import { evalCondition, inScope } from '../src/screener/evaluate.js';
 import { serializeState } from '../src/ui/persist.js';
 import { fmtPrice, fmtPct, fmtDate, fmtNum } from '../src/shared/format.js';
+import { filterLine, tickerNotes, sampleOf } from '../src/screener/comment.js';
 
 const MAX_ROWS = 15;
+const NOTE_ROWS = 3; // chỉ vài mã đầu có nhận xét
+const NOTE_LINES = 2; // tối đa mỗi mã
+const MAX_LEN = 4000; // dưới giới hạn 4096 của Telegram; cắt nhận xét trước, không cắt bảng mã
 const API = 'https://api.telegram.org';
 
 const isObj = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
@@ -81,24 +85,48 @@ function vnindexBlock(preset, dataset) {
 }
 
 // result = screen(dataset, preset.conditions, preset.base); rows keep the same order the page shows.
-export function formatPresetMessage({ preset, result, dataset, session, pageUrl }) {
+// stats (tuỳ chọn): nội dung stats.bin hoặc null. Không truyền (undefined) thì tin giống hệt bản cũ; truyền thì thêm
+// dòng bộ lọc sau tiêu đề và vài dòng nhận xét thụt lề dưới 3 mã đầu (bước 5).
+export function formatPresetMessage({ preset, result, dataset, session, pageUrl, stats }) {
   const rows = result.rows;
-  const lines = [];
+  const comment = stats !== undefined;
+  const head = [];
+  const body = []; // { line, notes: [] }
+  const tail = [];
   if (rows.length === 0) {
     const why = vnindexBlock(preset, dataset);
-    lines.push(`${preset.name} — không có mã nào khớp${why ? ` — ${why}` : ''}`);
+    head.push(`${preset.name} — không có mã nào khớp${why ? ` — ${why}` : ''}`);
   } else {
-    lines.push(`📊 ${preset.name} — ${rows.length} mã khớp (phiên ${fmtDate(session)})`);
-    for (const r of rows.slice(0, MAX_ROWS)) lines.push(rowLine(r));
-    if (rows.length > MAX_ROWS) lines.push(`(+ ${rows.length - MAX_ROWS} mã khác)`);
+    head.push(`📊 ${preset.name} — ${rows.length} mã khớp (phiên ${fmtDate(session)})`);
+    const byT = comment ? new Map((dataset.stocks || []).map((s) => [s.t, s])) : null;
+    rows.slice(0, MAX_ROWS).forEach((r, i) => {
+      const notes = comment && i < NOTE_ROWS ? tickerNotes({ stock: byT.get(r.t), preset }).slice(0, NOTE_LINES).map((x) => `  ${x}`) : [];
+      body.push({ line: rowLine(r), notes });
+    });
+    if (rows.length > MAX_ROWS) tail.push(`(+ ${rows.length - MAX_ROWS} mã khác)`);
   }
   const lacking = (result.notLoaded || 0) + (result.missing || 0);
   if (lacking > 0) {
     const universe = dataset.stocks.filter((s) => inScope(s, preset.base)).length;
-    lines.push(`⚠️ Thiếu dữ liệu ${lacking}/${universe} mã`);
+    tail.push(`⚠️ Thiếu dữ liệu ${lacking}/${universe} mã`);
   }
-  lines.push(`Mở bộ lọc: ${pageUrl}`);
-  return lines.join('\n');
+  tail.push(`Mở bộ lọc: ${pageUrl}`);
+  let fline = '';
+  if (comment) {
+    const { sample, edited } = sampleOf(preset);
+    fline = filterLine({ preset: sample, edited, stats }).text;
+  }
+  const build = () => [head[0], ...(fline ? [fline] : []), ...body.flatMap((b) => [b.line, ...b.notes]), ...tail].join('\n');
+  let text = build();
+  // Quá dài: bỏ nhận xét từ mã cuối lên, rồi mới đến dòng bộ lọc. Dòng mã và liên kết giữ nguyên.
+  while (comment && text.length > MAX_LEN) {
+    const b = [...body].reverse().find((x) => x.notes.length > 0);
+    if (b) b.notes = [];
+    else if (fline) fline = '';
+    else break;
+    text = build();
+  }
+  return text;
 }
 
 // Once per session; catchUp = the make-up run. The caller records manifest.telegramSentFor = session
