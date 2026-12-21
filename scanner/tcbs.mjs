@@ -103,6 +103,7 @@ export function createTcbsClient(mcp) {
     cashFlow(t) { return call('getCashFlowForNonBank', { ticker: t, yearly: 0, fromYear: year() }); },
     incomeStatement(t, bank) { return call(bank ? 'getIncomeStatementForBank' : 'getIncomeStatementForNonBank', { ticker: t, yearly: 0, fromYear: histYear() }); },
     dividends(t) { return call('getDividendPaymentHistories', { ticker: t, size: 20 }); },
+    largeHolders(t) { return call('getLargeShareHolders', { ticker: t, size: 20 }); },
     overview(t) { return call('getTickerOverview', { ticker: t }); },
     get calls() { return calls; },
   };

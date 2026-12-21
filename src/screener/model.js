@@ -67,6 +67,7 @@ export const FUND_GROUPS = [
   { label: 'Sức khoẻ tài chính', metrics: ['de', 'debtEq', 'ebitInt'] },
   { label: 'Dòng tiền', metrics: ['cfo', 'fcf', 'cfoProfit'] },
   { label: 'Cổ tức', metrics: ['divYield', 'stockDiv3y'] },
+  { label: 'Sở hữu', metrics: ['stateOwn'] },
   { label: 'Ngân hàng', metrics: ['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth'] },
 ];
 
@@ -74,7 +75,7 @@ export const FUND_METRICS = [
   'pe', 'pb', 'roe', 'growth5y', 'de', 'ebitInt', 'divYield', 'capBn',
   'evEbitda', 'roa', 'epsGrowth', 'debtEq', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit',
   'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'stockDiv3y',
-  ...NEW_GROWTH,
+  ...NEW_GROWTH, 'stateOwn',
 ];
 
 // Starting ends per fund metric (old eight kept in step with the quality preset: ROE/growth min 15, P/E max 20).
@@ -88,6 +89,7 @@ const FUND_DEFAULT_ENDS = {
   cir: { min: null, max: 45 }, ldr: { min: null, max: 90 }, loanGrowth: { min: 8, max: 30 },
   epsQ: { min: 10, max: null }, profitQ: { min: 10, max: null }, revenueQ: { min: 10, max: null },
   roeQ: { min: 15, max: null }, gmQ: { min: 20, max: null }, nmQ: { min: 8, max: null },
+  stateOwn: { min: null, max: 50 },
   epsCagr: { min: 15, max: null }, profitCagr: { min: 15, max: null }, revenueCagr: { min: 10, max: null },
 };
 // The new growth metrics also start with their n; the old metrics never carry one.

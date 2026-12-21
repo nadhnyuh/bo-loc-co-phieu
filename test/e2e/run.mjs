@@ -455,6 +455,37 @@ try {
       await done();
     }],
 
+    ['so huu nha nuoc: them dieu kien, max 0 loc ra ma co co dong nha nuoc, chi tiet ma hien co dong', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await preset(page, 'Breakout T+').click();
+      const p = presetOf('breakoutT');
+      const node = (max) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'stateOwn', min: null, max }], p.base);
+      await page.locator('#add-type').selectOption('fund:stateOwn');
+      await page.locator('#btn-add').click();
+      const row = page.locator('.cond').last();
+      assert.equal(await row.locator('input[data-key="max"]').inputValue(), '50');
+      assert.equal(await row.locator('input[data-key="n"]').count(), 0);
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 2);
+      assert.deepEqual(await tickers(page), sortedTickers(node(50)));
+      await row.locator('input[data-key="max"]').fill('0');
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 1);
+      assert.deepEqual(await tickers(page), ['BBB']);
+      assert.deepEqual(sortedTickers(node(0)), ['BBB']);
+      await page.locator('tr[data-t="BBB"] td.tk button').click();
+      const detail = page.locator('#detail');
+      await detail.waitFor({ state: 'visible' });
+      assert.match(await detail.textContent(), /Nhà nước \(ước tính\)0%/);
+      assert.match(await detail.textContent(), /Ước tính theo tên cổ đông lớn TCBS công bố/);
+      await detail.getByRole('button', { name: 'Đóng' }).click();
+      await row.locator('input[data-key="max"]').fill('50');
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 2);
+      await page.locator('tr[data-t="AAA"] td.tk button').click();
+      await page.waitForFunction(() => /5,67%/.test(document.getElementById('detail').textContent));
+      assert.match(await detail.textContent(), /Vốn Nhà Nước - Công ty TNHH — 5,67%/);
+      await done();
+    }],
+
     ['EMA chosen in the editor: description and column say EMA5, rows render', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);

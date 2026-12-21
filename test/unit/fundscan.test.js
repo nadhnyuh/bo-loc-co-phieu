@@ -25,6 +25,7 @@ function fake(overrides = {}) {
       return { result: [{ year: 2026, quarter: 4, revenue: 200, totalOperationIncome: 900, shareHolderIncome: 50 }, { year: 2025, quarter: 4, revenue: 100, totalOperationIncome: 600, shareHolderIncome: 25 }] };
     }),
     dividends: rec('div', async () => ({ listDividendPaymentHis: [] })),
+    largeHolders: rec('lh', async (t) => (t === 'SSI' ? [] : { listShareHolder: [{ ticker: 'SCIC', name: 'SCIC', ownPercent: 0.1 }, { ticker: t, name: 'Cá nhân', ownPercent: 0.2 }] })),
     overview: rec('ov', async (t) => ({ shortName: 'Tên ' + t, industry: 'Ngành A', industryIdLevel2: '1000' })),
     ...overrides,
   };
@@ -34,7 +35,7 @@ function fake(overrides = {}) {
 test('FPT NonBank: du bon loi goi theo thu tu; computeFund nhan nowMs', async () => {
   const { client, log } = fake();
   const r = await runFund({ client, tickers: ['FPT'], nowMs: NOW, sleep: noSleep });
-  assert.deepEqual(log, ['ratio:FPT', 'fin:FPT', 'cash:FPT', 'inc:FPT', 'div:FPT', 'ov:FPT']);
+  assert.deepEqual(log, ['ratio:FPT', 'fin:FPT', 'cash:FPT', 'inc:FPT', 'div:FPT', 'lh:FPT', 'ov:FPT']);
   assert.equal(r.loaded, 1);
   assert.deepEqual(r.failed, []);
   assert.equal(r.f.FPT.at, NOW);
@@ -44,12 +45,15 @@ test('FPT NonBank: du bon loi goi theo thu tu; computeFund nhan nowMs', async ()
   // incomeStatement reaches computeFund: profit and revenue of the newest quarter vs the same quarter a year earlier.
   assert.equal(r.f.FPT.gq.profit[0], 100);
   assert.equal(r.f.FPT.gq.revenue[0], 100);
+  // largeHolders reaches computeFund: SCIC 10%.
+  assert.equal(r.f.FPT.stateOwn, 10);
+  assert.deepEqual(r.f.FPT.stateHolders, [{ name: 'SCIC', pct: 10 }]);
 });
 
 test('VCB Bank: khong goi cash flow', async () => {
   const { client, log } = fake();
   const r = await runFund({ client, tickers: ['VCB'], nowMs: NOW, sleep: noSleep });
-  assert.deepEqual(log, ['ratio:VCB', 'fin:VCB', 'inc:VCB', 'div:VCB', 'ov:VCB']);
+  assert.deepEqual(log, ['ratio:VCB', 'fin:VCB', 'inc:VCB', 'div:VCB', 'lh:VCB', 'ov:VCB']);
   assert.equal(r.f.VCB.grossMargin, null);
   assert.equal(r.f.VCB.cfo, null);
   assert.equal(r.f.VCB.nim, 3);
@@ -145,4 +149,26 @@ test('incomeStatement rong (empty) -> chi so tang truong null, ma van duoc tinh'
   assert.deepEqual(r.failed, []);
   assert.deepEqual(r.f.FPT.gq.profit, Array(8).fill(null));
   assert.equal(r.f.FPT.pe, 10);
+});
+
+test('largeHolders: loi thuong -> stateOwn null (giu gia tri cu neu co), ma van duoc luu; fatal/retryable van nem', async () => {
+  const boom = async () => { throw Object.assign(new Error('x'), { code: 'tool_error' }); };
+  const a = fake({ largeHolders: boom });
+  const r = await runFund({ client: a.client, tickers: ['FPT'], nowMs: NOW, sleep: noSleep });
+  assert.deepEqual(r.failed, []);
+  assert.equal(r.loaded, 1);
+  assert.equal(r.f.FPT.stateOwn, null);
+  assert.equal(r.f.FPT.stateHolders, null);
+  assert.equal(r.f.FPT.pe, 10);
+  const prev = { FPT: { pe: 1, stateOwn: 7.5, stateHolders: [{ name: 'SCIC', pct: 7.5 }], at: 0 } };
+  const b = await runFund({ client: a.client, tickers: ['FPT'], prev, nowMs: NOW, sleep: noSleep });
+  assert.deepEqual([b.f.FPT.stateOwn, b.f.FPT.stateHolders], [7.5, [{ name: 'SCIC', pct: 7.5 }]]);
+  const fatal = fake({ largeHolders: async () => { throw { code: 'unauthorized' }; } });
+  const c = await runFund({ client: fatal.client, tickers: ['FPT'], nowMs: NOW, sleep: noSleep });
+  assert.equal(c.fatal.code, 'unauthorized');
+  let n = 0;
+  const retry = fake({ largeHolders: async () => { if (n++ === 0) throw { code: 'rate', retryable: true }; return { listShareHolder: [{ ticker: 'SCIC', name: 'SCIC', ownPercent: 0.3 }] }; } });
+  const d = await runFund({ client: retry.client, tickers: ['FPT'], nowMs: NOW, sleep: noSleep });
+  assert.equal(d.f.FPT.stateOwn, 30);
+  assert.equal(n, 2);
 });

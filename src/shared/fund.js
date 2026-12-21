@@ -1,6 +1,7 @@
 // Pure fundamentals maths shared by the scanner and the static UI.
 // Inputs are TCBS payloads (ratios are fractions, money is in billion VND).
 // No network, no Node-only APIs.
+import { stateOwnership, MAX_HOLDERS } from './state-own.js';
 
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 const scale = (x, k) => { const n = num(x); return n === null ? null : n * k; };
@@ -166,7 +167,17 @@ export function overviewFields(ov) {
   };
 }
 
-export function computeFund({ ratio, fin, cash, div, ov, inc } = {}, nowMs) {
+// getLargeShareHolders payload (or its list) -> { stateOwn, stateHolders }: both null without usable data.
+function ownershipFields(holders) {
+  const list = Array.isArray(holders) ? holders : holders?.listShareHolder;
+  const own = stateOwnership(list);
+  if (!own) return { stateOwn: null, stateHolders: null };
+  const top = [...own.holders].sort((a, b) => b.pct - a.pct).slice(0, MAX_HOLDERS)
+    .map((x) => ({ name: x.name.slice(0, 100), pct: x.pct }));
+  return { stateOwn: own.pct, stateHolders: top };
+}
+
+export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, nowMs) {
   const r = ratio || {};
   const bank = isBank(r);
   const q = rows(fin)[0] || {};
@@ -206,6 +217,7 @@ export function computeFund({ ratio, fin, cash, div, ov, inc } = {}, nowMs) {
     ...growthSeries(rows(fin), rows(inc), bank),
     div: divOf(['cash']),
     divShare: divOf(['share', 'stock']),
+    ...ownershipFields(holders),
     ...overviewFields(ov ?? null),
     at: nowMs,
   };

@@ -155,3 +155,11 @@ test('HTTP 429/408 are retryable and honour Retry-After (seconds, capped at 60)'
   assert.equal(e.code, 'http_error');
   assert.equal(e.retryable, undefined);
 });
+
+test('largeHolders goi getLargeShareHolders {ticker, size: 20}', async () => {
+  const { fake, client } = await setup({ fixtures: { getLargeShareHolders: { listShareHolder: [{ no: 1 }] } } });
+  try {
+    assert.deepEqual(await client.largeHolders('FPT'), { listShareHolder: [{ no: 1 }] });
+    assert.deepEqual(fake.calls.map((c) => [c.tool, c.args]), [['getLargeShareHolders', { ticker: 'FPT', size: 20 }]]);
+  } finally { await fake.close(); }
+});

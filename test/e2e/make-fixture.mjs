@@ -104,6 +104,12 @@ const OVERVIEW = {
   FFF: IT,
 };
 
+// Large shareholders (fake): AAA has SCIC at 5.67%; BBB only a foreign holder and an individual (state = 0); the rest: no data.
+const HOLDERS = {
+  AAA: [{ no: 1, ticker: 'SCIC', name: 'Tổng Công ty Đầu Tư Và Kinh Doanh Vốn Nhà Nước - Công ty TNHH', ownPercent: 0.0567 }, { no: 2, ticker: 'AAA', name: 'Khác', ownPercent: 0.9 }],
+  BBB: [{ no: 1, ticker: 'NAWA', name: 'Nawa Holdings', ownPercent: 0.2 }, { no: 2, ticker: 'BBB', name: 'Nguyễn Văn B', ownPercent: 0.1 }],
+};
+
 export const EXPECTED_BREAKOUT = SPEC.filter((s) => s.expected).map((s) => s.t).sort();
 export const EXPECTED_QUALITY = SPEC.filter((s) => s.quality).map((s) => s.t).sort();
 
@@ -134,6 +140,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = 
     getIncomeStatementForBank: (a) => ({ result: incFor(a.ticker, true) }),
     getCashFlowForNonBank: (a) => (by.get(a.ticker).fund ? cash : { result: [] }),
     getDividendPaymentHistories: () => ({ listDividendPaymentHis: [] }),
+    getLargeShareHolders: (a) => ({ listShareHolder: HOLDERS[a.ticker] ?? [] }),
     getTickerOverview: (a) => OVERVIEW[a.ticker] ?? {},
   } });
   let daily; let fund;

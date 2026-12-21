@@ -114,6 +114,7 @@ export const FUND_INFO = {
   roeQ: { label: 'ROE n quý liên tiếp', col: 'ROE', unit: '%' },
   gmQ: { label: 'Biên lãi gộp n quý liên tiếp', col: 'Biên lãi gộp', unit: '%' },
   nmQ: { label: 'Biên lãi ròng n quý liên tiếp', col: 'Biên lãi ròng', unit: '%' },
+  stateOwn: { label: 'Sở hữu nhà nước (ước tính, %)', unit: '%' },
   epsCagr: { label: 'Tăng trưởng kép EPS n năm', col: 'TT kép EPS', unit: '%/năm' },
   profitCagr: { label: 'Tăng trưởng kép LNST n năm', col: 'TT kép LNST', unit: '%/năm' },
   revenueCagr: { label: 'Tăng trưởng kép doanh thu n năm', col: 'TT kép doanh thu', unit: '%/năm' },
@@ -488,6 +489,19 @@ export function fundRows(fund) {
     ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
   ];
 }
+// "Nhà nước (ước tính)" block of the detail panel: the total, the matching holders (names as plain text) and the caveat.
+const pct2 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+export function ownershipRows(f) {
+  const own = fin(f?.stateOwn) ? f.stateOwn : null;
+  const holders = Array.isArray(f?.stateHolders) ? f.stateHolders.filter((x) => x && typeof x.name === 'string' && fin(x.pct)) : [];
+  return { total: own === null ? '—' : `${pct2.format(own)}%`, holders: holders.map((x) => `${x.name} — ${pct2.format(x.pct)}%`), note: 'Ước tính theo tên cổ đông lớn TCBS công bố' };
+}
+function ownBlock(f, kv) {
+  const o = ownershipRows(f);
+  return [h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', o.total)),
+    ...(o.holders.length ? [h('ul', { class: 'own' }, o.holders.map((x) => h('li', null, x)))] : []),
+    h('p', { class: 'foot' }, o.note)];
+}
 // d: { t, ex, close, ma: {20,50,150,200}, rsi, hi52, lo52, allHi?, allLo?, bars, checks: [{text, state: 'pass'|'fail'|'miss'}], notes?: string[] }
 export function renderDetail(el, d, onClose) {
   const kv = (label, v) => h('div', null, h('b', null, label), v);
@@ -512,7 +526,8 @@ export function renderDetail(el, d, onClose) {
       h('ul', { class: 'foot-list auto-notes' }, d.notes.map((x) => h('li', null, x))),
       h('p', { class: 'foot' }, FOOTNOTE)] : []),
     ...(d.fund ? [h('h3', { class: 'fund-h' }, `Chỉ số cơ bản${d.fund.f?.at != null ? ` · cập nhật ${ictDate(d.fund.f.at)}` : ''}`),
-      h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v)))] : [])));
+      h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v))),
+      ...ownBlock(d.fund.f, kv)] : [])));
   el.hidden = false;
 }
 

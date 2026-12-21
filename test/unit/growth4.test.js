@@ -27,7 +27,7 @@ const ev = (c, f) => evalCondition(c, st(f), {}, { withValue: true });
 test('model: 9 metric moi nam sau 24 metric cu, nhom Tang truong giu growth5y/epsGrowth', () => {
   assert.equal(createHash('sha256').update(JSON.stringify(FUND_METRICS.slice(0, 24))).digest('hex'), '3b02fd7cb7ec169e4eab9ada29ac5ceb96142d49506f7ea2ed7cdbd7fd717bf0');
   assert.deepEqual(FUND_METRICS.slice(0, 24), OLD_24);
-  assert.deepEqual(FUND_METRICS.slice(24), NEW_METRICS);
+  assert.deepEqual(FUND_METRICS.slice(24, 33), NEW_METRICS);
   const g = FUND_GROUPS.find((x) => x.label === 'Tăng trưởng');
   assert.deepEqual(g.metrics.slice(0, 2), ['growth5y', 'epsGrowth']);
   for (const m of NEW_METRICS) assert.ok(g.metrics.includes(m), m);
