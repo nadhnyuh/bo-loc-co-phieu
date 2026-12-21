@@ -460,7 +460,7 @@ test('renderTable: zero rows shows one message row (only when emptyText is given
   renderTable(table, [], { key: 'rs', dir: 'desc' }, 'MA50', () => {}, () => {}, [], 'Không có mã nào khớp — thử nới điều kiện.');
   const rows = table.tBodies[0].children[0].children;
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].children[0].children[0].text, 'Không có mã nào khớp — thử nới điều kiện.');
+  assert.equal(rows[0].children[0].children[0].children[0].text, 'Không có mã nào khớp — thử nới điều kiện.'); // 4d: the text sits in a div.empty-in so it stays on screen when the table scrolls sideways
   assert.ok(Number(rows[0].children[0].attrs.colspan) >= 9);
   renderTable(table, [], { key: 'rs', dir: 'desc' }, 'MA50', () => {}, () => {}, []);
   assert.equal(table.tBodies[0].children[0].children.length, 0);

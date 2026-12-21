@@ -38,6 +38,28 @@ export function addTypeGroups() {
   ];
 }
 
+// ---- grouping of the condition cards (display only: the saved list keeps its order) ----
+const METRIC_GROUP = new Map(FUND_GROUPS.flatMap((g) => g.metrics.map((m) => [m, `Cơ bản · ${g.label}`])));
+METRIC_GROUP.set('stockDiv3y', 'Cơ bản · Cổ tức'); // hidden from the picker, still evaluated
+const GROUP_ORDER = ['Kỹ thuật', ...FUND_GROUPS.map((g) => `Cơ bản · ${g.label}`), 'Cơ bản · Khác', 'Thị trường', 'Khác'];
+export function condGroupLabel(c) {
+  if (c.type === 'fund') return METRIC_GROUP.get(c.metric) ?? 'Cơ bản · Khác';
+  if (c.type === 'vnindexMa') return 'Thị trường';
+  return Object.hasOwn(TYPE_LABELS, c.type) ? 'Kỹ thuật' : 'Khác';
+}
+// -> [{ label, conds }] in the fixed group order; inside a group the conditions keep their relative order.
+export function groupConds(list) {
+  const by = new Map();
+  for (const c of list) {
+    const k = condGroupLabel(c);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(c);
+  }
+  return GROUP_ORDER.filter((k) => by.has(k)).map((k) => ({ label: k, conds: by.get(k) }));
+}
+// Card title: the full name of the chosen fundamental (it wraps; a <select> cannot), else the type name.
+export const condTitle = (c) => (c.type === 'fund' && FUND_INFO[c.metric]?.label) || TYPE_LABELS[c.type];
+
 export function parseAddValue(v) {
   const i = v.indexOf(':');
   if (i < 0) return { type: v, overrides: {} };
@@ -238,11 +260,11 @@ export function applySelect(c, key, value) {
 // handlers: { change(cond, structural), toggle(cond), remove(cond) }
 export function condRow(c, handlers) {
   const el = h('div', { class: `cond${c.on ? '' : ' off'}`, 'data-id': c.id, 'data-type': c.type });
-  const on = h('input', { type: 'checkbox', class: 'on', 'aria-label': `Bật điều kiện ${TYPE_LABELS[c.type]}` });
+  const on = h('input', { type: 'checkbox', class: 'on', 'aria-label': `Bật điều kiện ${condTitle(c)}` });
   on.checked = c.on;
   on.addEventListener('change', () => { c.on = on.checked; el.classList.toggle('off', !c.on); handlers.toggle(c); });
   const del = h('button', { class: 'btn del', type: 'button', 'aria-label': 'Xóa điều kiện', onclick: () => handlers.remove(c) }, 'Xóa');
-  el.append(h('div', { class: 'name' }, h('label', { class: 'chk' }, on, TYPE_LABELS[c.type])));
+  el.append(h('div', { class: 'name' }, h('label', { class: 'chk' }, on, condTitle(c))));
 
   const fields = h('div', { class: 'fields' });
   const shown = withDefaults(c); // what the row displays; never written back
@@ -472,7 +494,7 @@ export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols
 
   const frag = document.createDocumentFragment();
   const cls = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : '');
-  if (rows.length === 0 && emptyText) frag.append(h('tr', { class: 'empty' }, h('td', { colspan: cols.length }, emptyText)));
+  if (rows.length === 0 && emptyText) frag.append(h('tr', { class: 'empty' }, h('td', { colspan: cols.length }, h('div', { class: 'empty-in' }, emptyText))));
   for (const r of rows) {
     const tk = h('td', { class: 'tk' }, h('button', { type: 'button', onclick: () => onPick(r.t) }, r.t));
     frag.append(h('tr', { 'data-t': r.t },

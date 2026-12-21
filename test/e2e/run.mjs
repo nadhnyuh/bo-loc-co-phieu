@@ -174,7 +174,7 @@ try {
       const before = await tickers(page);
       await page.locator('#add-type').selectOption('priceMa');
       await page.locator('#btn-add').click();
-      await page.locator('.cond').last().locator('select[data-key="unit"]').selectOption('W');
+      await page.locator('.cond[data-type="priceMa"]').last().locator('select[data-key="unit"]').selectOption('W');
       await page.waitForFunction(() => document.querySelector('#count').textContent === '1 mã');
       await page.waitForFunction(() => !document.querySelector('#btn-reload').disabled);
       assert.equal(wmHits(), 1, 'wm.bin should be requested exactly once after the weekly condition');
@@ -411,7 +411,7 @@ try {
       const node = (n) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'profitQ', min: 10, max: null, n }], p.base);
       await page.locator('#add-type').selectOption('fund:profitQ');
       await page.locator('#btn-add').click();
-      const row = page.locator('.cond').last();
+      const row = page.locator('.cond[data-type="fund"]').last();
       assert.equal(await row.locator('input[data-key="n"]').inputValue(), '4');
       assert.equal(await row.locator('input[data-key="min"]').inputValue(), '10');
       assert.match(await row.textContent(), /quý/);
@@ -441,7 +441,7 @@ try {
       assert.deepEqual(await tickers(page), sortedTickers(node(8)));
       // A typed negative end is accepted like the other fund ends.
       await row.locator('input[data-key="min"]').fill('-50');
-      await page.waitForFunction(() => document.querySelector('.cond:last-child input[data-key="min"]').value === '-50');
+      await page.waitForFunction(() => document.querySelector('.cond[data-type="fund"] input[data-key="min"]').value === '-50');
       assert.equal(await row.locator('.err').isHidden(), true);
       // The saved filter keeps n across a reload.
       await row.locator('input[data-key="min"]').fill('10');
@@ -450,7 +450,7 @@ try {
       await page.waitForTimeout(700); // saved after the edit debounce
       await page.reload();
       await rowsRendered(page);
-      assert.equal(await page.locator('.cond').last().locator('input[data-key="n"]').inputValue(), '3');
+      assert.equal(await page.locator('.cond[data-type="fund"]').last().locator('input[data-key="n"]').inputValue(), '3');
       await head(3).waitFor();
       await done();
     }],
@@ -463,7 +463,7 @@ try {
       const node = (max) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'stateOwn', min: null, max }], p.base);
       await page.locator('#add-type').selectOption('fund:stateOwn');
       await page.locator('#btn-add').click();
-      const row = page.locator('.cond').last();
+      const row = page.locator('.cond[data-type="fund"]').last();
       assert.equal(await row.locator('input[data-key="max"]').inputValue(), '50');
       assert.equal(await row.locator('input[data-key="n"]').count(), 0);
       await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 2);
@@ -494,7 +494,7 @@ try {
       const node = (n) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'stockDivYears', min: 5, max: null, n }], p.base);
       await page.locator('#add-type').selectOption('fund:stockDivYears');
       await page.locator('#btn-add').click();
-      const row = page.locator('.cond').last();
+      const row = page.locator('.cond[data-type="fund"]').last();
       assert.equal(await row.locator('input[data-key="n"]').inputValue(), '3');
       assert.equal(await row.locator('input[data-key="min"]').inputValue(), '5');
       assert.match(await row.locator('.note').textContent(), /không tính năm hiện tại/);
