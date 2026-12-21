@@ -21,7 +21,7 @@ Nguồn: backtest (stats.backtest, hiện có cho Breakout T+) nếu có, nếu 
 ## Nhận xét từng mã (thứ tự ưu tiên, lấy tối đa 3; thiếu dữ liệu thì bỏ dòng, không đoán)
 1. Đóng cửa bằng giá trần (theo biên độ sàn, dùng ceilingPrice sẵn có): "Đóng cửa giá trần — phiên sau dễ không mua được."
 2. Kéo căng: giá cao hơn SMA20 ≥ 15% → "Giá cao hơn MA20 a% — đã kéo căng."; RSI14 ≥ 75 → "RSI a — vùng quá mua." (gộp 1 dòng nếu cả hai). Bỏ phần nào mà bộ lọc đang có điều kiện bật trên cùng chỉ số (RSI, khoảng cách giá–MA).
-3. Cắt lỗ tham khảo (chỉ bộ lọc loại trade, kindOf): mức = max(đáy phiên, giá × 0,94), giống quy tắc cắt lỗ trong backtest: "Cắt lỗ tham khảo 46.200 (−4,4%)." Giá định dạng vi-VN như bảng.
+3. Cắt lỗ tham khảo (chỉ bộ lọc loại trade, kindOf): mức = min(đáy phiên, giá × 0,94), giống quy tắc cắt lỗ trong backtest: "Cắt lỗ tham khảo 45.400 (−6,0%)." Giá định dạng vi-VN như bảng.
 4. Thanh khoản: GTGD TB20 < 1 tỉ/phiên → "Thanh khoản thấp (0,6 tỉ/phiên) — khó vào/ra." Bỏ nếu bộ lọc có điều kiện GTGD tối thiểu ≥ 1 tỉ.
 Ngưỡng là hằng số đặt tên rõ trong một module, dễ chỉnh.
 
