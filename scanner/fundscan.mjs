@@ -31,7 +31,8 @@ export async function runFund({
       fin = await orNull(client.finRatio(t, false));
       cash = await orNull(client.cashFlow(t));
     }
-    const inc = await orNull(client.incomeStatement(t, bank));
+    // Income statements only feed the growth series: a plain error leaves them null instead of failing the whole ticker.
+    const inc = await bestEffort(() => client.incomeStatement(t, bank));
     const div = await orNull(client.dividends(t));
     const holders = await bestEffort(() => client.largeHolders(t));
     // Overview is best-effort: fatal and retryable errors go back to the queue, anything else keeps the old name/industry.
