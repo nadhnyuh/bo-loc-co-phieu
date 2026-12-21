@@ -402,6 +402,59 @@ try {
       await done();
     }],
 
+    ['tang truong n quy: them dieu kien profitQ, doi n, ket n, cot ket qua, giu n sau khi tai lai trang', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await preset(page, 'Breakout T+').click();
+      assert.deepEqual(await tickers(page), fx.expected);
+      const p = presetOf('breakoutT');
+      const node = (n) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'profitQ', min: 10, max: null, n }], p.base);
+      await page.locator('#add-type').selectOption('fund:profitQ');
+      await page.locator('#btn-add').click();
+      const row = page.locator('.cond').last();
+      assert.equal(await row.locator('input[data-key="n"]').inputValue(), '4');
+      assert.equal(await row.locator('input[data-key="min"]').inputValue(), '10');
+      assert.match(await row.textContent(), /quý/);
+      assert.match(await row.locator('.note').textContent(), /thấp nhất trong n quý/);
+      const head = (n) => page.locator('#tbl thead th button', { hasText: `TT LNST cùng kỳ, thấp nhất ${n} quý %` });
+      await head(4).waitFor();
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 1);
+      assert.deepEqual(await tickers(page), ['AAA']);
+      assert.deepEqual(sortedTickers(node(4)), ['AAA']);
+      // The cell shows the lowest of the 4 quarters, the same number Node computes.
+      const idx = await page.$$eval('#tbl thead th', (ths) => ths.findIndex((t) => t.textContent.includes('TT LNST cùng kỳ')));
+      const shown = await page.locator('tr[data-t="AAA"] td').nth(idx).textContent();
+      assert.equal(shown, fmtNum(node(4).rows[0].cv.g1, 1));
+      const gq = fx.dataset.stocks.find((s) => s.t === 'AAA').f.gq.profit;
+      assert.equal(node(4).rows[0].cv.g1, Math.min(...gq.slice(0, 4)));
+      // n = 1: only the newest quarter counts, BBB comes back.
+      await row.locator('input[data-key="n"]').fill('1');
+      await head(1).waitFor();
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 2);
+      assert.deepEqual(await tickers(page), sortedTickers(node(1)));
+      assert.deepEqual(await tickers(page), ['AAA', 'BBB']);
+      // n = 99 is clamped to 8 when the box is left, and the box shows the n in use.
+      await row.locator('input[data-key="n"]').fill('99');
+      await row.locator('input[data-key="n"]').blur();
+      await head(8).waitFor();
+      assert.equal(await row.locator('input[data-key="n"]').inputValue(), '8');
+      assert.deepEqual(await tickers(page), sortedTickers(node(8)));
+      // A typed negative end is accepted like the other fund ends.
+      await row.locator('input[data-key="min"]').fill('-50');
+      await page.waitForFunction(() => document.querySelector('.cond:last-child input[data-key="min"]').value === '-50');
+      assert.equal(await row.locator('.err').isHidden(), true);
+      // The saved filter keeps n across a reload.
+      await row.locator('input[data-key="min"]').fill('10');
+      await row.locator('input[data-key="n"]').fill('3');
+      await head(3).waitFor();
+      await page.waitForTimeout(700); // saved after the edit debounce
+      await page.reload();
+      await rowsRendered(page);
+      assert.equal(await page.locator('.cond').last().locator('input[data-key="n"]').inputValue(), '3');
+      await head(3).waitFor();
+      await done();
+    }],
+
     ['EMA chosen in the editor: description and column say EMA5, rows render', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);

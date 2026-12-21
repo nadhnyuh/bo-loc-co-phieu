@@ -68,6 +68,17 @@ const fin = (eps) => ({ result: [
   { year: 2026, quarter: 3, roa: 0.05, grossProfitMargin: 0.3, postTaxMargin: 0.1, debtOnEquity: 0.8, earningPerShare: eps[0] },
   { year: 2025, quarter: 3, roa: 0.04, earningPerShare: eps[1] },
 ] });
+// Income statements, newest quarter (2026 Q3) first, 24 quarters. Profit falls 5% a quarter going back, so every quarter grows
+// 22.8% on the same quarter a year earlier. BBB's quarter 6 back is 20% higher: the third-newest quarter then grows only 2.3%,
+// so BBB passes "profit growth, last 1 quarter >= 10%" but not the same over 4 quarters.
+const incQuarters = (fn) => Array.from({ length: 24 }, (_, i) => {
+  const k = 2026 * 4 + 2 - i;
+  return { year: Math.floor(k / 4), quarter: (k % 4) + 1, ...fn(i) };
+});
+const profitOf = (t, i) => 1000 * 0.95 ** i * (t === 'BBB' && i === 6 ? 1.2 : 1);
+const incFor = (t, bank) => incQuarters((i) => (bank
+  ? { totalOperationIncome: 5000 * 0.97 ** i, shareHolderIncome: profitOf(t, i) }
+  : { revenue: 8000 * 0.97 ** i, shareHolderIncome: profitOf(t, i) }));
 const cash = { result: Array.from({ length: 4 }, (_, i) => ({ year: 2026, quarter: 4 - i, fromSale: 100, investCost: -40 })) };
 
 // avgrs decides the RS condition; ex the exchange scope; w/m: weekly/monthly direction or null (no weekly/monthly bars).
@@ -119,6 +130,8 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], sta
     getStockRatio: (a) => ({ ticker: a.ticker, ...by.get(a.ticker).fund?.ratio }),
     getFinancialRatioForNonBank: (a) => by.get(a.ticker).fund?.fin ?? { result: [] },
     getFinancialRatioForBank: (a) => by.get(a.ticker).fund?.fin ?? { result: [{ year: 2026, quarter: 3, netInterestMargin: 0.035 }] },
+    getIncomeStatementForNonBank: (a) => (by.get(a.ticker).fund ? { result: incFor(a.ticker, false) } : { result: [] }),
+    getIncomeStatementForBank: (a) => ({ result: incFor(a.ticker, true) }),
     getCashFlowForNonBank: (a) => (by.get(a.ticker).fund ? cash : { result: [] }),
     getDividendPaymentHistories: () => ({ listDividendPaymentHis: [] }),
     getTickerOverview: (a) => OVERVIEW[a.ticker] ?? {},
