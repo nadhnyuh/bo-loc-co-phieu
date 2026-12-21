@@ -5,7 +5,6 @@
 // Log chi in so dem; module nay khong in gi.
 import { simulateTrade, limitsFor, runBacktest } from './backtest.mjs';
 import { PRESETS } from '../src/screener/model.js';
-import { fmtNum, fmtPct, fmtDate } from '../src/shared/format.js';
 
 export const MAX_RECORDS = 20000;
 export const TRADE_HOLD = 15; // phien
@@ -14,7 +13,6 @@ export const NODATA_AFTER = 300; // phien
 const FALLBACK_DAYS = { trade: 21, invest: 91 };
 const DAY_MS = 86400000;
 const SMALL = 30;
-const TG_MAX = 4096;
 export const BACKTEST_IDS = ['breakoutT', 'breakoutTA'];
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -234,76 +232,6 @@ export function buildStats({ backtest = null, signals, presets = [], at = 0, ses
     live[name] = kind === 'invest' ? investStats(recs, ov, vnindex?.date) : tradeStats(recs, ov);
   }
   return { v: 1, at, session, bench: 'price', benchNote: BENCH_NOTE, backtest, live };
-}
-
-// ---------- Tin chu nhat ----------
-
-const pct0 = (x) => `${fmtNum(x, 0)}%`;
-
-const missing = (s) => (s.noData > 0 ? ` · thiếu dữ liệu ${s.noData}` : '');
-
-function tradeLine(name, s, { noRs = false, open = null } = {}) {
-  if (!s.n) return `${name}: chưa có tín hiệu đủ hạn${open ? ` · còn mở ${open}` : ''}${missing(s)}`;
-  const loss = s.avgLoss === null ? 'không có lệnh lỗ' : `lỗ TB ${fmtPct(s.avgLoss)}`;
-  const win = s.avgWin === null ? 'không có lệnh lãi' : `lãi TB ${fmtPct(s.avgWin)}`;
-  let line = `${name}: ${s.n} lệnh · thắng ${pct0(s.w1)} · ${win} / ${loss} · kỳ vọng ${fmtPct(s.expectancy)}/lệnh`;
-  if (noRs) line += ' (chưa tính RS)';
-  if (s.small) line += ' (mẫu nhỏ)';
-  if (open) line += ` · còn mở ${open}`;
-  return line + missing(s);
-}
-
-function investLine(name, s) {
-  const seg = [];
-  for (const [key, label] of [['h3', '3T'], ['h6', '6T'], ['h12', '12T']]) {
-    const h = s.h[key];
-    if (h.n > 0) seg.push(`${label} ${h.n} tín hiệu · hơn VN-Index ${pct0(h.beatPct)} · vượt TB ${fmtPct(h.avgExcess)}${h.small ? ' (mẫu nhỏ)' : ''}`);
-  }
-  return (seg.length ? `${name}: ${seg.join(' · ')}` : `${name}: chưa có tín hiệu đủ hạn`) + missing(s);
-}
-
-// Cac dong cua tin chu nhat (khong cat; ham gui ghep va gioi han 4096 ky tu).
-export function statsLines(stats) {
-  const head = `📊 Hiệu quả bộ lọc (tuần đến ${stats.session ? fmtDate(stats.session) : '—'})`;
-  const foot = 'Mẫu < 30 lệnh: chưa kết luận được. Quá khứ không bảo đảm tương lai.';
-  const body = [];
-  const bt = stats.backtest?.presets ? Object.values(stats.backtest.presets) : [];
-  if (bt.length) {
-    body.push('Backtest 3 năm:');
-    for (const p of bt) {
-      const m = p.main;
-      if (!m || !m.n) { body.push(`${p.name}: chưa có lệnh`); continue; }
-      const s = {
-        n: m.n, w1: (m.w1Rate ?? 0) * 100, avgWin: m.avgWin === null ? null : m.avgWin * 100,
-        avgLoss: m.avgLoss === null ? null : m.avgLoss * 100, expectancy: m.expectancy * 100, small: m.n < SMALL,
-      };
-      body.push(tradeLine(p.name, s, { noRs: p.noRsBars > 0 }));
-    }
-  } else if (stats.backtest === null) body.push('Backtest 3 năm: chưa tính được');
-  const names = Object.keys(stats.live || {});
-  if (names.length) {
-    body.push('Theo dõi thực tế:');
-    for (const name of names) {
-      const s = stats.live[name];
-      body.push(s.kind === 'invest' ? investLine(name, s) : tradeLine(name, s, { open: s.open }));
-    }
-  }
-  const lines = [head];
-  const note = Object.values(stats.live || {}).some((s) => s.kind === 'invest') ? (stats.benchNote || BENCH_NOTE) : null;
-  let len = head.length + foot.length + 1 + (note ? note.length + 1 : 0);
-  for (const l of body) {
-    if (len + l.length + 1 > TG_MAX) break;
-    lines.push(l); len += l.length + 1;
-  }
-  if (note) lines.push(note);
-  lines.push(foot);
-  return lines;
-}
-
-// Co gi de bao khong (tranh gui tin rong o lan chay dau).
-export function statsHasContent(stats) {
-  if (Object.values(stats.live || {}).some((s) => (s.kind === 'invest' ? HORIZONS.some(([k]) => s.h[k].n > 0) : s.n > 0))) return true;
-  return Object.values(stats.backtest?.presets || {}).some((p) => p.main?.n > 0);
 }
 
 // ---------- Mot luot do (chu nhat) ----------

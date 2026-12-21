@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  recordSignals, scoreSignals, pendingTickers, BENCH_NOTE, buildStats, statsLines, statsHasContent, emptySignals, kindOf, measure, MAX_RECORDS,
+  recordSignals, scoreSignals, pendingTickers, BENCH_NOTE, buildStats, emptySignals, kindOf, measure, MAX_RECORDS,
 } from '../../scanner/signals.mjs';
 
 const dayStr = (i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10);
@@ -165,43 +165,6 @@ test('buildStats trade: n, w1, avgWin, avgLoss, expectancy, pf, small', () => {
   assert.equal(noLoss.live['Breakout T+'].avgLoss, null);
 });
 
-test('statsLines: dinh dang vi-VN, dau tru U+2212, mau nho, khong lenh lo, chua co tin hieu', () => {
-  const bt = { presets: { breakoutT: { name: 'Breakout T+', noRsBars: 3, main: { n: 42, w1Rate: 0.52, avgWin: 0.061, avgLoss: -0.034, expectancy: 0.008 } },
-    breakoutTA: { name: 'Breakout T+ A+', noRsBars: 0, main: { n: 12, w1Rate: 1, avgWin: 0.05, avgLoss: null, expectancy: 0.05 } } } };
-  const live = { 'Breakout T+': { kind: 'trade', n: 5, open: 2, w1: 60, avgWin: 4.7, avgLoss: -3, expectancy: 1.6, small: true },
-    'Chat luong': { kind: 'invest', open: 0, h: { h3: { n: 12, beatPct: 58, avgExcess: 2.1, small: true }, h6: { n: 0 }, h12: { n: 0 } } },
-    Khac: { kind: 'invest', open: 1, h: { h3: { n: 0 }, h6: { n: 0 }, h12: { n: 0 } } },
-    Moi: { kind: 'trade', n: 0, open: 0 } };
-  const lines = statsLines({ session: '2026-12-13', backtest: bt, live });
-  assert.equal(lines[0], '📊 Hiệu quả bộ lọc (tuần đến 13/12/2026)');
-  assert.ok(lines.includes('Backtest 3 năm:'));
-  assert.ok(lines.includes('Breakout T+: 42 lệnh · thắng 52% · lãi TB +6,1% / lỗ TB −3,4% · kỳ vọng +0,8%/lệnh (chưa tính RS)'));
-  assert.ok(lines.includes('Breakout T+ A+: 12 lệnh · thắng 100% · lãi TB +5,0% / không có lệnh lỗ · kỳ vọng +5,0%/lệnh (mẫu nhỏ)'));
-  assert.ok(lines.includes('Theo dõi thực tế:'));
-  assert.ok(lines.includes('Breakout T+: 5 lệnh · thắng 60% · lãi TB +4,7% / lỗ TB −3,0% · kỳ vọng +1,6%/lệnh (mẫu nhỏ) · còn mở 2'));
-  assert.ok(lines.includes('Chat luong: 3T 12 tín hiệu · hơn VN-Index 58% · vượt TB +2,1% (mẫu nhỏ)'));
-  assert.ok(lines.includes('Khac: chưa có tín hiệu đủ hạn'));
-  assert.ok(lines.includes('Moi: chưa có tín hiệu đủ hạn'));
-  assert.equal(lines.at(-1), 'Mẫu < 30 lệnh: chưa kết luận được. Quá khứ không bảo đảm tương lai.');
-  assert.ok(!lines.join('\n').includes('PF'));
-});
-
-test('statsLines: gioi han 4096 ky tu, khong cat giua dong, giu dong cuoi', () => {
-  const live = {};
-  for (let i = 0; i < 400; i++) live[`Bo loc so ${i}`] = { kind: 'trade', n: 0, open: 0 };
-  const lines = statsLines({ session: '2026-12-13', backtest: null, live });
-  const text = lines.join('\n');
-  assert.ok(text.length <= 4096);
-  assert.ok(lines.at(-1).startsWith('Mẫu < 30'));
-  assert.ok(lines.every((l) => l.startsWith('Bo loc so') || !l.includes('Bo loc so') ));
-});
-
-test('statsHasContent', () => {
-  assert.equal(statsHasContent({ live: { A: { kind: 'trade', n: 0 } }, backtest: null }), false);
-  assert.equal(statsHasContent({ live: { A: { kind: 'trade', n: 1 } }, backtest: null }), true);
-  assert.equal(statsHasContent({ live: {}, backtest: { presets: { x: { main: { n: 2 } } } } }), true);
-});
-
 test('measure: cham diem + thong ke; backtest hong -> backtest null, live van co', () => {
   const vn = series(60);
   const hist = { stocks: [{ t: 'AAA', ex: 'HOSE', d: series(36, UP), rs: [] }], market: { vnindex: vn } };
@@ -225,10 +188,7 @@ test('buildStats: bench price + ghi chu; tin chi co ghi chu khi co dong invest',
   const inv = buildStats({ signals: emptySignals(), presets: [{ name: 'Chat luong', kind: 'invest' }], session: '2026-12-13' });
   assert.equal(inv.bench, 'price');
   assert.equal(inv.benchNote, 'VN-Index chưa cộng cổ tức nên mức vượt có thể cao hơn thực tế khoảng 1–2%/năm');
-  assert.ok(statsLines(inv).includes(BENCH_NOTE));
-  assert.equal(statsLines(inv).filter((l) => l === BENCH_NOTE).length, 1);
   const tr = buildStats({ signals: emptySignals(), presets: [{ name: 'Breakout T+', kind: 'trade' }], session: '2026-12-13' });
-  assert.ok(!statsLines(tr).includes(BENCH_NOTE));
   assert.equal(tr.benchNote, BENCH_NOTE);
 });
 
@@ -246,7 +206,6 @@ test('buildStats: bo bi go khoi cau hinh van con trong thong ke khi con ban ghi'
   const f = { v: 1, list: [{ s: dayStr(1), p: 'Cu', t: 'AAA', c: 1, r: 2, x: dayStr(9), k: 'time' }], overlap: {}, kinds: { Cu: 'trade' } };
   const s = buildStats({ signals: f, presets: [{ name: 'Moi', kind: 'trade' }] });
   assert.equal(s.live.Cu.n, 1);
-  assert.ok(statsLines(s).some((l) => l.startsWith('Cu: 1 lệnh')));
 });
 
 test('buildStats: doi loai bo -> ban ghi trade cu khong bi dem la invest', () => {
@@ -270,9 +229,9 @@ test('scoreSignals: qua 300 phien van chua cham -> noData (invest, thieu VN-Inde
   const tr = scoreSignals(sig(20), histOf(30), series(400), dayStr(399), {});
   assert.equal(tr.file.list[0].k, 'noData');
   const st = buildStats({ signals: inv.file, presets: [{ name: 'Chat luong', kind: 'invest' }], session: dayStr(399) });
-  assert.ok(statsLines(st).some((l) => l.endsWith(' · thiếu dữ liệu 1')));
+  assert.equal(st.live['Chat luong'].noData, 1);
   const st2 = buildStats({ signals: tr.file, presets: [{ name: 'Breakout T+', kind: 'trade' }], session: dayStr(399) });
-  assert.ok(statsLines(st2).some((l) => l === 'Breakout T+: chưa có tín hiệu đủ hạn · thiếu dữ liệu 1'));
+  assert.equal(st2.live['Breakout T+'].noData, 1);
 });
 
 test('pendingTickers: chi ma co ban ghi chua cham xong', () => {

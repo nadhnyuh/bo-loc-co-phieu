@@ -20,7 +20,7 @@ import { runFund } from './fundscan.mjs';
 import { fetchHistAll, fetchHistPaged, mergeHist, HIST_MAX } from './hist.mjs';
 import { loadTelegramConfig, formatPresetMessage, shouldSend, sendTelegram, resolveChatId, alertText } from './telegram.mjs';
 import { keepalive, REMIND_TEXT } from './keepalive.mjs';
-import { measure as measureSignals, recordSignals, statsLines, statsHasContent, pendingTickers } from './signals.mjs';
+import { measure as measureSignals, recordSignals, pendingTickers } from './signals.mjs';
 import { ictToday, resolveSession } from '../src/data/session.js';
 import { packStocks, unpackStocks, packSeries, unpackSeries } from '../src/shared/pack.js';
 import { screen } from '../src/screener/evaluate.js';
@@ -457,19 +457,6 @@ export async function main({
           written = next;
         } catch { log('::warning::telegram_mark_failed'); }
       }
-    }
-    // 13. Tin thong ke chu nhat: mot lan moi phien, danh dau chi sau khi gui duoc.
-    if (stats && packagePushed && written && stats.session && statsHasContent(stats) && written.statsSentFor !== stats.session) {
-      try {
-        const ok = await send(statsLines(stats).join('\n'));
-        log(`stats: sent=${ok ? 1 : 0}`);
-        if (ok) {
-          telegramSent++;
-          const next = await writePackage({ dir: dataDir, key: pkg.key, salt: pkg.salt, manifest: { ...written, statsSentFor: stats.session }, files: {} });
-          await pushData({ repoDir, srcDir: dataDir, message: `Danh dau da gui thong ke ${stats.session}`, sleep });
-          written = next;
-        }
-      } catch { log('::warning::stats_send_failed'); }
     }
     if (plan.catchUp && daily && daily.universe > 0 && daily.loaded / daily.universe < COMPLETE_RATIO) {
       await alert('catchup_incomplete', { loaded: daily.loaded, universe: daily.universe });

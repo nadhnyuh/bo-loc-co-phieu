@@ -133,8 +133,6 @@ td.tk button{border:0;background:transparent;padding:0 4px;min-height:32px;font-
   table{min-width:600px}
   .panel{padding:var(--s3)}
   main{padding-left:var(--s2);padding-right:var(--s2)}
-  .tabs{padding:0 var(--s2)}
-  .tabs .btn{flex:1 1 0}
   .actions .btn{flex:1 1 auto}
   input[type=text],input[type=number]{width:5.5em}
   .tools .btn,.add .btn{flex:1 1 auto}
@@ -149,14 +147,7 @@ td.tk button{border:0;background:transparent;padding:0 4px;min-height:32px;font-
 .lock .row input{flex:1 1 220px;width:auto}
 .fund-note{color:var(--muted);font-size:13px;margin:0}
 footer{max-width:1100px;margin:0 auto;padding:0 12px 24px;color:var(--muted);font-size:13px}
-.tabs{display:flex;gap:var(--s2);max-width:1100px;margin:12px auto 0;padding:0 12px}
-.tabs .btn{flex:0 1 auto;min-width:96px}
-.tabs .btn[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
-:root[data-theme="dark"] .tabs .btn[aria-selected="true"]{color:#04201c}
 .tag{display:inline-block;margin:0 6px 4px 0;padding:2px 8px;border-radius:10px;background:#ffd166;color:#3b2f00;font-size:12px;font-weight:700}
-.stat-row{padding:8px 0;border-top:1px solid var(--line)}
-.stat-row:first-of-type{border-top:0}
-.stat-row h3{display:inline;font-size:16px;margin:0 8px 0 0}
 .foot-list{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
 .auto-notes{color:var(--text,inherit);font-size:14px}
 .userpresets{display:flex;flex-direction:column;gap:6px;margin-top:8px}
@@ -168,7 +159,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);padding:8px}
 .tgl label{display:flex;align-items:center;gap:8px;min-height:44px}
 .hint{color:var(--muted);font-size:13px;margin:4px 0}
-.hint,.msg,.warnbar,.fund-note,.field-err,.userpreset,.tgl label,.stat-row{overflow-wrap:anywhere;min-width:0}
+.hint,.msg,.warnbar,.fund-note,.field-err,.userpreset,.tgl label{overflow-wrap:anywhere;min-width:0}
 .tgl label span{min-width:0;overflow-wrap:anywhere}
 </style>
 </head>
@@ -183,11 +174,7 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
   <p id="freshness"></p>
   <p id="market" hidden></p>
 </div></header>
-<nav class="tabs" role="tablist" aria-label="Chuyển tab" id="tabs">
-  <button class="btn" type="button" role="tab" id="tab-btn-filter" aria-selected="true" aria-controls="tab-filter">Bộ lọc</button>
-  <button class="btn" type="button" role="tab" id="tab-btn-stats" aria-selected="false" aria-controls="tab-stats">Hiệu quả</button>
-</nav>
-<main id="tab-filter" role="tabpanel" aria-labelledby="tab-btn-filter">
+<main id="tab-filter">
   <section class="panel lock" id="lock" aria-label="Mật khẩu dữ liệu" hidden>
     <h2 class="sec-title">Mật khẩu dữ liệu</h2>
     <p id="lock-text">Nhập mật khẩu dữ liệu một lần; máy này sẽ nhớ khoá giải mã (không lưu mật khẩu).</p>
@@ -255,10 +242,6 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
     <div class="scroll"><table id="tbl"><thead></thead><tbody></tbody></table></div>
     <p class="foot">RS = chỉ số sức mạnh giá (0–98) lấy từ dữ liệu thị trường công khai</p>
   </section>
-</main>
-<main id="tab-stats" role="tabpanel" aria-labelledby="tab-btn-stats" hidden>
-  <p class="msg" id="stats-msg" hidden></p>
-  <div id="stats-body"></div>
 </main>
 <aside id="detail" role="dialog" aria-modal="true" aria-label="Chi tiết mã" tabindex="-1" hidden></aside>
 <footer>

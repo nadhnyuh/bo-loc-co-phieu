@@ -6,7 +6,6 @@ import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { listPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
 import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
-import { renderStats } from './stats-view.js';
 import { createLoader, resolveDataBase } from './loader.js';
 import { filterLine, tickerNotes } from '../screener/comment.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
@@ -33,8 +32,7 @@ let loading = false;
 let sort = { key: 'rs', dir: 'desc' };
 let selected = null;
 let lastRows = [];
-let statsLoaded = false;
-let statsData = null; // stats.bin kept in memory, shared by the "Hiệu quả" tab and the filter line
+let statsData = null; // stats.bin kept in memory, for the filter line
 let statsPending = null; // the one request in flight
 let statsStamp = null; // manifest.statsAt the kept stats belong to
 let statsGaveUp = false; // the filter line asked once and failed: do not ask on every redraw
@@ -152,9 +150,8 @@ async function unlock(ev) {
 
 async function forget() {
   await loader.forget();
-  dataset = null; manifest = null; haveWM = false; wmUnavailable = false; selected = null; statsLoaded = false;
+  dataset = null; manifest = null; haveWM = false; wmUnavailable = false; selected = null;
   statsData = null; statsGaveUp = false;
-  $('stats-body').replaceChildren();
   $('btn-forget').hidden = true;
   showMsg(null);
   showLock('Đã quên mật khẩu trên máy này. Nhập lại để dùng tiếp.');
@@ -390,13 +387,10 @@ function buildStaticUi() {
   mv.addEventListener('change', () => { state.base.minValueBn = parseCapBn(mv.value); clearTimeout(minValueTimer); afterEdit(); });
   $('btn-reload').addEventListener('click', async () => {
     if (!(await loader.hasKey())) { showLock(); return; }
-    statsLoaded = false;
     wmUnavailable = false;
     doLoad();
   });
   $('btn-forget').addEventListener('click', forget);
-  $('tab-btn-filter').addEventListener('click', () => openTab('filter'));
-  $('tab-btn-stats').addEventListener('click', () => openTab('stats'));
   $('tg-link').href = GITHUB_EDIT_URL;
   buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);
@@ -566,28 +560,6 @@ function buildPresetTools() {
   });
   syncUi = mountSync({ panel: $('sync-panel'), statusEl: $('sync-status'), button: $('btn-sync'), syncer });
   renderUserPresets();
-}
-
-// ---------- tabs ----------
-async function openTab(name) {
-  const stats = name === 'stats';
-  $('tab-filter').hidden = stats;
-  $('tab-stats').hidden = !stats;
-  $('tab-btn-filter').setAttribute('aria-selected', String(!stats));
-  $('tab-btn-stats').setAttribute('aria-selected', String(stats));
-  if (stats && !statsLoaded) {
-    $('stats-msg').hidden = false;
-    $('stats-msg').textContent = 'Đang tải thống kê…';
-    try {
-      if (!(await loader.hasKey())) { $('stats-msg').textContent = 'Nhập mật khẩu ở tab Bộ lọc trước.'; return; }
-      const data = await fetchStats();
-      $('stats-body').replaceChildren(renderStats(data));
-      statsLoaded = data !== null; // a missing file is not latched: the next visit asks again
-      $('stats-msg').hidden = true;
-    } catch (e) {
-      $('stats-msg').textContent = e?.code === 'updating' ? 'Dữ liệu đang cập nhật — thử lại sau ít phút' : 'Không tải được thống kê — thử lại sau.';
-    }
-  }
 }
 
 // ---------- startup ----------

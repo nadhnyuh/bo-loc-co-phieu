@@ -725,7 +725,7 @@ const byDay = (a, end) => ({ ticker: a.ticker, data: bars(40, end()).map((b) => 
   return { ...b, open: px, high: px * 1.01, low: px * 0.99, close: px };
 }) });
 
-test('T15: chu nhat do hieu qua: cham tin hieu, ghi signals+stats, statsAt, gui dung mot tin', async () => {
+test('T15: chu nhat do hieu qua: cham tin hieu, ghi signals+stats, statsAt, khong con tin thong ke tuan', async () => {
   let t;
   t = await setup({ fixtures: { getLongTermCandleChart: (a) => byDay(a, () => t.state.end) } });
   try {
@@ -738,22 +738,18 @@ test('T15: chu nhat do hieu qua: cham tin hieu, ghi signals+stats, statsAt, gui 
     assert.equal(r.code, 0);
     const m = t.manifest();
     assert.equal(m.statsAt, NOW);
-    assert.equal(m.statsSentFor, SESSION);
+    assert.equal(m.statsSentFor, undefined);
     assert.ok(m.files.stats.bytes > 0 && m.files.signals.bytes > 0);
     const p = await pkgOf(t);
     const scored = p.files.signals.list.filter((x) => x.s === '2026-12-01');
     assert.ok(scored.every((x) => x.r !== undefined || ['ceiling', 'gap'].includes(x.k)), 'tin hieu 12/01 da du 15 phien phai duoc cham');
     assert.equal(p.files.stats.v, 1);
     assert.ok(p.files.stats.live.Rong);
-    const stat = r.text.filter((x) => x.startsWith('📊 Hiệu quả bộ lọc'));
-    assert.equal(stat.length, 1);
-    assert.ok(stat[0].includes('Theo dõi thực tế:'));
-    assert.ok(stat[0].includes('(tuần đến 16/12/2026)'));
+    assert.equal(r.text.filter((x) => x.startsWith('📊 Hiệu quả bộ lọc')).length, 0);
     assert.ok(r.lines.some((l) => /^measure: scored=\d+ open=\d+ noData=\d+ signals=\d+$/.test(l)));
     for (const tk of TICKERS) assert.ok(!r.lines.some((l) => !l.startsWith('::add-mask::') && l.includes(tk)));
-    // Chay lai cung phien: khong gui thong ke lan hai
     await t.run({ env: SUN });
-    assert.equal(t.tg.filter((x) => x.text.startsWith('📊 Hiệu quả bộ lọc')).length, 1);
+    assert.equal(t.tg.filter((x) => x.text.startsWith('📊 Hiệu quả bộ lọc')).length, 0);
   } finally { await t.close(); }
 });
 

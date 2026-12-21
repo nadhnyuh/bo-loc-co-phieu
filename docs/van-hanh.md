@@ -37,7 +37,7 @@ Không nhận được tin nào (kể cả khi lượt chạy đỏ): kiểm tra
 
 Ngoài ra có hai loại tin không phải cảnh báo lỗi:
 - Tin kết quả bộ lọc sau mỗi phiên (tối đa 15 mã mỗi bộ).
-- Tin thống kê hiệu quả vào chủ nhật (mục 4) và tin nhắc quy tắc 60 ngày (mục 5).
+- Tin nhắc quy tắc 60 ngày (mục 5).
 
 Ghi chú: mã nguồn còn khoá `keepalive` ("Bộ quét vẫn đang chạy") nhưng `run.mjs` hiện không gọi tới nó.
 
@@ -49,9 +49,9 @@ Trang hiện "Dữ liệu chưa được cập nhật — có thể GitHub đã 
 
 Giới hạn đã biết: trang không có lịch nghỉ lễ. Ngày lễ rơi vào thứ 2 đến thứ 6, sau 20:30 trang vẫn có thể báo cũ dù không có phiên. Khi đó không phải lỗi.
 
-## 4. Tin thống kê chủ nhật
+## 4. Đo hiệu quả chủ nhật
 
-Tin chỉ được gửi khi bước đo hiệu quả chạy xong và có gì đó để báo: ít nhất một bộ lọc có tín hiệu đã được chấm kết quả, hoặc backtest (chạy thử trên lịch sử) có ít nhất một lệnh. Mỗi phiên chỉ gửi một lần. Lượt chạy tay `all` cũng đo và có thể gửi tin này: nếu đã gửi cho phiên thứ 6 thì chủ nhật ngay sau đó không gửi lại. Tin chạy lần đầu có thể chưa có vì chưa có gì để báo. Tin có dòng cảnh báo: mẫu dưới 30 lệnh thì chưa kết luận được.
+Chủ nhật máy quét đo hiệu quả (backtest 3 năm và theo dõi tín hiệu thực tế) rồi ghi `stats.bin`. Không còn tab "Hiệu quả" và không còn tin Telegram thống kê tuần; số này chỉ dùng cho dòng cảnh báo bộ lọc (mục 12).
 
 ## 5. Quy tắc 60 ngày của GitHub
 
@@ -115,7 +115,7 @@ Lỗi thường gặp:
 Ngắt: bấm **Ngắt đồng bộ** trên máy đó (xoá token và id gist khỏi máy, bộ lọc vẫn giữ). Muốn thu hồi hẳn: GitHub → Settings → Developer settings → xoá token; muốn xoá dữ liệu: xoá gist `bo-loc-presets.json` trong gist.github.com. Token nằm trong localStorage của trình duyệt (khoá `bo-loc:sync:v1`), không vào tệp xuất, không vào URL, chỉ gửi tới api.github.com. Ai dùng được máy đó mở được token: nên dùng token chỉ quyền Gist và đặt hạn.
 
 ## 12. Đọc dòng bộ lọc và nhận xét tự động
-- **Dòng trên bảng kết quả**: chỉ hiện khi đang mở một bộ lọc mẫu chưa sửa (Breakout T+ có số backtest 3 năm; bộ khác dùng số "Theo dõi thật" nếu đã có). Dưới 30 lệnh chỉ ghi "chưa đủ mẫu", không ghi tỷ lệ thắng. Kỳ vọng ≤ 0 thì dòng đầu là "Cảnh báo". Sửa bộ lọc mẫu thì số không còn áp dụng; bộ lọc tự lưu không có dòng này. Số lấy từ cùng tệp thống kê của tab "Hiệu quả", chưa có thì không hiện dòng.
+- **Dòng trên bảng kết quả**: chỉ hiện khi đang mở một bộ lọc mẫu chưa sửa (Breakout T+ có số backtest 3 năm; bộ khác dùng số "Theo dõi thật" nếu đã có). Dưới 30 lệnh chỉ ghi "chưa đủ mẫu", không ghi tỷ lệ thắng. Kỳ vọng ≤ 0 thì dòng đầu là "Cảnh báo". Sửa bộ lọc mẫu thì số không còn áp dụng; bộ lọc tự lưu không có dòng này. Số lấy từ tệp thống kê `stats.bin` (đo ở lượt chạy chủ nhật), chưa có thì không hiện dòng.
 - **Mục "Nhận xét" trong bảng chi tiết mã** (bấm vào mã): tối đa 3 dòng về điều bộ lọc không kiểm tra — đóng cửa giá trần, giá kéo căng so với MA20 / RSI quá mua, cắt lỗ tham khảo (chỉ bộ lọc giao dịch), thanh khoản thấp. Đó là quy tắc cố định, không phải khuyến nghị mua bán, không dùng tin tức hay AI.
 - **Telegram**: dòng bộ lọc ngay sau tiêu đề; 3 mã đầu mỗi mã thêm tối đa 2 dòng nhận xét thụt lề. Tin quá 4.000 ký tự thì bỏ bớt nhận xét trước, không bỏ mã. Số trong tin lấy từ lượt đo chủ nhật gần nhất.
 - Muốn chỉnh ngưỡng: các hằng số ở đầu `src/screener/comment.js`.

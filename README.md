@@ -24,7 +24,7 @@ GitHub tự chạy theo lịch sau (giờ Việt Nam):
 | 15:47 | Thứ 2 đến thứ 6 | Quét giá ngày, tuần, tháng; gửi Telegram |
 | 19:07 | Thứ 2 đến thứ 6 | Chạy bù. Nếu 15:47 đã đủ dữ liệu và đã gửi Telegram thì chỉ gia hạn mã đăng nhập |
 | 09:23 | Thứ 7 | Quét chỉ số cơ bản (P/E, ROE...) |
-| 09:23 | Chủ nhật | Quét cơ bản bù nếu chưa đủ, rồi đo hiệu quả các bộ lọc và gửi tin thống kê |
+| 09:23 | Chủ nhật | Quét cơ bản bù nếu chưa đủ, rồi đo hiệu quả các bộ lọc (ghi thống kê, không gửi tin) |
 
 - Ngày nghỉ lễ không có phiên thì lượt chạy chỉ gia hạn mã đăng nhập, không quét.
 - GitHub đôi khi chạy trễ vài phút. Đó là bình thường.
@@ -114,7 +114,7 @@ Tick từng ô khi xong.
 
 **Một cuối tuần**
 - [ ] Thứ 7: lượt quét cơ bản chạy xong.
-- [ ] Chủ nhật: lượt chạy xong và có tin thống kê hiệu quả. Tin chỉ gửi một lần cho mỗi phiên: nếu lượt `all` đầu tiên đã gửi tin thống kê cho cùng phiên thứ 6 thì chủ nhật đó không gửi lại. Khi đó tick ô này vào chủ nhật của tuần sau. Xem `docs/van-hanh.md`.
+- [ ] Chủ nhật: lượt chạy xong (đo hiệu quả, ghi `stats.bin`). Không còn tin Telegram thống kê tuần.
 
 **Đối chiếu**
 - [ ] Cùng một phiên, số mã khớp trên trang bằng số mã trong tin Telegram (tin Telegram liệt kê tối đa 15 mã).
