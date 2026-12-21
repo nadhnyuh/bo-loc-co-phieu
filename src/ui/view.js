@@ -166,6 +166,7 @@ const LOWEST_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n q
 const LOWEST_YEARS_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n năm; tính n năm tài chính đã chốt (không tính năm hiện tại), năm không chia = 0';
 const YEARS_NOTE = 'Mỗi năm = 4 quý liền nhau tính lùi từ quý mới nhất; để ≥ 0 là không lỗ năm nào. Cột kết quả hiện năm thấp nhất';
 const CORE_NOTE = 'LN cốt lõi = LN gộp − chi phí bán hàng, quản lý − lãi vay (trước thuế, không tính thu nhập tài chính, công ty liên kết, thu nhập khác)';
+const PEG_NOTE = 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (%/năm). Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ), nên hai số có thể lệch nhau';
 const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
 const FOREIGN_NET_NOTE = `Ước tính = KL ròng khối ngoại × giá đóng cửa từng phiên. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
 const FOREIGN_PCT_NOTE = `Ước tính = KN ròng (KL ròng × giá đóng cửa) chia tổng GTGD cùng n phiên. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
@@ -174,6 +175,7 @@ export function rowNote(c) {
   if (c.type === 'foreignNet') return FOREIGN_NET_NOTE;
   if (c.type === 'foreignPct') return FOREIGN_PCT_NOTE;
   if (c.type !== 'fund') return null;
+  if (c.metric === 'peg') return PEG_NOTE;
   const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
   const kind = FUND_N[c.metric]?.kind;
   const note = kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : kind === 'a' ? YEARS_NOTE
@@ -664,6 +666,7 @@ export function renderDetail(el, d, onClose) {
       h('p', { class: 'foot' }, FOOTNOTE)] : []),
     ...(d.fund ? [h('h3', { class: 'fund-h' }, `Chỉ số cơ bản${d.fund.f?.at != null ? ` · cập nhật ${ictDate(d.fund.f.at)}` : ''}`),
       h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v))),
+      h('p', { class: 'foot' }, 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm; TT EPS % = EPS quý mới nhất so cùng kỳ.'),
       ...ownBlock(d.fund.f, kv), ...divBlock(d.fund.f, d.fund.year)] : [])));
   el.hidden = false;
 }

@@ -6,7 +6,7 @@ import { toSeries } from '../../src/data/parse.js';
 import { computeFund } from '../../src/shared/fund.js';
 import { PRESETS, FUND_METRICS, FUND_GROUPS, FUND_N, fundDefaults, validateCondition, newCondition } from '../../src/screener/model.js';
 import { evalCondition, screen } from '../../src/screener/evaluate.js';
-import { FUND_INFO, editorFields, describeCondition, fundRows, addTypeGroups } from '../../src/ui/view.js';
+import { FUND_INFO, editorFields, describeCondition, fundRows, addTypeGroups, rowNote } from '../../src/ui/view.js';
 import { parseState, serializeState } from '../../src/ui/persist.js';
 
 const FPT = toSeries(JSON.parse(readFileSync(new URL('../fixtures/candles-FPT-D.json', import.meta.url), 'utf8')));
@@ -98,4 +98,12 @@ test('view: nhan PEG, don vi lan, mo ta, danh sach them, trang chi tiet', () => 
   assert.equal(val({ peg: null }), '—');
   assert.equal(val({}), '—');
   assert.ok(addTypeGroups().find((g) => g.label === 'Cơ bản · Định giá').items.some(([v]) => v === 'fund:peg'));
+});
+
+test('view: rowNote giai thich PEG khac TT EPS %, cac chi so khac khong doi', () => {
+  const PEG_NOTE = 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (%/năm). Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ), nên hai số có thể lệch nhau';
+  const note = rowNote({ type: 'fund', metric: 'peg', op: '<=', value: 1 });
+  assert.equal(note, PEG_NOTE);
+  assert.ok(note.includes('tăng trưởng kép EPS 3 năm'));
+  assert.equal(rowNote({ type: 'fund', metric: 'pe', op: '<=', value: 15 }), null);
 });
