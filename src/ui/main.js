@@ -11,7 +11,7 @@ import { tickerNotes } from '../screener/comment.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './persist.js';
 import {
-  h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, setRowError, renderTable, renderDetail, renderMarket,
+  h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket,
   condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
 } from './view.js';
 
@@ -325,7 +325,8 @@ const handlers = {
   change(c, structural) {
     if (structural) {
       const old = document.querySelector(`.cond[data-id="${CSS.escape(c.id)}"]`);
-      old?.replaceWith(condRow(c, handlers));
+      if (old && old.parentElement.dataset.group !== condGroupLabel(c)) { renderConds(); document.querySelector(`.cond[data-id="${CSS.escape(c.id)}"] select[data-key="metric"]`)?.focus(); } // a new metric can move the card to another group
+      else old?.replaceWith(condRow(c, handlers));
       render(); // re-applies inline errors to the new row
     }
     afterTyping();
@@ -333,7 +334,11 @@ const handlers = {
   toggle() { afterEdit(); },
   remove(c) { state.conditions = state.conditions.filter((x) => x !== c); renderConds(); afterEdit(); },
 };
-function renderConds() { $('conds').replaceChildren(...state.conditions.map((c) => condRow(c, handlers))); }
+// Cards are shown under a heading per group; the saved list (state.conditions) keeps its own order.
+function renderConds() {
+  $('conds').replaceChildren(...groupConds(state.conditions).map((g) => h('div', { class: 'cond-group', 'data-group': g.label, role: 'group', 'aria-label': g.label },
+    h('h3', { class: 'cond-group-h' }, g.label), ...g.conds.map((c) => condRow(c, handlers)))));
+}
 
 function buildStaticUi() {
   for (const p of PRESETS) {
