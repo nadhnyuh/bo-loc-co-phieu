@@ -141,8 +141,14 @@ test('credentials embedded in the remote URL never appear in error message or in
     execFileSync('git', ['remote', 'set-url', 'origin', 'https://user:FAKE_SECRET@127.0.0.1:1/x.git'], { cwd: g.repoDir });
     const src = g.tmp('src');
     put(src, 'state/tcbs-token.enc', 'x');
-    for (const p of [readDataBranch({ repoDir: g.repoDir, dest: g.tmp('dest') }), pushData({ repoDir: g.repoDir, srcDir: src, message: 'm', retries: 0, sleep: noSleep() })]) {
-      await assert.rejects(p, (e) => {
+    // Start each call only when its turn comes: creating both promises up front let the second reject
+    // before a handler was attached (unhandledRejection under load) and ran two git processes on one repo.
+    const calls = [
+      () => readDataBranch({ repoDir: g.repoDir, dest: g.tmp('dest') }),
+      () => pushData({ repoDir: g.repoDir, srcDir: src, message: 'm', retries: 0, sleep: noSleep() }),
+    ];
+    for (const call of calls) {
+      await assert.rejects(call(), (e) => {
         assert.doesNotMatch(e.message, /FAKE_SECRET/);
         assert.doesNotMatch(inspect(e), /FAKE_SECRET|user:/);
         assert.ok(!Object.keys(e).some((k) => /stderr|stdout|cmd/i.test(k)));
