@@ -113,3 +113,9 @@ Lỗi thường gặp:
 - "Chưa đồng bộ được, sẽ thử lại": mạng hoặc GitHub lỗi; bộ lọc trên máy không mất, trang tự thử lại sau ~1 phút.
 
 Ngắt: bấm **Ngắt đồng bộ** trên máy đó (xoá token và id gist khỏi máy, bộ lọc vẫn giữ). Muốn thu hồi hẳn: GitHub → Settings → Developer settings → xoá token; muốn xoá dữ liệu: xoá gist `bo-loc-presets.json` trong gist.github.com. Token nằm trong localStorage của trình duyệt (khoá `bo-loc:sync:v1`), không vào tệp xuất, không vào URL, chỉ gửi tới api.github.com. Ai dùng được máy đó mở được token: nên dùng token chỉ quyền Gist và đặt hạn.
+
+## 12. Đọc dòng bộ lọc và nhận xét tự động
+- **Dòng trên bảng kết quả**: chỉ hiện khi đang mở một bộ lọc mẫu chưa sửa (Breakout T+ có số backtest 3 năm; bộ khác dùng số "Theo dõi thật" nếu đã có). Dưới 30 lệnh chỉ ghi "chưa đủ mẫu", không ghi tỷ lệ thắng. Kỳ vọng ≤ 0 thì dòng đầu là "Cảnh báo". Sửa bộ lọc mẫu thì số không còn áp dụng; bộ lọc tự lưu không có dòng này. Số lấy từ cùng tệp thống kê của tab "Hiệu quả", chưa có thì không hiện dòng.
+- **Mục "Nhận xét" trong bảng chi tiết mã** (bấm vào mã): tối đa 3 dòng về điều bộ lọc không kiểm tra — đóng cửa giá trần, giá kéo căng so với MA20 / RSI quá mua, cắt lỗ tham khảo (chỉ bộ lọc giao dịch), thanh khoản thấp. Đó là quy tắc cố định, không phải khuyến nghị mua bán, không dùng tin tức hay AI.
+- **Telegram**: dòng bộ lọc ngay sau tiêu đề; 3 mã đầu mỗi mã thêm tối đa 2 dòng nhận xét thụt lề. Tin quá 4.000 ký tự thì bỏ bớt nhận xét trước, không bỏ mã. Số trong tin lấy từ lượt đo chủ nhật gần nhất.
+- Muốn chỉnh ngưỡng: các hằng số ở đầu `src/screener/comment.js`.
