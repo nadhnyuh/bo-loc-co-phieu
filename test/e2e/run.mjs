@@ -486,6 +486,43 @@ try {
       await done();
     }],
 
+    ['co tuc theo nam: them stockDivYears (n=3 -> AAA, n=1 -> AAA+BBB), bang Co tuc theo nam trong chi tiet', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await preset(page, 'Breakout T+').click();
+      const p = presetOf('breakoutT');
+      const node = (n) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'stockDivYears', min: 5, max: null, n }], p.base);
+      await page.locator('#add-type').selectOption('fund:stockDivYears');
+      await page.locator('#btn-add').click();
+      const row = page.locator('.cond').last();
+      assert.equal(await row.locator('input[data-key="n"]').inputValue(), '3');
+      assert.equal(await row.locator('input[data-key="min"]').inputValue(), '5');
+      assert.match(await row.locator('.note').textContent(), /không tính năm hiện tại/);
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 1);
+      assert.deepEqual(await tickers(page), ['AAA']);
+      assert.deepEqual(sortedTickers(node(3)), ['AAA']);
+      const idx = await page.$$eval('#tbl thead th', (ths) => ths.findIndex((t) => t.textContent.includes('Cổ tức cổ phiếu mỗi năm, thấp nhất 3 năm')));
+      assert.ok(idx > 0);
+      assert.equal(await page.locator('tr[data-t="AAA"] td').nth(idx).textContent(), fmtNum(node(3).rows[0].cv.g1, 1));
+      await row.locator('input[data-key="n"]').fill('1');
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 2);
+      assert.deepEqual(await tickers(page), ['AAA', 'BBB']);
+      assert.deepEqual(sortedTickers(node(1)), ['AAA', 'BBB']);
+      // The detail panel: a small table with the 5 newest years, the session year marked.
+      await page.locator('tr[data-t="AAA"] td.tk button').click();
+      const detail = page.locator('#detail');
+      await detail.waitFor({ state: 'visible' });
+      const Y = new Date(fx.dataset.session.date).getUTCFullYear();
+      assert.match(await detail.textContent(), /Cổ tức theo năm/);
+      assert.equal(await detail.locator('table.divy tbody tr').count(), 5);
+      assert.equal(await detail.locator('table.divy tbody tr').first().locator('td').first().textContent(), `${Y} (đang chia)`);
+      const second = await detail.locator('table.divy tbody tr').nth(1).locator('td').allTextContents();
+      assert.deepEqual(second, [String(Y - 1), '12', '10']);
+      assert.match(await detail.textContent(), /Theo năm tài chính được chia, % mệnh giá 10\.000đ/);
+      assert.ok(!/CT cổ phiếu 3 năm/.test(await detail.textContent()));
+      await done();
+    }],
+
     ['EMA chosen in the editor: description and column say EMA5, rows render', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);

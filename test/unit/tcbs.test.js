@@ -73,7 +73,7 @@ test('finRatio / cashFlow / dividends call the right tools with the right args',
       ['getFinancialRatioForBank', { ticker: 'VCB', yearly: 0, fromYear: y6 }],
       ['getFinancialRatioForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y6 }],
       ['getCashFlowForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y }],
-      ['getDividendPaymentHistories', { ticker: 'FPT', size: 20 }],
+      ['getDividendPaymentHistories', { ticker: 'FPT', size: 40 }],
       ['getIncomeStatementForBank', { ticker: 'VCB', yearly: 0, fromYear: y6 }],
       ['getIncomeStatementForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y6 }],
     ]);

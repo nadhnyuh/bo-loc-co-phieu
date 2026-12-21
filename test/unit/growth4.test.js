@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { toSeries } from '../../src/data/parse.js';
 import {
-  PRESETS, FUND_METRICS, FUND_GROUPS, FUND_N, fundDefaults, validateCondition, withDefaults, newCondition, unitsNeeded, validPreset,
+  PRESETS, FUND_METRICS, FUND_GROUPS, FUND_HIDDEN, FUND_N, fundDefaults, validateCondition, withDefaults, newCondition, unitsNeeded, validPreset,
 } from '../../src/screener/model.js';
 import { evalCondition, screen } from '../../src/screener/evaluate.js';
 import { parseState, serializeState, canonical, isDirty } from '../../src/ui/persist.js';
@@ -31,7 +31,7 @@ test('model: 9 metric moi nam sau 24 metric cu, nhom Tang truong giu growth5y/ep
   const g = FUND_GROUPS.find((x) => x.label === 'Tăng trưởng');
   assert.deepEqual(g.metrics.slice(0, 2), ['growth5y', 'epsGrowth']);
   for (const m of NEW_METRICS) assert.ok(g.metrics.includes(m), m);
-  assert.deepEqual(FUND_GROUPS.flatMap((x) => x.metrics).sort(), [...FUND_METRICS].sort());
+  assert.deepEqual(FUND_GROUPS.flatMap((x) => x.metrics).concat(FUND_HIDDEN).sort(), [...FUND_METRICS].sort());
 });
 
 test('model: mac dinh theo brief, chi metric moi co n', () => {

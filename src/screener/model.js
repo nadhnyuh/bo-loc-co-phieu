@@ -49,8 +49,11 @@ export const FUND_N = {
   epsCagr: { kind: 'y', field: 'eps', noun: 'năm', min: 1, max: 5, def: 3 },
   profitCagr: { kind: 'y', field: 'profit', noun: 'năm', min: 1, max: 5, def: 3 },
   revenueCagr: { kind: 'y', field: 'revenue', noun: 'năm', min: 1, max: 5, def: 3 },
+  // Dividends by financial year: the n years before the session year (Y-1 .. Y-n), each in range; a year without a row counts as 0.
+  cashDivYears: { kind: 'd', field: 'cash', noun: 'năm', min: 1, max: 5, def: 3 },
+  stockDivYears: { kind: 'd', field: 'stock', noun: 'năm', min: 1, max: 5, def: 3 },
 };
-const NEW_GROWTH = Object.keys(FUND_N);
+const NEW_GROWTH = Object.keys(FUND_N).filter((m) => FUND_N[m].kind !== 'd');
 // n as the evaluator reads it: missing -> default, a number -> rounded and clamped; anything else (NaN, null, text) stays, so it shows as invalid.
 export function clampN(metric, n) {
   const sp = FUND_N[metric];
@@ -66,16 +69,19 @@ export const FUND_GROUPS = [
   { label: 'Tăng trưởng', metrics: ['growth5y', 'epsGrowth', ...NEW_GROWTH] },
   { label: 'Sức khoẻ tài chính', metrics: ['de', 'debtEq', 'ebitInt'] },
   { label: 'Dòng tiền', metrics: ['cfo', 'fcf', 'cfoProfit'] },
-  { label: 'Cổ tức', metrics: ['divYield', 'stockDiv3y'] },
+  { label: 'Cổ tức', metrics: ['divYield', 'cashDivYears', 'stockDivYears'] },
   { label: 'Sở hữu', metrics: ['stateOwn'] },
   { label: 'Ngân hàng', metrics: ['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth'] },
 ];
+
+// Metrics that still evaluate (saved filters use them) but are no longer offered when adding a condition.
+export const FUND_HIDDEN = ['stockDiv3y'];
 
 export const FUND_METRICS = [
   'pe', 'pb', 'roe', 'growth5y', 'de', 'ebitInt', 'divYield', 'capBn',
   'evEbitda', 'roa', 'epsGrowth', 'debtEq', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit',
   'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'stockDiv3y',
-  ...NEW_GROWTH, 'stateOwn',
+  ...NEW_GROWTH, 'stateOwn', 'cashDivYears', 'stockDivYears',
 ];
 
 // Starting ends per fund metric (old eight kept in step with the quality preset: ROE/growth min 15, P/E max 20).
@@ -89,7 +95,7 @@ const FUND_DEFAULT_ENDS = {
   cir: { min: null, max: 45 }, ldr: { min: null, max: 90 }, loanGrowth: { min: 8, max: 30 },
   epsQ: { min: 10, max: null }, profitQ: { min: 10, max: null }, revenueQ: { min: 10, max: null },
   roeQ: { min: 15, max: null }, gmQ: { min: 20, max: null }, nmQ: { min: 8, max: null },
-  stateOwn: { min: null, max: 50 },
+  stateOwn: { min: null, max: 50 }, cashDivYears: { min: 10, max: null }, stockDivYears: { min: 5, max: null },
   epsCagr: { min: 15, max: null }, profitCagr: { min: 15, max: null }, revenueCagr: { min: 10, max: null },
 };
 // The new growth metrics also start with their n; the old metrics never carry one.

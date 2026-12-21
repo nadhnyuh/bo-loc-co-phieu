@@ -110,6 +110,15 @@ const HOLDERS = {
   BBB: [{ no: 1, ticker: 'NAWA', name: 'Nawa Holdings', ownPercent: 0.2 }, { no: 2, ticker: 'BBB', name: 'Nguyễn Văn B', ownPercent: 0.1 }],
 };
 
+// Dividends by financial year (fake), relative to the session year Y: AAA paid 12% cash and 10% stock for Y-1..Y-3;
+// BBB paid 10% stock only for Y-1 (so it passes "stock dividend, last 1 year >= 5%" but not the 3-year version).
+const dividendsFor = (t, Y) => {
+  const row = (cashYear, issueMethod, pct) => ({ cashYear, issueMethod, cashDividendPercentage: pct, exerciseDate: `01/06/${String(cashYear + 1).slice(2)}` });
+  if (t === 'AAA') return [1, 2, 3].flatMap((i) => [row(Y - i, 'cash', 0.12), row(Y - i, 'share', 0.1)]);
+  if (t === 'BBB') return [row(Y - 1, 'share', 0.1)];
+  return [];
+};
+
 export const EXPECTED_BREAKOUT = SPEC.filter((s) => s.expected).map((s) => s.t).sort();
 export const EXPECTED_QUALITY = SPEC.filter((s) => s.quality).map((s) => s.t).sort();
 
@@ -139,7 +148,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = 
     getIncomeStatementForNonBank: (a) => (by.get(a.ticker).fund ? { result: incFor(a.ticker, false) } : { result: [] }),
     getIncomeStatementForBank: (a) => ({ result: incFor(a.ticker, true) }),
     getCashFlowForNonBank: (a) => (by.get(a.ticker).fund ? cash : { result: [] }),
-    getDividendPaymentHistories: () => ({ listDividendPaymentHis: [] }),
+    getDividendPaymentHistories: (a) => ({ listDividendPaymentHis: dividendsFor(a.ticker, new Date(end).getUTCFullYear()) }),
     getLargeShareHolders: (a) => ({ listShareHolder: HOLDERS[a.ticker] ?? [] }),
     getTickerOverview: (a) => OVERVIEW[a.ticker] ?? {},
   } });

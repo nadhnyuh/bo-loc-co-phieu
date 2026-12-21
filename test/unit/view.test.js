@@ -111,7 +111,7 @@ test('fund editor: metric select, blank ends, bank note', () => {
   const c = { type: 'fund', metric: 'roe', min: 15, max: null };
   const [sel, min, max] = editorFields(c);
   assert.deepEqual(sel.groups.map((g) => g.label), FUND_GROUPS.map((g) => g.label));
-  assert.deepEqual(sel.groups.flatMap((g) => g.items.map(([v]) => v)).sort(), [...FUND_METRICS].sort()); // every metric exactly once
+  assert.deepEqual(sel.groups.flatMap((g) => g.items.map(([v]) => v)).sort(), FUND_METRICS.filter((m) => m !== 'stockDiv3y').sort()); // every metric once; the retired stockDiv3y only on rows that use it
   assert.deepEqual(sel.groups[0].items.map(([, t]) => t), ['P/E', 'P/B', 'EV/EBITDA', 'Vốn hoá']);
   assert.ok(FUND_METRICS.every((m) => FUND_INFO[m].label && FUND_INFO[m].unit));
   assert.equal(sel.key, 'metric');

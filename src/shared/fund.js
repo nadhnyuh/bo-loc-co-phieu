@@ -167,6 +167,30 @@ export function overviewFields(ov) {
   };
 }
 
+// Dividends by financial year (cashYear = the year the dividend is for, not the payment date), in % of the 10,000 VND par value:
+// { [year]: { cash, stock } }, the newest DIV_YEARS years that have any row. Several payments of one year add up.
+// Rows without a usable cashYear or rate are dropped. null when there is no dividend list at all.
+export const DIV_YEARS = 6;
+function divByYearOf(divRaw) {
+  if (!Array.isArray(divRaw)) return null;
+  const by = new Map();
+  for (const d of divRaw) {
+    const y = typeof d?.cashYear === 'string' && /^\d{4}$/.test(d.cashYear.trim()) ? Number(d.cashYear) : d?.cashYear;
+    const pct = num(d?.cashDividendPercentage);
+    if (!Number.isInteger(y) || y < 1900 || y > 2200 || pct === null) continue;
+    const key = d.issueMethod === 'cash' ? 'cash' : d.issueMethod === 'share' || d.issueMethod === 'stock' ? 'stock' : null;
+    if (key === null) continue;
+    const e = by.get(y) ?? { cash: 0, stock: 0 };
+    e[key] += pct * 100;
+    by.set(y, e);
+  }
+  const out = {};
+  for (const y of [...by.keys()].sort((a, b) => b - a).slice(0, DIV_YEARS).sort((a, b) => a - b)) {
+    out[y] = { cash: round2(by.get(y).cash), stock: round2(by.get(y).stock) };
+  }
+  return out;
+}
+
 // getLargeShareHolders payload (or its list) -> { stateOwn, stateHolders }: both null without usable data.
 function ownershipFields(holders) {
   const list = Array.isArray(holders) ? holders : holders?.listShareHolder;
@@ -216,6 +240,7 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, no
     netProfit,
     ...growthSeries(rows(fin), rows(inc), bank),
     div: divOf(['cash']),
+    divByYear: divByYearOf(divRaw),
     divShare: divOf(['share', 'stock']),
     ...ownershipFields(holders),
     ...overviewFields(ov ?? null),

@@ -1,6 +1,6 @@
 // DOM rendering helpers. Connector data only ever reaches the DOM through textContent.
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
-import { UNITS_BY_TYPE, FUND_GROUPS, FUND_N, clampN, withDefaults, fundDefaults, validateCondition, maLabel, maLines } from '../screener/model.js';
+import { UNITS_BY_TYPE, FUND_GROUPS, FUND_HIDDEN, FUND_N, clampN, withDefaults, fundDefaults, validateCondition, maLabel, maLines } from '../screener/model.js';
 import { maCondOf } from '../screener/evaluate.js';
 import { FOOTNOTE } from '../screener/comment.js';
 
@@ -114,6 +114,8 @@ export const FUND_INFO = {
   roeQ: { label: 'ROE n quý liên tiếp', col: 'ROE', unit: '%' },
   gmQ: { label: 'Biên lãi gộp n quý liên tiếp', col: 'Biên lãi gộp', unit: '%' },
   nmQ: { label: 'Biên lãi ròng n quý liên tiếp', col: 'Biên lãi ròng', unit: '%' },
+  cashDivYears: { label: 'Cổ tức tiền mặt mỗi năm, n năm gần nhất (% mệnh giá)', col: 'Cổ tức tiền mặt mỗi năm', unit: '%' },
+  stockDivYears: { label: 'Cổ tức cổ phiếu mỗi năm, n năm gần nhất (%)', col: 'Cổ tức cổ phiếu mỗi năm', unit: '%' },
   stateOwn: { label: 'Sở hữu nhà nước (ước tính, %)', unit: '%' },
   epsCagr: { label: 'Tăng trưởng kép EPS n năm', col: 'TT kép EPS', unit: '%/năm' },
   profitCagr: { label: 'Tăng trưởng kép LNST n năm', col: 'TT kép LNST', unit: '%/năm' },
@@ -123,17 +125,24 @@ const BANK_NOTE = 'Ngân hàng không có số liệu này — sẽ tính là th
 const BANK_ONLY_NOTE = 'Chỉ có ở ngân hàng — mã khác sẽ tính là thiếu dữ liệu';
 const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ']);
 const LOWEST_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n quý';
+const LOWEST_YEARS_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n năm; tính n năm tài chính đã chốt (không tính năm hiện tại), năm không chia = 0';
 const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
 // A fixed hint under a row, or null.
 export function rowNote(c) {
   if (c.type !== 'fund') return null;
   const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
-  return FUND_N[c.metric]?.kind === 'q' ? (bank ? `${LOWEST_NOTE}. ${bank}` : LOWEST_NOTE) : bank;
+  const kind = FUND_N[c.metric]?.kind;
+  const note = kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : null;
+  return note ? (bank ? `${note}. ${bank}` : note) : bank;
 }
 // n written the way the condition reads it: clamped, '?' while mistyped.
 const nText = (c) => { const n = withDefaults(c).n; return Number.isFinite(n) ? vn(n) : '?'; };
 // Name of a growth condition inside its sentence: 'TT EPS cùng kỳ 4 quý liên tiếp', 'TT kép EPS 3 năm'.
-const growthName = (c) => `${FUND_INFO[c.metric].col} ${nText(c)} ${FUND_N[c.metric].noun}${FUND_N[c.metric].kind === 'q' ? ' liên tiếp' : ''}`;
+const growthName = (c) => {
+  const sp = FUND_N[c.metric];
+  const base = `${FUND_INFO[c.metric].col} ${nText(c)} ${sp.noun}`;
+  return sp.kind === 'q' ? `${base} liên tiếp` : sp.kind === 'd' ? `${base} gần nhất` : base;
+};
 // On leaving the n box: a number is rounded and clamped into range (the box then shows it). Returns the n, or null when nothing was done.
 export function commitN(c) {
   if (c.type !== 'fund' || !FUND_N[c.metric] || !Number.isFinite(c.n)) return null;
@@ -167,6 +176,12 @@ export function noteRaw(c, key, text) {
   m[key] = text;
   rawText.set(c, m);
 }
+// The metric picker of a fund row. A metric kept only for saved filters (FUND_HIDDEN) is listed only on the rows that already use it.
+function metricField(c) {
+  const shown = (g) => (FUND_HIDDEN.includes(c.metric) && g.label === 'Cổ tức' ? [...g.metrics, c.metric] : g.metrics);
+  return { key: 'metric', sel: FUND_GROUPS.flatMap(shown).map((m) => [m, FUND_INFO[m].label]),
+    groups: FUND_GROUPS.map((g) => ({ label: g.label, items: shown(g).map((m) => [m, FUND_INFO[m].label]) })) };
+}
 export const editorFields = (c) => SCHEMA[c.type](c);
 const SCHEMA = {
   priceMa: (c) => [{ key: 'op', sel: PRICE_OPS }, maSel('ma'), { key: 'n', aria: 'Chu kỳ MA' }, unitField(c), ...(isCross(c) ? [{ key: 'k', label: 'trong' }, { text: nounOf(c) }] : [])],
@@ -195,8 +210,7 @@ const SCHEMA = {
   closeNearHigh: () => [{ key: 'min', label: 'Vị trí ≥' }, { text: '% biên độ phiên' }],
   vnindexMa: () => [{ key: 'op', sel: [['above', 'VN-Index trên'], ['below', 'VN-Index dưới']] }, { key: 'n', label: 'MA' }, { text: '(ngày)' }],
   fund: (c) => [
-    { key: 'metric', sel: FUND_GROUPS.flatMap((g) => g.metrics).map((m) => [m, FUND_INFO[m].label]),
-      groups: FUND_GROUPS.map((g) => ({ label: g.label, items: g.metrics.map((m) => [m, FUND_INFO[m].label]) })) },
+    metricField(c),
     { key: 'min', label: 'Từ', blank: true, sign: true },
     { key: 'max', label: 'đến', blank: true, sign: true },
     ...(FUND_INFO[c.metric] ? [{ text: FUND_INFO[c.metric].unit }] : []),
@@ -398,8 +412,8 @@ export function condLabel(raw) {
     case 'fund': {
       const i = FUND_INFO[c.metric];
       if (i && FUND_N[c.metric]) {
-        const q = FUND_N[c.metric].kind === 'q';
-        return q ? `${i.col}, thấp nhất ${nText(c)} quý %` : `${i.col} ${nText(c)} năm (${i.unit})`;
+        const kind = FUND_N[c.metric].kind;
+        return kind === 'q' ? `${i.col}, thấp nhất ${nText(c)} quý %` : kind === 'd' ? `${i.col}, thấp nhất ${nText(c)} năm %` : `${i.col} ${nText(c)} năm (${i.unit})`;
       }
       return !i ? c.type : i.unit === '%' ? `${i.label} %` : `${i.label} (${i.unit})`;
     }
@@ -483,7 +497,7 @@ export function fundRows(fund) {
   const bn = fund.mc != null && Number.isFinite(fund.mc) ? fund.mc / 1e9 : null;
   return [
     ['P/E', fmtNum(f.pe, 1)], ['P/B', fmtNum(f.pb, 2)], ['ROE %', fmtNum(f.roe, 1)], ['TT LN 5 năm %/năm', fmtNum(f.growth5y, 1)],
-    ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)], ['CT cổ phiếu 3 năm %', fmtNum(f.stockDiv3y, 0)],
+    ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)],
     ['EPS', fmtNum(f.eps)], ['LN sau thuế (tỉ)', fmtNum(f.netProfit)], ['Doanh thu (tỉ)', fmtNum(f.revenue)],
     ['Vốn hoá (tỉ)', fmtNum(bn)],
     ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
@@ -495,6 +509,23 @@ export function ownershipRows(f) {
   const own = fin(f?.stateOwn) ? f.stateOwn : null;
   const holders = Array.isArray(f?.stateHolders) ? f.stateHolders.filter((x) => x && typeof x.name === 'string' && fin(x.pct)) : [];
   return { total: own === null ? '—' : `${pct2.format(own)}%`, holders: holders.map((x) => `${x.name} — ${pct2.format(x.pct)}%`), note: 'Ước tính theo tên cổ đông lớn TCBS công bố' };
+}
+// Dividend table of the detail panel: the 5 newest financial years from the session year, as text. null without a session year.
+const pct1 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
+export function divYearRows(f, year) {
+  if (!Number.isInteger(year)) return null;
+  const by = f?.divByYear && typeof f.divByYear === 'object' ? f.divByYear : null;
+  const cell = (y, k) => (by ? pct1.format(fin(by[y]?.[k]) ? by[y][k] : 0) : '—');
+  return [0, 1, 2, 3, 4].map((i) => ({ label: i === 0 ? `${year - i} (đang chia)` : String(year - i), cash: cell(year - i, 'cash'), stock: cell(year - i, 'stock') }));
+}
+function divBlock(f, year) {
+  const rows = divYearRows(f, year);
+  if (!rows) return [];
+  return [h('h3', { class: 'fund-h' }, 'Cổ tức theo năm'),
+    h('table', { class: 'divy' },
+      h('thead', null, h('tr', null, h('th', null, 'Năm'), h('th', null, 'Tiền mặt %'), h('th', null, 'Cổ phiếu %'))),
+      h('tbody', null, rows.map((r) => h('tr', null, h('td', null, r.label), h('td', null, r.cash), h('td', null, r.stock))))),
+    h('p', { class: 'foot' }, 'Theo năm tài chính được chia, % mệnh giá 10.000đ')];
 }
 function ownBlock(f, kv) {
   const o = ownershipRows(f);
@@ -527,7 +558,7 @@ export function renderDetail(el, d, onClose) {
       h('p', { class: 'foot' }, FOOTNOTE)] : []),
     ...(d.fund ? [h('h3', { class: 'fund-h' }, `Chỉ số cơ bản${d.fund.f?.at != null ? ` · cập nhật ${ictDate(d.fund.f.at)}` : ''}`),
       h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v))),
-      ...ownBlock(d.fund.f, kv)] : [])));
+      ...ownBlock(d.fund.f, kv), ...divBlock(d.fund.f, d.fund.year)] : [])));
   el.hidden = false;
 }
 
