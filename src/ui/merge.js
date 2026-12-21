@@ -76,8 +76,9 @@ export function mergeData(local, remote, { now = Date.now() } = {}) {
   for (const id of [...lById.keys(), ...[...rById.keys()].filter((k) => !lById.has(k))]) {
     const l = lById.get(id);
     const r = rById.get(id);
-    if (l && r && content(l) !== content(r) && l.updatedAt === undefined && r.updatedAt === undefined) {
-      // First sync of two old, unstamped sets with one id: keep both, this device's copy gets a new id.
+    if (l && r && content(l) !== content(r) && (l.updatedAt === undefined || r.updatedAt === undefined)) {
+      // Old ids (u1, u2…) can collide across devices with unrelated content. If either copy is unstamped, a stamp must not
+      // beat it: keep both, the gist's copy keeps the id, this device's copy gets a new one.
       out.push(r);
       const fresh = newId([...used]);
       used.add(fresh);
@@ -93,7 +94,12 @@ export function mergeData(local, remote, { now = Date.now() } = {}) {
     taken.add(name);
     if (name !== p.name) rename.set(p.id, name);
   }
-  const presets = out.map((p) => (rename.has(p.id) ? { ...p, name: rename.get(p.id) } : p));
+  // An unstamped set is an old one that has now been synced: stamp it 1 so both sides carry a stamp from here on,
+  // later edits follow "newer wins" and the same id never produces a duplicate again.
+  const presets = out.map((p) => {
+    const q = rename.has(p.id) ? { ...p, name: rename.get(p.id) } : p;
+    return q.updatedAt === undefined ? { ...q, updatedAt: 1 } : q;
+  });
   const deleted = [...tombs].map(([id, deletedAt]) => ({ id, deletedAt })).sort((a, b) => (a.id < b.id ? -1 : 1));
   return { presets, deleted, dropped: L.dropped + R.dropped };
 }

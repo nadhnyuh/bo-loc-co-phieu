@@ -65,10 +65,48 @@ test('cùng updatedAt, khác nội dung: chọn như nhau ở cả hai máy (kh�
   assert.equal(merge(l, r).presets.length, 1);
 });
 
-test('một bên có updatedAt, bên kia (bộ lọc cũ) không có: bên có updatedAt thắng', () => {
-  const m = merge(data([mk('u1', 'Cũ', { min: 60 })]), data([mk('u1', 'Mới', { updatedAt: 10, min: 80 })]));
-  assert.equal(m.presets.length, 1);
-  assert.equal(m.presets[0].name, 'Mới');
+test('một bên có updatedAt, bên kia (bộ lọc cũ) không có, nội dung khác: giữ cả hai, không bên nào mất', () => {
+  const stamped = mk('u1', 'Mới', { updatedAt: 5000, min: 80 });
+  const old = mk('u1', 'Cũ', { min: 60 });
+  for (const m of [merge(data([old]), data([stamped])), merge(data([stamped]), data([old]))]) {
+    assert.equal(m.presets.length, 2);
+    assert.deepEqual(m.presets.map((p) => p.name).sort(), ['Cũ', 'Mới']);
+    assert.equal(new Set(ids(m)).size, 2);
+  }
+});
+
+test('mergeData không để lại bộ lọc nào thiếu updatedAt; bộ lọc cũ được gán 1', () => {
+  const m = merge(data([mk('u1', 'Cũ A', { min: 60 }), mk('u2', 'Mới', { updatedAt: 9 })]), data([mk('u3', 'Cũ B', { min: 75 })]));
+  assert.ok(m.presets.every((p) => Number.isFinite(p.updatedAt)));
+  assert.equal(m.presets.find((p) => p.id === 'u1').updatedAt, 1);
+  assert.equal(m.presets.find((p) => p.id === 'u3').updatedAt, 1);
+  assert.equal(m.presets.find((p) => p.id === 'u2').updatedAt, 9);
+});
+
+test('cùng nội dung, một bên có dấu một bên không: chỉ một bộ lọc', () => {
+  const a = mk('u1', 'Giống', { updatedAt: 5000 });
+  const b = mk('u1', 'Giống');
+  for (const m of [merge(data([a]), data([b])), merge(data([b]), data([a]))]) {
+    assert.equal(m.presets.length, 1);
+    assert.equal(m.presets[0].updatedAt, 5000);
+  }
+});
+
+test('bộ lọc đóng dấu 1 vẫn bị bia mộ xoá', () => {
+  const m = merge(data([], [{ id: 'u1', deletedAt: T }]), data([mk('u1', 'Cũ', { updatedAt: 1 })]));
+  assert.deepEqual(m.presets, []);
+});
+
+test('planSync ổn định: có bộ lọc chưa đóng dấu thì báo đổi một lần, lần sau thì không', async () => {
+  const { planSync } = await import('../../src/ui/merge.js');
+  const local = data([mk('u1', 'Cũ', { min: 60 })]);
+  const remote = data([mk('u1', 'Mới', { updatedAt: 5000, min: 80 })]);
+  const p1 = planSync(local, remote, { now: NOW });
+  assert.equal(p1.changedLocal, true);
+  assert.equal(p1.push, true);
+  assert.equal(p1.merged.presets.length, 2);
+  const p2 = planSync(structuredClone(p1.merged), structuredClone(p1.merged), { now: NOW });
+  assert.deepEqual([p2.changedLocal, p2.push], [false, false]);
 });
 
 test('lần đầu: cùng id, khác nội dung, cả hai không có updatedAt -> giữ cả hai, bản trên máy nhận id mới', () => {
