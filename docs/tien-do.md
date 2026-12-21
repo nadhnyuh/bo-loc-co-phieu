@@ -84,7 +84,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
    - Chỉ số "Cổ tức cổ phiếu 3 năm" (`stockDiv3y`, nhánh `co-tuc-co-phieu`): tổng % chia cổ phiếu (TCBS ghi `issueMethod` = `share`, có thể gồm cả cổ phiếu thưởng — chưa kiểm) trong 1095 ngày tới phiên. Lọc mã chia cả tiền lẫn cổ phiếu bằng 2 điều kiện "Cổ tức" + "Cổ tức cổ phiếu 3 năm"; không thêm bộ lọc mẫu (chủ dự án chọn). Lịch sử cổ tức lấy 20 dòng (trước là 10). Có số liệu sau lượt `mode=fund` kế tiếp.
    - Sửa theo góp ý 21/12 (nhánh `sua-nhap-so-am-cot-ma`): nút ± đổi dấu cạnh ô % (bàn phím số iPhone không có dấu trừ) cho MA–MA khoảng %, khoảng cách giá–MA, % thay đổi n phiên và ô chỉ số cơ bản; ô % để trống = không giới hạn (vd "≤ −5%"), cần ít nhất một đầu; cột Mã cố định khi kéo ngang bảng. Bộ lọc cũ cho kết quả y như trước.
    - 3c. Nút "Thử bộ lọc đang chọn": chạy backtest ngay trên trình duyệt từ `hist.bin` (chỉ điều kiện kỹ thuật ngày; luôn kèm nhóm đối chứng). **Hoãn (theo chủ dự án, 21/12).**
-   - 3d. Đồng bộ danh sách bộ lọc bằng Gist (PAT chỉ quyền Gist).
+   - 3d. Đồng bộ danh sách bộ lọc bằng Gist (PAT chỉ quyền Gist). **Đã làm trên nhánh `dong-bo-gist`** (chưa gộp main): gist bí mật `bo-loc-presets.json`, gộp theo `updatedAt` + bia mộ 90 ngày, id ngẫu nhiên `u-xxxxxxxxxx` (id cũ vẫn đọc được), module `src/ui/merge.js` (hàm thuần), `sync.js` (GitHub), `sync-ui.js`. Đặc tả: `docs/superpowers/specs/2026-12-21-3d-dong-bo-gist-design.md`; hướng dẫn token/ngắt: `docs/van-hanh.md` mục 11. Chưa thử với GitHub thật (test dùng fetch giả và page.route).
 4. Cơ bản: tăng trưởng n năm / quý (EPS, biên lãi), sở hữu nhà nước (ước tính theo tên cổ đông lớn).
 5. Phương án A (nhận xét theo luật, có cỡ mẫu, cảnh báo kỳ vọng âm trước). **Bỏ icon Telegram** (theo chủ dự án, 21/12).
 

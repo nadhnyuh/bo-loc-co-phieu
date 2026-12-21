@@ -23,6 +23,35 @@ const sortedTickers = (res) => res.rows.map((r) => r.t).sort();
 const preset = (page, name) => page.getByRole('button', { name, exact: true });
 const presetOf = (id) => PRESETS.find((p) => p.id === id);
 
+
+// Fake api.github.com for the sync scenario: secret gists in memory, bearer token checked, CORS answered like the real one.
+const GH_TOKEN = 'ghp_e2eFakeTokenNotReal0123456789'; // fake, test-only
+function fakeGithub() {
+  const gists = new Map(); const seen = []; let n = 0;
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type,accept', 'access-control-allow-methods': 'GET,POST,PATCH,OPTIONS' };
+  const json = (route, status, body) => route.fulfill({ status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const handler = async (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    seen.push({ method: req.method(), url: req.url(), auth: req.headers().authorization ?? null, body: req.postData() ?? '' });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (req.headers().authorization !== `Bearer ${GH_TOKEN}`) return json(route, 401, { message: 'Bad credentials' });
+    const id = u.pathname.split('/')[2];
+    if (req.method() === 'GET' && u.pathname === '/gists') return json(route, 200, [...gists].map(([gid, g]) => ({ id: gid, public: g.public, files: Object.fromEntries(Object.keys(g.files).map((k) => [k, {}])) })));
+    if (req.method() === 'POST' && u.pathname === '/gists') {
+      const b = JSON.parse(req.postData()); const gid = `fake${++n}`;
+      gists.set(gid, { public: b.public, files: b.files });
+      return json(route, 201, { id: gid });
+    }
+    if (!gists.has(id)) return json(route, 404, { message: 'Not Found' });
+    if (req.method() === 'GET') return json(route, 200, { id, files: gists.get(id).files });
+    if (req.method() === 'PATCH') { Object.assign(gists.get(id).files, JSON.parse(req.postData()).files); return json(route, 200, { id }); }
+    return json(route, 405, {});
+  };
+  const file = () => { const g = [...gists.values()][0]; return g ? JSON.parse(g.files['bo-loc-presets.json'].content) : null; };
+  return { handler, gists, seen, file };
+}
+
 let tmp = null; let server = null; let browser = null; let ok = 0; let total = 0;
 try {
   tmp = await mkdtemp(join(tmpdir(), 'bo-loc-e2e-'));
@@ -89,6 +118,8 @@ try {
     };
   }), key);
   const settled = (page) => page.waitForFunction(() => !document.querySelector('#btn-reload').disabled);
+
+  const vi = async (fn, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return; await new Promise((r) => setTimeout(r, 50)); } assert.fail(`condition not met: ${fn}`); };
 
   const scenarios = [
     ['Node-encrypted package opens in real WebCrypto and the table matches Node', async () => {
@@ -544,6 +575,65 @@ try {
       assert.notEqual(a, b);
       assert.equal(await page.locator('#log').textContent(), '', 'passphrase must not reach the log');
       await done();
+    }],
+
+    ['sync through a fake Gist: save on device 1 -> device 2 has it; delete on device 2 -> device 1 loses it', async () => {
+      const gh = fakeGithub();
+      const GH = 'https://api.github.com/**';
+      const status = (page) => page.locator('#sync-status');
+      const connect = async (page) => {
+        await page.locator('#btn-sync').click();
+        await page.locator('#sync-token').fill(GH_TOKEN);
+        await page.locator('#btn-sync-connect').click();
+        await page.waitForFunction(() => /^Đã đồng bộ lúc \d\d:\d\d$/.test(document.querySelector('#sync-status').textContent));
+      };
+      const count = (page) => page.locator('#userpresets .userpreset').count();
+      const d1 = await newPage();
+      await d1.ctx.route(GH, gh.handler);
+      await unlockOk(d1.page);
+      await d1.page.evaluate(() => { const o = JSON.parse(localStorage.getItem('tcbs-screener:v1') ?? '{}'); delete o.open; localStorage.setItem('tcbs-screener:v1', JSON.stringify(o)); });
+      await d1.page.reload();
+      await rowsRendered(d1.page);
+      await d1.page.locator('#btn-save').waitFor({ state: 'visible' });
+      await connect(d1.page);
+      assert.equal(await d1.page.locator('#sync-token').count(), 0, 'token box is gone once connected');
+      d1.page.once('dialog', (d) => d.accept('Bo loc dong bo'));
+      await d1.page.locator('#btn-save').click();
+      await d1.page.waitForFunction(() => document.querySelectorAll('#userpresets .userpreset').length === 1);
+      await vi(() => gh.file()?.presets.length === 1); // the push waits ~2 s to batch changes
+
+      const d2 = await newPage();
+      await d2.ctx.route(GH, gh.handler);
+      await unlockOk(d2.page);
+      assert.equal(await count(d2.page), 0);
+      await connect(d2.page);
+      await d2.page.waitForFunction(() => document.querySelectorAll('#userpresets .userpreset').length === 1);
+      assert.match(await d2.page.locator('#userpresets').textContent(), /Bo loc dong bo/);
+      assert.equal(gh.gists.size, 1, 'device 2 found the gist instead of making another');
+
+      d2.page.once('dialog', (d) => d.accept());
+      await d2.page.getByRole('button', { name: 'Xoá Bo loc dong bo' }).click();
+      await d2.page.waitForFunction(() => document.querySelectorAll('#userpresets .userpreset').length === 0);
+      await vi(() => gh.file()?.presets.length === 0 && gh.file().deleted.length === 1);
+
+      assert.equal(await count(d1.page), 1);
+      await d1.page.locator('#btn-sync-now').click();
+      await d1.page.waitForFunction(() => document.querySelectorAll('#userpresets .userpreset').length === 0);
+      assert.match(await status(d1.page).textContent(), /^Đã đồng bộ lúc/);
+
+      // The gist is secret, only api.github.com was called, and the token never left the Authorization header.
+      assert.equal([...gh.gists.values()].every((g) => g.public === false), true);
+      assert.ok(gh.seen.length > 0 && gh.seen.every((r) => r.url.startsWith('https://api.github.com/') && !r.url.includes(GH_TOKEN) && !r.body.includes(GH_TOKEN)));
+      for (const d of [d1, d2]) {
+        const body = await d.page.evaluate(() => document.body.textContent + document.getElementById('log')?.textContent);
+        assert.ok(!body.includes(GH_TOKEN), 'token on the page');
+        assert.ok(!(await d.page.evaluate(() => localStorage.getItem('bo-loc:presets:v1') ?? '')).includes(GH_TOKEN));
+      }
+      // Disconnect: token and gist id leave the device, the saved filters stay.
+      if (await d2.page.locator('#sync-panel').isHidden()) await d2.page.locator('#btn-sync').click();
+      await d2.page.locator('#btn-sync-off').click();
+      assert.equal(await d2.page.evaluate(() => localStorage.getItem('bo-loc:sync:v1')), null);
+      await d1.done(); await d2.done();
     }],
   ];
 

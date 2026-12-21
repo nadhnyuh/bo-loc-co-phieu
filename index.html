@@ -215,10 +215,13 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
       <button class="btn" id="btn-save" type="button">Lưu bộ lọc hiện tại</button>
       <button class="btn" id="btn-export" type="button">Xuất bộ lọc</button>
       <button class="btn" id="btn-import" type="button">Nhập bộ lọc</button>
+      <button class="btn" id="btn-sync" type="button">Đồng bộ thiết bị</button>
       <button class="btn" id="btn-telegram" type="button">Cấu hình Telegram</button>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
     </div>
     <p class="hint" id="preset-msg" hidden></p>
+    <p class="hint" id="sync-status" role="status" hidden></p>
+    <div id="sync-panel" hidden></div>
     <div id="tg-panel" hidden>
       <h2 class="sec-title" style="margin-top:14px">Bộ lọc gửi Telegram</h2>
       <p class="hint">Chọn các bộ lọc, chép văn bản bên dưới, rồi mở GitHub và dán vào config/telegram.json. Lượt quét sau sẽ dùng cấu hình mới.</p>

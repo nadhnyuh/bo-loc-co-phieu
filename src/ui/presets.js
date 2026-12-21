@@ -17,22 +17,43 @@ const clean = (p) => ({ name: p.name.trim().slice(0, MAX_NAME), base: normBase(p
 // Shape clean() needs; anything else in storage is treated as not there instead of throwing.
 const cleanable = (p) => isObj(p) && typeof p.name === 'string' && isObj(p.base) && Array.isArray(p.base.exchanges) && Array.isArray(p.conditions);
 
-function readUser(store) {
+// Deleted sets leave a tombstone { id, deletedAt } so a sync can tell "deleted here" from "never had it here".
+export const TOMBSTONE_MS = 90 * 86400000;
+const isTomb = (t) => isObj(t) && typeof t.id === 'string' && Number.isFinite(t.deletedAt);
+const pruneTombs = (list, now) => list.filter((t) => now - t.deletedAt <= TOMBSTONE_MS);
+
+function readAll(store) {
   try {
     const o = JSON.parse(store.getItem(PRESETS_KEY));
-    if (!isObj(o) || o.v !== 1 || !Array.isArray(o.presets)) return [];
-    return o.presets.filter((p) => isObj(p) && typeof p.id === 'string' && cleanable(p))
-      .map((p) => ({ ...p, conditions: stripRemoved(p.conditions).conditions }));
-  } catch { return []; }
+    if (!isObj(o) || o.v !== 1 || !Array.isArray(o.presets)) return { presets: [], deleted: [] };
+    return {
+      presets: o.presets.filter((p) => isObj(p) && typeof p.id === 'string' && cleanable(p))
+        .map((p) => ({ ...p, conditions: stripRemoved(p.conditions).conditions })),
+      deleted: Array.isArray(o.deleted) ? o.deleted.filter(isTomb).map((t) => ({ id: t.id, deletedAt: t.deletedAt })) : [],
+    };
+  } catch { return { presets: [], deleted: [] }; }
 }
-function writeUser(store, list) { store.setItem(PRESETS_KEY, JSON.stringify({ v: 1, presets: list })); }
+const readUser = (store) => readAll(store).presets;
+function writeAll(store, presets, deleted) {
+  store.setItem(PRESETS_KEY, JSON.stringify(deleted.length ? { v: 1, presets, deleted } : { v: 1, presets }));
+}
+function writeUser(store, list) { writeAll(store, list, readAll(store).deleted); }
 
-const newId = (list) => {
-  const used = new Set(list.map((p) => p.id));
-  let n = list.length + 1;
-  while (used.has(`u${n}`)) n++;
-  return `u${n}`;
-};
+// What the sync reads and writes: the user's sets (with updatedAt) and the tombstones.
+export const readSyncData = (store) => readAll(store);
+export function writeSyncData(store, { presets, deleted }, now = Date.now()) { writeAll(store, presets, pruneTombs(deleted, now)); }
+export { clean as cleanPreset };
+
+// Random id, so two devices never hand out the same one. Old ids (u1, u2…) stay valid.
+const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+export function newId(used = []) {
+  const taken = new Set(used.map((p) => (typeof p === 'string' ? p : p.id)));
+  for (;;) {
+    const bytes = crypto.getRandomValues(new Uint8Array(10));
+    const id = `u-${Array.from(bytes, (b) => ID_CHARS[b % ID_CHARS.length]).join('')}`;
+    if (!taken.has(id)) return id;
+  }
+}
 const nameTaken = (list, name, exceptId = null) => PRESETS.some((p) => p.name === name) || list.some((p) => p.name === name && p.id !== exceptId);
 const uniqueName = (list, name) => {
   if (!nameTaken(list, name)) return name;
@@ -66,7 +87,7 @@ export function savePreset(store, name, state) {
     throw fail('invalid', INVALID_MSG);
   }
   const id = newId(list);
-  list.push({ id, name: nm, base: normBase(s.base ?? state.base), conditions: structuredClone(s.conditions) });
+  list.push({ id, name: nm, base: normBase(s.base ?? state.base), conditions: structuredClone(s.conditions), updatedAt: Date.now() });
   writeUser(store, list);
   return id;
 }
@@ -81,6 +102,7 @@ export function updatePreset(store, id, state) {
   if (!validPreset({ name: p.name, base: s.base ?? state.base, conditions: s.conditions })) throw fail('invalid', INVALID_MSG);
   p.base = normBase(s.base);
   p.conditions = structuredClone(s.conditions);
+  p.updatedAt = Date.now();
   writeUser(store, list);
 }
 
@@ -93,14 +115,16 @@ export function renamePreset(store, id, name) {
   if (!p) throw fail('notfound', 'Không tìm thấy bộ lọc');
   if (nameTaken(list, nm, id)) throw fail('exists', 'Đã có bộ lọc trùng tên');
   p.name = nm;
+  p.updatedAt = Date.now();
   writeUser(store, list);
 }
 
 export function deletePreset(store, id) {
   if (PRESETS.some((p) => p.id === id)) throw fail('builtin', 'Không xoá được bộ lọc có sẵn');
-  const list = readUser(store);
-  if (!list.some((x) => x.id === id)) throw fail('notfound', 'Không tìm thấy bộ lọc');
-  writeUser(store, list.filter((x) => x.id !== id));
+  const { presets, deleted } = readAll(store);
+  if (!presets.some((x) => x.id === id)) throw fail('notfound', 'Không tìm thấy bộ lọc');
+  const now = Date.now();
+  writeAll(store, presets.filter((x) => x.id !== id), pruneTombs([...deleted.filter((t) => t.id !== id), { id, deletedAt: now }], now));
 }
 
 // Only the user's own sets (the built-in ones ship with the page).
@@ -123,7 +147,7 @@ export function importPresets(store, text) {
     if (!validPreset(p)) { dropped++; continue; }
     removed += sr.removed;
     const c = clean(p);
-    list.push({ id: newId(list), ...c, name: uniqueName(list, c.name) });
+    list.push({ id: newId(list), ...c, name: uniqueName(list, c.name), updatedAt: Date.now() });
     added++;
   }
   if (added > 0) writeUser(store, list);
