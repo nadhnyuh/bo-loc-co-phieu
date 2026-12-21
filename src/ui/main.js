@@ -4,6 +4,8 @@ import { screen, evalCondition, inScope, rsnContext } from '../screener/evaluate
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { listPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
+import { createSyncer } from './sync.js';
+import { mountSync } from './sync-ui.js';
 import { renderStats } from './stats-view.js';
 import { createLoader, resolveDataBase } from './loader.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
@@ -34,7 +36,14 @@ let statsLoaded = false;
 
 const store = (() => { try { return localStorage; } catch { return null; } })();
 const memory = new Map();
-const safeStore = store ?? { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, String(v)); } };
+const safeStore = store ?? { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, String(v)); }, removeItem: (k) => { memory.delete(k); } };
+let syncUi = null;
+const syncer = createSyncer({
+  store: safeStore,
+  fetch: (u, i) => globalThis.fetch(u, i),
+  onStatus: (s) => syncUi?.onStatus(s),
+  onChange: () => refreshPresetUi(), // the Gist brought changes: redraw the list
+});
 
 function loadState() {
   let parsed;
@@ -412,7 +421,7 @@ function renderOpenBar() {
           if (!window.confirm(`Ghi đè bộ lọc «${cur.name}»?`)) return;
           try { updatePreset(safeStore, cur.id, state); presetMsg(null); } catch (e) { presetMsg(e.message); return; }
           setOpenClean(cur.id, false);
-          refreshPresetUi();
+          afterPresetChange();
         },
       }, 'Cập nhật bộ lọc này'));
     }
@@ -444,7 +453,7 @@ function saveAsNew(defaultName) {
       break;
     }
   }
-  refreshPresetUi();
+  afterPresetChange();
 }
 function revert() {
   const sn = structuredClone(state.open.snapshot);
@@ -466,12 +475,12 @@ function renderUserPresets() {
       const name = window.prompt('Tên mới cho bộ lọc', p.name);
       if (name === null) return;
       try { renamePreset(safeStore, p.id, name); presetMsg(null); } catch (e) { presetMsg(e.message); }
-      refreshPresetUi();
+      afterPresetChange();
     } }, 'Đổi tên'),
     h('button', { class: 'btn', type: 'button', 'aria-label': `Xoá ${p.name}`, onclick: () => {
       if (!window.confirm(`Xoá bộ lọc "${p.name}"?`)) return;
       try { deletePreset(safeStore, p.id); presetMsg(null); if (state.open?.id === p.id) { state.open = null; saveState(); } } catch (e) { presetMsg(e.message); }
-      refreshPresetUi();
+      afterPresetChange();
     } }, 'Xoá'))));
 }
 function renderTelegramPanel() {
@@ -489,6 +498,8 @@ function updateTelegramText() {
   const ids = new Set([...$('tg-list').querySelectorAll('input:checked')].map((i) => i.value));
   $('tg-text').value = telegramConfig(listPresets(safeStore).filter((p) => ids.has(p.id)));
 }
+// After the user changed the saved filters: redraw, then push to the Gist a moment later.
+function afterPresetChange() { refreshPresetUi(); syncer.schedule(); }
 function refreshPresetUi() { renderUserPresets(); renderOpenBar(); if (!$('tg-panel').hidden) renderTelegramPanel(); }
 
 function buildPresetTools() {
@@ -512,7 +523,7 @@ function buildPresetTools() {
       const { added, dropped, removed } = importPresets(safeStore, await file.text());
       presetMsg(`Đã nhập ${added} bộ lọc${dropped ? `, bỏ qua ${dropped} bộ bị lỗi` : ''}.${removed ? ' Đã bỏ điều kiện % mua chủ động (không còn hỗ trợ).' : ''}`);
     } catch (err) { presetMsg(err.message); }
-    refreshPresetUi();
+    afterPresetChange();
   });
   $('btn-telegram').addEventListener('click', () => {
     const p = $('tg-panel');
@@ -523,6 +534,7 @@ function buildPresetTools() {
     const ta = $('tg-text');
     try { await navigator.clipboard.writeText(ta.value); presetMsg('Đã chép. Dán vào config/telegram.json trên GitHub rồi lưu.'); } catch { ta.select(); presetMsg('Chọn toàn bộ văn bản và chép thủ công.'); }
   });
+  syncUi = mountSync({ panel: $('sync-panel'), statusEl: $('sync-status'), button: $('btn-sync'), syncer });
   renderUserPresets();
 }
 
@@ -555,9 +567,10 @@ async function main() {
   renderOpenBar();
   renderConds();
   render();
+  syncer.start(); // pull, merge and push in the background; needs no password
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('detail').hidden) closeDetail(); });
   // The label compares the loaded session with the clock; it never loads anything.
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') renderFreshness(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { renderFreshness(); syncer.onVisible(); } });
   setInterval(renderFreshness, FRESHNESS_TICK_MS);
   if (await loader.hasKey()) { $('btn-forget').hidden = false; await doLoad(); } else { showLock(); updateKeyNote(); }
 }

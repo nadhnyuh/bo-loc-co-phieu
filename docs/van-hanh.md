@@ -91,3 +91,25 @@ Trang nằm ở `nadhnyuh.github.io`. Mọi trang khác của cùng tài khoản
 - Backtest dùng giả định T+2 (cổ phiếu về tài khoản sau hai ngày) và biên độ giá. Các giả định này chưa được đối chiếu với quy định sàn.
 - Tên và ngành có sau lần quét fund đầu tiên sau khi gộp 3a; có thể chạy tay workflow Quet co phieu với mode=fund.
 - Đơn vị của `cfo`, `fcf`, `epsGrowth` cần xác nhận lại với dữ liệu thật.
+
+## 11. Đồng bộ bộ lọc giữa các thiết bị (Gist)
+
+Đồng bộ danh sách **bộ lọc của bạn** (không gồm bộ có sẵn, Telegram, dữ liệu TCBS) qua một Gist **bí mật** trong tài khoản GitHub của bạn. Mỗi người dùng có token và gist riêng; muốn chia sẻ cho người khác thì vẫn dùng Xuất/Nhập.
+
+Tạo token (một lần):
+1. GitHub → Settings → Developer settings → Personal access tokens.
+2. Cách dễ nhất: **Tokens (classic)** → Generate new token (classic) → chỉ tick **gist** → đặt hạn (vd 1 năm) → Generate. Hoặc **Fine-grained**: quyền tài khoản **Gists: Read and write**, không cấp gì khác.
+3. Sao chép token (chỉ hiện một lần). Không dán vào chat, issue hay commit.
+
+Bật trên mỗi thiết bị: trang Bộ lọc → **Đồng bộ thiết bị** → dán token → **Kết nối**. Trang tìm gist có tệp `bo-loc-presets.json`; chưa có thì tạo gist bí mật và đẩy bộ lọc của máy lên. Máy thứ hai dán cùng token là thấy bộ lọc.
+
+Khi nào đồng bộ: lúc mở trang, ~2 giây sau mỗi lần lưu/sửa/đổi tên/xoá, khi bấm **Đồng bộ ngay**, và khi quay lại tab (tối đa 1 lần mỗi 60 giây). Dòng trạng thái ghi "Đã đồng bộ lúc HH:MM" hoặc lỗi.
+
+Quy tắc gộp: xoá và sửa — bên nào mới hơn thắng; hai bên cùng sửa — bản mới hơn thắng; lần đầu hai bộ cũ trùng id mà khác nội dung — giữ cả hai; trùng tên thì thêm " (2)". Dấu "đã xoá" giữ 90 ngày. Hai máy sửa cùng một bộ trong vài giây thì lần đẩy sau có thể đè lần trước (không có khoá).
+
+Lỗi thường gặp:
+- "Token hết hạn hoặc thiếu quyền Gist": tạo token mới đúng quyền, bấm **Ngắt đồng bộ** rồi kết nối lại. Trang dừng tự đồng bộ cho đến khi bạn bấm **Đồng bộ ngay**.
+- "Không thấy Gist đã lưu" (bạn xoá gist): bấm **Tìm lại** (tìm gist khác có tệp đó) hoặc **Tạo mới**.
+- "Chưa đồng bộ được, sẽ thử lại": mạng hoặc GitHub lỗi; bộ lọc trên máy không mất, trang tự thử lại sau ~1 phút.
+
+Ngắt: bấm **Ngắt đồng bộ** trên máy đó (xoá token và id gist khỏi máy, bộ lọc vẫn giữ). Muốn thu hồi hẳn: GitHub → Settings → Developer settings → xoá token; muốn xoá dữ liệu: xoá gist `bo-loc-presets.json` trong gist.github.com. Token nằm trong localStorage của trình duyệt (khoá `bo-loc:sync:v1`), không vào tệp xuất, không vào URL, chỉ gửi tới api.github.com. Ai dùng được máy đó mở được token: nên dùng token chỉ quyền Gist và đặt hạn.
