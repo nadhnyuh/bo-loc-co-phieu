@@ -8,18 +8,31 @@ const DEFAULT_ITER = 600000;
 
 const emptyFiles = () => Object.fromEntries(FILE_NAMES.map((n) => [n, null]));
 
+const fail = (code, message) => Object.assign(new Error(message), { code });
+
+// { m, exists }: m is the manifest or null; exists tells a missing file from an unreadable/malformed one.
 async function readManifest(dir) {
+  let text;
+  try { text = await readFile(join(dir, 'manifest.json'), 'utf8'); } catch { return { m: null, exists: false }; }
   try {
-    const m = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8'));
-    return m && typeof m === 'object' && m.kdf && typeof m.kdf.salt === 'string' && typeof m.check === 'string' ? m : null;
+    const m = JSON.parse(text);
+    return { m: m && typeof m === 'object' && m.kdf && typeof m.kdf.salt === 'string' && typeof m.check === 'string' ? m : null, exists: true };
   } catch {
-    return null;
+    return { m: null, exists: true };
   }
 }
 
+const hasData = async (dir) => {
+  for (const n of FILE_NAMES) { try { await readFile(join(dir, `${n}.bin`)); return true; } catch { /* next */ } }
+  return false;
+};
+
 // iter chi de test chay nhanh; mac dinh 600000 (hoac iter ghi trong manifest da co).
-export async function openPackage({ dir, passphrase, iter }) {
-  const old = await readManifest(dir);
+// allowRotate=false: khong giai duoc du lieu cu bang mat khau hien tai thi nem loi 'pass_mismatch'
+// (khong xoa, khong ghi de); chi khi allowRotate=true moi tao muoi moi va bo du lieu cu.
+export async function openPackage({ dir, passphrase, iter, allowRotate = true }) {
+  const { m: old, exists } = await readManifest(dir);
+  if (exists && !old) console.log('::warning::manifest_unreadable manifest.json khong doc duoc hoac sai cau truc');
   if (old) {
     let key = null;
     let ok = false;
@@ -46,6 +59,9 @@ export async function openPackage({ dir, passphrase, iter }) {
       }
       return { manifest: old, key, salt: old.kdf.salt, files, rotated: false, hadManifest: true };
     }
+  }
+  if (!allowRotate && (old || exists) && await hasData(dir)) {
+    throw fail('pass_mismatch', 'Mat khau du lieu khong mo duoc goi du lieu cu (hoac manifest hong). Khong xoa/ghi de. Neu chu y doi mat khau: chay lai voi ROTATE_DATA=1.');
   }
   const it = iter ?? DEFAULT_ITER;
   const salt = newSalt();

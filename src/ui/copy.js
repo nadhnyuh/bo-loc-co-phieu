@@ -46,7 +46,14 @@ export function expectedSession(nowMs) {
 // Yellow banner: the package lacks the session that should be there, or an open session was never finalised.
 export function isStale(manifest, nowMs) {
   if (!manifest?.session) return false;
-  if (manifest.session < expectedSession(nowMs)) return true;
+  const expected = expectedSession(nowMs);
+  if (manifest.session < expected) {
+    // A holiday run (15:47 / 19:07 ICT, after the close) recorded that TCBS had no newer session than ours:
+    // good if that check was made on or after the day whose session is expected now.
+    const confirmed = Number.isFinite(manifest.checkedAt) && manifest.checkedSession === manifest.session
+      && new Date(manifest.checkedAt + ICT).toISOString().slice(0, 10) >= expected;
+    return !confirmed;
+  }
   if (manifest.closed === false) {
     const ict = new Date(nowMs + ICT);
     const today = ict.toISOString().slice(0, 10);

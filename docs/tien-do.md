@@ -83,10 +83,22 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
    - Đã gộp vào main ngoài lộ trình (20/12): sửa tỷ suất cổ tức (bỏ dòng cổ tức giữ chỗ trước ngày niêm yết, cửa sổ 365 ngày; HPA từ 39,7% còn 16,7%); rà soát chỉ số (SMA5/SMA20/RSI14 của FPT khớp TCBS); sửa "Lưu thành bộ lọc mới" (gợi ý tên không trùng, hỏi lại khi trùng hoặc trống).
    - Chỉ số "Cổ tức cổ phiếu 3 năm" (`stockDiv3y`, nhánh `co-tuc-co-phieu`): tổng % chia cổ phiếu (TCBS ghi `issueMethod` = `share`, có thể gồm cả cổ phiếu thưởng — chưa kiểm) trong 1095 ngày tới phiên. Lọc mã chia cả tiền lẫn cổ phiếu bằng 2 điều kiện "Cổ tức" + "Cổ tức cổ phiếu 3 năm"; không thêm bộ lọc mẫu (chủ dự án chọn). Lịch sử cổ tức lấy 20 dòng (trước là 10). Có số liệu sau lượt `mode=fund` kế tiếp.
    - Sửa theo góp ý 21/12 (nhánh `sua-nhap-so-am-cot-ma`): nút ± đổi dấu cạnh ô % (bàn phím số iPhone không có dấu trừ) cho MA–MA khoảng %, khoảng cách giá–MA, % thay đổi n phiên và ô chỉ số cơ bản; ô % để trống = không giới hạn (vd "≤ −5%"), cần ít nhất một đầu; cột Mã cố định khi kéo ngang bảng. Bộ lọc cũ cho kết quả y như trước.
-   - 3c. Nút "Thử bộ lọc đang chọn": chạy backtest ngay trên trình duyệt từ `hist.bin` (chỉ điều kiện kỹ thuật ngày; luôn kèm nhóm đối chứng).
+   - 3c. Nút "Thử bộ lọc đang chọn": chạy backtest ngay trên trình duyệt từ `hist.bin` (chỉ điều kiện kỹ thuật ngày; luôn kèm nhóm đối chứng). **Hoãn (theo chủ dự án, 21/12).**
    - 3d. Đồng bộ danh sách bộ lọc bằng Gist (PAT chỉ quyền Gist).
 4. Cơ bản: tăng trưởng n năm / quý (EPS, biên lãi), sở hữu nhà nước (ước tính theo tên cổ đông lớn).
-5. Phương án A (nhận xét theo luật, có cỡ mẫu, cảnh báo kỳ vọng âm trước) và icon Telegram.
+5. Phương án A (nhận xét theo luật, có cỡ mẫu, cảnh báo kỳ vọng âm trước). **Bỏ icon Telegram** (theo chủ dự án, 21/12).
+
+## Rà soát 21/12 (đã sửa, nhánh `tinh-chinh-giao-dien`)
+
+- Ô tiền kiểu vi-VN: ô vốn hoá, dòng tiền KD (`cfo`), dòng tiền tự do (`fcf`) và GTGD TB20 hiểu "1.500" = 1500, "1,5" = 1,5, cho số âm ("-1.500"). Các ô %/chỉ số khác giữ như cũ; số đã lưu không đổi.
+- TCBS trả HTTP 429/408: thử lại theo cơ chế sẵn có, tôn trọng `Retry-After` (giây, trần 60 giây).
+- Test thời gian `ms < 200` nới lên 1000 ms khi có biến `CI`, để không làm hỏng lượt quét theo lịch (các assert đúng/sai giữ nguyên).
+- `login.html`: không còn `innerHTML` với giá trị từ máy chủ (dùng `textContent`/`createElement`).
+- Bộ lọc đã lưu: một điều kiện có loại lạ/hỏng chỉ bị bỏ riêng nó; các điều kiện hợp lệ giữ nguyên (trước đây cả bộ bị thay bằng bộ mẫu).
+- `DATA_PASSPHRASE` sai: máy quét **dừng** (lỗi `pass_mismatch`, báo Telegram), không xoá/ghi đè gói cũ. Muốn chủ động đổi mật khẩu: chạy tay workflow với `rotate_data = true` (biến `ROTATE_DATA=1`). `manifest.json` đọc lỗi thì in cảnh báo (không in nội dung) và cũng dừng nếu còn file `.bin`.
+- Banner "dữ liệu cũ" không báo nhầm ngày lễ nữa: lượt ngày lễ chỉ gia hạn mã nay ghi `checkedAt`/`checkedSession` vào manifest; giao diện coi gói là mới nếu TCBS đã xác nhận không có phiên mới hơn.
+- Giao diện: tab có `aria-controls` + panel `role="tabpanel"`; chi tiết mã `aria-modal`; bảng 0 kết quả hiện "Không có mã nào khớp — thử nới điều kiện."; lần đầu theo `prefers-color-scheme` (có `color-scheme` cho thanh cuộn/ô nhập).
+- Chưa làm (để sau, đã ghi trong báo cáo rà soát): quét ngày chỉ tải nến Ngày, nén `d.bin`, mã bộ lọc `u<n>` dùng UUID, ghim action theo SHA.
 
 Kết luận backtest hiện tại: Breakout T+ (178 lệnh, kỳ vọng −1,3%) ngang nhóm đối chứng (−1,1 đến −1,2%), tức bộ lọc chưa tạo lợi thế; không tinh chỉnh tham số để "đẹp số" (curve-fit).
 - Chưa kiểm: quy định T+2 và biên độ giá (thiết kế mục 6.8) còn đúng ở thời điểm làm.

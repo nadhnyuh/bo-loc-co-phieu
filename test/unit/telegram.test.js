@@ -183,6 +183,7 @@ test('alertText: all kinds, Vietnamese, renew_failed links login.html', () => {
   assert.match(alertText('catchup_incomplete', { loaded: 400, universe: 452 }), /400\/452/);
   assert.match(alertText('pass_rotated'), /Mật khẩu/);
   assert.match(alertText('pass_rotated'), /lịch sử theo dõi tín hiệu bắt đầu lại/);
+  assert.match(alertText('pass_mismatch'), /rotate_data/);
   assert.match(alertText('keepalive'), /đang chạy/);
 });
 

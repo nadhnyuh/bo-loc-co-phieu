@@ -23,16 +23,23 @@ const TYPE_LABELS = {
 
 export { EXCHANGES };
 
-const validConds = (list) => Array.isArray(list) && list.every((c) => c && typeof c === 'object'
-  && typeof c.id === 'string' && typeof c.on === 'boolean' && Object.hasOwn(TYPE_LABELS, c.type));
+const validCond = (c) => Boolean(c) && typeof c === 'object'
+  && typeof c.id === 'string' && typeof c.on === 'boolean' && Object.hasOwn(TYPE_LABELS, c.type);
+// Drops only the broken conditions (unknown/removed type, bad shape); the valid ones stay.
+// Not a list, or nothing valid left from a non-empty list: null (the caller falls back).
+export function keepValidConds(list) {
+  if (!Array.isArray(list)) return null;
+  const kept = list.filter(validCond);
+  return kept.length === 0 && list.length > 0 ? null : kept;
+}
 
 // Base and conditions are validated independently: one bad half never discards the other.
 export function parseState(raw) {
   const o = raw && typeof raw === 'object' ? raw : {};
-  const conds = stripRemoved(o.conditions).conditions; // saved filters may hold a removed condition type
+  const conds = keepValidConds(stripRemoved(o.conditions).conditions); // saved filters may hold a removed or unknown condition type
   const out = {
     base: validBase(o.base) ? normBase(o.base) : structuredClone(DEFAULT_BASE),
-    conditions: validConds(conds) ? conds.map(normalizeCondition) : structuredClone(PRESETS[0].conditions),
+    conditions: conds ? conds.map(normalizeCondition) : structuredClone(PRESETS[0].conditions),
   };
   const open = parseOpen(o.open);
   if (open) out.open = open;
@@ -42,9 +49,9 @@ export function parseState(raw) {
 // state.open = { id, builtIn, snapshot: { base, conditions } }; anything malformed is dropped (-> null).
 function parseOpen(x) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
-  const sn = x.snapshot && typeof x.snapshot === 'object' ? { ...x.snapshot, conditions: stripRemoved(x.snapshot.conditions).conditions } : x.snapshot;
+  const sn = x.snapshot && typeof x.snapshot === 'object' ? { ...x.snapshot, conditions: keepValidConds(stripRemoved(x.snapshot.conditions).conditions) } : x.snapshot;
   if (typeof x.id !== 'string' || x.id.length < 1 || x.id.length > 64 || typeof x.builtIn !== 'boolean') return null;
-  if (!sn || typeof sn !== 'object' || !validBase(sn.base) || !validConds(sn.conditions)) return null;
+  if (!sn || typeof sn !== 'object' || !validBase(sn.base) || !sn.conditions) return null;
   return { id: x.id, builtIn: x.builtIn, snapshot: { base: normBase(sn.base), conditions: sn.conditions.map(normalizeCondition) } };
 }
 

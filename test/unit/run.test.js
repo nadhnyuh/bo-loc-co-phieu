@@ -167,6 +167,25 @@ test('luot bu cung phien khi da du va da gui: chi gia han ma, khong quet, khong 
   } finally { await t.close(); }
 });
 
+test('ngay le: chi gia han ma nhung ghi checkedAt/checkedSession vao manifest, du lieu ma hoa khong doi', async () => {
+  const t = await setup();
+  try {
+    await t.run({ env: { ...DAILY } });
+    const m0 = t.manifest();
+    const dBefore = t.g.show('d.bin');
+    const NEXT = Date.parse('2026-12-17T09:00:00Z'); // thu Nam 16:00 VN, TCBS van chi co phien 16/12 -> ngay le
+    const r = await t.run({ env: { GITHUB_EVENT_NAME: 'schedule', SCAN_CRON: CRON_MAIN }, nowMs: NEXT });
+    assert.equal(r.code, 0);
+    const m1 = t.manifest();
+    assert.equal(m1.checkedAt, NEXT);
+    assert.equal(m1.checkedSession, SESSION);
+    assert.equal(m1.session, m0.session);
+    assert.equal(m1.check, m0.check);
+    assert.equal(t.g.show('d.bin'), dBefore);
+    assertNoSecrets(r.lines);
+  } finally { await t.close(); }
+});
+
 test('doi DATA_PASSPHRASE: rotated, chay du (gom co ban + lich su), bao doi mat khau, salt moi', async () => {
   const t = await setup();
   try {
@@ -175,7 +194,7 @@ test('doi DATA_PASSPHRASE: rotated, chay du (gom co ban + lich su), bao doi mat 
     const ratioCalls = () => t.fake.calls.filter((c) => c.tool === 'getStockRatio').length;
     const before = ratioCalls();
     const NEW = 'another-passphrase-789';
-    const r = await t.run({ env: { ...DAILY, DATA_PASSPHRASE: NEW } });
+    const r = await t.run({ env: { ...DAILY, DATA_PASSPHRASE: NEW, ROTATE_DATA: '1' } });
     assert.equal(r.code, 0);
     assert.ok(r.text.some((x) => x.includes('Mật khẩu dữ liệu đã được đổi')));
     assert.ok(ratioCalls() > before, 'mode bi ep thanh all: co quet co ban');
@@ -186,6 +205,27 @@ test('doi DATA_PASSPHRASE: rotated, chay du (gom co ban + lich su), bao doi mat 
     assert.equal(pkg.files.f.AAA.pe, 10);
     assert.equal(pkg.files.hist.stocks.length, 6);
     assertNoSecrets(r.lines, [NEW]);
+  } finally { await t.close(); }
+});
+
+test('DATA_PASSPHRASE sai, khong co ROTATE_DATA: dung, du lieu cu giu nguyen byte, bao pass_mismatch', async () => {
+  const t = await setup();
+  try {
+    await t.run({ env: ALL });
+    const snap = () => {
+      const d = dumpBranch(t);
+      return Object.fromEntries(['manifest.json', 'd.bin', 'hist.bin', 'signals.bin', 'stats.bin'].map((n) => [n, fs.readFileSync(path.join(d, n)).toString('base64')]));
+    };
+    const a = snap();
+    const calls = t.stockCalls().length;
+    const WRONG = 'sai-mat-khau-12345';
+    const r = await t.run({ env: { ...DAILY, DATA_PASSPHRASE: WRONG } });
+    assert.notEqual(r.code, 0);
+    assert.ok(r.lines.some((l) => l.includes('::error::pass_mismatch')));
+    assert.ok(t.tg.at(-1).text.includes('DATA_PASSPHRASE'));
+    assert.equal(t.stockCalls().length, calls, 'khong quet them');
+    assert.deepEqual(snap(), a);
+    assertNoSecrets(r.lines, [WRONG]);
   } finally { await t.close(); }
 });
 
