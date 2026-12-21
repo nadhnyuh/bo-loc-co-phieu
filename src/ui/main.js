@@ -75,6 +75,7 @@ const baseValid = () => Number.isFinite(state.base.minValueBn) && state.base.min
 function applyResult(r, wm) {
   if (r.dataset) {
     dataset = r.dataset; manifest = r.manifest; haveWM = r.dataset.hasWM === true;
+    fillLookup();
   }
   else if (r.manifest && !dataset) manifest = r.manifest;
   if (r.status === 'ok' && wm && !haveWM) wmUnavailable = true;
@@ -145,6 +146,7 @@ async function unlock(ev) {
 async function forget() {
   await loader.forget();
   dataset = null; manifest = null; haveWM = false; wmUnavailable = false; selected = null;
+  fillLookup();
   $('btn-forget').hidden = true;
   showMsg(null);
   showLock('Đã quên mật khẩu trên máy này. Nhập lại để dùng tiếp.');
@@ -285,6 +287,22 @@ function renderIndustryPicker() {
 // ---------- detail ----------
 const last = (a) => a[a.length - 1];
 function pick(t) { selected = t; renderSelected(); if (!$('detail').hidden) $('detail').focus(); }
+// "Tra mã": open any scanned ticker's detail, whether or not it passes the current filter.
+function fillLookup() {
+  $('lookup-list').replaceChildren(...(dataset?.stocks ?? []).filter((s) => s.d).map((s) => h('option', { value: s.t })));
+}
+function lookup(e) {
+  e.preventDefault();
+  const err = $('lookup-err');
+  const fail = (m) => { err.textContent = m; err.hidden = false; };
+  err.hidden = true;
+  const t = $('lookup').value.trim().toUpperCase();
+  if (!t) return;
+  if (!dataset) { fail('Mở khoá dữ liệu trước khi tra mã'); return; }
+  if (!dataset.stocks.some((s) => s.t === t && s.d)) { fail(`Không có mã ${t} trong dữ liệu đã quét`); return; }
+  $('lookup').blur(); // close the phone keyboard before the panel opens
+  pick(t);
+}
 function closeDetail() {
   const t = selected;
   selected = null;
@@ -380,6 +398,7 @@ function buildStaticUi() {
   $('tg-link').href = GITHUB_EDIT_URL;
   buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);
+  $('lookup-form').addEventListener('submit', lookup);
   const setTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ } };
   // First visit (nothing saved): follow the system colour scheme.
   try {

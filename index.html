@@ -89,6 +89,8 @@ input.bad{border-color:var(--err);box-shadow:0 0 0 1px var(--err)}
 #error{border:1px solid var(--err);border-left-width:4px;color:var(--err);border-radius:var(--radius-sm);padding:10px 12px;background:var(--panel);font-weight:500;margin:0}
 #error::before{content:"⚠ "}
 .notes p{margin:2px 0;color:var(--muted);font-size:14px}
+.lookup{margin-bottom:var(--s3)}
+.lookup input[type=text]{flex:1 1 8em;max-width:14em;text-align:left;text-transform:uppercase}
 .res-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--s1) var(--s3);margin-bottom:var(--s3)}
 #count{font:700 var(--fs-xl)/1 var(--display);color:var(--accent);font-variant-numeric:tabular-nums}
 #res-asof{color:var(--muted);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
@@ -260,6 +262,12 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
     <div class="notes" id="notes"></div>
   </section>
   <section class="panel" aria-label="Kết quả">
+    <form class="row lookup" id="lookup-form" role="search" aria-label="Tra mã">
+      <input type="text" id="lookup" list="lookup-list" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="Tra mã, vd FPT" aria-label="Mã cổ phiếu cần tra">
+      <datalist id="lookup-list"></datalist>
+      <button class="btn" type="submit">Xem chi tiết</button>
+      <p class="field-err" id="lookup-err" role="alert" hidden></p>
+    </form>
     <div class="res-head">
       <span id="count"></span>
       <span id="res-asof"></span>

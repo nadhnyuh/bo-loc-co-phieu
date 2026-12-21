@@ -503,6 +503,32 @@ try {
       await done();
     }],
 
+    ['tra ma: mo chi tiet ma khong nam trong ket qua loc; ma la / chua mo khoa bao loi', async () => {
+      const { page, done } = await newPage();
+      await page.locator('#lookup').fill('aaa');
+      await page.locator('#lookup-form button').click();
+      assert.equal(await page.locator('#lookup-err').textContent(), 'Mở khoá dữ liệu trước khi tra mã');
+      await unlockOk(page);
+      await preset(page, 'Breakout T+').click();
+      await page.waitForFunction(() => document.querySelectorAll('#lookup-list option').length > 0);
+      const shown = await tickers(page);
+      const all = await page.$$eval('#lookup-list option', (o) => o.map((x) => x.value));
+      const hiddenT = all.find((x) => !shown.includes(x));
+      assert.ok(hiddenT, 'can 1 ma khong nam trong ket qua loc');
+      await page.locator('#lookup').fill(` ${hiddenT.toLowerCase()} `);
+      await page.locator('#lookup').press('Enter');
+      const detail = page.locator('#detail');
+      await detail.waitFor({ state: 'visible' });
+      assert.match(await detail.textContent(), new RegExp(hiddenT));
+      assert.equal(await page.locator('#lookup-err').isHidden(), true);
+      await detail.getByRole('button', { name: 'Đóng' }).click();
+      await page.locator('#lookup').fill('ZZZ');
+      await page.locator('#lookup-form button').click();
+      assert.equal(await page.locator('#lookup-err').textContent(), 'Không có mã ZZZ trong dữ liệu đã quét');
+      assert.equal(await detail.isHidden(), true);
+      await done();
+    }],
+
     ['co tuc theo nam: them stockDivYears (n=3 -> AAA, n=1 -> AAA+BBB), bang Co tuc theo nam trong chi tiet', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
