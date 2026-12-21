@@ -1,4 +1,5 @@
 // Condition model: shapes, validation, presets. Pure logic, no I/O.
+import { TICKER_FOREIGN_KEEP } from '../shared/foreign.js';
 
 const MAX_BARS = 250;
 const PRICE_OPS = ['above', 'below', 'crossUp', 'crossDown'];
@@ -35,6 +36,7 @@ export const UNITS_BY_TYPE = {
   range52: [],
   fund: [],
   vnindexMa: ['D'],
+  foreignNet: [],
 };
 
 // Growth conditions over n quarters / n years (step 4). `kind` q: the first n entries of f.gq[field] must all be in range;
@@ -252,6 +254,10 @@ export function validateCondition(raw) {
       if (c.op !== 'above' && c.op !== 'below') return 'Phép so sánh không hợp lệ';
       err = unit() || ints('n');
       break;
+    case 'foreignNet':
+      if (c.op !== '>=' && c.op !== '<=') return 'Phép so sánh không hợp lệ';
+      if (!(isNum(c.n) && Number.isInteger(c.n) && c.n >= 1 && c.n <= TICKER_FOREIGN_KEEP)) return `Số phiên phải là số nguyên từ 1 đến ${TICKER_FOREIGN_KEEP}`;
+      return isNum(c.value) ? null : 'Nhập số tỉ đồng hợp lệ';
     case 'closeNearHigh':
       return isNum(c.min) && c.min >= 0 && c.min <= 100 ? null : 'Vị trí đóng cửa phải từ 0 đến 100';
     case 'rs':
@@ -460,6 +466,7 @@ const DEFAULTS = {
   closeNearHigh: () => ({ min: 70 }),
   vnindexMa: () => ({ op: 'above', n: 50, unit: 'D' }),
   fund: () => ({ metric: 'roe', ...fundDefaults('roe') }),
+  foreignNet: () => ({ n: 20, op: '>=', value: 0 }),
 };
 
 let counter = 0;

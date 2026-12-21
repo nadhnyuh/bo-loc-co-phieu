@@ -6,6 +6,7 @@ import {
   brokeHigh, brokeLow, allTimePrior,
 } from '../indicators/indicators.js';
 import { rankReturns } from './rank.js';
+import { sumLast } from '../shared/foreign.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { barsNeeded, validateCondition, withDefaults, unitsNeeded, UNITS_BY_TYPE, maNeed, maLabel, maLines, FUND_N } from './model.js';
 
@@ -203,6 +204,11 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
     const px = last(s.close);
     if (!fin(m) || !fin(px)) return miss(wv);
     return res(c.op === 'above' ? px > m : px < m, wv, pctOf(px, m));
+  }
+  if (c.type === 'foreignNet') {
+    // Own per-ticker series (billions VND, stock.fgn); too few sessions or none at all is "not enough data".
+    const v = sumLast(stock.fgn, c.n);
+    return fin(v) ? res(c.op === '<=' ? v <= c.value : v >= c.value, wv, v) : miss(wv);
   }
   if (c.type === 'rs') {
     return fin(stock.avgrs) ? res(stock.avgrs >= c.min, wv, stock.avgrs) : miss(wv);

@@ -30,7 +30,10 @@ export function packStocks(stocks, units, market) {
   const out = {
     stocks: stocks.map((s) => {
       const o = {};
-      if (units.includes('d')) Object.assign(o, { t: s.t, ex: s.ex, avgrs: s.avgrs, mc: s.mc });
+      if (units.includes('d')) {
+        Object.assign(o, { t: s.t, ex: s.ex, avgrs: s.avgrs, mc: s.mc });
+        if (Array.isArray(s.fgn) && s.fgn.length > 0) o.fgn = s.fgn; // foreign net per session [[yyyymmdd, billions]], plain JSON (not `f`: that is the fundamentals)
+      }
       else o.t = s.t;
       for (const u of units) if (s[u]) o[u] = packSeries(s[u]);
       return o;

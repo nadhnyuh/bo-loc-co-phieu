@@ -1,6 +1,6 @@
 // Quet nen D/W/M hang ngay (spec 7.4). Tra du lieu trong bo nho; viec dong goi va day len la cua noi goi.
 import { runQueue } from '../src/data/queue.js';
-import { parseForeign } from '../src/shared/foreign.js';
+import { parseForeign, parseTickerForeign } from '../src/shared/foreign.js';
 import { ictToday, resolveSession } from '../src/data/session.js';
 
 export const COUNT_BACK = 250; // TCBS chan 250 nen moi lan
@@ -47,8 +47,39 @@ export async function fetchForeign({ client, sleep, clock = Date.now, deadlineMs
   return { foreign: ok > 0 ? foreign : null, ok, total: keys.length };
 }
 
+// Khoi ngoai theo tung ma (rieng, sau hang doi nen): chi cho ma da co nen D. Loi thuong -> ma do khong co `fgn`;
+// loi FATAL hoac het gio -> dung lai, giu phan da co. Tra { map: Map(t -> series), ok, total }. Khong ghi log du lieu.
+async function fetchTickerForeign({ client, tickers, dOf, reuse, sleep, clock, deadlineMs, concurrency }) {
+  const map = new Map();
+  let ok = 0;
+  const todo = [];
+  for (const t of tickers) {
+    const old = reuse(t);
+    if (old) { map.set(t, old); ok++; } else todo.push(t);
+  }
+  if (typeof client.volumeForeign !== 'function' || todo.length === 0) return { map, ok, total: tickers.length };
+  const ctl = new AbortController();
+  const remaining = deadlineMs - clock();
+  const timer = Number.isFinite(remaining) ? setTimeout(() => ctl.abort(), Math.max(0, remaining)) : null;
+  const worker = async (t) => {
+    if (clock() >= deadlineMs) return; // het gio: giu phan da co
+    let series = null;
+    try {
+      series = parseTickerForeign(await retryOnce(() => client.volumeForeign(t), sleep), dOf(t));
+    } catch (e) {
+      if (FATAL.includes(e?.code)) throw e;
+    }
+    if (series) { map.set(t, series); ok++; }
+  };
+  try {
+    if (remaining <= 0) ctl.abort();
+    await runQueue(todo, worker, { concurrency, sleep, signal: ctl.signal });
+  } finally { if (timer) clearTimeout(timer); }
+  return { map, ok, total: tickers.length };
+}
+
 // prev: { session: key | {date, closed}, stocks: [{ t, d, w, m }] } hoac null (du lieu da co, de chay tiep).
-// Tra { session, stocks, market: { vnindex, foreign? }, foreignOk, foreignTotal, universe, loaded, failed: [{t, code}], complete, snapshotErrors, fatal, aborted }.
+// Tra { session, stocks (moi ma co the co fgn: [[ymd, ti]]), market: { vnindex, foreign? }, foreignOk, foreignTotal, tickerForeignOk, tickerForeignTotal, universe, loaded, failed: [{t, code}], complete, snapshotErrors, fatal, aborted }.
 export async function runDaily({
   client, prev = null, session: sessionIn = null, nowMs, deadlineMs = Infinity, concurrency = 4,
   sleep = defaultSleep, clock = Date.now,
@@ -120,12 +151,23 @@ export async function runDaily({
   // 5. Khoi ngoai (phu): chi khi chua co loi nghiem trong, chua het gio.
   const fv = fatal || aborted ? { foreign: null, ok: 0, total: 0 } : await fetchForeign({ client, sleep, clock, deadlineMs });
 
+  // 6. Khoi ngoai theo ma: luot rieng, loi o day khong lam ma bi failed hay complete=false.
+  const tf = fatal || aborted
+    ? { map: new Map(), ok: 0, total: 0 }
+    : await fetchTickerForeign({
+      client, sleep, clock, deadlineMs, concurrency,
+      tickers: universeRows.map((r) => r.t).filter((t) => have.get(t).d),
+      dOf: (t) => have.get(t).d,
+      reuse: (t) => { const f = prevBy.get(t)?.fgn; return Array.isArray(f) && f.length > 0 ? f : null; },
+    });
+
   const stocks = universeRows.map((r) => {
     const h = have.get(r.t);
-    return { t: r.t, ex: r.ex, avgrs: r.avgrs ?? null, mc: Number.isFinite(r.mc) ? r.mc : null, d: h.d, w: h.w, m: h.m };
+    const f = tf.map.get(r.t);
+    return { t: r.t, ex: r.ex, avgrs: r.avgrs ?? null, mc: Number.isFinite(r.mc) ? r.mc : null, d: h.d, w: h.w, m: h.m, ...(f ? { fgn: f } : {}) };
   });
   const loaded = stocks.filter((s) => s.d && s.w && s.m).length;
   const universe = stocks.length;
   const complete = universe > 0 && loaded === universe && failed.length === 0 && snapshotErrors.length === 0 && !aborted;
-  return { session, stocks, market: fv.foreign ? { vnindex: vn, foreign: fv.foreign } : { vnindex: vn }, foreignOk: fv.ok, foreignTotal: fv.total, universe, loaded, failed, complete, snapshotErrors, fatal, aborted };
+  return { session, stocks, market: fv.foreign ? { vnindex: vn, foreign: fv.foreign } : { vnindex: vn }, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignTotal: tf.total, universe, loaded, failed, complete, snapshotErrors, fatal, aborted };
 }

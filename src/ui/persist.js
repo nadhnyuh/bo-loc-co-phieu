@@ -19,6 +19,7 @@ const TYPE_LABELS = {
   vnindexMa: 'VN-Index so với MA',
   rsN: 'RS n phiên (hạng %)',
   base: 'Nền tích luỹ',
+  foreignNet: 'Khối ngoại ròng n phiên',
 };
 
 export { EXCHANGES };

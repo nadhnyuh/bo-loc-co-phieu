@@ -14,7 +14,7 @@ import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './p
 import {
   h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket, renderForeign, foreignRows, industryNames,
   condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
-  removeConds,
+  removeConds, tickerForeignRows,
 } from './view.js';
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
@@ -341,8 +341,10 @@ function renderSelected() {
     ? { f: { ...stock.f, divYield: divYield(stock.f.div, last(d.close), ctx.session, listedSince(d)),
       stockDiv3y: shareDiv(stock.f.divShare, ctx.session, listedSince(d)) }, mc: stock.mc,
       year: /^\d{4}/.test(ctx.session ?? '') ? Number(ctx.session.slice(0, 4)) : null } : null;
+  const fnRows = tickerForeignRows(stock.fgn);
   renderDetail(el, {
     ...(fund ? { fund } : {}),
+    ...(fnRows.length ? { foreignNet: fnRows } : {}),
     t: stock.t, ex: stock.ex, name: stock.f?.name ?? null, ind: stock.f?.ind ?? null, close: last(d.close), ma, rsi: last(rsiWilder(d.close, 14)),
     hi52: highest(d.high, bars), lo52: lowest(d.low, bars), bars, checks,
     notes: tickerNotes({ stock, preset: state }),

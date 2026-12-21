@@ -105,6 +105,7 @@ export function createTcbsClient(mcp) {
     dividends(t) { return call('getDividendPaymentHistories', { ticker: t, size: 40 }); },
     largeHolders(t) { return call('getLargeShareHolders', { ticker: t, size: 20 }); },
     foreignVal(exchange, industry) { return call('getMarketForeignVal', { exchange, industry }); },
+    volumeForeign(ticker) { return call('getVolumeAndForeign', { ticker }); },
     overview(t) { return call('getTickerOverview', { ticker: t }); },
     get calls() { return calls; },
   };

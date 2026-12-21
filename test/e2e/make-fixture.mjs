@@ -130,6 +130,18 @@ export function foreignPayload(a) {
   return { e: a.exchange, i: a.industry, t: '1M', data: k === 0 ? [] : data };
 }
 
+// Per-ticker foreign net (getVolumeAndForeign): 65 calendar days ending at `end`, shuffled newest first; AAA buys, BBB sells, others have no data.
+const NET_SIGN = { AAA: 1, BBB: -1 };
+export function volumeForeignPayload(ticker, end) {
+  const k = NET_SIGN[ticker] ?? 0;
+  const list = Array.from({ length: 65 }, (_, i) => {
+    const d = new Date(end - (64 - i) * 86400000);
+    const dd = `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+    return { ticker, foreignBuy: 1, foreignSell: -1, netForeignVol: k * 100000 * (1 + (i % 3)), accNetFVol: 0, totalVolume: 1, rsRank: 1, dateReport: dd };
+  }).reverse();
+  return { listVolumeForeignInfoDto: k === 0 ? [] : list };
+}
+
 export const EXPECTED_BREAKOUT = SPEC.filter((s) => s.expected).map((s) => s.t).sort();
 export const EXPECTED_QUALITY = SPEC.filter((s) => s.quality).map((s) => s.t).sort();
 
@@ -163,6 +175,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = 
     getLargeShareHolders: (a) => ({ listShareHolder: HOLDERS[a.ticker] ?? [] }),
     getTickerOverview: (a) => OVERVIEW[a.ticker] ?? {},
     getMarketForeignVal: (a) => foreignPayload(a),
+    getVolumeAndForeign: (a) => volumeForeignPayload(a.ticker, end),
   } });
   let daily; let fund;
   try {

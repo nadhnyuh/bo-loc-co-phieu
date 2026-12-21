@@ -3,7 +3,7 @@ import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { UNITS_BY_TYPE, FUND_GROUPS, FUND_HIDDEN, FUND_N, clampN, withDefaults, fundDefaults, validateCondition, maLabel, maLines } from '../screener/model.js';
 import { maCondOf } from '../screener/evaluate.js';
 import { FOOTNOTE } from '../screener/comment.js';
-import { sumLast, FOREIGN_KEEP, FOREIGN_DEFAULT_N } from '../shared/foreign.js';
+import { sumLast, FOREIGN_KEEP, FOREIGN_DEFAULT_N, TICKER_FOREIGN_KEEP } from '../shared/foreign.js';
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -95,6 +95,7 @@ export const TYPE_LABELS = {
   vnindexMa: 'VN-Index so với MA',
   rsN: 'RS n phiên (hạng %)',
   base: 'Nền tích luỹ',
+  foreignNet: 'Khối ngoại ròng n phiên',
 };
 const UNIT_LABEL = { D: 'Ngày', W: 'Tuần', M: 'Tháng' };
 // The units a type offers, as [value, label] pairs; none for unit-less types.
@@ -165,8 +166,10 @@ const LOWEST_YEARS_NOTE = 'Cột kết quả hiện giá trị thấp nhất tro
 const YEARS_NOTE = 'Mỗi năm = 4 quý liền nhau tính lùi từ quý mới nhất; để ≥ 0 là không lỗ năm nào. Cột kết quả hiện năm thấp nhất';
 const CORE_NOTE = 'LN cốt lõi = LN gộp − chi phí bán hàng, quản lý − lãi vay (trước thuế, không tính thu nhập tài chính, công ty liên kết, thu nhập khác)';
 const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
+const FOREIGN_NET_NOTE = `Ước tính = KL ròng khối ngoại × giá đóng cửa từng phiên. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
 // A fixed hint under a row, or null.
 export function rowNote(c) {
+  if (c.type === 'foreignNet') return FOREIGN_NET_NOTE;
   if (c.type !== 'fund') return null;
   const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
   const kind = FUND_N[c.metric]?.kind;
@@ -247,6 +250,7 @@ const SCHEMA = {
   ],
   priceChange: (c) => [{ key: 'n', label: 'N' }, unitField(c), { key: 'min', label: 'từ', blank: true, sign: true }, { text: '%' }, { key: 'max', label: 'đến', blank: true, sign: true }, { text: '%' }],
   closeNearHigh: () => [{ key: 'min', label: 'Vị trí ≥' }, { text: '% biên độ phiên' }],
+  foreignNet: () => [{ key: 'n', aria: 'Số phiên' }, { text: 'phiên, ròng' }, { key: 'op', sel: [['>=', '≥'], ['<=', '≤']] }, { key: 'value', aria: 'Giá trị tỉ đồng', sign: true }, { text: 'tỉ đồng' }],
   vnindexMa: () => [{ key: 'op', sel: [['above', 'VN-Index trên'], ['below', 'VN-Index dưới']] }, { key: 'n', label: 'MA' }, { text: '(ngày)' }],
   fund: (c) => [
     metricField(c),
@@ -392,6 +396,7 @@ export function describeCondition(raw) {
     }
     case 'priceChange': return `Giá tăng/giảm ${vn(c.n)} ${noun} (${u}) ${pctSpan(c)}`;
     case 'closeNearHigh': return `Đóng cửa ở ≥ ${vn(c.min)}% biên độ phiên`;
+    case 'foreignNet': return `KN ròng ${vn(c.n)} phiên ${c.op === '<=' ? '≤' : '≥'} ${pct(c.value)} tỉ`;
     case 'vnindexMa': return `VN-Index ${c.op === 'below' ? 'dưới' : 'trên'} MA${vn(c.n)} (ngày)`;
     case 'fund': {
       const info = FUND_INFO[c.metric];
@@ -482,6 +487,7 @@ export function condLabel(raw) {
     case 'base': return `Nền ${c.n}${ub} %`;
     case 'volSpike': return `KL/TB${c.n} (lần)`;
     case 'volHigh': return `KL/đỉnh KL ${c.n}${ub}`;
+    case 'foreignNet': return `KN ròng ${c.n} phiên (tỉ)`;
     case 'range52': return 'So đỉnh 52 tuần %';
     case 'breakHL': {
       const side = c.dir === 'low' ? 'đáy' : 'đỉnh';
@@ -509,6 +515,7 @@ export function formatCondValue(c, v) {
 export function condUnit(c) {
   if (PCT_TYPES.has(c.type)) return '%';
   if (TIMES_TYPES.has(c.type)) return ' lần';
+  if (c.type === 'foreignNet') return ' tỉ đồng';
   const u = c.type === 'fund' ? FUND_INFO[c.metric]?.unit : null;
   return !u ? '' : u === '%' ? '%' : ` ${u}`;
 }
@@ -567,6 +574,11 @@ export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols
 export const detailTitle = (d) => [d.t, d.ex, d.name, d.ind].filter(Boolean).join(' · ');
 export const checkText = (c, value) =>
   describeCondition(c) + (fin(value) ? ` · hiện ${formatCondValue(c, value)}${condUnit(c)}` : '');
+
+// Foreign net of one ticker for 5 / 20 / 60 sessions: [{ n, sum }], sessions it has too few of are left out.
+export function tickerForeignRows(series) {
+  return [5, 20, TICKER_FOREIGN_KEEP].map((n) => ({ n, sum: sumLast(series, n) })).filter((r) => r.sum !== null);
+}
 
 // ---- detail panel ----
 // dd/mm of the ICT calendar day of a timestamp.
@@ -639,6 +651,8 @@ export function renderDetail(el, d, onClose) {
       ? h('ul', { class: 'checks' }, d.checks.map((c) => h('li', null,
         h('span', { class: mark[c.state][1], 'aria-label': mark[c.state][2] }, mark[c.state][0]), ` ${c.text}`)))
       : h('p', { class: 'foot' }, 'Chưa bật điều kiện nào.'),
+    ...(d.foreignNet?.length ? [h('h3', { class: 'fund-h' }, 'Khối ngoại ròng (tỉ đồng, ước tính)'),
+      h('div', { class: 'kv' }, d.foreignNet.map((r) => h('div', null, h('b', null, `${r.n} phiên`), h('span', { class: signClass(r.sum) }, signed(r.sum)))))] : []),
     ...(d.notes?.length ? [h('h3', { class: 'fund-h' }, 'Nhận xét'),
       h('ul', { class: 'foot-list auto-notes' }, d.notes.map((x) => h('li', null, x))),
       h('p', { class: 'foot' }, FOOTNOTE)] : []),

@@ -656,6 +656,37 @@ try {
       await done();
     }],
 
+    ['foreignNet: per-ticker foreign net column, rows equal Node screen(), detail shows 5/20/60', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await preset(page, 'Breakout T+').click();
+      await rowsRendered(page);
+      await page.locator('#add-type').selectOption('foreignNet');
+      await page.locator('#btn-add').click();
+      const row = page.locator('.cond[data-type="foreignNet"]');
+      assert.equal(await row.locator('input[data-key="n"]').inputValue(), '20');
+      assert.match(await row.locator('.note').textContent(), /Tối đa 60 phiên/);
+      await page.locator('#tbl thead th button', { hasText: 'KN ròng 20 phiên (tỉ)' }).waitFor();
+      const p = presetOf('breakoutT');
+      const cond = { id: 'fn', on: true, type: 'foreignNet', n: 20, op: '>=', value: 0 };
+      const node = screen(fx.dataset, [...p.conditions, cond], p.base);
+      assert.deepEqual(sortedTickers(node), ['AAA']); // BBB sells, so it drops out
+      assert.deepEqual(await tickers(page), ['AAA']);
+      const idx = await page.$$eval('#tbl thead th', (ths) => ths.findIndex((t) => t.textContent.includes('KN ròng 20 phiên')));
+      const cell = await page.$eval(`${rowsSel} >> nth=0`, (tr, i) => tr.children[i].textContent, idx);
+      assert.equal(cell, fmtNum(node.rows[0].cv.fn, 1));
+      assert.match(cell, /^[\d.]+,\d$/);
+      // The sell side: flip the operator and the threshold, BBB comes in and AAA leaves.
+      await row.locator('select[data-key="op"]').selectOption('<=');
+      await rowsRendered(page);
+      assert.deepEqual(await tickers(page), sortedTickers(screen(fx.dataset, [...p.conditions, { ...cond, op: '<=' }], p.base)));
+      await page.locator(`${rowsSel} td.tk button`).first().click();
+      await page.locator('.checks').waitFor();
+      assert.match(await page.locator('#detail').textContent(), /Khối ngoại ròng \(tỉ đồng, ước tính\)/);
+      assert.match(await page.locator('.checks').textContent(), /KN ròng 20 phiên ≤ 0 tỉ · hiện [-−]?[\d.]+,\d tỉ đồng/);
+      await done();
+    }],
+
     ['390 px viewport has no horizontal overflow', async () => {
       const { page, done } = await newPage({ viewport: { width: 390, height: 844 } });
       await unlockOk(page);

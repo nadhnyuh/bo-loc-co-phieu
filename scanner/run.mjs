@@ -266,7 +266,7 @@ export async function main({
         const wmBy = new Map((wmOld?.stocks || []).map((s) => [s.t, s]));
         prev = {
           session: `${mf.session}${mf.closed === false ? '~p' : ''}`,
-          stocks: dOld.stocks.map((s) => ({ t: s.t, d: s.d, w: wmBy.get(s.t)?.w, m: wmBy.get(s.t)?.m })),
+          stocks: dOld.stocks.map((s) => ({ t: s.t, d: s.d, w: wmBy.get(s.t)?.w, m: wmBy.get(s.t)?.m, fgn: s.fgn })),
         };
       }
       try {
@@ -275,6 +275,7 @@ export async function main({
       if (daily) {
         log(`daily: universe=${daily.universe} loaded=${daily.loaded} failed=${daily.failed.length} aborted=${daily.aborted}`);
         if (daily.foreignTotal > 0) log(`foreign ok=${daily.foreignOk}/${daily.foreignTotal}`);
+        if (daily.tickerForeignTotal > 0) log(`ticker-foreign ok=${daily.tickerForeignOk}/${daily.tickerForeignTotal}`);
         if (daily.fatal) { log(`::error::tcbs_fatal code=${daily.fatal.code}`); fail(); dailyFatal = daily.fatal; }
         const prevLoaded = Number(mf.loaded) || 0;
         if (daily.universe > 0 && mf.session && mf.session !== daily.session.date
