@@ -97,7 +97,7 @@ export const EXPECTED_BREAKOUT = SPEC.filter((s) => s.expected).map((s) => s.t).
 export const EXPECTED_QUALITY = SPEC.filter((s) => s.quality).map((s) => s.t).sort();
 
 // opts.passphrase, opts.omit (tickers left out of the package: lets a second package differ from the first).
-export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = {}) {
+export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], stats = null } = {}) {
   const spec = SPEC.filter((s) => !omit.includes(s.t));
   const by = new Map(spec.map((s) => [s.t, s]));
   const end = lastWeekday();
@@ -136,7 +136,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = 
   const manifest = await writePackage({
     dir, key: o.key, salt: o.salt,
     manifest: { ...o.manifest, session: daily.session.date, closed: daily.session.closed, scannedAt: Date.now(), fundAt: Date.now(), universe: daily.universe, loaded: daily.loaded },
-    files: { d: dPacked, wm: wmPacked, f: fund.f },
+    files: { d: dPacked, wm: wmPacked, f: fund.f, ...(stats ? { stats } : {}) },
   });
 
   // What the page builds from the same files, as screen()-ready datasets (the Node side of the cross-checks).

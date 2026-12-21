@@ -426,6 +426,7 @@ export async function main({
       const results = presets.map((preset) => screen(dataset, preset.conditions, preset.base));
       const texts = presets.map((preset, i) => formatPresetMessage({
         preset, result: results[i], dataset, session: daily.session.date, pageUrl: PAGE_URL,
+        stats: stats ?? files.stats ?? null, // nhận xét tự động: số đo mới nhất có sẵn, không gọi thêm TCBS
       }));
       for (let i = 0; i < warnings.length; i++) log('::warning::Một bộ lọc Telegram bị bỏ qua (cấu hình lỗi)');
       if (warnings.length) {
