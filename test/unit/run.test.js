@@ -252,7 +252,7 @@ test('luot bi ngat (het gio giua chung) roi chay lai: chi tai phan thieu', async
   } finally { await t.close(); }
 });
 
-test('ma TCBS chet: exit khac 0, tin renew_failed, goi khong bi ghi de, khong goi MCP', async () => {
+test('ma TCBS chet: exit khac 0, tin renew_rejected (chay lai truoc), goi khong bi ghi de, khong goi MCP', async () => {
   const t = await setup();
   const dead = await startFakeTcbs({ refreshTokens: [] });
   try {
@@ -271,7 +271,11 @@ test('ma TCBS chet: exit khac 0, tin renew_failed, goi khong bi ghi de, khong go
     assert.equal(t.dataSha(), sha);
     assert.deepEqual(t.branchFiles(), files);
     assert.equal(t.tg.length, sent + 1);
-    assert.ok(t.tg.at(-1).text.includes('Mất kết nối TCBS'));
+    // 502 khong phan biet ma chet voi may chu loi: tin bao chay lai mot lan truoc khi dang nhap lai
+    const last = t.tg.at(-1).text;
+    assert.ok(last.includes('TCBS từ chối gia hạn mã (HTTP 502)'));
+    assert.ok(last.includes('Chạy lại workflow') && last.includes('login.html'));
+    assert.ok(!last.includes('Mất kết nối TCBS'));
     assertNoSecrets(r.lines);
   } finally { await dead.close(); await t.close(); }
 });

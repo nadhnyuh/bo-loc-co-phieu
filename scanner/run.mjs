@@ -145,6 +145,9 @@ export async function main({
       if (code === 'missing_secret') {
         const names = ['TOKEN_KEY', 'TCBS_CLIENT_ID', 'TCBS_CLIENT_SECRET'].filter((k) => !env[k]);
         await alert('missing_secret', { names: names.length ? names : ['TCBS_REFRESH_TOKEN'] });
+      } else if (code === 'renew_failed') {
+        // Mot lan 502 khong chung minh ma da chet (TCBS tra 502 ca khi may chu loi): bao chay lai truoc khi dang nhap lai.
+        await alert('renew_rejected', { status: e?.status });
       } else {
         await alert('renew_failed');
       }

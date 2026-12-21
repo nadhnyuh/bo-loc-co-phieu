@@ -174,7 +174,11 @@ test('alertText: all kinds, Vietnamese, renew_failed links login.html', () => {
   assert.match(alertText('renew_failed', { pageUrl: URL_ }), /Mất kết nối TCBS/);
   assert.ok(alertText('renew_failed', { pageUrl: URL_ }).endsWith(`${URL_}login.html`));
   assert.match(alertText('refresh_expiring', { pageUrl: URL_ }), /dưới 2 ngày/);
-  for (const kind of ['renew_failed', 'refresh_expiring']) {
+  assert.match(alertText('renew_rejected', { pageUrl: URL_, status: 502 }), /từ chối gia hạn mã \(HTTP 502\).*Chạy lại workflow/s);
+  assert.ok(alertText('renew_rejected', { pageUrl: URL_, status: 502 }).endsWith(`${URL_}login.html`));
+  assert.ok(!alertText('renew_rejected', {}).includes('HTTP'), 'khong co status thi khong ghi HTTP');
+  assert.ok(!alertText('renew_rejected', {}).includes('undefined'));
+  for (const kind of ['renew_failed', 'renew_rejected', 'refresh_expiring']) {
     const t = alertText(kind, { pageUrl: URL_ });
     for (const n of ['TCBS_CLIENT_ID', 'TCBS_CLIENT_SECRET', 'TCBS_REFRESH_TOKEN']) assert.ok(t.includes(n), `${kind} thiếu ${n}`);
     assert.match(t, /không đổi TOKEN_KEY/);
