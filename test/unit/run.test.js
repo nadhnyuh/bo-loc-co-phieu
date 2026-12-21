@@ -47,6 +47,8 @@ async function setup({ refreshTokens = ['seed-rt'], onCandle, fixtures: extra = 
     getStockRatio: (a) => (state.ratioFail.has(a.ticker) ? {} : { ticker: a.ticker, roe: 0.15, priceToEarning: 10, priceToBook: 2, netProfit: 400 }),
     getFinancialRatioForNonBank: () => ({ result: [{ year: 2026, quarter: 4, roa: 0.05, grossProfitMargin: 0.3, postTaxMargin: 0.1 }] }),
     getCashFlowForNonBank: () => ({ result: [{ year: 2026, quarter: 4, fromSale: 100, investCost: -40 }] }),
+    getIncomeStatementForNonBank: () => ({ result: [{ year: 2026, quarter: 4, revenue: 200, shareHolderIncome: 50 }] }),
+    getIncomeStatementForBank: () => ({ result: [{ year: 2026, quarter: 4, totalOperationIncome: 900, shareHolderIncome: 50 }] }),
     getDividendPaymentHistories: () => ({ listDividendPaymentHis: [] }),
     ...extra,
   };
@@ -113,7 +115,7 @@ test('luot dau (khong co nhanh data, che do all): token luu truoc khi quet, goi 
     assert.equal(r.code, 0);
     assert.equal(t.fake.tokenRequests.length, 1);
     assert.deepEqual(atFirstCandle, { commits: 1, token: true, hasManifest: false });
-    assert.deepEqual(t.branchFiles(), ['d.bin', 'f.bin', 'hist.bin', 'manifest.json', 'signals.bin', 'state/tcbs-token.enc', 'stats.bin', 'wm.bin']);
+    assert.deepEqual(t.branchFiles(), ['d.bin', 'f.bin', 'manifest.json', 'state/tcbs-token.enc', 'wm.bin']);
     assert.equal(t.g.commitCount(), 1);
     const m = t.manifest();
     assert.equal(m.session, SESSION);
@@ -123,15 +125,14 @@ test('luot dau (khong co nhanh data, che do all): token luu truoc khi quet, goi 
     assert.equal(m.fundLoaded, 6);
     assert.equal(m.fundAt, NOW);
     assert.equal(m.telegramSentFor, SESSION);
-    assert.ok(m.histMax > 0);
+    assert.equal(m.histMax, undefined);
+    assert.equal(m.statsAt, undefined);
     assert.equal(r.text.length, 2);
     assert.ok(r.text.every((x) => x.includes('/bo-loc-co-phieu/')));
     assert.ok(t.tg.every((x) => x.chat_id === SECRETS.TELEGRAM_CHAT_ID));
-    // hist.bin co market.vnindex
     const pkg = await openPackage({ dir: dumpBranch(t), passphrase: SECRETS.DATA_PASSPHRASE });
     assert.equal(pkg.rotated, false);
-    assert.equal(pkg.files.hist.stocks.length, 6);
-    assert.ok(pkg.files.hist.market.vnindex.date.length > 0);
+    assert.deepEqual(Object.keys(pkg.files).sort(), ['d', 'f', 'wm']);
     assert.equal(pkg.files.d.stocks.length, 6);
     assert.ok(pkg.files.f.AAA.pe === 10);
     const access = String(t.fake.authHeaders.find(Boolean)).replace('Bearer ', '');
@@ -203,7 +204,6 @@ test('doi DATA_PASSPHRASE: rotated, chay du (gom co ban + lich su), bao doi mat 
     assert.equal(pkg.rotated, false);
     assert.equal(pkg.files.d.stocks.length, 6);
     assert.equal(pkg.files.f.AAA.pe, 10);
-    assert.equal(pkg.files.hist.stocks.length, 6);
     assertNoSecrets(r.lines, [NEW]);
   } finally { await t.close(); }
 });
@@ -214,7 +214,7 @@ test('DATA_PASSPHRASE sai, khong co ROTATE_DATA: dung, du lieu cu giu nguyen byt
     await t.run({ env: ALL });
     const snap = () => {
       const d = dumpBranch(t);
-      return Object.fromEntries(['manifest.json', 'd.bin', 'hist.bin', 'signals.bin', 'stats.bin'].map((n) => [n, fs.readFileSync(path.join(d, n)).toString('base64')]));
+      return Object.fromEntries(['manifest.json', 'd.bin', 'f.bin', 'wm.bin'].map((n) => [n, fs.readFileSync(path.join(d, n)).toString('base64')]));
     };
     const a = snap();
     const calls = t.stockCalls().length;
@@ -481,24 +481,6 @@ test('fundAt giu nguyen khi quet co ban < 98% (fundLoaded phan anh so ma moi)', 
   } finally { await t.close(); }
 });
 
-test('hist: luot ngay ghep VNINDEX moi vao hist.bin (market.vnindex)', async () => {
-  const t = await setup();
-  try {
-    t.state.end = '2026-12-15';
-    await t.run({ env: ALL, nowMs: Date.parse('2026-12-15T09:00:00Z') });
-    const h1 = (await openPackage({ dir: dumpBranch(t), passphrase: SECRETS.DATA_PASSPHRASE })).files.hist;
-    const vn1 = unpackSeries(h1.market.vnindex);
-    assert.equal(vn1.date.at(-1), '2026-12-15');
-    t.state.end = SESSION;
-    await t.run({ env: DAILY });
-    const h2 = (await openPackage({ dir: dumpBranch(t), passphrase: SECRETS.DATA_PASSPHRASE })).files.hist;
-    const vn2 = unpackSeries(h2.market.vnindex);
-    assert.equal(vn2.date.at(-1), SESSION);
-    assert.ok(vn2.date.includes('2026-12-15'));
-    assert.equal(vn2.date.length, vn1.date.length + 1);
-  } finally { await t.close(); }
-});
-
 test('keepalive noi vao run: KEEPALIVE_BRANCH rong -> khong goi; co -> commit rong duoc day; nhac chi o CRON_MAIN', async () => {
   const t = await setup();
   try {
@@ -685,149 +667,46 @@ test('mask: chat id lay tu getUpdates va gia tri nhieu dong deu duoc che tung do
   } finally { await t.close(); }
 });
 
-// ---------- Task 15: tin hieu thuc te + thong ke chu nhat ----------
+// ---------- he thong do hieu qua da bo ----------
 
 const LOOSE = { name: 'Rong', base: { exchanges: ['HOSE', 'HNX', 'UPCOM'], minValueBn: 0 }, conditions: [{ id: 'r1', on: true, type: 'rs', min: 50 }] };
 const writeTg = (t, presets) => {
   fs.mkdirSync(path.join(t.g.repoDir, 'config'), { recursive: true });
   fs.writeFileSync(path.join(t.g.repoDir, 'config', 'telegram.json'), JSON.stringify({ v: 1, presets }));
 };
-const SUN = { GITHUB_EVENT_NAME: 'workflow_dispatch', SCAN_MODE: 'all' };
 const pkgOf = async (t) => openPackage({ dir: dumpBranch(t), passphrase: SECRETS.DATA_PASSPHRASE });
 
-test('T15: ghi tin hieu o diem gui Telegram; trung phien khong ghi lai; log chi co so dem', async () => {
+test('khong con do hieu qua: khong ghi hist/signals/stats, log khong co signals:/measure:, tin Telegram khong co dong kiem dinh', async () => {
   const t = await setup();
   try {
     writeTg(t, [LOOSE]);
     const r = await t.run({ env: ALL });
     assert.equal(r.code, 0);
     assert.equal(t.manifest().telegramSentFor, SESSION);
-    const f = (await pkgOf(t)).files.signals;
-    assert.equal(f.list.length, 6);
-    assert.deepEqual(Object.keys(f.list[0]).sort(), ['c', 'kd', 'p', 's', 't']);
-    assert.equal(f.list[0].kd, 'trade');
-    assert.equal(f.list[0].s, SESSION);
-    assert.equal(f.list[0].p, 'Rong');
-    assert.ok(r.lines.some((l) => l === 'signals: recorded=6 overlap=0'));
-    for (const tk of TICKERS) assert.ok(!r.lines.some((l) => !l.startsWith('::add-mask::') && l.includes(tk)), 'log lo ma');
-    assertNoSecrets(r.lines);
-    // Luot bu cung phien da gui: khong gui lai, khong ghi lai
-    const sent = t.tg.length;
-    await t.run({ env: DAILY });
-    assert.equal(t.tg.length, sent);
-    assert.equal((await pkgOf(t)).files.signals.list.length, 6);
+    assert.deepEqual(Object.keys((await pkgOf(t)).files).sort(), ['d', 'f', 'wm']);
+    assert.ok(!r.lines.some((l) => /^(signals|measure|hist):|backtest/.test(l)));
+    assert.ok(r.text.length >= 1 && r.text.every((x) => !/Kiểm định|Theo dõi thật|Hiệu quả bộ lọc/.test(x)));
+    assert.ok(r.text.some((x) => /Cắt lỗ tham khảo/.test(x)), 'nhan xet tung ma van co');
   } finally { await t.close(); }
 });
 
-// Gia theo ngay (khong phu thuoc cua so 40 nen) o muc du lon de buoc gia khong lam vuong tran.
-const byDay = (a, end) => ({ ticker: a.ticker, data: bars(40, end()).map((b) => {
-  const px = 20000 + Math.round(Date.parse(b.tradingDate) / 86400000 - 20800) * 100;
-  return { ...b, open: px, high: px * 1.01, low: px * 0.99, close: px };
-}) });
-
-test('T15: chu nhat do hieu qua: cham tin hieu, ghi signals+stats, statsAt, gui dung mot tin', async () => {
-  let t;
-  t = await setup({ fixtures: { getLongTermCandleChart: (a) => byDay(a, () => t.state.end) } });
-  try {
-    writeTg(t, [LOOSE]);
-    t.state.end = '2026-12-01';
-    await t.run({ env: ALL, nowMs: Date.parse('2026-12-01T09:00:00Z') });
-    assert.equal((await pkgOf(t)).files.signals.list.length, 6);
-    t.state.end = SESSION;
-    const r = await t.run({ env: SUN });
-    assert.equal(r.code, 0);
-    const m = t.manifest();
-    assert.equal(m.statsAt, NOW);
-    assert.equal(m.statsSentFor, SESSION);
-    assert.ok(m.files.stats.bytes > 0 && m.files.signals.bytes > 0);
-    const p = await pkgOf(t);
-    const scored = p.files.signals.list.filter((x) => x.s === '2026-12-01');
-    assert.ok(scored.every((x) => x.r !== undefined || ['ceiling', 'gap'].includes(x.k)), 'tin hieu 12/01 da du 15 phien phai duoc cham');
-    assert.equal(p.files.stats.v, 1);
-    assert.ok(p.files.stats.live.Rong);
-    const stat = r.text.filter((x) => x.startsWith('📊 Hiệu quả bộ lọc'));
-    assert.equal(stat.length, 1);
-    assert.ok(stat[0].includes('Theo dõi thực tế:'));
-    assert.ok(stat[0].includes('(tuần đến 16/12/2026)'));
-    assert.ok(r.lines.some((l) => /^measure: scored=\d+ open=\d+ noData=\d+ signals=\d+$/.test(l)));
-    for (const tk of TICKERS) assert.ok(!r.lines.some((l) => !l.startsWith('::add-mask::') && l.includes(tk)));
-    // Chay lai cung phien: khong gui thong ke lan hai
-    await t.run({ env: SUN });
-    assert.equal(t.tg.filter((x) => x.text.startsWith('📊 Hiệu quả bộ lọc')).length, 1);
-  } finally { await t.close(); }
-});
-
-test('T15: do hieu qua loi: tin measure_failed, goi ngay van duoc ghi, exit khong doi', async () => {
+test('goi du lieu cu co hist/signals/stats.bin: bo qua, giu nguyen byte, quet van chay', async () => {
   const t = await setup();
   try {
-    const r = await t.run({ env: ALL, measureImpl: () => { throw Object.assign(new Error('boom-SECRET'), { code: 'boom' }); } });
-    assert.equal(r.code, 0);
-    assert.equal(t.manifest().telegramSentFor, SESSION);
-    assert.equal(t.manifest().statsAt, undefined);
-    assert.equal(t.manifest().loaded, 6);
-    assert.ok(r.text.some((x) => x.includes('đo hiệu quả')));
-    assert.ok(r.lines.some((l) => l === '::warning::measure_failed code=boom'));
-    assert.ok(!r.lines.some((l) => l.includes('boom-SECRET')));
-    assert.equal(t.fake.tokenRequests.length, 1);
-  } finally { await t.close(); }
-});
-
-test('T15 fix1: du ngan sach it -> bo qua backtest (canh bao ma), giu backtest cu', async () => {
-  const t = await setup();
-  try {
-    writeTg(t, [LOOSE]);
-    await t.run({ env: ALL });
-    const prev = (await pkgOf(t)).files.stats;
-    assert.ok(prev.backtest, 'lan dau co backtest');
-    t.state.end = '2026-12-17';
-    const r = await t.run({ env: SUN, nowMs: Date.parse('2026-12-17T09:00:00Z'), clock: () => 0, budgetMs: 14 * 60000 });
-    assert.ok(r.lines.some((l) => l === '::warning::backtest_skipped code=budget'));
-    const now = (await pkgOf(t)).files.stats;
-    assert.deepEqual(now.backtest, prev.backtest);
-    assert.equal(now.session, '2026-12-17');
-  } finally { await t.close(); }
-});
-
-test('T15 fix1: signals.bin khong giai ma duoc (khoa dung) -> giu byte cu, canh bao, khong ghi stats', async () => {
-  const t = await setup();
-  try {
-    writeTg(t, [LOOSE]);
     await t.run({ env: ALL });
     const clone = t.g.tmp('clone');
     const git = (args, cwd) => execFileSync('git', ['-c', 'user.email=a@b.c', '-c', 'user.name=x', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     git(['clone', '--quiet', '--branch', 'data', t.g.bare, clone], t.g.tmp('x'));
-    fs.writeFileSync(path.join(clone, 'signals.bin'), Buffer.from('garbage-not-encrypted'));
-    git(['commit', '-qam', 'corrupt'], clone);
+    for (const n of ['hist', 'signals', 'stats']) fs.writeFileSync(path.join(clone, `${n}.bin`), Buffer.from(`cu-${n}-khong-doc-duoc`));
+    git(['add', '-A'], clone);
+    git(['commit', '-qm', 'legacy'], clone);
     git(['push', '-q', '--force', 'origin', 'data'], clone);
-    const bad = t.blob('signals.bin');
-    const statsBefore = t.blob('stats.bin');
+    const before = ['hist', 'signals', 'stats'].map((n) => t.blob(`${n}.bin`));
     t.state.end = '2026-12-17';
     const r = await t.run({ env: ALL, nowMs: Date.parse('2026-12-17T09:00:00Z') });
     assert.equal(r.code, 0);
-    assert.ok(r.lines.some((l) => l.startsWith('::warning::signals_unreadable')));
-    assert.equal(t.blob('signals.bin'), bad);
-    assert.equal(t.blob('stats.bin'), statsBefore);
-    assert.equal(t.manifest().session, '2026-12-17', 'quet ngay van chay');
-  } finally { await t.close(); }
-});
-
-test('T15 fix1: ma roi khoi universe nhung con tin hieu chua cham -> hist giu lai; ma khac thi khong', async () => {
-  let t;
-  let drop = false;
-  t = await setup({ fixtures: { getMarketVolatility: (a) => ({ data: [{ data: SNAP[a.exchange].filter((x) => !(drop && (x === 'FFF' || x === 'EEE'))).map((x) => ({ t: x, val: 22e9, avgrs: 60, mc: 1e12 })) }] }) } });
-  try {
-    // chi FFF co tin hieu: bo loc chi nhan HNX/UPCOM... dung cau hinh rong cho UPCOM
-    writeTg(t, [{ ...LOOSE, base: { exchanges: ['UPCOM'], minValueBn: 0 } }]);
-    t.state.end = '2026-12-01';
-    await t.run({ env: ALL, nowMs: Date.parse('2026-12-01T09:00:00Z') });
-    const sig1 = (await pkgOf(t)).files.signals.list.map((x) => x.t).sort();
-    assert.deepEqual(sig1, ['EEE', 'FFF']);
-    drop = true;
-    t.state.end = '2026-12-02';
-    const r = await t.run({ env: DAILY, nowMs: Date.parse('2026-12-02T09:00:00Z') });
-    assert.ok(r.lines.some((l) => l === 'hist: carried=2'));
-    const h = (await pkgOf(t)).files.hist.stocks.map((s) => s.t);
-    assert.ok(h.includes('EEE') && h.includes('FFF'));
-    assert.ok(!r.lines.some((l) => !l.startsWith('::add-mask::') && /EEE|FFF/.test(l)));
+    assert.equal(t.manifest().session, '2026-12-17');
+    assert.ok(!r.lines.some((l) => /signals_unreadable|measure_failed|::warning::.*(hist|stats)\.bin/.test(l)));
+    assert.deepEqual(['hist', 'signals', 'stats'].map((n) => t.blob(`${n}.bin`)), before);
   } finally { await t.close(); }
 });

@@ -4,7 +4,7 @@ on:
     - cron: '47 8 * * 1-5'   # 15:47 VN, thu 2-6: quet nen D/W/M
     - cron: '7 12 * * 1-5'   # 19:07 VN, thu 2-6: bu
     - cron: '23 2 * * 6'     # 9:23 thu 7: chi so co ban
-    - cron: '23 2 * * 0'     # 9:23 chu nhat: co ban bu + do hieu qua
+    - cron: '23 2 * * 0'     # 9:23 chu nhat: co ban bu (neu chua du)
   workflow_dispatch:
     inputs:
       mode:

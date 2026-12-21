@@ -6,14 +6,13 @@ import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { listPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
 import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
-import { renderStats } from './stats-view.js';
 import { createLoader, resolveDataBase } from './loader.js';
-import { filterLine, tickerNotes } from '../screener/comment.js';
+import { tickerNotes } from '../screener/comment.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './persist.js';
 import {
   h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, setRowError, renderTable, renderDetail, renderMarket,
-  renderFilterLine, condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
+  condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
 } from './view.js';
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
@@ -33,11 +32,6 @@ let loading = false;
 let sort = { key: 'rs', dir: 'desc' };
 let selected = null;
 let lastRows = [];
-let statsLoaded = false;
-let statsData = null; // stats.bin kept in memory, shared by the "Hiệu quả" tab and the filter line
-let statsPending = null; // the one request in flight
-let statsStamp = null; // manifest.statsAt the kept stats belong to
-let statsGaveUp = false; // the filter line asked once and failed: do not ask on every redraw
 
 const store = (() => { try { return localStorage; } catch { return null; } })();
 const memory = new Map();
@@ -81,8 +75,6 @@ const baseValid = () => Number.isFinite(state.base.minValueBn) && state.base.min
 function applyResult(r, wm) {
   if (r.dataset) {
     dataset = r.dataset; manifest = r.manifest; haveWM = r.dataset.hasWM === true;
-    const at = r.manifest?.statsAt ?? null; // a newer stats.bin: forget the old numbers
-    if (at !== statsStamp) { statsStamp = at; statsData = null; statsGaveUp = false; }
   }
   else if (r.manifest && !dataset) manifest = r.manifest;
   if (r.status === 'ok' && wm && !haveWM) wmUnavailable = true;
@@ -152,9 +144,7 @@ async function unlock(ev) {
 
 async function forget() {
   await loader.forget();
-  dataset = null; manifest = null; haveWM = false; wmUnavailable = false; selected = null; statsLoaded = false;
-  statsData = null; statsGaveUp = false;
-  $('stats-body').replaceChildren();
+  dataset = null; manifest = null; haveWM = false; wmUnavailable = false; selected = null;
   $('btn-forget').hidden = true;
   showMsg(null);
   showLock('Đã quên mật khẩu trên máy này. Nhập lại để dùng tiếp.');
@@ -195,6 +185,7 @@ function renderFreshness() {
   const now = Date.now();
   const el = $('freshness');
   el.textContent = freshnessLabel(manifest);
+  $('res-asof').textContent = el.textContent;
   const stale = isStale(manifest, now);
   el.classList.toggle('stale', stale);
   $('stale').hidden = !stale;
@@ -259,7 +250,6 @@ function render() {
     render();
   }, pick, condCols, dataset ? EMPTY_ROWS_TEXT : null);
   renderNotes(res);
-  renderFilterLineNow();
   renderSelected();
 }
 
@@ -292,24 +282,6 @@ function renderIndustryPicker() {
   if (focusId) (focusId === 'all' ? $('ind-all') : list.querySelector(`[data-ind="${focusId}"]`))?.focus();
 }
 
-// ---------- filter line (step 5) ----------
-// Stats come from the same loader as the "Hiệu quả" tab, loaded lazily and kept; a failure just hides the line.
-function fetchStats() {
-  if (statsData) return Promise.resolve(statsData);
-  statsPending ??= loader.loadStats().then((d) => { if (d) statsData = d; return d; }).finally(() => { statsPending = null; });
-  return statsPending;
-}
-function renderFilterLineNow() {
-  const open = state.open?.builtIn ? PRESETS.find((p) => p.id === state.open.id) ?? null : null;
-  const edited = Boolean(open) && isDirty(state);
-  const line = filterLine({ preset: open, edited, stats: statsData });
-  renderFilterLine($('filter-line'), line);
-  // Numbers need the stats: ask once, then redraw only the line.
-  if (open && !edited && !statsData && !statsGaveUp && dataset && !statsPending) {
-    fetchStats().then((d) => { if (!d) statsGaveUp = true; }, () => { statsGaveUp = true; }).then(renderFilterLineNow);
-  }
-}
-
 // ---------- detail ----------
 const last = (a) => a[a.length - 1];
 function pick(t) { selected = t; renderSelected(); if (!$('detail').hidden) $('detail').focus(); }
@@ -336,7 +308,8 @@ function renderSelected() {
   });
   const fund = showFund() && stock.f
     ? { f: { ...stock.f, divYield: divYield(stock.f.div, last(d.close), ctx.session, listedSince(d)),
-      stockDiv3y: shareDiv(stock.f.divShare, ctx.session, listedSince(d)) }, mc: stock.mc } : null;
+      stockDiv3y: shareDiv(stock.f.divShare, ctx.session, listedSince(d)) }, mc: stock.mc,
+      year: /^\d{4}/.test(ctx.session ?? '') ? Number(ctx.session.slice(0, 4)) : null } : null;
   renderDetail(el, {
     ...(fund ? { fund } : {}),
     t: stock.t, ex: stock.ex, name: stock.f?.name ?? null, ind: stock.f?.ind ?? null, close: last(d.close), ma, rsi: last(rsiWilder(d.close, 14)),
@@ -390,13 +363,10 @@ function buildStaticUi() {
   mv.addEventListener('change', () => { state.base.minValueBn = parseCapBn(mv.value); clearTimeout(minValueTimer); afterEdit(); });
   $('btn-reload').addEventListener('click', async () => {
     if (!(await loader.hasKey())) { showLock(); return; }
-    statsLoaded = false;
     wmUnavailable = false;
     doLoad();
   });
   $('btn-forget').addEventListener('click', forget);
-  $('tab-btn-filter').addEventListener('click', () => openTab('filter'));
-  $('tab-btn-stats').addEventListener('click', () => openTab('stats'));
   $('tg-link').href = GITHUB_EDIT_URL;
   buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);
@@ -566,28 +536,6 @@ function buildPresetTools() {
   });
   syncUi = mountSync({ panel: $('sync-panel'), statusEl: $('sync-status'), button: $('btn-sync'), syncer });
   renderUserPresets();
-}
-
-// ---------- tabs ----------
-async function openTab(name) {
-  const stats = name === 'stats';
-  $('tab-filter').hidden = stats;
-  $('tab-stats').hidden = !stats;
-  $('tab-btn-filter').setAttribute('aria-selected', String(!stats));
-  $('tab-btn-stats').setAttribute('aria-selected', String(stats));
-  if (stats && !statsLoaded) {
-    $('stats-msg').hidden = false;
-    $('stats-msg').textContent = 'Đang tải thống kê…';
-    try {
-      if (!(await loader.hasKey())) { $('stats-msg').textContent = 'Nhập mật khẩu ở tab Bộ lọc trước.'; return; }
-      const data = await fetchStats();
-      $('stats-body').replaceChildren(renderStats(data));
-      statsLoaded = data !== null; // a missing file is not latched: the next visit asks again
-      $('stats-msg').hidden = true;
-    } catch (e) {
-      $('stats-msg').textContent = e?.code === 'updating' ? 'Dữ liệu đang cập nhật — thử lại sau ít phút' : 'Không tải được thống kê — thử lại sau.';
-    }
-  }
 }
 
 // ---------- startup ----------

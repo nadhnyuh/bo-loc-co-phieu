@@ -402,6 +402,127 @@ try {
       await done();
     }],
 
+    ['tang truong n quy: them dieu kien profitQ, doi n, ket n, cot ket qua, giu n sau khi tai lai trang', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await preset(page, 'Breakout T+').click();
+      assert.deepEqual(await tickers(page), fx.expected);
+      const p = presetOf('breakoutT');
+      const node = (n) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'profitQ', min: 10, max: null, n }], p.base);
+      await page.locator('#add-type').selectOption('fund:profitQ');
+      await page.locator('#btn-add').click();
+      const row = page.locator('.cond').last();
+      assert.equal(await row.locator('input[data-key="n"]').inputValue(), '4');
+      assert.equal(await row.locator('input[data-key="min"]').inputValue(), '10');
+      assert.match(await row.textContent(), /quý/);
+      assert.match(await row.locator('.note').textContent(), /thấp nhất trong n quý/);
+      const head = (n) => page.locator('#tbl thead th button', { hasText: `TT LNST cùng kỳ, thấp nhất ${n} quý %` });
+      await head(4).waitFor();
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 1);
+      assert.deepEqual(await tickers(page), ['AAA']);
+      assert.deepEqual(sortedTickers(node(4)), ['AAA']);
+      // The cell shows the lowest of the 4 quarters, the same number Node computes.
+      const idx = await page.$$eval('#tbl thead th', (ths) => ths.findIndex((t) => t.textContent.includes('TT LNST cùng kỳ')));
+      const shown = await page.locator('tr[data-t="AAA"] td').nth(idx).textContent();
+      assert.equal(shown, fmtNum(node(4).rows[0].cv.g1, 1));
+      const gq = fx.dataset.stocks.find((s) => s.t === 'AAA').f.gq.profit;
+      assert.equal(node(4).rows[0].cv.g1, Math.min(...gq.slice(0, 4)));
+      // n = 1: only the newest quarter counts, BBB comes back.
+      await row.locator('input[data-key="n"]').fill('1');
+      await head(1).waitFor();
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 2);
+      assert.deepEqual(await tickers(page), sortedTickers(node(1)));
+      assert.deepEqual(await tickers(page), ['AAA', 'BBB']);
+      // n = 99 is clamped to 8 when the box is left, and the box shows the n in use.
+      await row.locator('input[data-key="n"]').fill('99');
+      await row.locator('input[data-key="n"]').blur();
+      await head(8).waitFor();
+      assert.equal(await row.locator('input[data-key="n"]').inputValue(), '8');
+      assert.deepEqual(await tickers(page), sortedTickers(node(8)));
+      // A typed negative end is accepted like the other fund ends.
+      await row.locator('input[data-key="min"]').fill('-50');
+      await page.waitForFunction(() => document.querySelector('.cond:last-child input[data-key="min"]').value === '-50');
+      assert.equal(await row.locator('.err').isHidden(), true);
+      // The saved filter keeps n across a reload.
+      await row.locator('input[data-key="min"]').fill('10');
+      await row.locator('input[data-key="n"]').fill('3');
+      await head(3).waitFor();
+      await page.waitForTimeout(700); // saved after the edit debounce
+      await page.reload();
+      await rowsRendered(page);
+      assert.equal(await page.locator('.cond').last().locator('input[data-key="n"]').inputValue(), '3');
+      await head(3).waitFor();
+      await done();
+    }],
+
+    ['so huu nha nuoc: them dieu kien, max 0 loc ra ma co co dong nha nuoc, chi tiet ma hien co dong', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await preset(page, 'Breakout T+').click();
+      const p = presetOf('breakoutT');
+      const node = (max) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'stateOwn', min: null, max }], p.base);
+      await page.locator('#add-type').selectOption('fund:stateOwn');
+      await page.locator('#btn-add').click();
+      const row = page.locator('.cond').last();
+      assert.equal(await row.locator('input[data-key="max"]').inputValue(), '50');
+      assert.equal(await row.locator('input[data-key="n"]').count(), 0);
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 2);
+      assert.deepEqual(await tickers(page), sortedTickers(node(50)));
+      await row.locator('input[data-key="max"]').fill('0');
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 1);
+      assert.deepEqual(await tickers(page), ['BBB']);
+      assert.deepEqual(sortedTickers(node(0)), ['BBB']);
+      await page.locator('tr[data-t="BBB"] td.tk button').click();
+      const detail = page.locator('#detail');
+      await detail.waitFor({ state: 'visible' });
+      assert.match(await detail.textContent(), /Nhà nước \(ước tính\)0%/);
+      assert.match(await detail.textContent(), /Ước tính theo tên cổ đông lớn TCBS công bố/);
+      await detail.getByRole('button', { name: 'Đóng' }).click();
+      await row.locator('input[data-key="max"]').fill('50');
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 2);
+      await page.locator('tr[data-t="AAA"] td.tk button').click();
+      await page.waitForFunction(() => /5,67%/.test(document.getElementById('detail').textContent));
+      assert.match(await detail.textContent(), /Vốn Nhà Nước - Công ty TNHH — 5,67%/);
+      await done();
+    }],
+
+    ['co tuc theo nam: them stockDivYears (n=3 -> AAA, n=1 -> AAA+BBB), bang Co tuc theo nam trong chi tiet', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await preset(page, 'Breakout T+').click();
+      const p = presetOf('breakoutT');
+      const node = (n) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'stockDivYears', min: 5, max: null, n }], p.base);
+      await page.locator('#add-type').selectOption('fund:stockDivYears');
+      await page.locator('#btn-add').click();
+      const row = page.locator('.cond').last();
+      assert.equal(await row.locator('input[data-key="n"]').inputValue(), '3');
+      assert.equal(await row.locator('input[data-key="min"]').inputValue(), '5');
+      assert.match(await row.locator('.note').textContent(), /không tính năm hiện tại/);
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 1);
+      assert.deepEqual(await tickers(page), ['AAA']);
+      assert.deepEqual(sortedTickers(node(3)), ['AAA']);
+      const idx = await page.$$eval('#tbl thead th', (ths) => ths.findIndex((t) => t.textContent.includes('Cổ tức cổ phiếu mỗi năm, thấp nhất 3 năm')));
+      assert.ok(idx > 0);
+      assert.equal(await page.locator('tr[data-t="AAA"] td').nth(idx).textContent(), fmtNum(node(3).rows[0].cv.g1, 1));
+      await row.locator('input[data-key="n"]').fill('1');
+      await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 2);
+      assert.deepEqual(await tickers(page), ['AAA', 'BBB']);
+      assert.deepEqual(sortedTickers(node(1)), ['AAA', 'BBB']);
+      // The detail panel: a small table with the 5 newest years, the session year marked.
+      await page.locator('tr[data-t="AAA"] td.tk button').click();
+      const detail = page.locator('#detail');
+      await detail.waitFor({ state: 'visible' });
+      const Y = new Date(fx.dataset.session.date).getUTCFullYear();
+      assert.match(await detail.textContent(), /Cổ tức theo năm/);
+      assert.equal(await detail.locator('table.divy tbody tr').count(), 5);
+      assert.equal(await detail.locator('table.divy tbody tr').first().locator('td').first().textContent(), `${Y} (đang chia)`);
+      const second = await detail.locator('table.divy tbody tr').nth(1).locator('td').allTextContents();
+      assert.deepEqual(second, [String(Y - 1), '12', '10']);
+      assert.match(await detail.textContent(), /Theo năm tài chính được chia, % mệnh giá 10\.000đ/);
+      assert.ok(!/CT cổ phiếu 3 năm/.test(await detail.textContent()));
+      await done();
+    }],
+
     ['EMA chosen in the editor: description and column say EMA5, rows render', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
@@ -562,21 +683,15 @@ try {
       assert.deepEqual(await tickers(page), ['AAA']);
       await done();
     }],
-    ['nhan xet: dong bo loc tren bang (so kiem dinh, "da sua"), muc Nhan xet trong chi tiet ma, khong DOM tu du lieu', async () => {
-      const dirS = join(tmp, 'data-stats');
-      const stats = { v: 1, at: Date.now(), session: fx.manifest.session, bench: 'price', benchNote: '', live: {},
-        backtest: { feePct: 0.5, presets: { breakoutT: { name: 'Breakout T+', main: { n: 120, w1Rate: 0.52, expectancy: 0.012 } } } } };
-      await makeFixture(dirS, { stats });
-      dataDir = dirS;
+    ['nhan xet: muc Nhan xet trong chi tiet ma; khong con dong canh bao bo loc, khong tai stats.bin', async () => {
       const { page, done } = await newPage();
+      const requested = [];
+      page.on('request', (r) => requested.push(r.url()));
       await unlockOk(page);
-      const line = page.locator('#filter-line');
-      assert.equal(await line.isHidden(), true, 'no line for a filter that is not a sample');
+      assert.equal(await page.locator('#filter-line').count(), 0, 'no filter line element');
       await preset(page, 'Breakout T+').click();
-      await page.waitForFunction(() => !document.getElementById('filter-line').hidden);
-      assert.equal(await line.textContent(), 'Kiểm định 3 năm: thắng 52%, kỳ vọng +1,2%/lệnh, 120 lệnh (phí 0,5% mỗi chiều).');
-      // The line sits above the table.
-      assert.equal(await page.evaluate(() => document.getElementById('filter-line').compareDocumentPosition(document.getElementById('tbl')) & Node.DOCUMENT_POSITION_FOLLOWING), 4);
+      await rowsRendered(page);
+      assert.equal(await page.locator('#filter-line').count(), 0);
       await page.locator(`${rowsSel} td.tk button`).first().click();
       const detail = page.locator('#detail');
       await detail.waitFor({ state: 'visible' });
@@ -584,10 +699,8 @@ try {
       assert.match(text, /Nhận xét/);
       assert.match(text, /Cắt lỗ tham khảo [\d.]+ \(−\d+,\d%\)\./);
       assert.match(text, /Nhận xét tự động theo quy tắc, không phải khuyến nghị mua bán\./);
-      // Turning a condition off makes the filter "edited": the numbers no longer apply.
-      await page.locator('.cond input[type=checkbox]').first().uncheck();
-      await page.waitForFunction(() => document.getElementById('filter-line').textContent.startsWith('Bộ lọc đã sửa'));
-      assert.equal(await line.textContent(), 'Bộ lọc đã sửa — số liệu kiểm định không áp dụng');
+      assert.ok(!/Kiểm định|Theo dõi thật/.test(await page.locator('body').textContent()));
+      assert.ok(!requested.some((u) => /stats\.bin|signals\.bin|hist\.bin/.test(u)), 'legacy files are never fetched');
       await done();
     }],
     ['login.html generates a data passphrase (format, new value each click, no external request)', async () => {

@@ -3,7 +3,9 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deriveKey, encryptJson, decryptJson, makeCheck, verifyCheck, newSalt } from '../src/shared/crypto.js';
 
-export const FILE_NAMES = ['d', 'wm', 'f', 'hist', 'signals', 'stats'];
+export const FILE_NAMES = ['d', 'wm', 'f'];
+// File cu cua he thong do hieu qua da bo: khong doc, khong ghi; chi don khi doi mat khau (khoa cu khong con giai ma duoc).
+export const LEGACY_FILE_NAMES = ['hist', 'signals', 'stats'];
 const DEFAULT_ITER = 600000;
 
 const emptyFiles = () => Object.fromEntries(FILE_NAMES.map((n) => [n, null]));

@@ -5,7 +5,7 @@ import { PRESETS, TELEGRAM_DEFAULTS, normalizeCondition, validPreset, normBase, 
 import { evalCondition, inScope } from '../src/screener/evaluate.js';
 import { serializeState } from '../src/ui/persist.js';
 import { fmtPrice, fmtPct, fmtDate, fmtNum } from '../src/shared/format.js';
-import { filterLine, tickerNotes, sampleOf } from '../src/screener/comment.js';
+import { tickerNotes } from '../src/screener/comment.js';
 
 const MAX_ROWS = 15;
 const NOTE_ROWS = 3; // chỉ vài mã đầu có nhận xét
@@ -85,11 +85,10 @@ function vnindexBlock(preset, dataset) {
 }
 
 // result = screen(dataset, preset.conditions, preset.base); rows keep the same order the page shows.
-// stats (tuỳ chọn): nội dung stats.bin hoặc null. Không truyền (undefined) thì tin giống hệt bản cũ; truyền thì thêm
-// dòng bộ lọc sau tiêu đề và vài dòng nhận xét thụt lề dưới 3 mã đầu (bước 5).
-export function formatPresetMessage({ preset, result, dataset, session, pageUrl, stats }) {
+// notes (tuỳ chọn, mặc định false): true thì thêm vài dòng nhận xét thụt lề dưới 3 mã đầu (bước 5).
+export function formatPresetMessage({ preset, result, dataset, session, pageUrl, notes: withNotes = false }) {
   const rows = result.rows;
-  const comment = stats !== undefined;
+  const comment = withNotes === true;
   const head = [];
   const body = []; // { line, notes: [] }
   const tail = [];
@@ -111,18 +110,12 @@ export function formatPresetMessage({ preset, result, dataset, session, pageUrl,
     tail.push(`⚠️ Thiếu dữ liệu ${lacking}/${universe} mã`);
   }
   tail.push(`Mở bộ lọc: ${pageUrl}`);
-  let fline = '';
-  if (comment) {
-    const { sample, edited } = sampleOf(preset);
-    fline = filterLine({ preset: sample, edited, stats }).text;
-  }
-  const build = () => [head[0], ...(fline ? [fline] : []), ...body.flatMap((b) => [b.line, ...b.notes]), ...tail].join('\n');
+  const build = () => [head[0], ...body.flatMap((b) => [b.line, ...b.notes]), ...tail].join('\n');
   let text = build();
-  // Quá dài: bỏ nhận xét từ mã cuối lên, rồi mới đến dòng bộ lọc. Dòng mã và liên kết giữ nguyên.
+  // Quá dài: bỏ nhận xét từ mã cuối lên. Dòng mã và liên kết giữ nguyên.
   while (comment && text.length > MAX_LEN) {
     const b = [...body].reverse().find((x) => x.notes.length > 0);
     if (b) b.notes = [];
-    else if (fline) fline = '';
     else break;
     text = build();
   }
@@ -178,11 +171,9 @@ export function alertText(kind, data = {}) {
     case 'catchup_incomplete':
       return `⚠️ Lượt bù đã chạy xong nhưng dữ liệu vẫn chưa đủ${data.loaded !== undefined && data.universe ? ` (${data.loaded}/${data.universe} mã)` : ''}.`;
     case 'pass_rotated':
-      return '🔑 Mật khẩu dữ liệu đã được đổi — nhập lại mật khẩu mới trên trang; lịch sử theo dõi tín hiệu bắt đầu lại.';
+      return '🔑 Mật khẩu dữ liệu đã được đổi — nhập lại mật khẩu mới trên trang.';
     case 'pass_mismatch':
       return '⛔ DATA_PASSPHRASE không mở được dữ liệu cũ — bộ quét đã DỪNG, không xoá gì. Nếu gõ nhầm: sửa lại secret. Nếu cố ý đổi mật khẩu: chạy tay workflow với rotate_data = true.';
-    case 'measure_failed':
-      return '⚠️ Bước đo hiệu quả bộ lọc gặp lỗi và đã bị bỏ qua; quét hằng ngày không bị ảnh hưởng (xem nhật ký Actions).';
     case 'keepalive':
       return '✅ Bộ quét vẫn đang chạy (tin giữ kết nối).';
     default:

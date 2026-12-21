@@ -1,6 +1,7 @@
 // Pure fundamentals maths shared by the scanner and the static UI.
 // Inputs are TCBS payloads (ratios are fractions, money is in billion VND).
 // No network, no Node-only APIs.
+import { stateOwnership, MAX_HOLDERS } from './state-own.js';
 
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 const scale = (x, k) => { const n = num(x); return n === null ? null : n * k; };
@@ -97,6 +98,58 @@ function cashFlow(cash, netProfit) {
   return { cfo, fcf, cfoProfit: netProfit !== null && netProfit > 0 ? cfo / netProfit : null };
 }
 
+// ---- Growth by quarter / by year (gq, cagr) ----
+// Quarters are matched by (year, quarter), never by array position: a quarter TCBS left out is a hole (null), not a shift.
+export const GQ_LEN = 8; // quarters kept per series, newest first
+export const CAGR_YEARS = 5;
+const qIndex = (r) => (num(r?.year) !== null && Number.isInteger(r.quarter) && r.quarter >= 1 && r.quarter <= 4 ? r.year * 4 + r.quarter - 1 : null);
+const round2 = (x) => (x === null ? null : Math.round(x * 100) / 100);
+
+// field values by quarter index; the newest quarter that carries any row is the anchor.
+function quarterly(list, pick) {
+  const by = new Map();
+  let top = null;
+  for (const r of list) {
+    const k = qIndex(r);
+    if (k === null) continue;
+    if (top === null || k > top) top = k;
+    const v = num(pick(r));
+    if (v !== null && !by.has(k)) by.set(k, v);
+  }
+  return { by, top };
+}
+const at = (s, back) => (s.top === null ? null : s.by.get(s.top - back) ?? null);
+// Growth of x over the same quarter a year earlier, in %. Null when either end is missing or the base is not positive.
+const yoy = (cur, prev) => (cur === null || prev === null || prev <= 0 ? null : (cur / prev - 1) * 100);
+// Sum of 4 consecutive quarters ending `back` quarters before the newest; null if any is missing.
+function ttm(s, back) {
+  let sum = 0;
+  for (let j = 0; j < 4; j++) { const v = at(s, back + j); if (v === null) return null; sum += v; }
+  return sum;
+}
+const cagrOf = (end, start, n) => (end === null || start === null || start <= 0 || end <= 0 ? null : ((end / start) ** (1 / n) - 1) * 100);
+const range = (n) => Array.from({ length: n }, (_, i) => i);
+
+// -> { gq: {eps, profit, revenue, roe, gm, nm}: 8 values each, newest first; cagr: {eps, profit, revenue}: 5 values for n = 1..5 }
+function growthSeries(fin, inc, bank) {
+  const eps = quarterly(fin, (r) => r.earningPerShare);
+  const roe = quarterly(fin, (r) => r.roe);
+  const gm = quarterly(fin, (r) => r.grossProfitMargin);
+  const nm = quarterly(fin, (r) => r.postTaxMargin);
+  const profit = quarterly(inc, (r) => r.shareHolderIncome);
+  const revenue = quarterly(inc, (r) => (bank ? r.totalOperationIncome : r.revenue));
+  const growth = (s) => range(GQ_LEN).map((i) => round2(yoy(at(s, i), at(s, i + 4))));
+  const level = (s) => range(GQ_LEN).map((i) => round2(scale(at(s, i), 100)));
+  const none = () => Array(GQ_LEN).fill(null);
+  const years = (s, useTtm) => range(CAGR_YEARS).map((j) => round2(useTtm
+    ? cagrOf(ttm(s, 0), ttm(s, 4 * (j + 1)), j + 1)
+    : cagrOf(at(s, 0), at(s, 4 * (j + 1)), j + 1)));
+  return {
+    gq: { eps: growth(eps), profit: growth(profit), revenue: growth(revenue), roe: level(roe), gm: bank ? none() : level(gm), nm: bank ? none() : level(nm) },
+    cagr: { eps: years(eps, false), profit: years(profit, true), revenue: years(revenue, true) },
+  };
+}
+
 const clean = (x, max) => {
   if (typeof x !== 'string') return null;
   const t = x.trim();
@@ -114,12 +167,51 @@ export function overviewFields(ov) {
   };
 }
 
-export function computeFund({ ratio, fin, cash, div, ov } = {}, nowMs) {
+// Dividends by financial year (cashYear = the year the dividend is for, not the payment date), in % of the 10,000 VND par value:
+// { [year]: { cash, stock } }, the newest DIV_YEARS years that have any row. Several payments of one year add up.
+// Rows without a usable cashYear or rate are dropped. null when there is no dividend list at all.
+export const DIV_YEARS = 6;
+function divByYearOf(divRaw) {
+  if (!Array.isArray(divRaw)) return null;
+  const by = new Map();
+  for (const d of divRaw) {
+    const y = typeof d?.cashYear === 'string' && /^\d{4}$/.test(d.cashYear.trim()) ? Number(d.cashYear) : d?.cashYear;
+    const pct = num(d?.cashDividendPercentage);
+    if (!Number.isInteger(y) || y < 1900 || y > 2200 || pct === null) continue;
+    const key = d.issueMethod === 'cash' ? 'cash' : d.issueMethod === 'share' || d.issueMethod === 'stock' ? 'stock' : null;
+    if (key === null) continue;
+    const e = by.get(y) ?? { cash: 0, stock: 0 };
+    e[key] += pct * 100;
+    by.set(y, e);
+  }
+  const out = {};
+  for (const y of [...by.keys()].sort((a, b) => b - a).slice(0, DIV_YEARS).sort((a, b) => a - b)) {
+    out[y] = { cash: round2(by.get(y).cash), stock: round2(by.get(y).stock) };
+  }
+  return out;
+}
+
+// getLargeShareHolders payload (or its list) -> { stateOwn, stateHolders }: both null without usable data.
+function ownershipFields(holders) {
+  const list = Array.isArray(holders) ? holders : holders?.listShareHolder;
+  const own = stateOwnership(list);
+  if (!own) return { stateOwn: null, stateHolders: null };
+  const top = [...own.holders].sort((a, b) => b.pct - a.pct).slice(0, MAX_HOLDERS)
+    .map((x) => ({ name: x.name.slice(0, 100), pct: x.pct }));
+  return { stateOwn: own.pct, stateHolders: top };
+}
+
+// PEG = P/E divided by the 3-year EPS growth (% a year). Only when both are positive; else null.
+const pegOf = (pe, g3) => (pe !== null && g3 !== null && pe > 0 && g3 > 0 ? round2(pe / g3) : null);
+
+export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, nowMs) {
   const r = ratio || {};
   const bank = isBank(r);
   const q = rows(fin)[0] || {};
   const netProfit = num(r.netProfit);
   const cf = bank ? { cfo: null, fcf: null, cfoProfit: null } : cashFlow(rows(cash), netProfit);
+  const pe = num(r.priceToEarning);
+  const growth = growthSeries(rows(fin), rows(inc), bank);
   const divRaw = div == null ? null : Array.isArray(div) ? div : div.listDividendPaymentHis;
   // TCBS sends 'share' for stock dividends (its docs say 'stock'); the rate sits in cashDividendPercentage.
   const divOf = (methods) => (Array.isArray(divRaw)
@@ -129,7 +221,7 @@ export function computeFund({ ratio, fin, cash, div, ov } = {}, nowMs) {
       .filter((d) => d.date !== null)
     : null);
   return {
-    pe: num(r.priceToEarning),
+    pe,
     pb: num(r.priceToBook),
     roe: scale(r.roe, 100),
     growth5y: scale(r.profitGrowthAvarage, 100),
@@ -151,8 +243,12 @@ export function computeFund({ ratio, fin, cash, div, ov } = {}, nowMs) {
     ldr: bank ? scale(q.loanOnDeposit, 100) : null,
     loanGrowth: bank ? scale(q.loanGrowth, 100) : null,
     netProfit,
+    ...growth,
+    peg: pegOf(pe, growth.cagr.eps[2]),
     div: divOf(['cash']),
+    divByYear: divByYearOf(divRaw),
     divShare: divOf(['share', 'stock']),
+    ...ownershipFields(holders),
     ...overviewFields(ov ?? null),
     at: nowMs,
   };

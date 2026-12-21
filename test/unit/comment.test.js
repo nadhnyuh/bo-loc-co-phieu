@@ -1,144 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STRETCH_MA20_PCT, RSI_OVERBOUGHT, LOW_LIQUIDITY_BN, SAME_AS_CONTROL_PTS, SMALL_SAMPLE, MAX_NOTES, STOP_FACTOR,
-  filterLine, tickerNotes, sampleOf, EDITED_TEXT, FOOTNOTE,
+  STRETCH_MA20_PCT, RSI_OVERBOUGHT, LOW_LIQUIDITY_BN, MAX_NOTES, STOP_FACTOR,
+  tickerNotes, FOOTNOTE,
 } from '../../src/screener/comment.js';
 import { PRESETS } from '../../src/screener/model.js';
-import { ceilingPrice, limitsFor } from '../../scanner/backtest.mjs';
-import { kindOf } from '../../scanner/signals.mjs';
 import { ceilingOf } from '../../src/screener/comment.js';
 
 const P = (id) => PRESETS.find((p) => p.id === id);
-const bt = (id, main, control = null) => ({ v: 1, backtest: { feePct: 0.5, presets: { [id]: { name: P(id).name, main, ...(control ? { control: { main: control } } : {}) } } }, live: {} });
-const live = (name, s) => ({ v: 1, backtest: null, live: { [name]: { kind: 'trade', ...s } } });
 
 test('constants are named and match the spec', () => {
   assert.equal(STRETCH_MA20_PCT, 15);
   assert.equal(RSI_OVERBOUGHT, 75);
   assert.equal(LOW_LIQUIDITY_BN, 1);
-  assert.equal(SAME_AS_CONTROL_PTS, 0.5);
-  assert.equal(SMALL_SAMPLE, 30);
   assert.equal(MAX_NOTES, 3);
   assert.equal(STOP_FACTOR, 0.94);
-});
-
-// ---------- filterLine ----------
-test('filterLine: backtest, n >= 30, positive expectancy -> info line with fee', () => {
-  const r = filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 120, w1Rate: 0.52, expectancy: 0.012 }) });
-  assert.equal(r.level, 'info');
-  assert.equal(r.text, 'Kiểm định 3 năm: thắng 52%, kỳ vọng +1,2%/lệnh, 120 lệnh (phí 0,5% mỗi chiều).');
-});
-
-test('filterLine: n < 30 -> small, no win rate', () => {
-  const r = filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 12, w1Rate: 0.9, expectancy: 0.05 }) });
-  assert.equal(r.level, 'small');
-  assert.equal(r.text, 'Kiểm định: 12 lệnh — chưa đủ mẫu để kết luận.');
-  assert.ok(!/thắng|%/.test(r.text));
-});
-
-test('filterLine: n = 29 small, n = 30 not small', () => {
-  assert.equal(filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 29, w1Rate: 0.5, expectancy: 0.01 }) }).level, 'small');
-  assert.equal(filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 30, w1Rate: 0.5, expectancy: 0.01 }) }).level, 'info');
-});
-
-test('filterLine: expectancy <= 0 with n >= 30 -> warn', () => {
-  const r = filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 80, w1Rate: 0.4, expectancy: -0.0042 }) });
-  assert.equal(r.level, 'warn');
-  assert.equal(r.text, 'Cảnh báo: kỳ vọng âm 0,42%/lệnh sau phí (80 lệnh, 3 năm).');
-  assert.equal(filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 80, w1Rate: 0.4, expectancy: 0 }) }).level, 'warn');
-});
-
-test('filterLine: small sample never warns even when expectancy is negative', () => {
-  assert.equal(filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 10, w1Rate: 0.2, expectancy: -0.05 }) }).level, 'small');
-});
-
-test('filterLine: control within 0.5 point -> adds "ngang nhóm đối chứng"', () => {
-  const near = filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 100, w1Rate: 0.5, expectancy: 0.010 }, { n: 5000, expectancy: 0.0124 }) });
-  assert.equal(near.level, 'info');
-  assert.ok(near.text.endsWith('ngang nhóm đối chứng — bộ lọc chưa tạo lợi thế.'), near.text);
-  const far = filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 100, w1Rate: 0.5, expectancy: 0.010 }, { n: 5000, expectancy: 0.0151 }) });
-  assert.ok(!/đối chứng/.test(far.text));
-  const exact = filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 100, w1Rate: 0.5, expectancy: 0.010 }, { n: 5000, expectancy: 0.015 }) });
-  assert.ok(!/đối chứng/.test(exact.text), 'strictly less than 0.5');
-});
-
-test('filterLine: control with a small sample is ignored', () => {
-  const r = filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 100, w1Rate: 0.5, expectancy: 0.010 }, { n: 3, expectancy: 0.010 }) });
-  assert.ok(!/đối chứng/.test(r.text));
-});
-
-test('filterLine: warn line has no control note', () => {
-  const r = filterLine({ preset: P('breakoutT'), edited: false, stats: bt('breakoutT', { n: 100, w1Rate: 0.4, expectancy: -0.01 }, { n: 5000, expectancy: -0.01 }) });
-  assert.equal(r.level, 'warn');
-  assert.ok(!/đối chứng/.test(r.text));
-});
-
-test('filterLine: no backtest -> live stats, labelled "Theo dõi thật"', () => {
-  const p = P('pullbackT');
-  assert.equal(filterLine({ preset: p, edited: false, stats: live(p.name, { n: 45, w1: 55, expectancy: 0.8 }) }).text,
-    'Theo dõi thật: thắng 55%, kỳ vọng +0,8%/lệnh, 45 lệnh (phí 0,5% mỗi chiều).');
-  assert.equal(filterLine({ preset: p, edited: false, stats: live(p.name, { n: 45, w1: 40, expectancy: -0.8 }) }).text,
-    'Cảnh báo: kỳ vọng âm 0,80%/lệnh sau phí (45 lệnh, theo dõi thật).');
-  const s = filterLine({ preset: p, edited: false, stats: live(p.name, { n: 3, w1: 100, expectancy: 4 }) });
-  assert.equal(s.level, 'small');
-  assert.equal(s.text, 'Theo dõi thật: 3 lệnh — chưa đủ mẫu để kết luận.');
-});
-
-test('filterLine: live never compares with a control group', () => {
-  const p = P('pullbackT');
-  const r = filterLine({ preset: p, edited: false, stats: { ...live(p.name, { n: 45, w1: 55, expectancy: 0.8 }) } });
-  assert.ok(!/đối chứng/.test(r.text));
-});
-
-test('filterLine: backtest with 0 trades falls back to live', () => {
-  const s = { ...bt('breakoutT', { n: 0 }), live: { 'Breakout T+': { kind: 'trade', n: 40, w1: 50, expectancy: 0.5 } } };
-  assert.match(filterLine({ preset: P('breakoutT'), edited: false, stats: s }).text, /^Theo dõi thật:/);
-});
-
-test('filterLine: edited preset -> none with the note; custom filter or no stats -> none, empty', () => {
-  const s = bt('breakoutT', { n: 120, w1Rate: 0.52, expectancy: 0.012 });
-  assert.deepEqual(filterLine({ preset: P('breakoutT'), edited: true, stats: s }), { level: 'none', text: EDITED_TEXT });
-  assert.equal(EDITED_TEXT, 'Bộ lọc đã sửa — số liệu kiểm định không áp dụng');
-  assert.deepEqual(filterLine({ preset: null, edited: false, stats: s }), { level: 'none', text: '' });
-  assert.deepEqual(filterLine({ preset: P('breakoutT'), edited: false, stats: null }), { level: 'none', text: '' });
-  assert.deepEqual(filterLine({ preset: P('breakoutT'), edited: false, stats: undefined }), { level: 'none', text: '' });
-});
-
-test('filterLine: invest filters, missing/garbage fields -> none, never throws', () => {
-  const inv = { v: 1, backtest: null, live: { [P('quality').name]: { kind: 'invest', h: {} } } };
-  assert.equal(filterLine({ preset: P('quality'), edited: false, stats: inv }).text, '');
-  for (const stats of [{}, { backtest: {} }, { backtest: { presets: null } }, bt('breakoutT', { n: 100 }), bt('breakoutT', { n: 100, w1Rate: 0.5, expectancy: NaN }), bt('breakoutT', null), 5, 'x']) {
-    assert.deepEqual(filterLine({ preset: P('breakoutT'), edited: false, stats }), { level: 'none', text: '' });
-  }
-  assert.doesNotThrow(() => filterLine({}));
-  assert.doesNotThrow(() => filterLine());
-});
-
-test('filterLine: fee comes from the backtest report, default 0.5', () => {
-  const s = bt('breakoutT', { n: 100, w1Rate: 0.5, expectancy: 0.01 });
-  s.backtest.feePct = 0.3;
-  assert.match(filterLine({ preset: P('breakoutT'), edited: false, stats: s }).text, /phí 0,3% mỗi chiều/);
-  delete s.backtest.feePct;
-  assert.match(filterLine({ preset: P('breakoutT'), edited: false, stats: s }).text, /phí 0,5% mỗi chiều/);
-});
-
-test('filterLine: finds the backtest by name when the key is not the id (Telegram configs)', () => {
-  const s = { v: 1, backtest: { feePct: 0.5, presets: { other: { name: 'Breakout T+', main: { n: 50, w1Rate: 0.5, expectancy: 0.01 } } } }, live: {} };
-  assert.equal(filterLine({ preset: P('breakoutT'), edited: false, stats: s }).level, 'info');
-});
-
-// ---------- sampleOf ----------
-test('sampleOf: same as built-in -> clean; changed, saved or unknown -> edited / none', () => {
-  const b = P('breakoutT');
-  const same = { name: b.name, base: structuredClone(b.base), conditions: structuredClone(b.conditions) };
-  assert.deepEqual(sampleOf(same), { sample: b, edited: false });
-  const off = structuredClone(same); off.conditions[3].on = false;
-  assert.deepEqual(sampleOf(off), { sample: b, edited: true });
-  const base = { ...same, base: { ...b.base, minValueBn: 1 } };
-  assert.equal(sampleOf(base).edited, true);
-  assert.deepEqual(sampleOf({ ...same, name: 'Của tôi' }), { sample: null, edited: false });
-  assert.deepEqual(sampleOf(null), { sample: null, edited: false });
 });
 
 // ---------- tickerNotes ----------
@@ -160,7 +36,7 @@ test('tickerNotes: quiet stock -> only the stop-loss line (trade) ', () => {
 });
 
 test('tickerNotes: ceiling close', () => {
-  const stock = mk({ mut: (d) => { d.close[59] = ceilingPrice(d.close[58], limitsFor('HOSE')); } });
+  const stock = mk({ mut: (d) => { d.close[59] = ceilingOf(d.close[58], 'HOSE'); } });
   assert.equal(stock.d.close[59], 53500);
   assert.equal(tickerNotes({ stock, preset: TRADE })[0], 'Đóng cửa giá trần — phiên sau dễ không mua được.');
   // one tick below the ceiling is not ceiling
@@ -182,10 +58,13 @@ test('tickerNotes: unknown exchange -> no ceiling line (no guessing)', () => {
   assert.ok(!tickerNotes({ stock, preset: TRADE }).some((x) => /giá trần/.test(x)));
 });
 
-test('tickerNotes: ceilingOf equals the backtest ceilingPrice', () => {
-  for (const ex of ['HOSE', 'HNX', 'UPCOM']) for (const px of [5000, 9990, 10000, 24500, 49950, 50000, 123400]) {
-    assert.equal(ceilingOf(px, ex), ceilingPrice(px, limitsFor(ex)), `${ex} ${px}`);
-  }
+test('ceilingOf: band by exchange, rounded down to the price step', () => {
+  assert.equal(ceilingOf(5000, 'HOSE'), 5350); // +7%, step 10
+  assert.equal(ceilingOf(24500, 'HOSE'), 26200); // 26215 -> step 50
+  assert.equal(ceilingOf(50000, 'HOSE'), 53500);
+  assert.equal(ceilingOf(123400, 'HOSE'), 132000); // 132038 -> step 100
+  assert.equal(ceilingOf(10000, 'HNX'), 11000);
+  assert.equal(ceilingOf(10000, 'UPCOM'), 11500);
 });
 
 test('tickerNotes: stretched above MA20 by >= 15%', () => {
@@ -244,13 +123,13 @@ test('tickerNotes: stop-loss = lower of the day low and price x 0.94, formatted 
   assert.equal(STOP_FACTOR, 0.94);
 });
 
-test('tickerNotes: stop-loss only for trade filters (kindOf), and kindOf mirrors signals.kindOf', () => {
+test('tickerNotes: stop-loss only for trade filters (no active fund condition)', () => {
   assert.ok(!tickerNotes({ stock: mk(), preset: FUND }).some((x) => /Cắt lỗ/.test(x)));
   const off = { base: FUND.base, conditions: [{ ...FUND.conditions[0], on: false }, ...TRADE.conditions] };
   assert.ok(tickerNotes({ stock: mk(), preset: off }).some((x) => /Cắt lỗ/.test(x)));
-  for (const p of [...PRESETS, FUND, TRADE, off]) {
+  for (const p of PRESETS) {
     const has = tickerNotes({ stock: mk(), preset: p }).some((x) => /Cắt lỗ/.test(x));
-    assert.equal(has, kindOf(p) === 'trade', p.name ?? 'x');
+    assert.equal(has, !p.conditions.some((c) => c.on && c.type === 'fund'), p.name);
   }
 });
 
@@ -270,7 +149,7 @@ test('tickerNotes: low liquidity < 1 bn, unless the base already demands >= 1 bn
 });
 
 test('tickerNotes: at most 3, in priority order (ceiling, stretch, stop, liquidity)', () => {
-  const stock = mk({ px: 20000, vol: 30000, mut: (d) => { for (let i = 0; i < 59; i++) d.close[i] = 15000 + i * 30; d.close[59] = ceilingPrice(d.close[58], limitsFor('HOSE')); d.low = d.close.map((c) => c * 0.97); d.volume = d.close.map(() => 30000); } });
+  const stock = mk({ px: 20000, vol: 30000, mut: (d) => { for (let i = 0; i < 59; i++) d.close[i] = 15000 + i * 30; d.close[59] = ceilingOf(d.close[58], 'HOSE'); d.low = d.close.map((c) => c * 0.97); d.volume = d.close.map(() => 30000); } });
   const low = { base: { exchanges: ['HOSE'], minValueBn: 0 }, conditions: TRADE.conditions };
   const notes = tickerNotes({ stock, preset: low });
   assert.equal(notes.length, MAX_NOTES);

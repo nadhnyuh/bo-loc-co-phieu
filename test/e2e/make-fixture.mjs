@@ -68,6 +68,17 @@ const fin = (eps) => ({ result: [
   { year: 2026, quarter: 3, roa: 0.05, grossProfitMargin: 0.3, postTaxMargin: 0.1, debtOnEquity: 0.8, earningPerShare: eps[0] },
   { year: 2025, quarter: 3, roa: 0.04, earningPerShare: eps[1] },
 ] });
+// Income statements, newest quarter (2026 Q3) first, 24 quarters. Profit falls 5% a quarter going back, so every quarter grows
+// 22.8% on the same quarter a year earlier. BBB's quarter 6 back is 20% higher: the third-newest quarter then grows only 2.3%,
+// so BBB passes "profit growth, last 1 quarter >= 10%" but not the same over 4 quarters.
+const incQuarters = (fn) => Array.from({ length: 24 }, (_, i) => {
+  const k = 2026 * 4 + 2 - i;
+  return { year: Math.floor(k / 4), quarter: (k % 4) + 1, ...fn(i) };
+});
+const profitOf = (t, i) => 1000 * 0.95 ** i * (t === 'BBB' && i === 6 ? 1.2 : 1);
+const incFor = (t, bank) => incQuarters((i) => (bank
+  ? { totalOperationIncome: 5000 * 0.97 ** i, shareHolderIncome: profitOf(t, i) }
+  : { revenue: 8000 * 0.97 ** i, shareHolderIncome: profitOf(t, i) }));
 const cash = { result: Array.from({ length: 4 }, (_, i) => ({ year: 2026, quarter: 4 - i, fromSale: 100, investCost: -40 })) };
 
 // avgrs decides the RS condition; ex the exchange scope; w/m: weekly/monthly direction or null (no weekly/monthly bars).
@@ -93,11 +104,26 @@ const OVERVIEW = {
   FFF: IT,
 };
 
+// Large shareholders (fake): AAA has SCIC at 5.67%; BBB only a foreign holder and an individual (state = 0); the rest: no data.
+const HOLDERS = {
+  AAA: [{ no: 1, ticker: 'SCIC', name: 'Tổng Công ty Đầu Tư Và Kinh Doanh Vốn Nhà Nước - Công ty TNHH', ownPercent: 0.0567 }, { no: 2, ticker: 'AAA', name: 'Khác', ownPercent: 0.9 }],
+  BBB: [{ no: 1, ticker: 'NAWA', name: 'Nawa Holdings', ownPercent: 0.2 }, { no: 2, ticker: 'BBB', name: 'Nguyễn Văn B', ownPercent: 0.1 }],
+};
+
+// Dividends by financial year (fake), relative to the session year Y: AAA paid 12% cash and 10% stock for Y-1..Y-3;
+// BBB paid 10% stock only for Y-1 (so it passes "stock dividend, last 1 year >= 5%" but not the 3-year version).
+const dividendsFor = (t, Y) => {
+  const row = (cashYear, issueMethod, pct) => ({ cashYear, issueMethod, cashDividendPercentage: pct, exerciseDate: `01/06/${String(cashYear + 1).slice(2)}` });
+  if (t === 'AAA') return [1, 2, 3].flatMap((i) => [row(Y - i, 'cash', 0.12), row(Y - i, 'share', 0.1)]);
+  if (t === 'BBB') return [row(Y - 1, 'share', 0.1)];
+  return [];
+};
+
 export const EXPECTED_BREAKOUT = SPEC.filter((s) => s.expected).map((s) => s.t).sort();
 export const EXPECTED_QUALITY = SPEC.filter((s) => s.quality).map((s) => s.t).sort();
 
 // opts.passphrase, opts.omit (tickers left out of the package: lets a second package differ from the first).
-export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], stats = null } = {}) {
+export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = {}) {
   const spec = SPEC.filter((s) => !omit.includes(s.t));
   const by = new Map(spec.map((s) => [s.t, s]));
   const end = lastWeekday();
@@ -119,8 +145,11 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], sta
     getStockRatio: (a) => ({ ticker: a.ticker, ...by.get(a.ticker).fund?.ratio }),
     getFinancialRatioForNonBank: (a) => by.get(a.ticker).fund?.fin ?? { result: [] },
     getFinancialRatioForBank: (a) => by.get(a.ticker).fund?.fin ?? { result: [{ year: 2026, quarter: 3, netInterestMargin: 0.035 }] },
+    getIncomeStatementForNonBank: (a) => (by.get(a.ticker).fund ? { result: incFor(a.ticker, false) } : { result: [] }),
+    getIncomeStatementForBank: (a) => ({ result: incFor(a.ticker, true) }),
     getCashFlowForNonBank: (a) => (by.get(a.ticker).fund ? cash : { result: [] }),
-    getDividendPaymentHistories: () => ({ listDividendPaymentHis: [] }),
+    getDividendPaymentHistories: (a) => ({ listDividendPaymentHis: dividendsFor(a.ticker, new Date(end).getUTCFullYear()) }),
+    getLargeShareHolders: (a) => ({ listShareHolder: HOLDERS[a.ticker] ?? [] }),
     getTickerOverview: (a) => OVERVIEW[a.ticker] ?? {},
   } });
   let daily; let fund;
@@ -136,7 +165,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], sta
   const manifest = await writePackage({
     dir, key: o.key, salt: o.salt,
     manifest: { ...o.manifest, session: daily.session.date, closed: daily.session.closed, scannedAt: Date.now(), fundAt: Date.now(), universe: daily.universe, loaded: daily.loaded },
-    files: { d: dPacked, wm: wmPacked, f: fund.f, ...(stats ? { stats } : {}) },
+    files: { d: dPacked, wm: wmPacked, f: fund.f },
   });
 
   // What the page builds from the same files, as screen()-ready datasets (the Node side of the cross-checks).

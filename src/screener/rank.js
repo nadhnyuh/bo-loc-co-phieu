@@ -37,29 +37,3 @@ export function rankReturns(stocks, n) {
   }
   return rankFromReturns(entries);
 }
-
-// stocks: { t, d }[] -> Map<ticker, (rank|null)[]> parallel to each stock's d.date.
-// Each date is ranked on its own across the stocks that have a valid n-bar return on that date.
-export function rankReturnsByDate(stocks, n) {
-  const byDate = new Map(); // date -> [ticker, return][]
-  for (const s of stocks) {
-    const c = s.d?.close;
-    const dates = s.d?.date;
-    if (!c || !dates) continue;
-    for (let i = n; i < c.length; i++) {
-      if (!ok(c[i]) || !ok(c[i - n])) continue;
-      let list = byDate.get(dates[i]);
-      if (!list) byDate.set(dates[i], (list = []));
-      list.push([s.t, c[i] / c[i - n] - 1]);
-    }
-  }
-  const ranked = new Map();
-  for (const [date, entries] of byDate) ranked.set(date, rankFromReturns(entries));
-  const out = new Map();
-  for (const s of stocks) {
-    const dates = s.d?.date;
-    if (!dates) continue;
-    out.set(s.t, dates.map((date) => ranked.get(date)?.get(s.t) ?? null));
-  }
-  return out;
-}

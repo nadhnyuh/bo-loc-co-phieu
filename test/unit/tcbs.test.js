@@ -58,20 +58,26 @@ test('finRatio / cashFlow / dividends call the right tools with the right args',
   const { fake, client } = await setup({ fixtures: {
     getFinancialRatioForBank: { a: 1 }, getFinancialRatioForNonBank: { b: 2 },
     getCashFlowForNonBank: { c: 3 }, getDividendPaymentHistories: { d: 4 },
+    getIncomeStatementForBank: { e: 5 }, getIncomeStatementForNonBank: { f: 6 },
   } });
   try {
     const y = new Date().getFullYear() - 1;
+    const y6 = new Date().getFullYear() - 6; // ~24 quarters of history for the quarterly growth conditions
     assert.deepEqual(await client.finRatio('VCB', true), { a: 1 });
     assert.deepEqual(await client.finRatio('FPT', false), { b: 2 });
     assert.deepEqual(await client.cashFlow('FPT'), { c: 3 });
     assert.deepEqual(await client.dividends('FPT'), { d: 4 });
+    assert.deepEqual(await client.incomeStatement('VCB', true), { e: 5 });
+    assert.deepEqual(await client.incomeStatement('FPT', false), { f: 6 });
     assert.deepEqual(fake.calls.map((c) => [c.tool, c.args]), [
-      ['getFinancialRatioForBank', { ticker: 'VCB', yearly: 0, fromYear: y }],
-      ['getFinancialRatioForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y }],
+      ['getFinancialRatioForBank', { ticker: 'VCB', yearly: 0, fromYear: y6 }],
+      ['getFinancialRatioForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y6 }],
       ['getCashFlowForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y }],
-      ['getDividendPaymentHistories', { ticker: 'FPT', size: 20 }],
+      ['getDividendPaymentHistories', { ticker: 'FPT', size: 40 }],
+      ['getIncomeStatementForBank', { ticker: 'VCB', yearly: 0, fromYear: y6 }],
+      ['getIncomeStatementForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y6 }],
     ]);
-    assert.equal(client.calls, 4);
+    assert.equal(client.calls, 6);
   } finally { await fake.close(); }
 });
 
@@ -148,4 +154,12 @@ test('HTTP 429/408 are retryable and honour Retry-After (seconds, capped at 60)'
   e = await rpcErr(fakeStatus(400));
   assert.equal(e.code, 'http_error');
   assert.equal(e.retryable, undefined);
+});
+
+test('largeHolders goi getLargeShareHolders {ticker, size: 20}', async () => {
+  const { fake, client } = await setup({ fixtures: { getLargeShareHolders: { listShareHolder: [{ no: 1 }] } } });
+  try {
+    assert.deepEqual(await client.largeHolders('FPT'), { listShareHolder: [{ no: 1 }] });
+    assert.deepEqual(fake.calls.map((c) => [c.tool, c.args]), [['getLargeShareHolders', { ticker: 'FPT', size: 20 }]]);
+  } finally { await fake.close(); }
 });

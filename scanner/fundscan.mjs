@@ -1,10 +1,18 @@
-// Quet co ban hang tuan: ratio -> finRatio (+ cashFlow neu khong phai ngan hang) -> dividends -> overview -> computeFund.
+// Quet co ban hang tuan: ratio -> finRatio (+ cashFlow neu khong phai ngan hang) -> incomeStatement -> dividends -> largeHolders -> overview -> computeFund.
 import { computeFund, isBank } from '../src/shared/fund.js';
 import { runQueue, FATAL_CODES } from '../src/data/queue.js';
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Payload rong cua chung khoan/bao hiem (NonBank) khong phai loi: truong lien quan = null.
 const orNull = async (p) => { try { return await p; } catch (e) { if (e?.code === 'empty') return null; throw e; } };
+
+// Best-effort call: fatal and retryable errors go back to the queue, anything else is just "no data" (null).
+const bestEffort = async (fn) => {
+  try { return await fn(); } catch (e) {
+    if (FATAL_CODES.includes(e?.code) || e?.retryable === true) throw e;
+    return null;
+  }
+};
 
 // prev: { [t]: FundRecord } (ban cu, giu cho ma loi). Tra { f, loaded, failed: [{t, code}], skipped: [t], aborted, fatal }.
 export async function runFund({
@@ -17,23 +25,27 @@ export async function runFund({
     const ratio = await client.ratio(t);
     let fin;
     let cash = null;
-    if (isBank(ratio)) fin = await orNull(client.finRatio(t, true));
+    const bank = isBank(ratio);
+    if (bank) fin = await orNull(client.finRatio(t, true));
     else {
       fin = await orNull(client.finRatio(t, false));
       cash = await orNull(client.cashFlow(t));
     }
+    // Income statements only feed the growth series: a plain error leaves them null instead of failing the whole ticker.
+    const inc = await bestEffort(() => client.incomeStatement(t, bank));
     const div = await orNull(client.dividends(t));
+    const holders = await bestEffort(() => client.largeHolders(t));
     // Overview is best-effort: fatal and retryable errors go back to the queue, anything else keeps the old name/industry.
-    let ov = null;
-    try { ov = await client.overview(t); } catch (e) {
-      if (FATAL_CODES.includes(e?.code) || e?.retryable === true) throw e;
-    }
-    const rec = computeFund({ ratio, fin, cash, div, ov }, nowMs);
+    const ov = await bestEffort(() => client.overview(t));
+    const rec = computeFund({ ratio, fin, cash, div, ov, inc, holders }, nowMs);
     // Per field: an overview that failed, came back empty or lacks a field keeps last week's value.
     const old = prev?.[t];
     rec.name ??= old?.name ?? null;
     rec.ind ??= old?.ind ?? null;
     rec.indId ??= old?.indId ?? null;
+    // Same for the state-ownership estimate when the shareholder call failed or came back empty.
+    rec.stateOwn ??= old?.stateOwn ?? null;
+    rec.stateHolders ??= old?.stateHolders ?? null;
     f[t] = rec;
     return true;
   };

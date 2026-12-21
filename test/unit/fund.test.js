@@ -188,3 +188,125 @@ test('shareDiv: tong % chia co phieu trong 3 nam (1095 ngay) den phien', () => {
   // listed inside the window: placeholder rows before the first bar are dropped
   near(shareDiv([{ date: '2025-12-31', pct: 0.5 }, { date: '2026-10-01', pct: 0.1 }], '2026-12-18', '2026-08-01'), 10);
 });
+
+// ---------- Tang truong theo quy / theo nam: gq, cagr ----------
+
+// n quarters, newest first, ending at 2026 Q3; fn(i) = fields of the quarter i steps back.
+const quarters = (n, fn, endY = 2026, endQ = 3) => Array.from({ length: n }, (_, i) => {
+  const k = endY * 4 + (endQ - 1) - i;
+  return { year: Math.floor(k / 4), quarter: (k % 4) + 1, ...fn(i) };
+});
+const NB = { ticker: 'AAA', priceToEarning: 10 };
+const BK = { ticker: 'BBB', loanOnDeposit: 0.8 };
+const OLD_KEYS = ['pe', 'pb', 'roe', 'growth5y', 'de', 'ebitInt', 'evEbitda', 'roa', 'epsGrowth', 'debtEq', 'grossMargin', 'netMargin',
+  'cfo', 'fcf', 'cfoProfit', 'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'netProfit'];
+
+test('gq/cagr: cac truong cu ra y het khi fin dai 24 quy hay ngan 7 quy', () => {
+  const short = fx('fin-nonbank').result;
+  const long = [...short, ...quarters(17, (i) => ({ earningPerShare: 500 + i, roa: 0.02, grossProfitMargin: 0.1, postTaxMargin: 0.05, debtOnEquity: 9 }), 2025, 0)];
+  const a = computeFund({ ratio: fx('ratio-nonbank'), fin: short, cash: fx('cash'), div: fx('div') }, NOW);
+  const b = computeFund({ ratio: fx('ratio-nonbank'), fin: long, cash: fx('cash'), div: fx('div') }, NOW);
+  assert.equal(long.length, 24);
+  for (const k of OLD_KEYS) assert.deepEqual(b[k], a[k], k);
+  assert.deepEqual(b.div, a.div);
+  assert.equal(b.epsGrowth, 25);
+});
+
+test('gq/cagr: du lieu day du, tang deu', () => {
+  const g = 1.1;
+  const fin = quarters(24, (i) => ({ earningPerShare: 1000 * g ** -i, roe: 0.2, grossProfitMargin: 0.3, postTaxMargin: 0.1 }));
+  const inc = quarters(24, (i) => ({ revenue: i < 4 ? 400 : 200, shareHolderIncome: i < 4 ? 200 : 100 }));
+  const f = computeFund({ ratio: NB, fin, inc }, NOW);
+  assert.deepEqual(Object.keys(f.gq), ['eps', 'profit', 'revenue', 'roe', 'gm', 'nm']);
+  for (const k of Object.keys(f.gq)) assert.equal(f.gq[k].length, 8, k);
+  for (const k of Object.keys(f.cagr)) assert.equal(f.cagr[k].length, 5, k);
+  for (let i = 0; i < 8; i++) {
+    near(f.gq.eps[i], 46.41, 0.006);
+    near(f.gq.profit[i], i < 4 ? 100 : 0);
+    near(f.gq.revenue[i], i < 4 ? 100 : 0);
+    near(f.gq.roe[i], 20); near(f.gq.gm[i], 30); near(f.gq.nm[i], 10);
+  }
+  for (let n = 1; n <= 5; n++) near(f.cagr.eps[n - 1], 46.41, 0.006);
+  // TTM now 800; TTM 4 quarters back 400; 8 back and further 400 each.
+  near(f.cagr.profit[0], 100);
+  near(f.cagr.profit[1], (Math.sqrt(2) - 1) * 100, 0.006);
+  near(f.cagr.profit[2], ((2 ** (1 / 3)) - 1) * 100, 0.006);
+  near(f.cagr.revenue[0], 100);
+  near(f.cagr.revenue[4], ((2 ** (1 / 5)) - 1) * 100, 0.006);
+});
+
+test('gq/cagr: ghep theo (year, quarter), khong theo vi tri mang', () => {
+  const fin = quarters(24, (i) => ({ earningPerShare: 1000 * 1.1 ** -i, roe: 0.2 }));
+  const inc = quarters(24, (i) => ({ revenue: 100 + i, shareHolderIncome: i < 4 ? 200 : 100 }));
+  const a = computeFund({ ratio: NB, fin, inc }, NOW);
+  const b = computeFund({ ratio: NB, fin: fin.slice().reverse(), inc: inc.slice().reverse() }, NOW);
+  assert.deepEqual(b.gq, a.gq);
+  assert.deepEqual(b.cagr, a.cagr);
+  // A missing quarter is a hole, not a shift: dropping quarter 4 back leaves later quarters where they were.
+  const hole = computeFund({ ratio: NB, fin: fin.filter((_, i) => i !== 4), inc }, NOW);
+  assert.equal(hole.gq.eps[4], null);   // the quarter itself
+  assert.equal(hole.gq.eps[0], null);   // its year-earlier partner for the newest quarter
+  assert.equal(hole.gq.roe[4], null);
+  near(hole.gq.eps[1], 46.41, 0.006);
+  near(hole.gq.eps[5], 46.41, 0.006);
+  assert.equal(hole.cagr.eps[0], null); // needs quarter 4
+  near(hole.cagr.eps[1], 46.41, 0.006);
+  // TTM with a hole: the 4 quarters ending 4 back include quarter 5.
+  const h2 = computeFund({ ratio: NB, fin, inc: inc.filter((_, i) => i !== 5) }, NOW);
+  assert.equal(h2.cagr.profit[0], null);
+  assert.equal(h2.cagr.revenue[0], null);
+  near(h2.cagr.profit[1], (Math.sqrt(2) - 1) * 100, 0.006);
+  assert.equal(h2.gq.profit[5], null);
+  assert.equal(h2.gq.profit[2], 100);
+});
+
+test('gq/cagr: goc <= 0 va cuoi <= 0 thi null; chuoi qua ngan thi null', () => {
+  const inc = (fn) => quarters(24, (i) => ({ revenue: 100, shareHolderIncome: fn(i) }));
+  const eps = (fn) => quarters(24, (i) => ({ earningPerShare: fn(i) }));
+  // Base (year earlier) not positive.
+  let f = computeFund({ ratio: NB, fin: eps((i) => (i < 4 ? 100 : i < 8 ? 0 : -5)), inc: inc((i) => (i < 4 ? 100 : -50)) }, NOW);
+  assert.equal(f.gq.eps[0], null); assert.equal(f.gq.eps[4], null);
+  assert.equal(f.gq.profit[0], null);
+  assert.equal(f.cagr.eps[0], null); assert.equal(f.cagr.profit[0], null);
+  // End not positive: the quarterly rate is a real (negative) number, the compound rate is null.
+  f = computeFund({ ratio: NB, fin: eps((i) => (i < 4 ? -10 : 100)), inc: inc((i) => (i < 4 ? -10 : 100)) }, NOW);
+  near(f.gq.eps[0], -110); near(f.gq.profit[0], -110);
+  for (let n = 0; n < 5; n++) assert.equal(f.cagr.eps[n], null);
+  for (let n = 0; n < 5; n++) assert.equal(f.cagr.profit[n], null);
+  // 7 quarters: a year-earlier comparison exists for the 3 newest only; n = 1 reaches quarter 4, n >= 2 does not.
+  f = computeFund({ ratio: NB, fin: eps((i) => 100 + i).slice(0, 7), inc: null }, NOW);
+  assert.deepEqual(f.gq.eps.map((x) => x !== null), [true, true, true, false, false, false, false, false]);
+  assert.deepEqual(f.cagr.eps.map((x) => x !== null), [true, false, false, false, false]);
+  assert.ok(f.gq.profit.every((x) => x === null));
+});
+
+test('gq/cagr: ngan hang: gm/nm null, doanh thu = totalOperationIncome, roe co', () => {
+  const fin = quarters(24, (i) => ({ earningPerShare: 2000 * 1.05 ** -i, roe: 0.18, grossProfitMargin: 0.9, postTaxMargin: 0.4 }));
+  const inc = quarters(24, (i) => ({ totalOperationIncome: i < 4 ? 300 : 200, revenue: 7, shareHolderIncome: 50 }));
+  const f = computeFund({ ratio: BK, fin, inc }, NOW);
+  assert.deepEqual(f.gq.gm, Array(8).fill(null));
+  assert.deepEqual(f.gq.nm, Array(8).fill(null));
+  near(f.gq.roe[0], 18);
+  near(f.gq.revenue[0], 50); near(f.gq.revenue[4], 0);
+  near(f.gq.profit[0], 0);
+  near(f.cagr.revenue[0], 50); // TTM 1200 vs 800
+  assert.equal(f.grossMargin, null);
+});
+
+test('gq/cagr: khong co du lieu -> mang null, khong bia so', () => {
+  for (const arg of [{ ratio: NB }, { ratio: NB, fin: [], inc: [] }, { ratio: NB, fin: null, inc: { result: [] } }, undefined]) {
+    const f = computeFund(arg, NOW);
+    for (const k of Object.keys(f.gq)) assert.deepEqual(f.gq[k], Array(8).fill(null), k);
+    for (const k of Object.keys(f.cagr)) assert.deepEqual(f.cagr[k], Array(5).fill(null), k);
+  }
+  // Non-numeric values never leak through.
+  const f = computeFund({ ratio: NB, fin: quarters(24, () => ({ earningPerShare: 'x', roe: null })), inc: quarters(24, () => ({ revenue: NaN, shareHolderIncome: undefined })) }, NOW);
+  assert.ok(Object.values(f.gq).every((a) => a.every((x) => x === null)));
+});
+
+test('gq/cagr: lam tron 2 chu so thap phan', () => {
+  const fin = quarters(24, (i) => ({ earningPerShare: 1000 * (i < 4 ? 1.23456 : 1), roe: 0.123456 }));
+  const f = computeFund({ ratio: NB, fin }, NOW);
+  assert.equal(f.gq.eps[0], 23.46);
+  assert.equal(f.gq.roe[0], 12.35);
+});

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateCondition, barsNeeded, PRESETS, DEFAULT_BASE, newCondition,
-  normalizeCondition, unitsNeeded, UNITS_BY_TYPE, FUND_METRICS, FUND_GROUPS, fundDefaults, TELEGRAM_DEFAULTS,
+  normalizeCondition, unitsNeeded, UNITS_BY_TYPE, FUND_METRICS, FUND_GROUPS, FUND_HIDDEN, fundDefaults, TELEGRAM_DEFAULTS,
   validBase, validPreset, normBase,
 } from '../../src/screener/model.js';
 
@@ -226,12 +226,13 @@ test('presets: base and note per spec 6.8', () => {
   assert.deepEqual(TELEGRAM_DEFAULTS, ['breakoutT', 'quality']);
 });
 
-test('fund metrics: 23 codes, groups cover each once, defaults valid', () => {
-  assert.equal(FUND_METRICS.length, 24);
-  assert.equal(FUND_METRICS.at(-1), 'stockDiv3y');
+test('fund metrics: 24 old codes + 9 growth codes + stateOwn + 2 dividend-year codes + peg, groups cover each once, defaults valid', () => {
+  assert.equal(FUND_METRICS.length, 37);
+  assert.equal(FUND_METRICS[23], 'stockDiv3y');
+  assert.equal(FUND_METRICS.at(-1), 'peg');
   assert.deepEqual(FUND_METRICS.slice(0, 8), ['pe', 'pb', 'roe', 'growth5y', 'de', 'ebitInt', 'divYield', 'capBn']);
-  assert.deepEqual(FUND_GROUPS.map((g) => g.label), ['Định giá', 'Hiệu quả', 'Tăng trưởng', 'Sức khoẻ tài chính', 'Dòng tiền', 'Cổ tức', 'Ngân hàng']);
-  assert.deepEqual(FUND_GROUPS.flatMap((g) => g.metrics).sort(), [...FUND_METRICS].sort());
+  assert.deepEqual(FUND_GROUPS.map((g) => g.label), ['Định giá', 'Hiệu quả', 'Tăng trưởng', 'Sức khoẻ tài chính', 'Dòng tiền', 'Cổ tức', 'Sở hữu', 'Ngân hàng']);
+  assert.deepEqual(FUND_GROUPS.flatMap((g) => g.metrics).concat(FUND_HIDDEN).sort(), [...FUND_METRICS].sort());
   for (const m of FUND_METRICS) assert.equal(validateCondition({ id: 'x', on: true, type: 'fund', metric: m, ...fundDefaults(m) }), null, m);
   assert.deepEqual(fundDefaults('npl'), { min: null, max: 2 });
   assert.deepEqual(fundDefaults('coverage'), { min: 100, max: null });

@@ -10,7 +10,7 @@ Lịch tự động và nút "Run workflow" chỉ chạy từ nhánh `main`. Vì
 1. Thêm secret `DATA_PASSPHRASE` (tạo ở `login.html`). Bảy secret trong README phải đủ, kể cả `TELEGRAM_CHAT_ID`.
 2. Vào **Actions → Quet co phieu → Run workflow** (đừng chọn "Thu ket noi TCBS (ban thu)"), chọn mode `all`. Nên bấm sau 15:00 ngày giao dịch hoặc vào thứ 7, chủ nhật: trong giờ giao dịch phiên chưa đóng nên sẽ không có tin kết quả bộ lọc.
 3. Đợi xong (có thể lâu, tối đa 5 giờ). **Đừng bấm Cancel** khi lượt đang chạy: huỷ giữa lúc gia hạn có thể làm mất mã gia hạn mới (TCBS đã thu hồi mã cũ, mã mới chưa kịp lưu lên nhánh `data`). Lỡ bấm Cancel một lần thì bước quét vẫn chạy tiếp tới khi lưu xong mã mới rồi mới dừng, đó là bình thường; **tuyệt đối không bấm "Force cancel"** (cái này giết ngay, có thể mất mã). Hai lượt cũng dùng chung một mã nên GitHub chỉ cho chạy lần lượt; lượt sau tự xếp hàng chờ. Kiểm tra:
-   - Nhánh `data` có `state/tcbs-token.enc`, `manifest.json` và 6 file `.bin`: `d`, `wm`, `f`, `hist`, `signals`, `stats`.
+   - Nhánh `data` có `state/tcbs-token.enc`, `manifest.json` và 3 file `.bin`: `d`, `wm`, `f` (gói cũ có thể còn `hist`, `signals`, `stats`: bị bỏ qua, để yên).
    - Nhật ký có dòng `data branch: none, token migrated from main`. Nghĩa là mã đăng nhập cũ nằm trên `main` đã được chuyển sang nhánh `data`.
    - Tóm tắt lượt chạy chỉ có số đếm.
    - Có tin kết quả bộ lọc trên Telegram (cần phiên đã đóng và quét đủ từ 98% số mã). Trang mở được bằng mật khẩu.
@@ -30,14 +30,13 @@ Các tin dưới đây do `scanner/run.mjs` và `scanner/telegram.mjs` gửi. T�
 | `tests_failed` | Bộ kiểm thử lỗi | Chỉ gia hạn và lưu mã, không quét. Nếu bước kiểm thử bị bỏ qua (không chạy) thì cũng chỉ gia hạn, không quét, nhưng không có tin này (xem nhật ký) | Cần sửa mã nguồn |
 | `run_failed` | Lượt quét gặp lỗi không mong đợi | Lỗi ngoài dự kiến | Xem nhật ký Actions |
 | `catchup_incomplete` | Lượt bù đã chạy xong nhưng dữ liệu chưa đủ | Dữ liệu dưới 98% số mã sau lượt 19:07, hoặc lượt 19:07 bị ngắt (hết thời gian, TCBS chậm) nên phiên mới bị loại và trang vẫn hiện dữ liệu phiên trước | Chờ phiên sau, hoặc chạy tay `daily` |
-| `pass_rotated` | Mật khẩu dữ liệu đã được đổi | Gói cũ bị thay, lịch sử tín hiệu bắt đầu lại | Nếu bạn vừa đổi: nhập mật khẩu mới trên trang. Nếu bạn **không** đổi: secret `DATA_PASSPHRASE` đã bị sửa nhầm và dữ liệu cũ đã mất; tạo mật khẩu mới ở `login.html`, dán vào secret, chạy `all` (mục 6) |
-| `measure_failed` | Bước đo hiệu quả gặp lỗi và bị bỏ qua | Quét hằng ngày không bị ảnh hưởng | Xem nhật ký nếu lặp lại |
+| `pass_rotated` | Mật khẩu dữ liệu đã được đổi | Gói cũ bị thay | Nếu bạn vừa đổi: nhập mật khẩu mới trên trang. Nếu bạn **không** đổi: secret `DATA_PASSPHRASE` đã bị sửa nhầm và dữ liệu cũ đã mất; tạo mật khẩu mới ở `login.html`, dán vào secret, chạy `all` (mục 6) |
 
 Không nhận được tin nào (kể cả khi lượt chạy đỏ): kiểm tra secret `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID`, và bạn đã nhắn `/start` cho bot. Máy quét không báo được lỗi này qua Telegram; chỉ thấy trong tóm tắt hoặc nhật ký lượt chạy ("Chưa cấu hình Telegram" hoặc "Không xác định được chat Telegram").
 
 Ngoài ra có hai loại tin không phải cảnh báo lỗi:
 - Tin kết quả bộ lọc sau mỗi phiên (tối đa 15 mã mỗi bộ).
-- Tin thống kê hiệu quả vào chủ nhật (mục 4) và tin nhắc quy tắc 60 ngày (mục 5).
+- Tin nhắc quy tắc 60 ngày (mục 5).
 
 Ghi chú: mã nguồn còn khoá `keepalive` ("Bộ quét vẫn đang chạy") nhưng `run.mjs` hiện không gọi tới nó.
 
@@ -49,9 +48,9 @@ Trang hiện "Dữ liệu chưa được cập nhật — có thể GitHub đã 
 
 Giới hạn đã biết: trang không có lịch nghỉ lễ. Ngày lễ rơi vào thứ 2 đến thứ 6, sau 20:30 trang vẫn có thể báo cũ dù không có phiên. Khi đó không phải lỗi.
 
-## 4. Tin thống kê chủ nhật
+## 4. Chủ nhật
 
-Tin chỉ được gửi khi bước đo hiệu quả chạy xong và có gì đó để báo: ít nhất một bộ lọc có tín hiệu đã được chấm kết quả, hoặc backtest (chạy thử trên lịch sử) có ít nhất một lệnh. Mỗi phiên chỉ gửi một lần. Lượt chạy tay `all` cũng đo và có thể gửi tin này: nếu đã gửi cho phiên thứ 6 thì chủ nhật ngay sau đó không gửi lại. Tin chạy lần đầu có thể chưa có vì chưa có gì để báo. Tin có dòng cảnh báo: mẫu dưới 30 lệnh thì chưa kết luận được.
+Chủ nhật máy quét chỉ quét cơ bản bù khi tuần này chưa đủ; đã đủ thì chỉ gia hạn mã đăng nhập. Hệ thống đo hiệu quả (backtest, theo dõi tín hiệu, tab "Hiệu quả", dòng cảnh báo bộ lọc, tin thống kê tuần) đã bỏ hẳn vì chủ dự án thấy thừa.
 
 ## 5. Quy tắc 60 ngày của GitHub
 
@@ -65,7 +64,7 @@ Nếu GitHub đã tắt lịch (trang báo dữ liệu cũ, không có tin Teleg
 
 ## 6. Đổi mật khẩu dữ liệu: hậu quả
 
-Cùng nội dung README. Tóm tắt theo mã: mật khẩu không mở được gói cũ thì máy quét **dừng** (tin `pass_mismatch`), không xoá gì; chỉ khi chạy tay workflow với `rotate_data = true` thì máy quét xoá các file `.bin` cũ, quét lại tất cả (giá, cơ bản, đo hiệu quả), và nếu trước đó đã có gói thì gửi tin `pass_rotated`. Lịch sử tín hiệu và thống kê bắt đầu lại. Gõ nhầm mật khẩu không còn gây hiệu ứng này: chỉ cần sửa lại secret. Ngoài ra các dấu "đã gửi Telegram" (kết quả và thống kê) và mốc quét cơ bản bị xoá: có thể nhận lại tin của phiên vừa gửi và quét lại cơ bản. Gỡ lỗi gõ nhầm: tạo mật khẩu mới, ghi lại, dán vào `DATA_PASSPHRASE`, chạy `all`.
+Cùng nội dung README. Tóm tắt theo mã: mật khẩu không mở được gói cũ thì máy quét **dừng** (tin `pass_mismatch`), không xoá gì; chỉ khi chạy tay workflow với `rotate_data = true` thì máy quét xoá các file `.bin` cũ, quét lại tất cả (giá, cơ bản), và nếu trước đó đã có gói thì gửi tin `pass_rotated`. Gõ nhầm mật khẩu không còn gây hiệu ứng này: chỉ cần sửa lại secret. Ngoài ra các dấu "đã gửi Telegram" (kết quả) và mốc quét cơ bản bị xoá: có thể nhận lại tin của phiên vừa gửi và quét lại cơ bản. Gỡ lỗi gõ nhầm: tạo mật khẩu mới, ghi lại, dán vào `DATA_PASSPHRASE`, chạy `all`.
 
 ## 7. Điện thoại và iPhone (chưa kiểm trên máy thật)
 
@@ -88,7 +87,6 @@ Trang nằm ở `nadhnyuh.github.io`. Mọi trang khác của cùng tài khoản
 
 - Nguồn dữ liệu chỉ có TCBS.
 - Không có CASA và CAR của ngân hàng.
-- Backtest dùng giả định T+2 (cổ phiếu về tài khoản sau hai ngày) và biên độ giá. Các giả định này chưa được đối chiếu với quy định sàn.
 - Tên và ngành có sau lần quét fund đầu tiên sau khi gộp 3a; có thể chạy tay workflow Quet co phieu với mode=fund.
 - Đơn vị của `cfo`, `fcf`, `epsGrowth` cần xác nhận lại với dữ liệu thật.
 
@@ -114,8 +112,7 @@ Lỗi thường gặp:
 
 Ngắt: bấm **Ngắt đồng bộ** trên máy đó (xoá token và id gist khỏi máy, bộ lọc vẫn giữ). Muốn thu hồi hẳn: GitHub → Settings → Developer settings → xoá token; muốn xoá dữ liệu: xoá gist `bo-loc-presets.json` trong gist.github.com. Token nằm trong localStorage của trình duyệt (khoá `bo-loc:sync:v1`), không vào tệp xuất, không vào URL, chỉ gửi tới api.github.com. Ai dùng được máy đó mở được token: nên dùng token chỉ quyền Gist và đặt hạn.
 
-## 12. Đọc dòng bộ lọc và nhận xét tự động
-- **Dòng trên bảng kết quả**: chỉ hiện khi đang mở một bộ lọc mẫu chưa sửa (Breakout T+ có số backtest 3 năm; bộ khác dùng số "Theo dõi thật" nếu đã có). Dưới 30 lệnh chỉ ghi "chưa đủ mẫu", không ghi tỷ lệ thắng. Kỳ vọng ≤ 0 thì dòng đầu là "Cảnh báo". Sửa bộ lọc mẫu thì số không còn áp dụng; bộ lọc tự lưu không có dòng này. Số lấy từ cùng tệp thống kê của tab "Hiệu quả", chưa có thì không hiện dòng.
+## 12. Đọc nhận xét tự động
 - **Mục "Nhận xét" trong bảng chi tiết mã** (bấm vào mã): tối đa 3 dòng về điều bộ lọc không kiểm tra — đóng cửa giá trần, giá kéo căng so với MA20 / RSI quá mua, cắt lỗ tham khảo (chỉ bộ lọc giao dịch), thanh khoản thấp. Đó là quy tắc cố định, không phải khuyến nghị mua bán, không dùng tin tức hay AI.
-- **Telegram**: dòng bộ lọc ngay sau tiêu đề; 3 mã đầu mỗi mã thêm tối đa 2 dòng nhận xét thụt lề. Tin quá 4.000 ký tự thì bỏ bớt nhận xét trước, không bỏ mã. Số trong tin lấy từ lượt đo chủ nhật gần nhất.
+- **Telegram**: 3 mã đầu mỗi mã thêm tối đa 2 dòng nhận xét thụt lề. Tin quá 4.000 ký tự thì bỏ bớt nhận xét trước, không bỏ mã.
 - Muốn chỉnh ngưỡng: các hằng số ở đầu `src/screener/comment.js`.

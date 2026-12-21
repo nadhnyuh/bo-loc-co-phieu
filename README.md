@@ -24,7 +24,7 @@ GitHub tự chạy theo lịch sau (giờ Việt Nam):
 | 15:47 | Thứ 2 đến thứ 6 | Quét giá ngày, tuần, tháng; gửi Telegram |
 | 19:07 | Thứ 2 đến thứ 6 | Chạy bù. Nếu 15:47 đã đủ dữ liệu và đã gửi Telegram thì chỉ gia hạn mã đăng nhập |
 | 09:23 | Thứ 7 | Quét chỉ số cơ bản (P/E, ROE...) |
-| 09:23 | Chủ nhật | Quét cơ bản bù nếu chưa đủ, rồi đo hiệu quả các bộ lọc và gửi tin thống kê |
+| 09:23 | Chủ nhật | Quét cơ bản bù nếu chưa đủ; nếu đã đủ thì chỉ gia hạn mã đăng nhập |
 
 - Ngày nghỉ lễ không có phiên thì lượt chạy chỉ gia hạn mã đăng nhập, không quét.
 - GitHub đôi khi chạy trễ vài phút. Đó là bình thường.
@@ -88,7 +88,7 @@ Vào **Actions → Quet co phieu → Run workflow** (file `scan.yml`; đừng ch
 
 - `daily`: quét giá ngày, tuần, tháng (như lượt 15:47). Gửi Telegram nếu phiên đã đóng cửa (từ 15:00), chưa gửi cho phiên đó và đã quét đủ từ 98% số mã.
 - `fund`: chỉ quét chỉ số cơ bản. Cần đã có dữ liệu giá từ trước.
-- `all`: quét giá, quét cơ bản, tải lại toàn bộ lịch sử nến dài và đo hiệu quả. Lâu nhất (tối đa 5 giờ). Dùng cho lần chạy đầu tiên và sau khi đổi mật khẩu.
+- `all`: quét giá và quét cơ bản. Lâu nhất (tối đa 5 giờ). Dùng cho lần chạy đầu tiên và sau khi đổi mật khẩu.
 
 Lần chạy đầu tiên của cả dự án: dùng `all`, bấm sau 15:00 ngày giao dịch hoặc vào cuối tuần. Mã đăng nhập cũ lưu trên nhánh `main` chỉ sống tới khoảng 23/12/2026. Nếu chạy sau ngày đó, hoặc lượt đầu báo "Mất kết nối TCBS", hãy đăng nhập lại (cập nhật cả ba secret TCBS) rồi chạy lại `all`.
 
@@ -102,7 +102,7 @@ Tick từng ô khi xong.
 
 **Lượt chạy tay đầu tiên (mode `all`)**
 - [ ] Lượt chạy kết thúc xanh.
-- [ ] Nhánh `data` có `state/tcbs-token.enc`, `manifest.json` và 6 file `.bin`: `d`, `wm`, `f`, `hist`, `signals`, `stats`.
+- [ ] Nhánh `data` có `state/tcbs-token.enc`, `manifest.json` và 3 file `.bin`: `d`, `wm`, `f` (gói cũ có thể còn `hist`, `signals`, `stats`: trang và máy quét bỏ qua).
 - [ ] Tóm tắt lượt chạy chỉ có số đếm, thời gian, OK hoặc lỗi. Không có secret, không có danh sách mã.
 - [ ] Nhận được tin kết quả bộ lọc trên Telegram. Chỉ có khi bấm chạy sau 15:00 ngày giao dịch (hoặc cuối tuần) và quét đủ từ 98% số mã.
 - [ ] Trang bộ lọc mở được trên điện thoại bằng mật khẩu.
@@ -114,7 +114,7 @@ Tick từng ô khi xong.
 
 **Một cuối tuần**
 - [ ] Thứ 7: lượt quét cơ bản chạy xong.
-- [ ] Chủ nhật: lượt chạy xong và có tin thống kê hiệu quả. Tin chỉ gửi một lần cho mỗi phiên: nếu lượt `all` đầu tiên đã gửi tin thống kê cho cùng phiên thứ 6 thì chủ nhật đó không gửi lại. Khi đó tick ô này vào chủ nhật của tuần sau. Xem `docs/van-hanh.md`.
+- [ ] Chủ nhật: lượt chạy xong (quét cơ bản bù hoặc chỉ gia hạn mã). Không có tin Telegram thống kê.
 
 **Đối chiếu**
 - [ ] Cùng một phiên, số mã khớp trên trang bằng số mã trong tin Telegram (tin Telegram liệt kê tối đa 15 mã).
