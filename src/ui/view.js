@@ -2,6 +2,7 @@
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { UNITS_BY_TYPE, FUND_GROUPS, withDefaults, fundDefaults, validateCondition, maLabel, maLines } from '../screener/model.js';
 import { maCondOf } from '../screener/evaluate.js';
+import { FOOTNOTE } from '../screener/comment.js';
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -450,7 +451,14 @@ export function fundRows(fund) {
     ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
   ];
 }
-// d: { t, ex, close, ma: {20,50,150,200}, rsi, hi52, lo52, allHi?, allLo?, bars, checks: [{text, state: 'pass'|'fail'|'miss'}] }
+// The filter line above the results table: { level, text } from comment.filterLine. Text only (textContent), hidden when empty.
+export function renderFilterLine(el, line) {
+  const text = line && typeof line.text === 'string' ? line.text : '';
+  el.className = `filter-line${line?.level === 'warn' ? ' warn' : ''}`;
+  el.textContent = text;
+  el.hidden = !text;
+}
+// d: { t, ex, close, ma: {20,50,150,200}, rsi, hi52, lo52, allHi?, allLo?, bars, checks: [{text, state: 'pass'|'fail'|'miss'}], notes?: string[] }
 export function renderDetail(el, d, onClose) {
   const kv = (label, v) => h('div', null, h('b', null, label), v);
   const mark = { pass: ['✓', 'pass', 'Đạt'], fail: ['✗', 'fail', 'Không đạt'], miss: ['—', 'miss', 'Thiếu dữ liệu'] };
@@ -470,6 +478,9 @@ export function renderDetail(el, d, onClose) {
       ? h('ul', { class: 'checks' }, d.checks.map((c) => h('li', null,
         h('span', { class: mark[c.state][1], 'aria-label': mark[c.state][2] }, mark[c.state][0]), ` ${c.text}`)))
       : h('p', { class: 'foot' }, 'Chưa bật điều kiện nào.'),
+    ...(d.notes?.length ? [h('h3', { class: 'fund-h' }, 'Nhận xét'),
+      h('ul', { class: 'foot-list auto-notes' }, d.notes.map((x) => h('li', null, x))),
+      h('p', { class: 'foot' }, FOOTNOTE)] : []),
     ...(d.fund ? [h('h3', { class: 'fund-h' }, `Chỉ số cơ bản${d.fund.f?.at != null ? ` · cập nhật ${ictDate(d.fund.f.at)}` : ''}`),
       h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v)))] : [])));
   el.hidden = false;
