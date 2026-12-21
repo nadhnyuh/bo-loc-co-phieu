@@ -520,6 +520,9 @@ try {
       const detail = page.locator('#detail');
       await detail.waitFor({ state: 'visible' });
       assert.match(await detail.textContent(), new RegExp(hiddenT));
+      // fundamentals show even when no fundamental condition is on (Breakout T+ is technical only)
+      assert.match(await detail.textContent(), /Chỉ số cơ bản/);
+      assert.match(await detail.textContent(), /Cổ tức theo năm/);
       assert.equal(await page.locator('#lookup-err').isHidden(), true);
       await detail.getByRole('button', { name: 'Đóng' }).click();
       await page.locator('#lookup').fill('ZZZ');

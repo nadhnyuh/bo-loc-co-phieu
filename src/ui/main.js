@@ -220,8 +220,6 @@ function renderNotes(res) {
   $('notes').replaceChildren(...notes.map((n) => h('p', null, n)));
 }
 
-const showFund = () => unitsNeeded(state.conditions).includes('F');
-
 function render() {
   const { invalid, baseMsg } = validation();
   // inline validation never depends on the data
@@ -324,7 +322,8 @@ function renderSelected() {
     const r = evalCondition(c, stock, ctx, { withValue: true });
     return { text: checkText(c, r.value), state: r.missing ? 'miss' : r.pass ? 'pass' : 'fail' };
   });
-  const fund = showFund() && stock.f
+  // Fundamentals show whenever the stock has them, whatever conditions are on (Tra mã opens any ticker).
+  const fund = stock.f
     ? { f: { ...stock.f, divYield: divYield(stock.f.div, last(d.close), ctx.session, listedSince(d)),
       stockDiv3y: shareDiv(stock.f.divShare, ctx.session, listedSince(d)) }, mc: stock.mc,
       year: /^\d{4}/.test(ctx.session ?? '') ? Number(ctx.session.slice(0, 4)) : null } : null;

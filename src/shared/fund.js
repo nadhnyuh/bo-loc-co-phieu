@@ -53,7 +53,7 @@ export function divYield(div, lastClose, sessionIso, firstBarIso = null) {
   return sum === null ? null : (sum * 10000) / px * 100;
 }
 
-// Stock dividends (and bonus shares, which TCBS lists the same way) in the 3 years
+// Stock dividends as TCBS lists them (bonus shares issued from equity are often missing there) in the 3 years
 // (1095 days) up to the session, in % of shares held: 0.15 -> 15. Same listing rule.
 export function shareDiv(divShare, sessionIso, firstBarIso = null) {
   const sum = windowSum(divShare, sessionIso, firstBarIso, 1095);

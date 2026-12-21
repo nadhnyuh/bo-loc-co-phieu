@@ -548,7 +548,7 @@ function divBlock(f, year) {
     h('table', { class: 'divy' },
       h('thead', null, h('tr', null, h('th', null, 'Năm'), h('th', null, 'Tiền mặt %'), h('th', null, 'Cổ phiếu %'))),
       h('tbody', null, rows.map((r) => h('tr', null, h('td', null, r.label), h('td', null, r.cash), h('td', null, r.stock))))),
-    h('p', { class: 'foot' }, 'Theo năm tài chính được chia, % mệnh giá 10.000đ')];
+    h('p', { class: 'foot' }, 'Theo năm tài chính được chia, % mệnh giá 10.000đ. Nguồn TCBS có thể thiếu đợt cổ phiếu thưởng từ vốn chủ sở hữu.')];
 }
 function ownBlock(f, kv) {
   const o = ownershipRows(f);
