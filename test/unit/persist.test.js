@@ -168,3 +168,15 @@ test('dieu kien bp da luu song sot qua parseState (khong bi loai)', () => {
   assert.deepEqual(back.conditions.at(-1), bp);
   assert.equal(back.conditions.length, conds().length + 1);
 });
+
+test('open ends: a mistyped signed end stays invalid after reload, a null end stays no-limit', () => {
+  const conditions = [
+    { id: 'a', on: true, type: 'priceChange', n: 5, unit: 'D', min: NaN, max: null },
+    { id: 'b', on: true, type: 'maMa', a: 50, op: '>', b: 200, unit: 'D' },
+  ];
+  const back = roundTrip({ base: DEFAULT_BASE, conditions });
+  assert.equal(back.conditions[0].min, 'invalid');
+  assert.equal(back.conditions[0].max, null);
+  assert.equal(validateCondition(back.conditions[0]), 'Nhập số hợp lệ');
+  assert.ok(!('min' in back.conditions[1]) && !('max' in back.conditions[1]));
+});

@@ -395,3 +395,18 @@ test('bp: mac dinh, hop le, khoang sai, khong can nen/khung', () => {
   assert.ok(validateCondition({ ...c, max: '100' }));
   assert.equal(validateCondition({ ...c, min: 0, max: 100 }), null);
 });
+
+test('open ends: signed ranges need one end, a null end is no limit, old two-ended filters unchanged', () => {
+  const chg = (min, max) => ({ type: 'priceChange', n: 5, unit: 'D', min, max });
+  assert.equal(validateCondition(chg(null, -5)), null);
+  assert.equal(validateCondition(chg(-5, null)), null);
+  assert.equal(validateCondition(chg(null, null)), 'Nhập ít nhất một đầu');
+  assert.equal(validateCondition(chg(NaN, 5)), 'Nhập số hợp lệ');
+  assert.equal(validateCondition(chg('invalid', 5)), 'Nhập số hợp lệ');
+  assert.equal(validateCondition(chg(5, -5)), 'Cần min ≤ max');
+  assert.equal(validateCondition(chg(-5, 5)), null);
+  const mm = (min, max) => ({ type: 'maMa', a: 50, b: 200, unit: 'D', op: 'range', min, max });
+  assert.equal(validateCondition(mm(null, 5)), null);
+  assert.equal(validateCondition(mm(undefined, 5)), 'Nhập số hợp lệ');
+  assert.equal(validateCondition({ type: 'priceMaDist', n: 20, unit: 'D', min: -3, max: null }), null);
+});

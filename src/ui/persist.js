@@ -71,11 +71,16 @@ export function isDirty(state) {
 // An invalid (e.g. NaN while typing) base is left out, so the next load uses the default instead of a
 // null that would make the whole blob unreadable. NaN inside a condition becomes null in JSON, and
 // that condition is simply shown as invalid again.
+const OPEN_ENDED = new Set(['fund', 'maMa', 'priceMaDist', 'priceChange']);
 export function serializeState(state) {
   const base = validBase(state.base) ? normBase(state.base) : undefined;
-  // A mistyped fund end (NaN in memory) would become null, i.e. "no limit"; keep it visibly invalid.
+  // A mistyped open-ended end (NaN in memory) would become null, i.e. "no limit"; keep it visibly invalid.
   const bad = (v) => v !== null && !Number.isFinite(v);
-  const conditions = state.conditions.map((c) => (c && c.type === 'fund'
-    ? { ...c, min: bad(c.min) ? 'invalid' : c.min, max: bad(c.max) ? 'invalid' : c.max } : c));
+  const conditions = state.conditions.map((c) => {
+    if (!c || !OPEN_ENDED.has(c.type)) return c;
+    // maMa without a range has no ends at all: leave missing keys missing.
+    const fix = (v) => (v === undefined && c.type !== 'fund' ? v : bad(v) ? 'invalid' : v);
+    return { ...c, min: fix(c.min), max: fix(c.max) };
+  });
   return state.open ? { base, conditions, open: state.open } : { base, conditions };
 }

@@ -1048,3 +1048,20 @@ test('rsnContext: one ranking per distinct n, only for on rsN conditions; skippe
   assert.equal(rsnContext(own, [cond({ type: 'rsN', n: 5, min: 60 })]).size, 0);
   assert.equal(rsnContext(set, []).size, 0);
 });
+
+// ---- open-ended signed ranges: an empty end (null) is "no limit" ----
+test('open ends: priceChange, priceMaDist and maMa range accept a null end', () => {
+  const dn = mkS({ close: [100, 1, 1, 1, 1, 90] }); // -10% over 5 sessions
+  const chg = (min, max) => ({ type: 'priceChange', n: 5, unit: 'D', min, max });
+  assert.deepEqual(ev(chg(null, -5), dn), P);
+  assert.deepEqual(ev(chg(-5, null), dn), F);
+  assert.deepEqual(ev(chg(-20, null), dn), P);
+  const up = mkS({ close: [100, 110] }); // SMA1 110 vs SMA2 105: +4,76%
+  const mm = (min, max) => ({ type: 'maMa', a: 1, b: 2, unit: 'D', op: 'range', min, max });
+  assert.deepEqual(ev(mm(null, 5), up), P);
+  assert.deepEqual(ev(mm(null, 4), up), F);
+  assert.deepEqual(ev(mm(4, null), up), P);
+  const dist = (min, max) => ({ type: 'priceMaDist', n: 2, unit: 'D', min, max });
+  assert.deepEqual(ev(dist(null, 0), up), F);
+  assert.deepEqual(ev(dist(0, null), up), P);
+});

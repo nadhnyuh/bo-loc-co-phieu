@@ -130,9 +130,12 @@ export function validateCondition(raw) {
   const c = withDefaults(raw);
   const ints = (...names) => names.every((k) => isInt1(c[k])) ? null : 'Nhập số nguyên ≥ 1';
   const unit = () => (UNITS_BY_TYPE[c.type] || []).includes(c.unit) ? null : UNIT_ERR;
+  // Signed % range: an empty end (null) means "no limit"; at least one end is needed.
   const range = () => {
-    if (!isNum(c.min) || !isNum(c.max)) return 'Nhập số hợp lệ';
-    return c.min <= c.max ? null : RANGE_ERR;
+    const ok = (v) => v === null || isNum(v);
+    if (!ok(c.min) || !ok(c.max)) return 'Nhập số hợp lệ';
+    if (c.min === null && c.max === null) return 'Nhập ít nhất một đầu';
+    return c.min === null || c.max === null || c.min <= c.max ? null : RANGE_ERR;
   };
   const kind = (v) => (MA_KINDS.includes(v) ? null : 'Loại MA không hợp lệ');
   const period = () => (isInt1(c.period) && c.period >= 2 && c.period <= 50 ? null : 'Chu kỳ RSI phải là số nguyên từ 2 đến 50');

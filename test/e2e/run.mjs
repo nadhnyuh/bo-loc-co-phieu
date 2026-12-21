@@ -427,6 +427,27 @@ try {
       await done();
     }],
 
+    ['phone: ± flips the sign of a % end, an empty end is no limit, the ticker column stays put', async () => {
+      const { page, done } = await newPage({ viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      await page.locator('#add-type').selectOption('priceChange');
+      await page.locator('#btn-add').click();
+      const row = page.locator('.cond').last();
+      await row.locator('input[data-key="min"]').fill('');
+      await row.locator('input[data-key="max"]').fill('5');
+      await row.getByRole('button', { name: 'Đổi dấu âm/dương ô đến' }).click();
+      assert.equal(await row.locator('input[data-key="max"]').inputValue(), '-5');
+      assert.equal(await row.locator('.err').isHidden(), true, 'open end + negative max is valid');
+      await row.locator('input[data-key="max"]').fill('1000'); // the fixture has few fallers: widen to get rows
+      await rowsRendered(page);
+      const scroll = page.locator('.scroll');
+      await scroll.evaluate((el) => { el.scrollLeft = 400; });
+      const box = await page.locator(`${rowsSel} td.tk`).first().boundingBox();
+      const wrap = await scroll.boundingBox();
+      assert.ok(Math.abs(box.x - wrap.x) <= 2, `ticker cell left ${box.x} should stay at the scroll edge ${wrap.x}`);
+      await done();
+    }],
+
     ['"Quên mật khẩu" wipes the stored key and data, and asks again after reload', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);

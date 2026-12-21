@@ -145,7 +145,7 @@ const SCHEMA = {
     maSel('maA'), { key: 'a', aria: 'Chu kỳ MA thứ nhất' }, { key: 'unitA', sel: unitOptions('maMa') },
     { key: 'op', sel: [['>', '>'], ['<', '<'], ['range', 'khoảng %']] },
     maSel('maB'), { key: 'b', aria: 'Chu kỳ MA thứ hai' }, { key: 'unitB', sel: unitOptions('maMa') },
-    ...(c.op === 'range' ? [{ key: 'min', label: 'từ' }, { text: '%' }, { key: 'max', label: 'đến' }, { text: '%' }] : []),
+    ...(c.op === 'range' ? [{ key: 'min', label: 'từ', blank: true, sign: true }, { text: '%' }, { key: 'max', label: 'đến', blank: true, sign: true }, { text: '%' }] : []),
   ],
   maRising: (c) => [maSel('ma'), { key: 'n', aria: 'Chu kỳ MA' }, { key: 'lookback', label: 'so với' }, { text: `${nounOf(c)} trước` }, unitField(c)],
   rsiRange: () => [{ key: 'period', label: 'chu kỳ' }, { key: 'min', label: 'Từ' }, { key: 'max', label: 'đến' }],
@@ -156,21 +156,21 @@ const SCHEMA = {
   bp: () => [{ key: 'min', label: 'từ' }, { text: '%' }, { key: 'max', label: 'đến' }, { text: '%' }],
   base: (c) => [{ key: 'n', aria: 'Số nến của nền' }, unitField(c), { key: 'maxPct', label: 'biên độ ≤' }, { text: '%' }],
   range52: () => [{ key: 'fromLow', label: 'Giá ≥' }, { text: '× đáy 52t,' }, { key: 'fromHigh', label: '≥' }, { text: '× đỉnh 52t' }],
-  priceMaDist: (c) => [maSel('ma'), { key: 'n', aria: 'Chu kỳ MA' }, unitField(c), { key: 'min', label: 'từ' }, { text: '%' }, { key: 'max', label: 'đến' }, { text: '%' }],
+  priceMaDist: (c) => [maSel('ma'), { key: 'n', aria: 'Chu kỳ MA' }, unitField(c), { key: 'min', label: 'từ', blank: true, sign: true }, { text: '%' }, { key: 'max', label: 'đến', blank: true, sign: true }, { text: '%' }],
   volHigh: () => [{ key: 'n', label: 'KL cao nhất' }, { text: 'phiên' }],
   breakHL: (c) => [
     { key: 'dir', sel: [['high', 'Đỉnh'], ['low', 'Đáy']] },
     { key: 'scope', sel: [['n', 'N phiên'], ['all', 'Lịch sử (~20 năm)']] },
     ...(c.scope === 'all' ? [] : [{ key: 'n', label: 'N' }, unitField(c), { key: 'k', label: 'trong' }, { text: nounOf(c) }]),
   ],
-  priceChange: (c) => [{ key: 'n', label: 'N' }, unitField(c), { key: 'min', label: 'từ' }, { text: '%' }, { key: 'max', label: 'đến' }, { text: '%' }],
+  priceChange: (c) => [{ key: 'n', label: 'N' }, unitField(c), { key: 'min', label: 'từ', blank: true, sign: true }, { text: '%' }, { key: 'max', label: 'đến', blank: true, sign: true }, { text: '%' }],
   closeNearHigh: () => [{ key: 'min', label: 'Vị trí ≥' }, { text: '% biên độ phiên' }],
   vnindexMa: () => [{ key: 'op', sel: [['above', 'VN-Index trên'], ['below', 'VN-Index dưới']] }, { key: 'n', label: 'MA' }, { text: '(ngày)' }],
   fund: (c) => [
     { key: 'metric', sel: FUND_GROUPS.flatMap((g) => g.metrics).map((m) => [m, FUND_INFO[m].label]),
       groups: FUND_GROUPS.map((g) => ({ label: g.label, items: g.metrics.map((m) => [m, FUND_INFO[m].label]) })) },
-    { key: 'min', label: 'Từ', blank: true },
-    { key: 'max', label: 'đến', blank: true },
+    { key: 'min', label: 'Từ', blank: true, sign: true },
+    { key: 'max', label: 'đến', blank: true, sign: true },
     ...(FUND_INFO[c.metric] ? [{ text: FUND_INFO[c.metric].unit }] : []),
   ],
 };
@@ -186,7 +186,7 @@ export function applySelect(c, key, value) {
   materializeMaMa(c);
   c[key] = value;
   if (c.type === 'maMa' && key === 'unitA') c.unit = value; // `unit` keeps following the first line
-  if (c.type === 'maMa' && key === 'op' && value === 'range' && !(Number.isFinite(c.min) && Number.isFinite(c.max))) Object.assign(c, { min: 0, max: 5 });
+  if (c.type === 'maMa' && key === 'op' && value === 'range' && c.min == null && c.max == null) Object.assign(c, { min: 0, max: 5 });
   if (key === 'scope' && value === 'all') c.unit = 'D'; // all-time is daily only
   if (key === 'metric' && c.type === 'fund') Object.assign(c, fundDefaults(value)); // ends belong to the metric
 }
@@ -225,11 +225,25 @@ export function condRow(c, handlers) {
       });
     }
     fields.append(f.label && !f.sel ? h('label', null, f.label, input) : input);
+    if (f.sign) fields.append(signButton(input, f.label || f.aria));
   }
   el.append(fields, del, h('p', { class: 'err', hidden: true }));
   const note = rowNote(c);
   if (note) el.append(h('p', { class: 'note' }, note));
   return el;
+}
+
+// The iPhone decimal keypad has no minus key: a small button flips the sign of the field's text.
+export function flipSign(text) {
+  const t = String(text).trim();
+  if (t === '' || t === '-') return t === '-' ? '' : '-';
+  return t.startsWith('-') ? t.slice(1) : `-${t}`;
+}
+function signButton(input, label) {
+  return h('button', {
+    class: 'btn sign', type: 'button', 'aria-label': `Đổi dấu âm/dương ô ${label}`, title: 'Đổi dấu âm/dương',
+    onclick: () => { input.value = flipSign(input.value); input.dispatchEvent(new Event('input')); },
+  }, '±');
 }
 
 export function setRowError(el, msg) {
@@ -247,6 +261,13 @@ const plainMa = ({ ma, n }) => maLabel({ ma, n });
 const rsiName = (c) => (c.period === 14 || c.period === undefined ? 'RSI' : `RSI(${vn(c.period)})`);
 const UNIT_NOUN = { D: 'ngày', W: 'tuần', M: 'tháng' };
 const pct = (x) => vn(x).replace('-', '−'); // the typographic minus, as in the spec examples
+// A signed % range; an empty end (null) is "no limit", an invalid one shows '?'.
+const pctSpan = (c) => {
+  const p = (x) => (fin(x) ? `${pct(x)}%` : '?%');
+  if (c.min != null && c.max != null) return `từ ${p(c.min)} đến ${p(c.max)}`;
+  if (c.min == null && c.max == null) return '(chưa nhập)';
+  return c.min != null ? `≥ ${p(c.min)}` : `≤ ${p(c.max)}`;
+};
 
 export function describeCondition(raw) {
   const c = withDefaults(raw);
@@ -262,7 +283,7 @@ export function describeCondition(raw) {
       const left = `${plainMa(A)}${same ? '' : ` (${uA})`}`;
       const right = `${plainMa(B)} (${uB})`;
       return c.op === 'range'
-        ? `${left} cách ${right} từ ${pct(c.min)}% đến ${pct(c.max)}%`
+        ? `${left} cách ${right} ${pctSpan(c)}`
         : `${left} ${c.op} ${right}`;
     }
     case 'maRising': return `${plainMa(c)} (${u}) cao hơn ${vn(c.lookback)} ${noun} trước`;
@@ -274,7 +295,7 @@ export function describeCondition(raw) {
     case 'bp': return `% mua chủ động từ ${pct(c.min)}% đến ${pct(c.max)}%`;
     case 'rs': return `RS (TCBS) ≥ ${vn(c.min)}`;
     case 'range52': return `Giá ≥ ${vn(c.fromLow)} × đáy 52t và ≥ ${vn(c.fromHigh)} × đỉnh 52t`;
-    case 'priceMaDist': return `Giá cách ${plainMa(c)} (${u}) từ ${pct(c.min)}% đến ${pct(c.max)}%`;
+    case 'priceMaDist': return `Giá cách ${plainMa(c)} (${u}) ${pctSpan(c)}`;
     case 'volHigh': return `KL cao nhất ${vn(c.n)} phiên`;
     case 'breakHL': {
       const side = c.dir === 'low' ? 'đáy' : 'đỉnh';
@@ -282,7 +303,7 @@ export function describeCondition(raw) {
         ? `Giá phá ${side} lịch sử (~20 năm)`
         : `Giá phá ${side} ${vn(c.n)} ${noun} (${u}), trong ${vn(c.k)} ${noun}`;
     }
-    case 'priceChange': return `Giá tăng/giảm ${vn(c.n)} ${noun} (${u}) từ ${pct(c.min)}% đến ${pct(c.max)}%`;
+    case 'priceChange': return `Giá tăng/giảm ${vn(c.n)} ${noun} (${u}) ${pctSpan(c)}`;
     case 'closeNearHigh': return `Đóng cửa ở ≥ ${vn(c.min)}% biên độ phiên`;
     case 'vnindexMa': return `VN-Index ${c.op === 'below' ? 'dưới' : 'trên'} MA${vn(c.n)} (ngày)`;
     case 'fund': {

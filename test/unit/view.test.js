@@ -430,3 +430,23 @@ test('bp: nhan, mo ta, truong sua, cot ket qua, nhom Ky thuat', () => {
   assert.ok(addTypeGroups()[0].items.some(([t]) => t === 'bp'));
   assert.deepEqual(condColumns([{ ...c, id: 'b', on: true }]).map((x) => x.key), ['c:b']);
 });
+
+test('open ends: describe wording, blank + sign fields, flipSign', async () => {
+  const { flipSign } = await import('../../src/ui/view.js');
+  assert.equal(describeCondition({ type: 'priceChange', n: 5, unit: 'D', min: null, max: -5 }), 'Giá tăng/giảm 5 phiên (ngày) ≤ −5%');
+  assert.equal(describeCondition({ type: 'priceMaDist', n: 20, unit: 'D', min: -3, max: null }), 'Giá cách MA20 (ngày) ≥ −3%');
+  assert.equal(describeCondition({ type: 'maMa', a: 50, op: 'range', b: 200, unit: 'D', min: -10, max: 0 }), 'MA50 cách MA200 (ngày) từ −10% đến 0%');
+  assert.equal(describeCondition({ type: 'maMa', a: 50, op: 'range', b: 200, unit: 'D', min: NaN, max: 5 }), 'MA50 cách MA200 (ngày) từ ?% đến 5%');
+  for (const c of [{ type: 'priceChange', n: 5, unit: 'D' }, { type: 'priceMaDist', n: 20, unit: 'D' },
+    { type: 'maMa', a: 50, op: 'range', b: 200, unit: 'D' }, { type: 'fund', metric: 'pe' }]) {
+    const ends = editorFields(c).filter((f) => f.key === 'min' || f.key === 'max');
+    assert.equal(ends.length, 2, c.type);
+    assert.ok(ends.every((f) => f.blank && f.sign), c.type);
+    assert.equal(readField(ends[0], '  '), null);
+  }
+  assert.ok(editorFields({ type: 'bp' }).every((f) => !f.sign && !f.blank));
+  assert.equal(flipSign('5'), '-5');
+  assert.equal(flipSign('-5,5'), '5,5');
+  assert.equal(flipSign(''), '-');
+  assert.equal(flipSign('-'), '');
+});
