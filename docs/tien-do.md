@@ -57,7 +57,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 ## Việc còn lại
 
 - Đã xong: kiểm tra toàn nhánh và 2 đợt sửa (npm test 509/509, kiểm thử trình duyệt 11/11). Kết luận lượt kiểm lại cuối: đủ điều kiện gộp.
-- Đã gộp vào `main` ngày 16/12/2026 (dc41fb4). Bàn giao phiên mới: `docs/ban-giao.md`.
+- Đã gộp vào `main` ngày 16/12/2026 (dc41fb4). Bàn giao phiên mới: `HANDOVER.md`.
 - Việc chủ dự án tự làm sau khi gộp (chi tiết trong README):
   - Kiểm secret `TELEGRAM_CHAT_ID` đã có.
   - Thêm secret `DATA_PASSPHRASE` (tạo trên trang đăng nhập).
@@ -86,7 +86,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
    - 3c. Nút "Thử bộ lọc đang chọn": chạy backtest ngay trên trình duyệt từ `hist.bin` (chỉ điều kiện kỹ thuật ngày; luôn kèm nhóm đối chứng). **Hoãn (theo chủ dự án, 21/12).**
    - 3d. Đồng bộ danh sách bộ lọc bằng Gist (PAT chỉ quyền Gist). **Đã làm, đã gộp main `135be63`:** gist bí mật `bo-loc-presets.json`, gộp theo `updatedAt` + bia mộ 90 ngày, id ngẫu nhiên `u-xxxxxxxxxx` (id cũ vẫn đọc được), module `src/ui/merge.js` (hàm thuần), `sync.js` (GitHub), `sync-ui.js`. Đặc tả: `docs/superpowers/specs/2026-12-21-3d-dong-bo-gist-design.md`; hướng dẫn token/ngắt: `docs/van-hanh.md` mục 11. Chưa thử với GitHub thật (test dùng fetch giả và page.route).
 4. Cơ bản: tăng trưởng n năm / quý (EPS, biên lãi), sở hữu nhà nước (ước tính theo tên cổ đông lớn).
-   - **Tăng trưởng, sở hữu nhà nước và cổ tức theo năm: đã xong trên nhánh `tang-truong-4` (chưa gộp main).**
+   - **Tăng trưởng, sở hữu nhà nước và cổ tức theo năm: đã gộp main.**
    - Dữ liệu (quét `fund` hằng tuần): lấy ~24 quý báo cáo tỷ số tài chính và thêm báo cáo kết quả kinh doanh (`incomeStatement`, một lệnh gọi TCBS mới cho mỗi mã; ngân hàng dùng `totalOperationIncome` làm doanh thu). Mỗi mã lưu thêm `gq` (8 quý gần nhất, mới trước: tăng trưởng EPS / LNST công ty mẹ / doanh thu so với cùng quý năm trước, ROE, biên lãi gộp, biên lãi ròng, đơn vị %) và `cagr` (tăng trưởng kép 1–5 năm của EPS, LNST, doanh thu; LNST và doanh thu dùng tổng 4 quý). Quý ghép theo (năm, quý), thiếu quý thì ô đó là null; gốc ≤ 0 hoặc (với CAGR) giá trị cuối ≤ 0 thì null. Giá trị làm tròn 2 chữ số thập phân. Các chỉ số cũ giữ nguyên cách tính.
    - Điều kiện mới trong nhóm "Tăng trưởng" (kèm ô `n`): `epsQ`, `profitQ`, `revenueQ` (tăng trưởng cùng kỳ), `roeQ`, `gmQ`, `nmQ` (n quý liên tiếp, n 1–8, mặc định 4) và `epsCagr`, `profitCagr`, `revenueCagr` (kép n năm, n 1–5, mặc định 3). Quý: đạt khi cả n quý gần nhất đều nằm trong [min, max]; cột kết quả hiện giá trị thấp nhất trong n quý. Năm: lấy giá trị kép n năm. Thiếu số liệu (null, hoặc mã chưa có `gq`/`cagr`) tính là "thiếu dữ liệu", giống các chỉ số cơ bản cũ. `n` ngoài khoảng được kẹp về khoảng hợp lệ. Không thêm bộ lọc mẫu, bộ lọc mẫu và bộ lọc đã lưu cho kết quả như cũ.
    - **Sở hữu nhà nước (ước tính):** quét `fund` gọi thêm `largeHolders` (`getLargeShareHolders`, size 20) cho mỗi mã, lỗi thường thì để null (giữ giá trị tuần trước), lỗi nặng/thử lại thì xử lý như `overview`. `src/shared/state-own.js` cộng tỉ lệ các cổ đông có mã tổ chức thuộc danh sách ngắn (`STATE_TICKERS`), hoặc tên chứa cụm như "nhà nước", "Bộ Tài chính", "UBND", hoặc bắt đầu "Tập đoàn"/"Tổng công ty", kết thúc "Việt Nam" và không có "cổ phần"/"CP"/"JSC"; bỏ dòng "Khác". Mỗi mã lưu `stateOwn` (%) và `stateHolders` (tối đa 5 cổ đông khớp). Điều kiện `stateOwn` ("Sở hữu nhà nước (ước tính, %)", nhóm "Sở hữu", mặc định ≤ 50). Trang chi tiết hiện "Nhà nước (ước tính)" và danh sách cổ đông khớp. Chỉ là ước tính theo tên.
@@ -118,4 +118,11 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 - "Không lỗ năm nào N năm" (`profitYears`, N 1–5, mặc định 5): LNST công ty mẹ từng cửa sổ 4 quý đều ≥ 0 (ngưỡng mặc định `min: 0`, chỉnh được).
 - Khối ngoại theo sàn/ngành, chọn n phiên (bảng hiện hết các ngành, không cuộn trong khung).
 - Khối ngoại từng mã: `fgn` tối đa 60 phiên, ước tính = KL ròng khối ngoại × giá đóng cửa; điều kiện `foreignNet` ("KN ròng n phiên ≥ x tỉ"); trang chi tiết hiện 5/20/60 phiên. Đã đối chiếu FPT với TCBS 21/12: khớp.
-- (Nhánh `khoi-ngoai-ty-le`, chưa gộp) Điều kiện `foreignPct` ("Khối ngoại ròng / GTGD n phiên (%)"): v = tổng `fgn` n phiên gần nhất / tổng GTGD n nến ngày gần nhất (tỉ) × 100, để lọc theo thanh khoản của chính mã thay vì tỉ đồng tuyệt đối. n nguyên 1–60, `op` ≥/≤, giá trị cho phép âm, mặc định n = 20, ≥ 5%. Thiếu `fgn`, ít hơn n phiên hoặc GTGD ≤ 0 thì tính là thiếu dữ liệu. Không gọi thêm TCBS, không có trong bộ lọc mẫu.
+- (Đã gộp main `44b8ca3`) Điều kiện `foreignPct` ("Khối ngoại ròng / GTGD n phiên (%)"): v = tổng `fgn` n phiên gần nhất / tổng GTGD n nến ngày gần nhất (tỉ) × 100, để lọc theo thanh khoản của chính mã thay vì tỉ đồng tuyệt đối. n nguyên 1–60, `op` ≥/≤, giá trị cho phép âm, mặc định n = 20, ≥ 5%. Thiếu `fgn`, ít hơn n phiên hoặc GTGD ≤ 0 thì tính là thiếu dữ liệu. Không gọi thêm TCBS, không có trong bộ lọc mẫu.
+
+## Cập nhật 21/12 — PEG và test chập chờn (đã gộp main `5845d8d`)
+
+- Ghi chú PEG: dòng kết quả có ghi chú "PEG = P/E ÷ tăng trưởng kép EPS 3 năm (%/năm). Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ)…"; trang chi tiết thêm chú thích cuối khối chỉ số cơ bản. Không đổi cách tính.
+- Sửa test chập chờn `gitdata.test.js` ("credentials embedded in the remote URL…"): trước đây tạo sẵn cả hai promise rồi mới await lần lượt, khi máy bận lệnh thứ hai có thể lỗi trước khi được gắn handler → `unhandledRejection`. Nay gọi từng lệnh đúng lượt. Chỉ sửa test, không sửa code chạy.
+- Kiểm: `npm test` 5 lần liền 776/0, e2e 31/31.
+- Từ nay nhật ký bàn giao ngắn ghi ở `HANDOVER.md` (mục "Nhật ký bàn giao"); file này giữ lịch sử chi tiết.

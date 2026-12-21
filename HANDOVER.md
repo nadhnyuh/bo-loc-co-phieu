@@ -1,0 +1,90 @@
+# HANDOVER — đọc file này trước khi sửa repo
+
+Dành cho bất kỳ trợ lý AI hay người nào tiếp quản. Đọc hết file này, rồi `FEATURES.md`. Lịch sử chi tiết ở `docs/tien-do.md`, vận hành ở `docs/van-hanh.md`.
+
+Cập nhật lần cuối: 21/12/2026 (main `5845d8d` + commit tài liệu này).
+
+## 1. Dự án là gì
+
+Bộ lọc cổ phiếu Việt Nam cho nhà đầu tư cá nhân, chạy trên điện thoại.
+
+- Máy quét (`scanner/*.mjs`) chạy trên GitHub Actions, lấy dữ liệu **chỉ từ TCBS**, mã hoá rồi ghi vào nhánh `data`.
+- Trang lọc tĩnh (GitHub Pages: https://nadhnyuh.github.io/bo-loc-co-phieu/) tải gói đã mã hoá, giải mã bằng mật khẩu người dùng nhập, lọc ngay trên trình duyệt.
+- Kết quả bộ lọc mẫu gửi Telegram sau mỗi lượt quét.
+
+```
+TCBS API → scanner (Actions) → nhánh data (*.bin AES-GCM) → index.html (Pages, giải mã trên máy) 
+                                  └→ Telegram (tin tóm tắt)
+```
+
+## 2. Lệnh
+
+```bash
+npm test                      # node --test test/unit/*.test.js (hiện 776 pass / 0 fail)
+npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (hiện 31/31)
+```
+
+Không có bước build. Node ES modules thuần, không framework.
+
+## 3. Cấu trúc
+
+| Thư mục | Nội dung |
+|---|---|
+| `scanner/` | auth, tcbs (gọi API), daily (nến), fundscan (cơ bản), package (đóng gói + mã hoá), gitdata (đọc/ghi nhánh data), telegram, token-store, schedule, run (điểm vào) |
+| `src/data/` | parse, queue, session (tải và giải mã gói trên trang) |
+| `src/indicators/indicators.js` | SMA/EMA/WMA/VWMA, RSI, MACD… |
+| `src/screener/` | `model.js` (loại điều kiện, mặc định, kiểm hợp lệ, bộ lọc mẫu), `evaluate.js` (chấm từng mã), `rank.js`, `comment.js` (nhận xét) |
+| `src/shared/` | crypto, fund (chỉ số cơ bản), foreign (khối ngoại), state-own (sở hữu nhà nước ước tính), format, pack, passgen |
+| `src/ui/` | `main.js`, `view.js` (giao diện, nhãn, ghi chú), `persist.js` (lưu bộ lọc), presets, merge/sync/sync-ui (đồng bộ Gist), copy, loader |
+| `test/unit/` | ~48 file test; `test/helpers/fake-git.mjs` |
+| `test/e2e/` | `run.mjs`, `make-fixture.mjs` (dữ liệu giả) |
+| `.github/workflows/scan.yml` | workflow "Quet co phieu" |
+
+## 4. Workflow và secret
+
+- Lịch (giờ VN): 15:47 thứ 2–6 quét nến; 19:07 quét bù; 9:23 thứ 7 quét cơ bản; 9:23 chủ nhật bù cơ bản nếu thiếu.
+- Chạy tay: Actions → "Quet co phieu" → `mode` = `daily` / `fund` / `all`; `rotate_data` = đổi mật khẩu gói.
+- Secret (chỉ tên, **không bao giờ** ghi giá trị vào repo/log/chat): `DATA_PASSPHRASE`, `TCBS_CLIENT_ID`, `TCBS_CLIENT_SECRET`, `TCBS_REFRESH_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TOKEN_KEY`.
+- Mã TCBS tự gia hạn mỗi lượt. Gia hạn hỏng → chủ dự án đăng nhập lại ở `login.html`, cập nhật 3 secret TCBS. Không đổi `TOKEN_KEY`.
+
+## 5. Quy tắc bắt buộc (vi phạm = hỏng dự án)
+
+1. **Repo và log Actions công khai.** Không in token, mật khẩu, chat id, dữ liệu cá nhân. Không in tên công ty, ngành hay bất kỳ dữ liệu TCBS nào ra `console`/log. Giá trị nhạy cảm trong Actions dùng `::add-mask::`.
+2. **Dữ liệu TCBS chỉ vào DOM qua `textContent`/`title`** (helper `h()` trong `view.js`). Không dùng `innerHTML` với dữ liệu.
+3. **Dữ liệu trên nhánh `data` luôn mã hoá.** Không commit dữ liệu thô. Không tìm cách lấy hay giải mã bằng `DATA_PASSPHRASE`/`TOKEN_KEY`.
+4. **Tương thích bộ lọc đã lưu:** loại điều kiện mới và chỉ số mới (`FUND_METRICS`) chỉ **thêm vào cuối**, không đổi thứ tự, không đổi tên. Không sửa `PRESETS` (bộ lọc mẫu) nếu chủ dự án chưa duyệt. Bộ lọc cũ phải cho kết quả y như trước.
+5. **Chỉ dùng nguồn TCBS.** Trang ghi rõ không phải sản phẩm TCBS; không bắt chước thương hiệu TCBS. Không nêu tên nhà đầu tư huyền thoại có thật.
+6. **Quy trình:** làm trên nhánh mới → `npm test` + e2e đạt → đẩy nhánh → **hỏi chủ dự án trước khi gộp/đẩy vào `main`** hay chạy workflow.
+7. Sau mỗi thay đổi: thêm một dòng vào mục 8 "Nhật ký bàn giao" bên dưới, cập nhật `FEATURES.md` nếu thêm/đổi tính năng.
+
+## 6. Cách thêm một loại điều kiện mới (mẫu: commit `44b8ca3` foreignPct)
+
+1. `src/screener/model.js`: thêm vào **cuối** `UNITS_BY_TYPE` (khung D/W/M cho phép, `[]` nếu không có khung); giá trị mặc định trong `DEFAULTS`; kiểm hợp lệ trong `validateCondition` (thêm `case`); nếu cần nhiều nến thì `barsNeeded`.
+2. `src/screener/evaluate.js`: nhánh tính `v` và đạt/không; thiếu số liệu → "thiếu dữ liệu", không ném lỗi.
+3. `src/ui/view.js`: `TYPE_LABELS` (thêm cuối), ô nhập trong `SCHEMA`, câu mô tả trong `describeCondition`, tên cột trong `condLabel`, ghi chú dòng trong `rowNote` nếu cần, thêm vào `PCT_TYPES` nếu đơn vị %.
+4. `src/ui/persist.js`: nhãn dùng khi đặt tên bộ lọc.
+5. Test: file `test/unit/<ten>.test.js` mới; cập nhật thứ tự loại trong `test/unit/view.test.js`; thêm ca e2e trong `test/e2e/run.mjs` (và dữ liệu giả ở `make-fixture.mjs` nếu cần).
+
+Chỉ số cơ bản mới (dạng `fund`): tính ở `src/shared/fund.js` (máy quét), thêm vào cuối `FUND_METRICS`, mặc định trong `FUND_DEFAULT_ENDS`, nhóm trong `FUND_GROUPS`, nhãn/đơn vị trong `FUND_INFO` (`view.js`). Số liệu chỉ có sau lượt quét `fund` kế tiếp.
+
+## 7. Trạng thái và việc tiếp theo
+
+Đã xong: xem `FEATURES.md`. Mọi nhánh đã gộp vào `main`; chỉ giữ `main` và `data`.
+
+Chưa kiểm / còn mở:
+- Chưa thử giao diện mới trên iPhone Safari thật.
+- Chưa có bằng chứng bộ lọc chọn mã tốt hơn ngẫu nhiên (backtest cũ: Breakout T+ ngang nhóm đối chứng). Đề xuất: ghi lại mã được chọn mỗi tuần, so hiệu quả sau 1–3 tháng.
+- Điều khoản dữ liệu TCBS chưa kiểm; quy định T+2/biên độ chưa kiểm lại.
+- Đồng bộ Gist (3d) chưa thử với GitHub thật.
+
+Hoãn / để sau: 3c (thử bộ lọc trên trình duyệt), 4 dashboard, nén `d.bin`, ghim action theo SHA. TCBS không có CASA, CAR, ROIC, DCF.
+
+Lỗi nhỏ đã biết (không chặn): trang lọc có thể chớp hàng cũ trước khi hiện dữ liệu mới; manifest chưa có mã kiểm từng file; icon chưa có bản PNG; có thể nhận trùng tin báo gia hạn hỏng; bỏ qua bước quét thì không có cảnh báo Telegram riêng; chưa biết hành vi khi job chạm hạn thời gian.
+
+## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
+
+- **21/12/2026** — Tạo `HANDOVER.md`, `FEATURES.md`, `AGENTS.md`. `docs/ban-giao.md` cũ trỏ về đây.
+- **21/12/2026** `5845d8d` — Ghi chú PEG (dòng kết quả + chi tiết mã). Sửa test chập chờn `gitdata.test.js` (gọi lệnh lần lượt). 776/0, e2e 31/31.
+- **21/12/2026** `44b8ca3` — Điều kiện `foreignPct` (khối ngoại ròng / GTGD n phiên, %).
+- **21/12/2026** `12ccc87`, `1b21452`, `20a7a14` — Khối ngoại: bảng theo sàn/ngành, điều kiện `foreignNet` n phiên theo mã.
+- **21/12/2026** `a933732` — LN cốt lõi, tỉ trọng, P/E cốt lõi, điều kiện không lỗ n năm.

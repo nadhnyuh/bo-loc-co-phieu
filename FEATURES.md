@@ -1,0 +1,90 @@
+# FEATURES — danh sách tính năng
+
+Ngắn gọn: tính năng gì, tính thế nào, nằm ở đâu. Chi tiết và lý do ở `docs/tien-do.md`. Quy tắc sửa ở `HANDOVER.md`.
+Cập nhật khi thêm/đổi tính năng. Cập nhật lần cuối: 21/12/2026.
+
+## 1. Dữ liệu (máy quét, `scanner/`)
+
+| Dữ liệu | Khi nào | Ghi chú |
+|---|---|---|
+| Nến Ngày/Tuần/Tháng, 750 phiên (3 × 250) | 15:47 thứ 2–6, bù 19:07 | ~400 mã HOSE/HNX/UPCOM |
+| Chỉ số cơ bản, ~24 quý tỷ số + KQKD, cổ đông lớn, cổ tức 40 dòng, tên/ngành | thứ 7 9:23, bù chủ nhật | chỉ số mới chỉ có sau lượt `fund` kế tiếp |
+| Khối ngoại từng mã (`fgn`, tối đa 60 phiên) và theo sàn/ngành | lượt ngày | ước tính = KL ròng × giá đóng cửa |
+| Gói dữ liệu | mỗi lượt | `*.bin` AES-GCM (PBKDF2 600k) trên nhánh `data`; mật khẩu sai → dừng, không ghi đè |
+
+## 2. Loại điều kiện (`src/screener/model.js` `UNITS_BY_TYPE`, chấm ở `evaluate.js`)
+
+Thứ tự trong code là thứ tự cố định, chỉ thêm vào cuối.
+
+| type | Nhãn | Ý nghĩa ngắn |
+|---|---|---|
+| priceMa | Giá so với MA | giá trên/dưới MA (SMA/EMA/WMA/VWMA), khung D/W/M |
+| maMa | MA so với MA | hai đường MA, mỗi đường chọn khung riêng, có khoảng % |
+| maRising | MA đang dốc lên | MA hiện tại > MA k phiên trước |
+| priceMaDist | Giá cách MA (%) | khoảng cách % giá–MA |
+| priceChange | Tăng/giảm N phiên (%) | |
+| breakHL | Phá đỉnh/đáy | phá đỉnh/đáy n phiên trong k phiên |
+| rsiRange | RSI trong khoảng | chu kỳ n 2–50, mặc định 14 |
+| rsiCrossUp | RSI vừa cắt lên mức | |
+| rsN | RS n phiên (hạng %) | hạng 1–99 của % tăng n phiên so với các mã đang quét |
+| base | Nền tích luỹ | (đỉnh − đáy)/đáy ≤ x% trong n tuần/tháng |
+| volSpike | Khối lượng so với TB | |
+| volHigh | KL cao nhất N phiên | |
+| closeNearHigh | Đóng cửa gần đỉnh phiên | |
+| rs | RS (TCBS) tối thiểu | số RS do TCBS trả |
+| range52 | Vị trí trong biên 52 tuần | |
+| fund | Chỉ số cơ bản | xem mục 3 |
+| vnindexMa | VN-Index so với MA | |
+| foreignNet | Khối ngoại ròng n phiên | tổng `fgn` n phiên ≥/≤ x tỉ |
+| foreignPct | Khối ngoại ròng / GTGD n phiên (%) | tổng `fgn` n phiên / tổng GTGD n phiên × 100; n 1–60 |
+
+Đã gỡ: `bp` (% mua chủ động, không khớp app TCBS). Bộ lọc cũ có `bp` vẫn nạp được, điều kiện đó bị bỏ.
+
+## 3. Chỉ số cơ bản (`type: 'fund'`, `FUND_METRICS`; nhãn ở `FUND_INFO` trong `src/ui/view.js`; tính ở `src/shared/fund.js`)
+
+| Nhóm | Chỉ số (metric) |
+|---|---|
+| Định giá | pe, pb, evEbitda, capBn (tỉ), peg |
+| Hiệu quả | roe, roa, grossMargin, netMargin |
+| Tăng trưởng | growth5y, epsGrowth; epsQ/profitQ/revenueQ (cùng kỳ, n quý liên tiếp, n 1–8); roeQ/gmQ/nmQ (n quý); epsCagr/profitCagr/revenueCagr (kép n năm, n 1–5) |
+| Chất lượng lợi nhuận | coreProfit, coreShare, corePe, profitYears |
+| Sức khoẻ tài chính | de, debtEq, ebitInt |
+| Dòng tiền | cfo, fcf (4 quý, tỉ), cfoProfit |
+| Cổ tức | divYield, cashDivYears, stockDivYears (stockDiv3y ẩn, vẫn tính cho bộ lọc cũ) |
+| Sở hữu | stateOwn (ước tính theo tên cổ đông lớn, `src/shared/state-own.js`) |
+| Ngân hàng | npl, coverage, nim, cir, ldr, loanGrowth |
+
+Công thức đáng nhớ:
+- **PEG** = P/E ÷ `cagr.eps[2]` (tăng trưởng kép EPS 3 năm), chỉ tính khi cả hai > 0. Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ).
+- **Tỷ suất cổ tức** = tổng cổ tức tiền mặt 365 ngày gần nhất ÷ giá đóng cửa (bỏ dòng trước ngày niêm yết).
+- **LN cốt lõi** (phi ngân hàng) = tổng 4 quý (LN từ HĐKD − |chi phí lãi vay|); `coreShare` = core / LN trước thuế × 100; `corePe` = P/E × LN trước thuế / core.
+- **profitYears**: LNST công ty mẹ mỗi cửa sổ 4 quý trong n năm đều ≥ ngưỡng (mặc định 0).
+- **Quý liên tiếp**: đạt khi cả n quý gần nhất trong [min, max]; cột kết quả hiện giá trị thấp nhất.
+- **cashDivYears/stockDivYears**: mọi năm Y−1…Y−n trong [min, max]; năm không chia tính 0; năm hiện tại không tính.
+- Thiếu số liệu → "thiếu dữ liệu", không tính là đạt.
+
+## 4. Bộ lọc mẫu (`PRESETS`, không sửa nếu chưa được duyệt)
+
+minervini, cross50 (Vừa cắt MA50), rsiOversold (RSI quá bán trên MA200), breakoutT (Breakout T+), pullbackT (Pullback T+), quality (Tăng trưởng chất lượng), breakoutTA (Breakout T+ A+), bankQuality (Ngân hàng chất lượng), cashDividend (Cổ tức tiền mặt bền). Telegram mặc định: breakoutT, quality.
+
+## 5. Giao diện (`index.html`, `src/ui/`)
+
+- Nhập mật khẩu → tải và giải mã gói; banner "dữ liệu cũ" (biết ngày lễ).
+- Lọc theo sàn, GTGD tối thiểu, ngành (tối đa 30); thêm điều kiện chia nhóm Kỹ thuật / Cơ bản / Thị trường.
+- Bảng kết quả: cột giá trị từng điều kiện, cột Mã cố định khi kéo ngang, ghi chú dòng (PEG, khối ngoại…).
+- Bộ lọc đã lưu: chưa lưu / Cập nhật / Lưu mới / Hoàn tác; điều kiện hỏng chỉ bỏ riêng nó; xoá nhanh (tất cả / đang tắt / theo nhóm).
+- Nút ± đổi dấu cho ô % (bàn phím iPhone không có dấu trừ); ô tiền hiểu kiểu vi-VN "1.500".
+- Tra mã: mở chi tiết bất kỳ mã đã quét (chỉ số cơ bản, sở hữu, cổ tức theo năm, khối ngoại 5/20/60 phiên).
+- Bảng khối ngoại theo sàn/ngành dưới dải VN-Index, chọn n phiên.
+- Nhận xét theo luật từng mã (`src/screener/comment.js`): kéo căng, quá mua, thanh khoản thấp, cắt lỗ tham khảo.
+- Đồng bộ danh sách bộ lọc qua Gist bí mật (PAT chỉ quyền Gist; `docs/van-hanh.md` mục 11).
+- Chế độ sáng/tối theo máy; `aria-modal` cho chi tiết mã.
+
+## 6. Telegram (`scanner/telegram.mjs`)
+
+Tin sau lượt quét: bảng mã của bộ lọc Telegram, 3 mã đầu × 2 dòng nhận xét, ≤ 4.000 ký tự. Báo lỗi gia hạn mã TCBS, mật khẩu gói sai.
+
+## 7. Đã bỏ / hoãn
+
+Đã bỏ: backtest, tab "Hiệu quả", theo dõi tín hiệu (`hist.bin`, `signals.bin`, `stats.bin` bị bỏ qua nếu còn), icon Telegram, `bp`.
+Hoãn: 3c thử bộ lọc trên trình duyệt, 4 dashboard.
