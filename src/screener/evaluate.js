@@ -7,7 +7,7 @@ import {
 } from '../indicators/indicators.js';
 import { rankReturns } from './rank.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
-import { barsNeeded, validateCondition, withDefaults, unitsNeeded, UNITS_BY_TYPE, maNeed, maLabel, maLines } from './model.js';
+import { barsNeeded, validateCondition, withDefaults, unitsNeeded, UNITS_BY_TYPE, maNeed, maLabel, maLines, FUND_N } from './model.js';
 
 // One scope rule for the screen, the page, Telegram and the backtest: exchange, then industry.
 // Unknown industry (no f, or indId not a string) is kept: in scope, never counted as missing.
@@ -160,6 +160,19 @@ function evalOnSeries(c, s, wv) {
   }
 }
 
+// Step 4 growth metrics. The values a condition looks at: the first n quarters of f.gq[field] (quarterly metrics),
+// or f.cagr[field][n - 1] (yearly metrics). null when f has no such series (data from before the scan that adds it)
+// or any needed value is missing: that is "not enough data", never a made-up number. c comes from withDefaults.
+function growthValues(f, c) {
+  const sp = FUND_N[c.metric];
+  const src = sp.kind === 'q' ? f?.gq?.[sp.field] : f?.cagr?.[sp.field];
+  if (!Array.isArray(src)) return null;
+  const vals = sp.kind === 'q' ? src.slice(0, c.n) : [src[c.n - 1]];
+  return vals.length === (sp.kind === 'q' ? c.n : 1) && vals.every(fin) ? vals : null;
+}
+// The one number shown for such a condition: the lowest of the n quarters (the single yearly value).
+const growthShown = (f, c) => { const v = growthValues(f, c); return v ? Math.min(...v) : null; };
+
 const seriesOf = (stock, unit) => (unit === 'W' ? stock.w : unit === 'M' ? stock.m : stock.d);
 
 // ctx = { market, session }: without it every condition behaves exactly as in phase 2b.
@@ -184,6 +197,11 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
     const own = stock.rsn && Object.hasOwn(stock.rsn, c.n);
     const v = own ? stock.rsn[c.n] : ctx.rsn?.get(c.n)?.get(stock.t);
     return fin(v) ? res(v >= c.min, wv, v) : miss(wv);
+  }
+  if (c.type === 'fund' && FUND_N[c.metric]) {
+    const vals = growthValues(stock.f, c);
+    if (!vals) return miss(wv);
+    return res(vals.every((v) => inRange(v, c)), wv, Math.min(...vals));
   }
   if (c.type === 'fund') {
     let v;
@@ -246,7 +264,8 @@ function buildRow(stock, tb20, maCond, active, ctx) {
   const fundCond = active.find((c) => c.type === 'fund');
   let key = null;
   if (fundCond) {
-    const v = fundCond.metric === 'divYield' ? divYield(stock.f?.div, price, ctx.session, listedSince(d))
+    const v = FUND_N[fundCond.metric] ? growthShown(stock.f, withDefaults(fundCond))
+      : fundCond.metric === 'divYield' ? divYield(stock.f?.div, price, ctx.session, listedSince(d))
       : fundCond.metric === 'stockDiv3y' ? shareDiv(stock.f?.divShare, ctx.session, listedSince(d))
       : fundCond.metric === 'capBn' ? stock.mc / 1e9 : stock.f?.[fundCond.metric];
     key = { label: fundCond.metric, value: fin(v) ? v : null };

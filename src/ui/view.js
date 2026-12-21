@@ -1,6 +1,6 @@
 // DOM rendering helpers. Connector data only ever reaches the DOM through textContent.
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
-import { UNITS_BY_TYPE, FUND_GROUPS, withDefaults, fundDefaults, validateCondition, maLabel, maLines } from '../screener/model.js';
+import { UNITS_BY_TYPE, FUND_GROUPS, FUND_N, clampN, withDefaults, fundDefaults, validateCondition, maLabel, maLines } from '../screener/model.js';
 import { maCondOf } from '../screener/evaluate.js';
 import { FOOTNOTE } from '../screener/comment.js';
 
@@ -107,13 +107,38 @@ export const FUND_INFO = {
   cir: { label: 'CIR', unit: '%' },
   ldr: { label: 'LDR', unit: '%' },
   loanGrowth: { label: 'Tăng trưởng tín dụng', unit: '%' },
+  // Step 4 (n quarters / n years). `col` is the short name used in the condition text and the result column.
+  epsQ: { label: 'Tăng trưởng EPS cùng kỳ, n quý liên tiếp', col: 'TT EPS cùng kỳ', unit: '%' },
+  profitQ: { label: 'Tăng trưởng LNST cùng kỳ, n quý liên tiếp', col: 'TT LNST cùng kỳ', unit: '%' },
+  revenueQ: { label: 'Tăng trưởng doanh thu cùng kỳ, n quý liên tiếp', col: 'TT doanh thu cùng kỳ', unit: '%' },
+  roeQ: { label: 'ROE n quý liên tiếp', col: 'ROE', unit: '%' },
+  gmQ: { label: 'Biên lãi gộp n quý liên tiếp', col: 'Biên lãi gộp', unit: '%' },
+  nmQ: { label: 'Biên lãi ròng n quý liên tiếp', col: 'Biên lãi ròng', unit: '%' },
+  epsCagr: { label: 'Tăng trưởng kép EPS n năm', col: 'TT kép EPS', unit: '%/năm' },
+  profitCagr: { label: 'Tăng trưởng kép LNST n năm', col: 'TT kép LNST', unit: '%/năm' },
+  revenueCagr: { label: 'Tăng trưởng kép doanh thu n năm', col: 'TT kép doanh thu', unit: '%/năm' },
 };
 const BANK_NOTE = 'Ngân hàng không có số liệu này — sẽ tính là thiếu dữ liệu';
 const BANK_ONLY_NOTE = 'Chỉ có ở ngân hàng — mã khác sẽ tính là thiếu dữ liệu';
-const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit']);
+const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ']);
+const LOWEST_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n quý';
 const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
 // A fixed hint under a row, or null.
-export const rowNote = (c) => (c.type !== 'fund' ? null : NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null);
+export function rowNote(c) {
+  if (c.type !== 'fund') return null;
+  const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
+  return FUND_N[c.metric]?.kind === 'q' ? (bank ? `${LOWEST_NOTE}. ${bank}` : LOWEST_NOTE) : bank;
+}
+// n written the way the condition reads it: clamped, '?' while mistyped.
+const nText = (c) => { const n = withDefaults(c).n; return Number.isFinite(n) ? vn(n) : '?'; };
+// Name of a growth condition inside its sentence: 'TT EPS cùng kỳ 4 quý liên tiếp', 'TT kép EPS 3 năm'.
+const growthName = (c) => `${FUND_INFO[c.metric].col} ${nText(c)} ${FUND_N[c.metric].noun}${FUND_N[c.metric].kind === 'q' ? ' liên tiếp' : ''}`;
+// On leaving the n box: a number is rounded and clamped into range (the box then shows it). Returns the n, or null when nothing was done.
+export function commitN(c) {
+  if (c.type !== 'fund' || !FUND_N[c.metric] || !Number.isFinite(c.n)) return null;
+  c.n = clampN(c.metric, c.n);
+  return c.n;
+}
 // Money fields (tỉ đồng) are written the vi-VN way: dots group thousands, a comma is the decimal;
 // a leading minus is allowed (cash flows can be negative).
 export function parseCapBn(text) {
@@ -174,6 +199,7 @@ const SCHEMA = {
     { key: 'min', label: 'Từ', blank: true, sign: true },
     { key: 'max', label: 'đến', blank: true, sign: true },
     ...(FUND_INFO[c.metric] ? [{ text: FUND_INFO[c.metric].unit }] : []),
+    ...(FUND_N[c.metric] ? [{ key: 'n', label: 'trong', aria: `Số ${FUND_N[c.metric].noun}` }, { text: FUND_N[c.metric].noun }] : []),
   ],
 };
 
@@ -190,7 +216,7 @@ export function applySelect(c, key, value) {
   if (c.type === 'maMa' && key === 'unitA') c.unit = value; // `unit` keeps following the first line
   if (c.type === 'maMa' && key === 'op' && value === 'range' && c.min == null && c.max == null) Object.assign(c, { min: 0, max: 5 });
   if (key === 'scope' && value === 'all') c.unit = 'D'; // all-time is daily only
-  if (key === 'metric' && c.type === 'fund') Object.assign(c, fundDefaults(value)); // ends belong to the metric
+  if (key === 'metric' && c.type === 'fund') { delete c.n; Object.assign(c, fundDefaults(value)); } // ends (and n, for the growth metrics) belong to the metric
 }
 
 // handlers: { change(cond, structural), toggle(cond), remove(cond) }
@@ -225,6 +251,12 @@ export function condRow(c, handlers) {
         noteRaw(c, f.key, input.value);
         handlers.change(c, false);
       });
+      if (f.key === 'n' && c.type === 'fund') {
+        input.addEventListener('change', () => { // leaving the box: show the n that is actually used
+          const n = commitN(c);
+          if (n !== null) { input.value = String(n); noteRaw(c, 'n', input.value); handlers.change(c, false); }
+        });
+      }
     }
     fields.append(f.label && !f.sel ? h('label', null, f.label, input) : input);
     if (f.sign) fields.append(signButton(input, f.label || f.aria));
@@ -316,9 +348,10 @@ export function describeCondition(raw) {
       // An invalid end (NaN, 'invalid') shows as '?', never 'null' or 'NaN'.
       const lo = c.min != null; const hi = c.max != null;
       const n2 = (x) => (Number.isFinite(x) ? num(x) : `?${perNum ? '%' : ''}`);
-      if (lo && hi) return `${info.label} từ ${n2(c.min)} đến ${n2(c.max)}${tail}`;
-      if (!lo && !hi) return info.label;
-      return `${info.label} ${lo ? '≥' : '≤'} ${n2(lo ? c.min : c.max)}${tail}`;
+      const name = FUND_N[c.metric] ? growthName(c) : info.label;
+      if (lo && hi) return `${name} từ ${n2(c.min)} đến ${n2(c.max)}${tail}`;
+      if (!lo && !hi) return name;
+      return `${name} ${lo ? '≥' : '≤'} ${n2(lo ? c.min : c.max)}${tail}`;
     }
     default: return c.type;
   }
@@ -363,6 +396,10 @@ export function condLabel(raw) {
     case 'closeNearHigh': return 'Đóng cửa trong biên %';
     case 'fund': {
       const i = FUND_INFO[c.metric];
+      if (i && FUND_N[c.metric]) {
+        const q = FUND_N[c.metric].kind === 'q';
+        return q ? `${i.col}, thấp nhất ${nText(c)} quý %` : `${i.col} ${nText(c)} năm (${i.unit})`;
+      }
       return !i ? c.type : i.unit === '%' ? `${i.label} %` : `${i.label} (${i.unit})`;
     }
     default: return c.type;

@@ -37,11 +37,33 @@ export const UNITS_BY_TYPE = {
   vnindexMa: ['D'],
 };
 
+// Growth conditions over n quarters / n years (step 4). `kind` q: the first n entries of f.gq[field] must all be in range;
+// y: f.cagr[field][n - 1] is in range. n is an integer in [min, max] (stored as typed, clamped when read).
+export const FUND_N = {
+  epsQ: { kind: 'q', field: 'eps', noun: 'quý', min: 1, max: 8, def: 4 },
+  profitQ: { kind: 'q', field: 'profit', noun: 'quý', min: 1, max: 8, def: 4 },
+  revenueQ: { kind: 'q', field: 'revenue', noun: 'quý', min: 1, max: 8, def: 4 },
+  roeQ: { kind: 'q', field: 'roe', noun: 'quý', min: 1, max: 8, def: 4 },
+  gmQ: { kind: 'q', field: 'gm', noun: 'quý', min: 1, max: 8, def: 4 },
+  nmQ: { kind: 'q', field: 'nm', noun: 'quý', min: 1, max: 8, def: 4 },
+  epsCagr: { kind: 'y', field: 'eps', noun: 'năm', min: 1, max: 5, def: 3 },
+  profitCagr: { kind: 'y', field: 'profit', noun: 'năm', min: 1, max: 5, def: 3 },
+  revenueCagr: { kind: 'y', field: 'revenue', noun: 'năm', min: 1, max: 5, def: 3 },
+};
+const NEW_GROWTH = Object.keys(FUND_N);
+// n as the evaluator reads it: missing -> default, a number -> rounded and clamped; anything else (NaN, null, text) stays, so it shows as invalid.
+export function clampN(metric, n) {
+  const sp = FUND_N[metric];
+  if (!sp) return n;
+  if (n === undefined) return sp.def;
+  return isNum(n) ? Math.min(sp.max, Math.max(sp.min, Math.round(n))) : n;
+}
+
 // Metric groups for the picker (spec 6.6). The 8 phase-2b codes keep their meaning.
 export const FUND_GROUPS = [
   { label: 'Định giá', metrics: ['pe', 'pb', 'evEbitda', 'capBn'] },
   { label: 'Hiệu quả', metrics: ['roe', 'roa', 'grossMargin', 'netMargin'] },
-  { label: 'Tăng trưởng', metrics: ['growth5y', 'epsGrowth'] },
+  { label: 'Tăng trưởng', metrics: ['growth5y', 'epsGrowth', ...NEW_GROWTH] },
   { label: 'Sức khoẻ tài chính', metrics: ['de', 'debtEq', 'ebitInt'] },
   { label: 'Dòng tiền', metrics: ['cfo', 'fcf', 'cfoProfit'] },
   { label: 'Cổ tức', metrics: ['divYield', 'stockDiv3y'] },
@@ -52,6 +74,7 @@ export const FUND_METRICS = [
   'pe', 'pb', 'roe', 'growth5y', 'de', 'ebitInt', 'divYield', 'capBn',
   'evEbitda', 'roa', 'epsGrowth', 'debtEq', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit',
   'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'stockDiv3y',
+  ...NEW_GROWTH,
 ];
 
 // Starting ends per fund metric (old eight kept in step with the quality preset: ROE/growth min 15, P/E max 20).
@@ -63,8 +86,15 @@ const FUND_DEFAULT_ENDS = {
   cfo: { min: 0, max: null }, fcf: { min: 0, max: null }, cfoProfit: { min: 0.8, max: null },
   npl: { min: null, max: 2 }, coverage: { min: 100, max: null }, nim: { min: 3, max: null },
   cir: { min: null, max: 45 }, ldr: { min: null, max: 90 }, loanGrowth: { min: 8, max: 30 },
+  epsQ: { min: 10, max: null }, profitQ: { min: 10, max: null }, revenueQ: { min: 10, max: null },
+  roeQ: { min: 15, max: null }, gmQ: { min: 20, max: null }, nmQ: { min: 8, max: null },
+  epsCagr: { min: 15, max: null }, profitCagr: { min: 15, max: null }, revenueCagr: { min: 10, max: null },
 };
-export const fundDefaults = (metric) => ({ ...(FUND_DEFAULT_ENDS[metric] || { min: null, max: null }) });
+// The new growth metrics also start with their n; the old metrics never carry one.
+export const fundDefaults = (metric) => ({
+  ...(FUND_DEFAULT_ENDS[metric] || { min: null, max: null }),
+  ...(FUND_N[metric] ? { n: FUND_N[metric].def } : {}),
+});
 
 // Condition types that no longer exist (removed from the app); saved filters may still carry them.
 const REMOVED_TYPES = new Set(['bp']);
@@ -94,6 +124,9 @@ export function withDefaults(raw) {
       break;
     case 'rsiRange': case 'rsiCrossUp':
       if (c.period === undefined) c.period = 14;
+      break;
+    case 'fund':
+      if (FUND_N[c.metric]) c.n = clampN(c.metric, c.n);
       break;
     case 'maMa':
       if (c.maA === undefined) c.maA = 'sma';
@@ -213,6 +246,8 @@ export function validateCondition(raw) {
       return isNum(c.min) && c.min >= 0 && c.min <= 100 ? null : 'RS phải từ 0 đến 100';
     case 'fund': {
       if (!FUND_METRICS.includes(c.metric)) return 'Chỉ số không hợp lệ';
+      const sp = FUND_N[c.metric];
+      if (sp && !Number.isInteger(c.n)) return `Số ${sp.noun} phải từ ${sp.min} đến ${sp.max}`;
       const ok = (v) => v === null || Number.isFinite(v);
       if (!ok(c.min) || !ok(c.max)) return 'Nhập số hợp lệ';
       if (c.min === null && c.max === null) return 'Nhập ít nhất một đầu';
