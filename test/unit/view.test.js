@@ -44,7 +44,7 @@ test('monthly unit words', () => {
 
 test('TYPE_LABELS keeps the old order and appends the new types', () => {
   assert.deepEqual(Object.keys(TYPE_LABELS), ['priceMa', 'maMa', 'maRising', 'rsiRange', 'rsiCrossUp', 'volSpike', 'rs', 'range52',
-    'priceMaDist', 'volHigh', 'breakHL', 'priceChange', 'closeNearHigh', 'fund', 'vnindexMa', 'rsN', 'base', 'foreignNet']);
+    'priceMaDist', 'volHigh', 'breakHL', 'priceChange', 'closeNearHigh', 'fund', 'vnindexMa', 'rsN', 'base', 'foreignNet', 'foreignPct']);
   assert.equal(TYPE_LABELS.volSpike, 'Khối lượng so với TB');
   assert.equal(TYPE_LABELS.priceMaDist, 'Giá cách MA (%)');
   assert.equal(TYPE_LABELS.volHigh, 'KL cao nhất N phiên');

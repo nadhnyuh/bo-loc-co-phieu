@@ -687,6 +687,36 @@ try {
       await done();
     }],
 
+    ['foreignPct: foreign net / traded value column in %, rows equal Node screen()', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      await preset(page, 'Breakout T+').click();
+      await rowsRendered(page);
+      await page.locator('#add-type').selectOption('foreignPct');
+      await page.locator('#btn-add').click();
+      const row = page.locator('.cond[data-type="foreignPct"]');
+      assert.equal(await row.locator('input[data-key="n"]').inputValue(), '20');
+      assert.equal(await row.locator('input[data-key="value"]').inputValue(), '5');
+      assert.match(await row.locator('.note').textContent(), /chia tổng GTGD cùng n phiên\. Tối đa 60 phiên/);
+      await page.locator('#tbl thead th button', { hasText: 'KN ròng/GTGD 20 phiên (%)' }).waitFor();
+      const p = presetOf('breakoutT');
+      const cond = { id: 'fp', on: true, type: 'foreignPct', n: 20, op: '>=', value: 0 };
+      await row.locator('input[data-key="value"]').fill('0');
+      await row.locator('input[data-key="value"]').dispatchEvent('change');
+      await rowsRendered(page);
+      const node = screen(fx.dataset, [...p.conditions, cond], p.base);
+      assert.deepEqual(sortedTickers(node), ['AAA']); // BBB sells, so it drops out
+      assert.deepEqual(await tickers(page), ['AAA']);
+      const idx = await page.$$eval('#tbl thead th', (ths) => ths.findIndex((t) => t.textContent.includes('KN ròng/GTGD 20 phiên')));
+      const cell = await page.$eval(`${rowsSel} >> nth=0`, (tr, i) => tr.children[i].textContent, idx);
+      assert.equal(cell, fmtNum(node.rows[0].cv.fp, 1));
+      assert.match(cell, /^[\d.]+,\d$/);
+      await row.locator('select[data-key="op"]').selectOption('<=');
+      await rowsRendered(page);
+      assert.deepEqual(await tickers(page), sortedTickers(screen(fx.dataset, [...p.conditions, { ...cond, op: '<=' }], p.base)));
+      await done();
+    }],
+
     ['390 px viewport has no horizontal overflow', async () => {
       const { page, done } = await newPage({ viewport: { width: 390, height: 844 } });
       await unlockOk(page);

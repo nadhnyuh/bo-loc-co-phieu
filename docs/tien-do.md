@@ -111,3 +111,11 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 - Chưa kiểm: quy định T+2 và biên độ giá (thiết kế mục 6.8) còn đúng ở thời điểm làm.
 - Để sau: 4 dashboard.
 - Khi chạy thử GitHub xong: viết file bàn giao để mở phiên mới.
+
+## Cập nhật 21/12 (đã gộp main)
+- Nút xoá nhanh điều kiện: xoá tất cả, xoá các điều kiện đang tắt, xoá theo nhóm (nhánh `xoa-nhanh`).
+- Lợi nhuận cốt lõi (phi ngân hàng): core = tổng 4 quý (LN từ HĐKD − |chi phí lãi vay|); `coreShare` = core / LN trước thuế × 100; `corePe` = P/E × LN trước thuế / core.
+- "Không lỗ năm nào N năm" (`profitYears`, N 1–5, mặc định 5): LNST công ty mẹ từng cửa sổ 4 quý đều ≥ 0 (ngưỡng mặc định `min: 0`, chỉnh được).
+- Khối ngoại theo sàn/ngành, chọn n phiên (bảng hiện hết các ngành, không cuộn trong khung).
+- Khối ngoại từng mã: `fgn` tối đa 60 phiên, ước tính = KL ròng khối ngoại × giá đóng cửa; điều kiện `foreignNet` ("KN ròng n phiên ≥ x tỉ"); trang chi tiết hiện 5/20/60 phiên. Đã đối chiếu FPT với TCBS 21/12: khớp.
+- (Nhánh `khoi-ngoai-ty-le`, chưa gộp) Điều kiện `foreignPct` ("Khối ngoại ròng / GTGD n phiên (%)"): v = tổng `fgn` n phiên gần nhất / tổng GTGD n nến ngày gần nhất (tỉ) × 100, để lọc theo thanh khoản của chính mã thay vì tỉ đồng tuyệt đối. n nguyên 1–60, `op` ≥/≤, giá trị cho phép âm, mặc định n = 20, ≥ 5%. Thiếu `fgn`, ít hơn n phiên hoặc GTGD ≤ 0 thì tính là thiếu dữ liệu. Không gọi thêm TCBS, không có trong bộ lọc mẫu.

@@ -20,6 +20,7 @@ const TYPE_LABELS = {
   rsN: 'RS n phiên (hạng %)',
   base: 'Nền tích luỹ',
   foreignNet: 'Khối ngoại ròng n phiên',
+  foreignPct: 'Khối ngoại ròng / GTGD n phiên (%)',
 };
 
 export { EXCHANGES };

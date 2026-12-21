@@ -96,6 +96,7 @@ export const TYPE_LABELS = {
   rsN: 'RS n phiên (hạng %)',
   base: 'Nền tích luỹ',
   foreignNet: 'Khối ngoại ròng n phiên',
+  foreignPct: 'Khối ngoại ròng / GTGD n phiên (%)',
 };
 const UNIT_LABEL = { D: 'Ngày', W: 'Tuần', M: 'Tháng' };
 // The units a type offers, as [value, label] pairs; none for unit-less types.
@@ -167,9 +168,11 @@ const YEARS_NOTE = 'Mỗi năm = 4 quý liền nhau tính lùi từ quý mới n
 const CORE_NOTE = 'LN cốt lõi = LN gộp − chi phí bán hàng, quản lý − lãi vay (trước thuế, không tính thu nhập tài chính, công ty liên kết, thu nhập khác)';
 const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
 const FOREIGN_NET_NOTE = `Ước tính = KL ròng khối ngoại × giá đóng cửa từng phiên. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
+const FOREIGN_PCT_NOTE = `Ước tính = KN ròng (KL ròng × giá đóng cửa) chia tổng GTGD cùng n phiên. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
 // A fixed hint under a row, or null.
 export function rowNote(c) {
   if (c.type === 'foreignNet') return FOREIGN_NET_NOTE;
+  if (c.type === 'foreignPct') return FOREIGN_PCT_NOTE;
   if (c.type !== 'fund') return null;
   const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
   const kind = FUND_N[c.metric]?.kind;
@@ -251,6 +254,7 @@ const SCHEMA = {
   priceChange: (c) => [{ key: 'n', label: 'N' }, unitField(c), { key: 'min', label: 'từ', blank: true, sign: true }, { text: '%' }, { key: 'max', label: 'đến', blank: true, sign: true }, { text: '%' }],
   closeNearHigh: () => [{ key: 'min', label: 'Vị trí ≥' }, { text: '% biên độ phiên' }],
   foreignNet: () => [{ key: 'n', aria: 'Số phiên' }, { text: 'phiên, ròng' }, { key: 'op', sel: [['>=', '≥'], ['<=', '≤']] }, { key: 'value', aria: 'Giá trị tỉ đồng', sign: true }, { text: 'tỉ đồng' }],
+  foreignPct: () => [{ key: 'n', aria: 'Số phiên' }, { text: 'phiên, ròng' }, { key: 'op', sel: [['>=', '≥'], ['<=', '≤']] }, { key: 'value', aria: 'Phần trăm GTGD', sign: true }, { text: '% GTGD' }],
   vnindexMa: () => [{ key: 'op', sel: [['above', 'VN-Index trên'], ['below', 'VN-Index dưới']] }, { key: 'n', label: 'MA' }, { text: '(ngày)' }],
   fund: (c) => [
     metricField(c),
@@ -397,6 +401,7 @@ export function describeCondition(raw) {
     case 'priceChange': return `Giá tăng/giảm ${vn(c.n)} ${noun} (${u}) ${pctSpan(c)}`;
     case 'closeNearHigh': return `Đóng cửa ở ≥ ${vn(c.min)}% biên độ phiên`;
     case 'foreignNet': return `KN ròng ${vn(c.n)} phiên ${c.op === '<=' ? '≤' : '≥'} ${pct(c.value)} tỉ`;
+    case 'foreignPct': return `KN ròng ${vn(c.n)} phiên ${c.op === '<=' ? '≤' : '≥'} ${pct(c.value)}% GTGD`;
     case 'vnindexMa': return `VN-Index ${c.op === 'below' ? 'dưới' : 'trên'} MA${vn(c.n)} (ngày)`;
     case 'fund': {
       const info = FUND_INFO[c.metric];
@@ -469,7 +474,7 @@ export function renderForeign(el, rows, n = FOREIGN_DEFAULT_N, onN = null) {
 // ---- results table ----
 const MA_UNIT = { D: '', W: ' tuần', M: ' tháng' };
 const BAR_UNIT = { D: ' phiên', W: ' tuần', M: ' tháng' };
-const PCT_TYPES = new Set(['priceMa', 'priceMaDist', 'maMa', 'maRising', 'base', 'range52', 'breakHL', 'priceChange', 'closeNearHigh']);
+const PCT_TYPES = new Set(['priceMa', 'priceMaDist', 'maMa', 'maRising', 'base', 'range52', 'breakHL', 'priceChange', 'closeNearHigh', 'foreignPct']);
 const TIMES_TYPES = new Set(['volSpike', 'volHigh']);
 // Column header of a condition's value.
 export function condLabel(raw) {
@@ -488,6 +493,7 @@ export function condLabel(raw) {
     case 'volSpike': return `KL/TB${c.n} (lần)`;
     case 'volHigh': return `KL/đỉnh KL ${c.n}${ub}`;
     case 'foreignNet': return `KN ròng ${c.n} phiên (tỉ)`;
+    case 'foreignPct': return `KN ròng/GTGD ${c.n} phiên (%)`;
     case 'range52': return 'So đỉnh 52 tuần %';
     case 'breakHL': {
       const side = c.dir === 'low' ? 'đáy' : 'đỉnh';

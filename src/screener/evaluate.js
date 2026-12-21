@@ -210,6 +210,15 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
     const v = sumLast(stock.fgn, c.n);
     return fin(v) ? res(c.op === '<=' ? v <= c.value : v >= c.value, wv, v) : miss(wv);
   }
+  if (c.type === 'foreignPct') {
+    // Foreign net of the last n sessions over the ticker's own traded value of the same n daily bars (both in billions VND), in %.
+    const net = sumLast(stock.fgn, c.n);
+    const d = stock.d;
+    const avg = fin(net) && d && Array.isArray(d.close) && Array.isArray(d.volume) ? avgTradedValue(d.close, d.volume, c.n) : null;
+    if (!fin(avg) || avg <= 0) return miss(wv);
+    const v = net / (avg * c.n / 1e9) * 100;
+    return fin(v) ? res(c.op === '<=' ? v <= c.value : v >= c.value, wv, v) : miss(wv);
+  }
   if (c.type === 'rs') {
     return fin(stock.avgrs) ? res(stock.avgrs >= c.min, wv, stock.avgrs) : miss(wv);
   }

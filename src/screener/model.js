@@ -37,6 +37,7 @@ export const UNITS_BY_TYPE = {
   fund: [],
   vnindexMa: ['D'],
   foreignNet: [],
+  foreignPct: ['D'],
 };
 
 // Growth conditions over n quarters / n years (step 4). `kind` q: the first n entries of f.gq[field] must all be in range;
@@ -258,6 +259,10 @@ export function validateCondition(raw) {
       if (c.op !== '>=' && c.op !== '<=') return 'Phép so sánh không hợp lệ';
       if (!(isNum(c.n) && Number.isInteger(c.n) && c.n >= 1 && c.n <= TICKER_FOREIGN_KEEP)) return `Số phiên phải là số nguyên từ 1 đến ${TICKER_FOREIGN_KEEP}`;
       return isNum(c.value) ? null : 'Nhập số tỉ đồng hợp lệ';
+    case 'foreignPct':
+      if (c.op !== '>=' && c.op !== '<=') return 'Phép so sánh không hợp lệ';
+      if (!(isNum(c.n) && Number.isInteger(c.n) && c.n >= 1 && c.n <= TICKER_FOREIGN_KEEP)) return `Số phiên phải là số nguyên từ 1 đến ${TICKER_FOREIGN_KEEP}`;
+      return isNum(c.value) ? null : 'Nhập số % hợp lệ';
     case 'closeNearHigh':
       return isNum(c.min) && c.min >= 0 && c.min <= 100 ? null : 'Vị trí đóng cửa phải từ 0 đến 100';
     case 'rs':
@@ -467,6 +472,7 @@ const DEFAULTS = {
   vnindexMa: () => ({ op: 'above', n: 50, unit: 'D' }),
   fund: () => ({ metric: 'roe', ...fundDefaults('roe') }),
   foreignNet: () => ({ n: 20, op: '>=', value: 0 }),
+  foreignPct: () => ({ n: 20, op: '>=', value: 5 }),
 };
 
 let counter = 0;
