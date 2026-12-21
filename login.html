@@ -129,7 +129,7 @@ async function mcpTest(accessToken) {
 }
 
 $('finish').onclick = async () => {
-  const out = $('out'); out.innerHTML = '';
+  const out = $('out'); out.replaceChildren();
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!saved) throw new Error('Không thấy phiên đăng nhập. Hãy bấm lại Bước 1 trên cùng trình duyệt này.');
@@ -153,29 +153,46 @@ $('finish').onclick = async () => {
     try { tools = await mcpTest(t2.access_token); } catch (e) { toolErr = e.message; }
 
     localStorage.removeItem(KEY);
+    // Mọi giá trị (scope, lỗi, client_id…) đi qua textContent, không dựng HTML từ chuỗi.
+    const el = (tag, cls, ...kids) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      for (const k of kids) n.append(k);
+      return n;
+    };
+    const span = (cls, text) => el('span', cls, text);
     const info = [
-      ['Gia hạn được', '<span class="ok">CÓ</span>'],
+      ['Gia hạn được', span('ok', 'CÓ')],
       ['Quyền truy cập hết hạn sau', t2.expires_in ? Math.round(t2.expires_in / 60) + ' phút' : (jwtExp(t2.access_token) || 'không rõ')],
       ['Mã gia hạn hết hạn', t2.refresh_expires_in ? Math.round(t2.refresh_expires_in / 86400) + ' ngày'
         : (t1.refresh_expires_in ? Math.round(t1.refresh_expires_in / 86400) + ' ngày' : (jwtExp(finalRefresh) || 'không rõ (TCBS không ghi)'))],
       ['Mã gia hạn đổi mới mỗi lần dùng', rotated ? 'CÓ' : 'KHÔNG'],
       ['Phạm vi quyền (scope)', t2.scope || t1.scope || '(không ghi)'],
-      ['Gọi thử MCP từ trình duyệt', tools ? `<span class="ok">được, ${tools.length} công cụ</span>` : `<span class="bad">không (${toolErr})</span> — không sao, GitHub sẽ thử`],
+      ['Gọi thử MCP từ trình duyệt', tools
+        ? span('ok', `được, ${tools.length} công cụ`)
+        : [span('bad', `không (${toolErr})`), ' — không sao, GitHub sẽ thử']],
     ];
-    out.innerHTML = `
-      <h2>Kết quả</h2>
-      <div class="box">${info.map(([k, v]) => `<div><b>${k}:</b> ${v}</div>`).join('')}</div>
-      <h2>Bước 3. Lưu vào GitHub Secrets</h2>
-      <div class="box warn"><b>Các giá trị dưới đây là chìa khoá vào dữ liệu TCBS của bạn.</b>
-        Chỉ dán vào mục <b>Settings → Secrets and variables → Actions → New repository secret</b> của repo.
-        <b>Không gửi cho ai, kể cả dán vào khung chat.</b></div>
-      ${[['TCBS_CLIENT_ID', saved.client_id], ['TCBS_CLIENT_SECRET', saved.client_secret], ['TCBS_REFRESH_TOKEN', finalRefresh],
-         ['TOKEN_KEY', rand(32), 'Chỉ cần lần đầu. Đã có secret TOKEN_KEY rồi thì bỏ qua dòng này, đừng thay.']]
-        .map(([n, v, note]) => `<div class="secret"><b>${n}</b><code>${v.slice(0, 6)}…(${v.length} ký tự)</code><button data-v="${encodeURIComponent(v)}">Chép</button>${note ? `<br><small>${note}</small>` : ''}</div>`).join('')}
-      <p>Lưu xong thì đóng trang này. Mỗi lần đăng nhập lại, trang tạo bộ mã TCBS mới: hãy cập nhật <b>cả ba</b> secret TCBS_CLIENT_ID, TCBS_CLIENT_SECRET, TCBS_REFRESH_TOKEN. Giữ nguyên TOKEN_KEY.</p>`;
-    out.querySelectorAll('button[data-v]').forEach((b) => b.onclick = async () => {
-      await navigator.clipboard.writeText(decodeURIComponent(b.dataset.v)); b.textContent = 'Đã chép';
-    });
+    const secrets = [['TCBS_CLIENT_ID', saved.client_id], ['TCBS_CLIENT_SECRET', saved.client_secret], ['TCBS_REFRESH_TOKEN', finalRefresh],
+      ['TOKEN_KEY', rand(32), 'Chỉ cần lần đầu. Đã có secret TOKEN_KEY rồi thì bỏ qua dòng này, đừng thay.']];
+    const bold = (t) => el('b', '', t);
+    const warn = el('div', 'box warn', bold('Các giá trị dưới đây là chìa khoá vào dữ liệu TCBS của bạn.'),
+      ' Chỉ dán vào mục ', bold('Settings → Secrets and variables → Actions → New repository secret'), ' của repo. ',
+      bold('Không gửi cho ai, kể cả dán vào khung chat.'));
+    const outro = el('p', '', 'Lưu xong thì đóng trang này. Mỗi lần đăng nhập lại, trang tạo bộ mã TCBS mới: hãy cập nhật ', bold('cả ba'),
+      ' secret TCBS_CLIENT_ID, TCBS_CLIENT_SECRET, TCBS_REFRESH_TOKEN. Giữ nguyên TOKEN_KEY.');
+    out.replaceChildren(
+      el('h2', '', 'Kết quả'),
+      el('div', 'box', ...info.map(([k, v]) => el('div', '', el('b', '', k + ': '), ...[v].flat()))),
+      el('h2', '', 'Bước 3. Lưu vào GitHub Secrets'),
+      warn,
+      ...secrets.map(([n, v, note]) => {
+        const btn = el('button', '', 'Chép');
+        btn.onclick = async () => { await navigator.clipboard.writeText(v); btn.textContent = 'Đã chép'; };
+        return el('div', 'secret', el('b', '', n), el('code', '', `${v.slice(0, 6)}…(${v.length} ký tự)`), btn,
+          ...(note ? [document.createElement('br'), el('small', '', note)] : []));
+      }),
+      outro,
+    );
     log('Xong.');
   } catch (e) { log('LỖI: ' + e.message); const p = document.createElement('p'); p.className = 'bad'; p.textContent = e.message; out.replaceChildren(p); }
 };

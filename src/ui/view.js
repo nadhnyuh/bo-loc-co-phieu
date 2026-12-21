@@ -113,17 +113,20 @@ const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin',
 const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
 // A fixed hint under a row, or null.
 export const rowNote = (c) => (c.type !== 'fund' ? null : NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null);
-// Vốn hoá (tỉ đồng) is written the vi-VN way: dots group thousands, a comma is the decimal.
+// Money fields (tỉ đồng) are written the vi-VN way: dots group thousands, a comma is the decimal;
+// a leading minus is allowed (cash flows can be negative).
 export function parseCapBn(text) {
   const s = String(text).trim();
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
-  return /^\d+(,\d+)?$/.test(s) ? Number(s.replace(',', '.')) : NaN;
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
+  return /^-?\d+(,\d+)?$/.test(s) ? Number(s.replace(',', '.')) : NaN;
 }
+// Metrics whose input is an amount in tỉ đồng.
+export const MONEY_METRICS = new Set(['capBn', 'cfo', 'fcf']);
 // An input's text to a number; a field marked blank maps an empty input to null (no limit).
-// metric 'capBn' switches to vi-VN grouping; every other field keeps parseNum.
+// Money metrics (capBn, cfo, fcf) use vi-VN grouping; every other field keeps parseNum.
 export const readField = (f, text, metric) => {
   if (f.blank && String(text).trim() === '') return null;
-  return metric === 'capBn' ? parseCapBn(text) : parseNum(text);
+  return MONEY_METRICS.has(metric) ? parseCapBn(text) : parseNum(text);
 };
 // What a row's input shows: the user's raw text while it is invalid, else the stored number.
 const rawText = new WeakMap(); // condition -> { key: text }, in-session only
@@ -401,7 +404,9 @@ export const tableColumns = (maLabel, condCols = []) => [
   ['maPct', `%so ${maLabel}`], ['rs', 'RS'], ['tb20Bn', 'GTGD TB20 (tỷ)'],
   ...condCols.map((c) => [c.key, c.label]),
 ];
-export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols = []) {
+export const EMPTY_ROWS_TEXT = 'Không có mã nào khớp — thử nới điều kiện.';
+// emptyText: shown as a single row when there are no rows (pass it only once data is loaded).
+export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols = [], emptyText = null) {
   const cols = tableColumns(maLabel, condCols);
   const tr = h('tr');
   for (const [k, label] of cols) {
@@ -413,6 +418,7 @@ export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols
 
   const frag = document.createDocumentFragment();
   const cls = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : '');
+  if (rows.length === 0 && emptyText) frag.append(h('tr', { class: 'empty' }, h('td', { colspan: cols.length }, emptyText)));
   for (const r of rows) {
     const tk = h('td', { class: 'tk' }, h('button', { type: 'button', onclick: () => onPick(r.t) }, r.t));
     frag.append(h('tr', { 'data-t': r.t },

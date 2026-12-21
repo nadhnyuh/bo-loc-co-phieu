@@ -17,7 +17,8 @@
   --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --display:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
-:root[data-theme="dark"]{
+:root{color-scheme:light}
+:root[data-theme="dark"]{color-scheme:dark;
   --bg:#0e1514;--panel:#16211f;--ink:#e6ecea;--muted:#9fb0ac;--line:#2a3a37;--accent:#2dd4bf;
   --band:#1f2a37;--band-ink:#fff;--err:#ff8a98;--field:#0f1917;--hover:#1d2c29;--ok:#4cd694;--zebra:#1a2623;--shadow:0 1px 2px rgba(0,0,0,.35);
 }
@@ -91,6 +92,8 @@ th[aria-sort="ascending"] button::after{content:" ▲";color:var(--accent)}
 th[aria-sort="descending"] button::after{content:" ▼";color:var(--accent)}
 tbody tr:nth-child(even) td{background:var(--zebra)}
 tbody tr:hover td{background:var(--hover)}
+tbody tr.empty td{text-align:center;color:var(--muted,#6b7280);padding:24px 12px;white-space:normal}
+tbody tr.empty:hover td{background:transparent}
 td.tk button{border:0;background:transparent;padding:0 4px;min-height:32px;font-weight:700;color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
 @media (pointer:coarse){td.tk button{min-height:44px}}
 .up{color:var(--ok);font-weight:600}.down{color:var(--err);font-weight:600}
@@ -178,10 +181,10 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
   <p id="market" hidden></p>
 </div></header>
 <nav class="tabs" role="tablist" aria-label="Chuyển tab" id="tabs">
-  <button class="btn" type="button" role="tab" id="tab-btn-filter" aria-selected="true">Bộ lọc</button>
-  <button class="btn" type="button" role="tab" id="tab-btn-stats" aria-selected="false">Hiệu quả</button>
+  <button class="btn" type="button" role="tab" id="tab-btn-filter" aria-selected="true" aria-controls="tab-filter">Bộ lọc</button>
+  <button class="btn" type="button" role="tab" id="tab-btn-stats" aria-selected="false" aria-controls="tab-stats">Hiệu quả</button>
 </nav>
-<main id="tab-filter">
+<main id="tab-filter" role="tabpanel" aria-labelledby="tab-btn-filter">
   <section class="panel lock" id="lock" aria-label="Mật khẩu dữ liệu" hidden>
     <h2 class="sec-title">Mật khẩu dữ liệu</h2>
     <p id="lock-text">Nhập mật khẩu dữ liệu một lần; máy này sẽ nhớ khoá giải mã (không lưu mật khẩu).</p>
@@ -246,11 +249,11 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
     <p class="foot">RS = chỉ số sức mạnh giá (0–98) lấy từ dữ liệu thị trường công khai</p>
   </section>
 </main>
-<main id="tab-stats" hidden>
+<main id="tab-stats" role="tabpanel" aria-labelledby="tab-btn-stats" hidden>
   <p class="msg" id="stats-msg" hidden></p>
   <div id="stats-body"></div>
 </main>
-<aside id="detail" role="dialog" aria-label="Chi tiết mã" tabindex="-1" hidden></aside>
+<aside id="detail" role="dialog" aria-modal="true" aria-label="Chi tiết mã" tabindex="-1" hidden></aside>
 <footer>
   <p>Đây là công cụ cá nhân, không phải sản phẩm của TCBS và không liên kết với TCBS. Dữ liệu lấy từ nguồn công khai, có thể chậm hoặc sai; không phải khuyến nghị đầu tư.</p>
 </footer>

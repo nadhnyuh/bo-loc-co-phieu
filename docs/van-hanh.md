@@ -65,7 +65,7 @@ Nếu GitHub đã tắt lịch (trang báo dữ liệu cũ, không có tin Teleg
 
 ## 6. Đổi mật khẩu dữ liệu: hậu quả
 
-Cùng nội dung README. Tóm tắt theo mã: mật khẩu mới không mở được gói cũ thì máy quét xoá các file `.bin` cũ, quét lại tất cả (giá, cơ bản, đo hiệu quả), và nếu trước đó đã có gói thì gửi tin `pass_rotated`. Lịch sử tín hiệu và thống kê bắt đầu lại. Gõ nhầm mật khẩu cũng gây đúng hiệu ứng này. Ngoài ra các dấu "đã gửi Telegram" (kết quả và thống kê) và mốc quét cơ bản bị xoá: có thể nhận lại tin của phiên vừa gửi và quét lại cơ bản. Gỡ lỗi gõ nhầm: tạo mật khẩu mới, ghi lại, dán vào `DATA_PASSPHRASE`, chạy `all`.
+Cùng nội dung README. Tóm tắt theo mã: mật khẩu không mở được gói cũ thì máy quét **dừng** (tin `pass_mismatch`), không xoá gì; chỉ khi chạy tay workflow với `rotate_data = true` thì máy quét xoá các file `.bin` cũ, quét lại tất cả (giá, cơ bản, đo hiệu quả), và nếu trước đó đã có gói thì gửi tin `pass_rotated`. Lịch sử tín hiệu và thống kê bắt đầu lại. Gõ nhầm mật khẩu không còn gây hiệu ứng này: chỉ cần sửa lại secret. Ngoài ra các dấu "đã gửi Telegram" (kết quả và thống kê) và mốc quét cơ bản bị xoá: có thể nhận lại tin của phiên vừa gửi và quét lại cơ bản. Gỡ lỗi gõ nhầm: tạo mật khẩu mới, ghi lại, dán vào `DATA_PASSPHRASE`, chạy `all`.
 
 ## 7. Điện thoại và iPhone (chưa kiểm trên máy thật)
 

@@ -181,3 +181,14 @@ test('dieu kien bp da luu (cu) bi bo khi nap; cac dieu kien khac giu nguyen', ()
   const open = { id: 'u1', builtIn: false, snapshot: { base: DEFAULT_BASE, conditions: [bp, ...conds()] } };
   assert.deepEqual(roundTrip({ base: DEFAULT_BASE, conditions: conds(), open }).open.snapshot.conditions, conds());
 });
+
+test('mot dieu kien type la/hong chi bi bo rieng, cac dieu kien hop le con lai giu nguyen', () => {
+  const good = conds();
+  const bad = [{ id: 'z1', on: true, type: 'khongTonTai' }, null, { id: 'z2', on: 'x', type: 'rs' }];
+  const back = parseState({ base: DEFAULT_BASE, conditions: [good[0], bad[0], ...good.slice(1), bad[1], bad[2]] });
+  assert.deepEqual(back.conditions, good);
+  const open = { id: 'u1', builtIn: false, snapshot: { base: DEFAULT_BASE, conditions: [bad[0], ...good] } };
+  assert.deepEqual(parseState({ base: DEFAULT_BASE, conditions: good, open }).open.snapshot.conditions, good);
+  // nothing valid left from a non-empty list -> presets
+  assert.deepEqual(parseState({ base: DEFAULT_BASE, conditions: [bad[0]] }).conditions, PRESETS[0].conditions);
+});

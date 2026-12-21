@@ -211,7 +211,19 @@ export async function main({
     note(`${plan.late ? 'Trễ giờ so với lịch' : (env.GITHUB_EVENT_NAME === 'schedule' ? 'Đúng giờ' : 'Chạy tay')} — kế hoạch: ${plan.reason}`);
     log(`plan: ${plan.reason}${plan.late ? ' (late)' : ''}`);
 
-    if (plan.renewOnly) { note('Chỉ gia hạn mã, không quét'); return; }
+    if (plan.renewOnly) {
+      note('Chỉ gia hạn mã, không quét');
+      // Ngay le: TCBS xac nhan phien moi nhat van la phien da dong goi. Ghi dau kiem tra (khong dong den du lieu ma hoa)
+      // de trang khong bao nham "du lieu cu".
+      if (plan.reason === 'holiday' && manifest0 && session?.date && session.date === manifest0.session && manifest0.closed !== false) {
+        try {
+          await fs.writeFile(path.join(dataDir, 'manifest.json'), JSON.stringify({ ...manifest0, checkedAt: nowMs, checkedSession: session.date }, null, 2) + '\n');
+          await pushData({ repoDir, srcDir: dataDir, message: 'Ghi dau kiem tra ngay le', sleep });
+          tokenPushed = true;
+        } catch { log('::warning::checked_mark_failed'); }
+      }
+      return;
+    }
 
     // 6. Mo goi (can mat khau du dai).
     const pass = env.DATA_PASSPHRASE;
@@ -220,7 +232,17 @@ export async function main({
       log('::error::missing_secret');
       fail(); return;
     }
-    const pkg = await openPackage({ dir: dataDir, passphrase: pass, iter: kdfIter });
+    let pkg;
+    try {
+      // Doi mat khau chu dong: dat ROTATE_DATA=1 (workflow_dispatch input rotate_data). Khong co co thi dung, khong xoa du lieu cu.
+      pkg = await openPackage({ dir: dataDir, passphrase: pass, iter: kdfIter, allowRotate: env.ROTATE_DATA === '1' });
+    } catch (e) {
+      if (e?.code !== 'pass_mismatch') throw e;
+      await alert('pass_mismatch');
+      log('::error::pass_mismatch');
+      note('Mật khẩu dữ liệu không mở được gói cũ: DỪNG, dữ liệu cũ giữ nguyên');
+      fail(); return;
+    }
     if (pkg.rotated) {
       plan = { ...plan, doDaily: true, doFund: true, doMeasure: true, reason: `${plan.reason}+rotated` };
       note('Mật khẩu dữ liệu đổi (hoặc chưa có gói): quét lại toàn bộ');

@@ -9,7 +9,7 @@ import { createLoader, resolveDataBase } from './loader.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './persist.js';
 import {
-  h, parseNum, TYPE_LABELS, condRow, setRowError, renderTable, renderDetail, renderMarket,
+  h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, setRowError, renderTable, renderDetail, renderMarket,
   condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
 } from './view.js';
 
@@ -238,7 +238,7 @@ function render() {
   renderTable($('tbl'), sorted(lastRows), sort, maLabel, (k) => {
     sort = { key: k, dir: sort.key === k ? (sort.dir === 'asc' ? 'desc' : 'asc') : (k === 't' || k === 'ex' || k === 'ind' ? 'asc' : 'desc') };
     render();
-  }, pick, condCols);
+  }, pick, condCols, dataset ? EMPTY_ROWS_TEXT : null);
   renderNotes(res);
   renderSelected();
 }
@@ -347,8 +347,8 @@ function buildStaticUi() {
   });
   const mv = $('min-value');
   mv.value = String(state.base.minValueBn).replace('.', ',');
-  mv.addEventListener('input', () => { state.base.minValueBn = parseNum(mv.value); clearTimeout(minValueTimer); minValueTimer = setTimeout(() => { saveState(); renderOpenBar(); render(); }, DEBOUNCE_MS); });
-  mv.addEventListener('change', () => { state.base.minValueBn = parseNum(mv.value); clearTimeout(minValueTimer); afterEdit(); });
+  mv.addEventListener('input', () => { state.base.minValueBn = parseCapBn(mv.value); clearTimeout(minValueTimer); minValueTimer = setTimeout(() => { saveState(); renderOpenBar(); render(); }, DEBOUNCE_MS); });
+  mv.addEventListener('change', () => { state.base.minValueBn = parseCapBn(mv.value); clearTimeout(minValueTimer); afterEdit(); });
   $('btn-reload').addEventListener('click', async () => {
     if (!(await loader.hasKey())) { showLock(); return; }
     statsLoaded = false;
@@ -362,7 +362,12 @@ function buildStaticUi() {
   buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);
   const setTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ } };
-  try { const t = localStorage.getItem(THEME_KEY); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch { /* ignore */ }
+  // First visit (nothing saved): follow the system colour scheme.
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+    else if (globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
+  } catch { /* ignore */ }
   $('btn-theme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 }
 

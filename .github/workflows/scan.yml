@@ -12,6 +12,10 @@ on:
         type: choice
         options: [daily, fund, all]
         default: daily
+      rotate_data:
+        description: 'Doi mat khau du lieu: bo goi cu, quet lai tu dau (chi bat khi chu y doi DATA_PASSPHRASE)'
+        type: boolean
+        default: false
 permissions:
   contents: write
 # TCBS cap ma gia han moi o moi lan dung: hai luot cung luc se cung tieu mot ma.
@@ -43,6 +47,7 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           SCAN_CRON: ${{ github.event.schedule }}
           SCAN_MODE: ${{ inputs.mode }}
+          ROTATE_DATA: ${{ inputs.rotate_data && '1' || '' }}
           SCAN_BUDGET_MIN: '170'
           KEEPALIVE_BRANCH: ${{ github.event_name == 'schedule' && github.ref_name || '' }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
@@ -76,6 +81,7 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           SCAN_CRON: ${{ github.event.schedule }}
           SCAN_MODE: ${{ inputs.mode }}
+          ROTATE_DATA: ${{ inputs.rotate_data && '1' || '' }}
           SCAN_BUDGET_MIN: '290'
           KEEPALIVE_BRANCH: ${{ github.event_name == 'schedule' && github.ref_name || '' }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}

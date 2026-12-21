@@ -123,3 +123,29 @@ test('fake /token: refresh token is single-use, reuse -> 502, new JWT with exp',
   } finally { await fake.close(); }
 });
 
+
+function fakeStatus(status, headers = {}) {
+  return async () => ({ status, ok: false, headers: new Headers(headers), text: async () => '' });
+}
+const rpcErr = async (fetchImpl) => {
+  const mcp = createMcp({ accessToken: TOKEN, fetchImpl });
+  try { await mcp.call('getStockRatio', {}); } catch (e) { return e; }
+  assert.fail('expected an error');
+};
+
+test('HTTP 429/408 are retryable and honour Retry-After (seconds, capped at 60)', async () => {
+  let e = await rpcErr(fakeStatus(429, { 'retry-after': '7' }));
+  assert.equal(e.code, 'rate_limited');
+  assert.equal(e.retryable, true);
+  assert.equal(e.retryAfterMs, 7000);
+  e = await rpcErr(fakeStatus(429, { 'retry-after': '9999' }));
+  assert.equal(e.retryAfterMs, 60000);
+  e = await rpcErr(fakeStatus(408));
+  assert.equal(e.retryable, true);
+  assert.equal(e.retryAfterMs, 0);
+  e = await rpcErr(fakeStatus(429, { 'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT' }));
+  assert.equal(e.retryAfterMs, 0);
+  e = await rpcErr(fakeStatus(400));
+  assert.equal(e.code, 'http_error');
+  assert.equal(e.retryable, undefined);
+});

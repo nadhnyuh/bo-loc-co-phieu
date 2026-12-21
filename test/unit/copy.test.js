@@ -53,3 +53,15 @@ test('statusCopy and the Actions link', () => {
 test('stale banner uses the spec wording', () => {
   assert.equal(STALE_TEXT, 'Dữ liệu chưa được cập nhật — có thể GitHub đã dừng lịch chạy hoặc mất kết nối TCBS');
 });
+
+test('isStale: a holiday check that confirmed the same session clears the banner, but only for that session', () => {
+  const wed = { session: '2026-12-16', closed: true };
+  assert.equal(isStale(wed, ict(2026, 12, 17, 21, 0)), true); // no mark: looks stale
+  const checked = { ...wed, checkedAt: ict(2026, 12, 17, 15, 47), checkedSession: '2026-12-16' }; // Thursday holiday
+  assert.equal(isStale(checked, ict(2026, 12, 17, 21, 0)), false);
+  assert.equal(isStale(checked, ict(2026, 12, 18, 10, 0)), false); // next morning still current
+  assert.equal(isStale(checked, ict(2026, 12, 18, 21, 0)), true); // the 18th is missing and unchecked
+  assert.equal(isStale({ ...checked, checkedSession: '2026-12-15' }, ict(2026, 12, 17, 21, 0)), true);
+  const early = { ...wed, checkedAt: ict(2026, 12, 16, 15, 47), checkedSession: '2026-12-16' }; // checked the day before
+  assert.equal(isStale(early, ict(2026, 12, 17, 21, 0)), true);
+});

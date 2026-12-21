@@ -94,3 +94,25 @@ test('manifest co salt/iter hong: coi nhu doi mat khau, khong nem loi', async ()
     assert.ok(Object.values(r.files).every((v) => v === null));
   }
 });
+
+test('allowRotate=false: mat khau sai hoac manifest hong thi nem pass_mismatch, khong ghi/xoa gi', async () => {
+  const dir = await mk();
+  await seed(dir);
+  const before = await readFile(join(dir, 'd.bin'));
+  await assert.rejects(openPackage({ dir, passphrase: 'mat-khau-gia-2', iter: ITER, allowRotate: false }), { code: 'pass_mismatch' });
+  assert.deepEqual(await readFile(join(dir, 'd.bin')), before);
+  // manifest hong nhung con file .bin: cung dung, va in canh bao (khong in du lieu)
+  await writeFile(join(dir, 'manifest.json'), '{khong phai json');
+  const logs = [];
+  const orig = console.log;
+  console.log = (...a) => logs.push(a.join(' '));
+  try { await assert.rejects(openPackage({ dir, passphrase: PASS, iter: ITER, allowRotate: false }), { code: 'pass_mismatch' }); } finally { console.log = orig; }
+  assert.ok(logs.some((l) => l.startsWith('::warning::manifest_unreadable')));
+  assert.ok(logs.every((l) => !l.includes(PASS) && !l.includes('khong phai json')));
+  // co allowRotate thi van xoay nhu cu
+  const r = await openPackage({ dir, passphrase: PASS, iter: ITER, allowRotate: true });
+  assert.equal(r.rotated, true);
+  // goi trong (lan dau): khong nem loi du allowRotate=false
+  const fresh = await openPackage({ dir: await mk(), passphrase: PASS, iter: ITER, allowRotate: false });
+  assert.equal(fresh.rotated, true);
+});

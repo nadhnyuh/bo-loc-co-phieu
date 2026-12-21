@@ -151,6 +151,8 @@ export function alertText(kind, data = {}) {
       return `⚠️ Lượt bù đã chạy xong nhưng dữ liệu vẫn chưa đủ${data.loaded !== undefined && data.universe ? ` (${data.loaded}/${data.universe} mã)` : ''}.`;
     case 'pass_rotated':
       return '🔑 Mật khẩu dữ liệu đã được đổi — nhập lại mật khẩu mới trên trang; lịch sử theo dõi tín hiệu bắt đầu lại.';
+    case 'pass_mismatch':
+      return '⛔ DATA_PASSPHRASE không mở được dữ liệu cũ — bộ quét đã DỪNG, không xoá gì. Nếu gõ nhầm: sửa lại secret. Nếu cố ý đổi mật khẩu: chạy tay workflow với rotate_data = true.';
     case 'measure_failed':
       return '⚠️ Bước đo hiệu quả bộ lọc gặp lỗi và đã bị bỏ qua; quét hằng ngày không bị ảnh hưởng (xem nhật ký Actions).';
     case 'keepalive':

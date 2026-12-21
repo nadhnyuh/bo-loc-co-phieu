@@ -29,6 +29,11 @@ export function createMcp({ accessToken, endpoint = RESOURCE + '/', fetchImpl = 
       if (method === 'initialize') { const sid = r.headers.get('mcp-session-id'); if (sid) headers['Mcp-Session-Id'] = sid; }
       if (r.status === 401) throw fail('unauthorized', 'TCBS từ chối access token (HTTP 401)', { status: 401 });
       if (r.status >= 500) throw fail('http_5xx', `TCBS lỗi HTTP ${r.status}`, { status: r.status, retryable: true });
+      if (r.status === 429 || r.status === 408) {
+        const secs = Number(r.headers.get('retry-after'));
+        const retryAfterMs = Number.isFinite(secs) && secs > 0 ? Math.min(secs, 60) * 1000 : 0; // seconds form only; capped at 60 s
+        throw fail('rate_limited', `TCBS lỗi HTTP ${r.status}`, { status: r.status, retryable: true, retryAfterMs });
+      }
       if (!r.ok) throw fail('http_error', `TCBS lỗi HTTP ${r.status}`, { status: r.status });
       if (notify) { await r.text().catch(() => ''); return null; }
       const msg = parseBody(await r.text());

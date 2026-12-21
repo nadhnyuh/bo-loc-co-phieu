@@ -439,3 +439,29 @@ test('open ends: describe wording, blank + sign fields, flipSign', async () => {
   assert.equal(flipSign(''), '-');
   assert.equal(flipSign('-'), '');
 });
+
+test('I1b: cfo/fcf read vi-VN money, negatives allowed; ratios keep dot = decimal', () => {
+  const f = { key: 'min', blank: true };
+  for (const m of ['cfo', 'fcf', 'capBn']) {
+    assert.equal(readField(f, '1.500', m), 1500, m);
+    assert.equal(readField(f, '1,5', m), 1.5, m);
+    assert.equal(readField(f, '-1.500', m), -1500, m);
+    assert.equal(readField(f, '-2,5', m), -2.5, m);
+    assert.equal(readField(f, '', m), null, m);
+    assert.ok(Number.isNaN(readField(f, '1.50', m)), m);
+  }
+  assert.equal(readField(f, '1.500', 'roe'), 1.5);
+  assert.equal(readField(f, '-1.5', 'pe'), -1.5);
+});
+
+test('renderTable: zero rows shows one message row (only when emptyText is given)', () => {
+  fakeDom();
+  const table = { tHead: document.createElement('thead'), tBodies: [document.createElement('tbody')] };
+  renderTable(table, [], { key: 'rs', dir: 'desc' }, 'MA50', () => {}, () => {}, [], 'Không có mã nào khớp — thử nới điều kiện.');
+  const rows = table.tBodies[0].children[0].children;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].children[0].children[0].text, 'Không có mã nào khớp — thử nới điều kiện.');
+  assert.ok(Number(rows[0].children[0].attrs.colspan) >= 9);
+  renderTable(table, [], { key: 'rs', dir: 'desc' }, 'MA50', () => {}, () => {}, []);
+  assert.equal(table.tBodies[0].children[0].children.length, 0);
+});
