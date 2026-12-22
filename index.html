@@ -61,22 +61,14 @@
         <button class="btn" id="btn-save" type="button">Lưu bộ lọc hiện tại</button>
         <p class="hint" id="preset-msg" role="status" hidden></p>
         <p class="hint" id="sync-status" role="status" hidden></p>
-        <details class="fold" id="tools-box"><summary>Công cụ: xuất, nhập, đồng bộ, Telegram</summary>
+        <details class="fold" id="tools-box"><summary>Công cụ: xuất, nhập, đồng bộ</summary>
           <div class="tools">
             <button class="btn" id="btn-export" type="button">Xuất bộ lọc</button>
             <button class="btn" id="btn-import" type="button">Nhập bộ lọc</button>
             <button class="btn" id="btn-sync" type="button">Đồng bộ thiết bị</button>
-            <button class="btn" id="btn-telegram" type="button">Cấu hình Telegram</button>
             <input type="file" id="import-file" accept="application/json,.json" hidden>
           </div>
           <div id="sync-panel" hidden></div>
-          <div id="tg-panel" hidden>
-            <h3 class="sec-title">Bộ lọc gửi Telegram</h3>
-            <p class="hint">Chọn các bộ lọc, chép văn bản bên dưới, rồi mở GitHub và dán vào config/telegram.json. Lượt quét sau sẽ dùng cấu hình mới.</p>
-            <div class="tgl" id="tg-list"></div>
-            <textarea id="tg-text" readonly aria-label="Nội dung config/telegram.json"></textarea>
-            <div class="tools"><button class="btn primary" id="btn-tg-copy" type="button">Chép</button><a class="btn" id="tg-link" target="_blank" rel="noopener">Mở GitHub để dán</a></div>
-          </div>
         </details>
       </section>
       <details class="card filter-box" id="filter-box">
@@ -102,6 +94,10 @@
           <select id="add-type" aria-label="Loại điều kiện"></select>
           <button class="btn primary" id="btn-add" type="button">+ Thêm điều kiện</button>
         </div>
+      </details>
+      <details class="card filter-box" id="journal-box">
+        <summary><span class="card-h">Nhật ký tín hiệu</span><span class="sub">Mã từng lọt mỗi bộ lọc và giá về sau</span></summary>
+        <div id="journal"></div>
       </details>
     </div>
     <div class="col">

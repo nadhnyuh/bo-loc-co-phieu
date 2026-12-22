@@ -2,6 +2,7 @@
 // Order: IndexedDB -> manifest.json?t=<now> -> d.bin, f.bin (+ wm.bin only when asked) -> screen-ready dataset.
 import { deriveKey, decryptJson, verifyCheck, normalizePass } from '../shared/crypto.js';
 import { unpackStocks } from '../shared/pack.js';
+import { JOURNAL_FILE, splitJournal, decryptJournal } from '../shared/journal.js';
 import { sma } from '../indicators/indicators.js';
 
 export const DATA_BASE = 'https://raw.githubusercontent.com/nadhnyuh/bo-loc-co-phieu/data/';
@@ -95,6 +96,7 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now,
   const buster = () => `${now()}${(tick++).toString(36)}`;
   let lastManifest = null;
   let lastKey = null;
+  let oldJournal = null; // { salt, key } derived from an old passphrase the user typed: memory only, gone with the page
 
   // Fetch + read the body, raced against a timer (the fetch may ignore the abort signal).
   async function timed(url, init, ms, what, read) {
@@ -104,7 +106,7 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now,
     try {
       return await Promise.race([(async () => {
         const res = await doFetch(url, { ...init, ...(ctl ? { signal: ctl.signal } : {}) });
-        if (!res.ok) throw Object.assign(new Error(`${what}: HTTP ${res.status}`), { code: 'http' });
+        if (!res.ok) throw Object.assign(new Error(`${what}: HTTP ${res.status}`), { code: 'http', status: res.status });
         return read(res);
       })(), limit]);
     } finally { clearTimeout(timer); }
@@ -167,11 +169,38 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now,
       gen++;
       lastKey = null;
       lastManifest = null;
+      oldJournal = null;
       try {
         const store = await kv();
         await store.del('key');
         await store.del('pack');
       } catch { /* nothing more to do: the in-memory key is already dropped */ }
+    },
+
+    // The signal journal, fetched only when its panel is opened. `pass`: the passphrase it was written with, when that is not
+    // the remembered one; used once, never stored. -> { status, journal }
+    // status: ok | none (no such file yet) | offline | other_pass (needs `pass`) | wrong_pass | broken | locked
+    async journal({ pass } = {}) {
+      const my = gen;
+      const done = (status, journal = null) => (my === gen ? { status, journal } : { status: 'locked', journal: null });
+      const mine = await (await kv()).get('key');
+      if (!mine?.key) return done('locked');
+      let bytes;
+      try {
+        bytes = await timed(`${base}${JOURNAL_FILE}?t=${buster()}`, { cache: 'no-store' }, binMs, JOURNAL_FILE, async (r) => new Uint8Array(await r.arrayBuffer()));
+      } catch (e) { return done(e?.status === 404 ? 'none' : 'offline'); }
+      let typed = null;
+      try {
+        const { salt, iter, body } = splitJournal(bytes);
+        let key = [mine, oldJournal].find((k) => k?.salt === salt)?.key;
+        if (!key) {
+          if (!pass) return done('other_pass');
+          key = typed = await deriveKey(pass, salt, iter);
+        }
+        const journal = await decryptJournal(key, body);
+        if (typed && my === gen) oldJournal = { salt, key };
+        return done('ok', journal);
+      } catch (e) { return done(typed && e?.code === 'bad_key' ? 'wrong_pass' : 'broken'); }
     },
 
     // true when IndexedDB is unavailable and the key only lives until the page is closed.

@@ -5,9 +5,12 @@ import { openPackage, writePackage } from '../../scanner/package.mjs';
 import { runDaily } from '../../scanner/daily.mjs';
 import { runFund } from '../../scanner/fundscan.mjs';
 import { createMcp, createTcbsClient } from '../../scanner/tcbs.mjs';
+import { emptyJournal, recordSession, saveJournal } from '../../scanner/journal.mjs';
 import { startFakeTcbs } from '../helpers/fake-tcbs.mjs';
 import { packStocks, unpackStocks } from '../../src/shared/pack.js';
+import { deriveKey, newSalt } from '../../src/shared/crypto.js';
 import { marketOf } from '../../src/ui/loader.js';
+import { PRESETS } from '../../src/screener/model.js';
 
 export const PASSPHRASE = 'e2e-test-pass-123';
 const ITER = 1000; // fast key derivation; the page reads it from the manifest
@@ -145,8 +148,34 @@ export function volumeForeignPayload(ticker, end) {
 export const EXPECTED_BREAKOUT = SPEC.filter((s) => s.expected).map((s) => s.t).sort();
 export const EXPECTED_QUALITY = SPEC.filter((s) => s.quality).map((s) => s.t).sort();
 
-// opts.passphrase, opts.omit (tickers left out of the package: lets a second package differ from the first).
-export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = {}) {
+// The signal journal as the scanner would have written it on these sessions (counted back from the newest one), recorded by its
+// real code from the same candles cut short. These things are put in by hand: a ticker the package no longer has (ZZZ), one
+// session with a known market P/E and one without any (as the first scans wrote it), and one filter whose conditions were
+// different on the oldest session.
+const JOURNAL_BACK = [30, 12, 8, 7, 6, 1, 0];
+export const JOURNAL_PE = { v: 13.24, n: 380 };
+function fakeJournal(dataset) {
+  const cut = (d, k) => (k === 0 ? d : Object.fromEntries(Object.entries(d).map(([key, v]) => [key, v.slice(0, -k)])));
+  let journal = emptyJournal();
+  for (const k of JOURNAL_BACK) {
+    const vnindex = cut(dataset.market.vnindex, k);
+    const presets = k === 30 ? PRESETS.map((p) => (p.id === 'minervini' ? { ...p, conditions: p.conditions.slice(0, 3) } : p)) : PRESETS;
+    journal = recordSession(journal, {
+      dataset: { ...dataset, session: { date: vnindex.date.at(-1), closed: true }, market: { ...marketOf(vnindex), vnindex, foreign: null }, stocks: dataset.stocks.map((s) => ({ ...s, d: cut(s.d, k) })) },
+      presets, loaded: dataset.loaded, universe: dataset.universe, nowMs: Date.parse(vnindex.date.at(-1)) + 9 * 3600 * 1000,
+    });
+  }
+  const day = journal.days[JOURNAL_BACK.indexOf(8)];
+  const key = Object.keys(day.hits).find((k) => journal.sets[k].id === 'minervini');
+  day.hits[key].t = `${day.hits[key].t} ZZZ`.trim();
+  day.pe = JOURNAL_PE;
+  delete journal.days[JOURNAL_BACK.indexOf(1)].pe;
+  return { journal, peSession: day.s };
+}
+
+// opts.passphrase, opts.omit (tickers left out of the package: lets a second package differ from the first);
+// opts.journalPass: write journal.bin with another passphrase and salt, as after a passphrase change; null = no journal.bin.
+export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], journalPass = passphrase } = {}) {
   const spec = SPEC.filter((s) => !omit.includes(s.t));
   const by = new Map(spec.map((s) => [s.t, s]));
   const end = lastWeekday();
@@ -202,8 +231,13 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [] } = 
     market: { ...marketOf(dd.market.vnindex), vnindex: dd.market.vnindex, foreign: dd.market.foreign ?? null },
     universe: daily.universe, loaded: daily.loaded, hasWM: withWM,
   });
+  const { journal, peSession } = fakeJournal(make(true));
+  if (journalPass !== null) {
+    const salt = journalPass === passphrase ? o.salt : newSalt();
+    await saveJournal({ dir, key: await deriveKey(journalPass, salt, ITER), salt, iter: ITER, journal });
+  }
   return {
-    manifest, passphrase, expected: EXPECTED_BREAKOUT, expectedQuality: EXPECTED_QUALITY,
+    journal, peSession, manifest, passphrase, expected: EXPECTED_BREAKOUT, expectedQuality: EXPECTED_QUALITY,
     dataset: make(false), datasetWM: make(true),
   };
 }

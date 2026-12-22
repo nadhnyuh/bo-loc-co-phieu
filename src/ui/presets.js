@@ -1,15 +1,13 @@
-// User filter sets saved on this device (localStorage), export/import, and the Telegram config text.
+// User filter sets saved on this device (localStorage), export/import.
 // Pure over a `store` with getItem/setItem, so it runs in Node tests without a DOM.
 import { PRESETS, normalizeCondition, validPreset, normBase, stripRemoved } from '../screener/model.js';
 import { serializeState } from './persist.js';
 
 export const PRESETS_KEY = 'bo-loc:presets:v1';
-export const GITHUB_EDIT_URL = 'https://github.com/nadhnyuh/bo-loc-co-phieu/edit/main/config/telegram.json';
 
 const isObj = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
-// The same rules the scanner applies to config/telegram.json, so what the page exports the scanner accepts.
 export const MAX_NAME = 60;
 export { validPreset };
 const clean = (p) => ({ name: p.name.trim().slice(0, MAX_NAME), base: normBase(p.base), conditions: p.conditions.map((c) => structuredClone(normalizeCondition(c))) });
@@ -200,9 +198,4 @@ export function importPresets(store, text) {
   }
   if (added > 0) writeUser(store, list);
   return removed ? { added, dropped, removed } : { added, dropped };
-}
-
-// Text for config/telegram.json: { v: 1, presets: [{ name, base, conditions }] }.
-export function telegramConfig(selected) {
-  return `${JSON.stringify({ v: 1, presets: selected.filter(cleanable).map((p) => clean({ name: p.name, base: p.base, conditions: p.conditions })) }, null, 2)}\n`;
 }

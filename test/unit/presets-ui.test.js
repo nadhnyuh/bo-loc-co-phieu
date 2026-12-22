@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  listPresets, savePreset, updatePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL, validPreset, suggestName, restorePreset, readSyncData,
+  listPresets, savePreset, updatePreset, renamePreset, deletePreset, exportPresets, importPresets, validPreset, suggestName, restorePreset, readSyncData,
 } from '../../src/ui/presets.js';
 import { PRESETS, DEFAULT_BASE, validateCondition } from '../../src/screener/model.js';
 import { parseState } from '../../src/ui/persist.js';
-import { loadTelegramConfig } from '../../scanner/telegram.mjs';
 
 const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, m }; };
 const stateOf = (i = 0, minValueBn = 2) => ({ base: { exchanges: ['HOSE'], minValueBn }, conditions: structuredClone(PRESETS[i].conditions) });
@@ -158,23 +157,6 @@ test('import never overwrites: a clashing name gets a suffix', () => {
   assert.ok(names.includes('Bộ A') && names.includes('Bộ A (2)'));
 });
 
-test('telegramConfig is read back by loadTelegramConfig without warnings', () => {
-  const s = memStore();
-  savePreset(s, 'Của tôi', stateOf(0));
-  const selected = [listPresets(s).find((p) => p.id === PRESETS[1].id), listPresets(s).at(-1)];
-  const text = telegramConfig(selected);
-  assert.equal(JSON.parse(text).v, 1);
-  const cfg = loadTelegramConfig(text);
-  assert.deepEqual(cfg.warnings, []);
-  assert.deepEqual(cfg.presets.map((p) => p.name), [PRESETS[1].name, 'Của tôi']);
-  assert.deepEqual(cfg.presets[0].conditions, PRESETS[1].conditions);
-  assert.ok(!text.includes('"builtIn"') && !text.includes('"id": "u'));
-});
-
-test('GITHUB_EDIT_URL', () => {
-  assert.equal(GITHUB_EDIT_URL, 'https://github.com/nadhnyuh/bo-loc-co-phieu/edit/main/config/telegram.json');
-});
-
 test('savePreset refuses an invalid filter and caps the name at 60 characters', () => {
   const s = memStore();
   const badCond = stateOf(0); badCond.conditions[0] = { ...badCond.conditions[0], n: NaN };
@@ -190,20 +172,20 @@ test('savePreset refuses an invalid filter and caps the name at 60 characters', 
   assert.ok(listPresets(s).filter((p) => !p.builtIn).every((p) => p.name.length <= 60));
 });
 
-test('validPreset: what the scanner would skip is flagged', () => {
+test('validPreset: a filter with every condition off is not valid', () => {
   const ok = { name: 'A', base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: structuredClone(PRESETS[0].conditions) };
   assert.equal(validPreset(ok), true);
   assert.equal(validPreset({ ...ok, conditions: ok.conditions.map((c) => ({ ...c, on: false })) }), false);
 });
 
-test('industries survive savePreset -> telegramConfig', () => {
+test('industries survive savePreset -> exportPresets', () => {
   const s = memStore();
   const st = stateOf();
   st.base.industries = ['8300', '9500'];
   const id = savePreset(s, 'Co nganh', st);
   const mine = listPresets(s).find((p) => p.id === id);
   assert.deepEqual(mine.base.industries, ['8300', '9500']);
-  const cfg = JSON.parse(telegramConfig([mine]));
+  const cfg = JSON.parse(exportPresets(s));
   assert.deepEqual(cfg.presets[0].base.industries, ['8300', '9500']);
 });
 
@@ -234,7 +216,7 @@ test('updatePreset refuses unknown id and invalid state', () => {
   assert.deepEqual(listPresets(store).find((x) => x.id === id).base, { exchanges: ['HOSE'], minValueBn: 2 }); // untouched
 });
 
-test('stored preset without base.exchanges: export and telegramConfig do not throw and omit it', () => {
+test('stored preset without base.exchanges: export does not throw and omits it', () => {
   const s = memStore();
   const id = savePreset(s, 'Tốt', stateOf());
   const raw = JSON.parse(s.getItem('bo-loc:presets:v1'));
@@ -242,8 +224,6 @@ test('stored preset without base.exchanges: export and telegramConfig do not thr
   s.setItem('bo-loc:presets:v1', JSON.stringify(raw));
   assert.deepEqual(JSON.parse(exportPresets(s)).presets.map((p) => p.name), ['Tốt']);
   assert.deepEqual(listPresets(s).filter((p) => !p.builtIn).map((p) => p.id), [id]);
-  const text = telegramConfig([{ name: 'Hỏng', base: { minValueBn: 1 }, conditions: [] }, { name: 'Tốt', base: stateOf().base, conditions: stateOf().conditions }]);
-  assert.deepEqual(JSON.parse(text).presets.map((p) => p.name), ['Tốt']);
 });
 
 test('suggestName: tên trùng bộ có sẵn hoặc bộ đã lưu -> thêm (2), (3); tên trống chỗ giữ nguyên', () => {
@@ -256,7 +236,7 @@ test('suggestName: tên trùng bộ có sẵn hoặc bộ đã lưu -> thêm (2)
   assert.equal(s.m.size, 1);
 });
 
-test('bo loc cu co dieu kien bp: nhap/doc/telegram deu bo dieu kien bp, cac dieu kien khac giu nguyen', () => {
+test('bo loc cu co dieu kien bp: nhap/doc deu bo dieu kien bp, cac dieu kien khac giu nguyen', () => {
   const bp = { id: 'b', on: true, type: 'bp', min: 55, max: 100 };
   const rs = { id: 'r', on: true, type: 'rs', min: 70 };
   const legacy = { name: 'Cu', base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: [rs, bp] };
@@ -268,9 +248,6 @@ test('bo loc cu co dieu kien bp: nhap/doc/telegram deu bo dieu kien bp, cac dieu
   const s2 = memStore();
   s2.setItem('bo-loc:presets:v1', JSON.stringify({ v: 1, presets: [{ id: 'u1', ...legacy }] }));
   assert.deepEqual(listPresets(s2).find((p) => !p.builtIn).conditions, [rs]);
-  const t = loadTelegramConfig(JSON.stringify({ v: 1, presets: [legacy] }));
-  assert.deepEqual(t.presets[0].conditions, [rs]);
-  assert.deepEqual(t.warnings, []);
 });
 
 test('sửa bộ có sẵn: lưu chồng giữ id, tên, vị trí; khôi phục trả đúng bản gốc và để lại dấu xoá', () => {

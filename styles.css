@@ -107,7 +107,6 @@ input:not([type=checkbox],[type=file]),select{min-height:var(--tap);padding:0 12
 input[inputmode],input[type=number]{font-family:var(--num);font-variant-numeric:tabular-nums}
 #tab-loc input[inputmode]{width:6em;text-align:right}
 input.bad,input[aria-invalid="true"]{border-color:var(--err);box-shadow:0 0 0 1px var(--err)}
-textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--ctl);border-radius:var(--radius-sm);background:var(--field);color:var(--ink);padding:var(--s2)}
 .tools{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
 .chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;background:var(--hover);color:var(--ink);font-size:var(--fs-xs);font-weight:600;line-height:1.6;overflow-wrap:anywhere}
 .chip.good{background:var(--up-soft);color:var(--up)}
@@ -218,6 +217,24 @@ td.good,.kv .good{color:var(--up)}td.bad,.kv .bad{color:var(--down)}
 .filter-box>summary .card-h{margin:0;flex:1 1 100%}
 .filter-box>:not(summary){margin-inline:var(--s4)}
 .filter-box>.add{margin-bottom:var(--s4)}
+#journal{padding-bottom:var(--s4)}
+#journal .row{margin-top:var(--s3)}
+#journal>.hint:first-child{margin-top:0}
+#journal>.field-err{margin-top:var(--s2)}
+#journal>.btn{margin-top:var(--s3)}
+#journal>.sec-title{margin:var(--s5) 0 var(--s2);padding-top:var(--s4);border-top:1px solid var(--line)}
+.jr-pick{display:flex;align-items:center;gap:var(--s3);font-weight:600;font-size:14px}
+.jr-pick select{flex:0 1 200px}
+.jr-facts{margin:var(--s2) 0 0;font-size:14px}
+.jr-sets{margin-top:var(--s3);border-bottom:1px solid var(--line)}
+.jr-sets .fold{margin:0;border-top:1px solid var(--line)}
+.jr-sets .fold[open]{padding-bottom:var(--s3)}
+.jr-sets summary{color:var(--ink)}
+.jr-sets summary .sub{flex:none;margin-left:auto;font-weight:400}
+.jr-sets summary::after{margin:0 4px 0 0}
+.jr-sets summary>span:last-child{flex:none;min-width:58px;text-align:right;font-family:var(--num);font-variant-numeric:tabular-nums}
+.jr-name{min-width:0;overflow-wrap:anywhere}
+.sec-tickers>.chip{grid-column:1/-1;justify-self:start}
 .base{padding-bottom:var(--s3);margin-bottom:var(--s4);border-bottom:1px solid var(--line)}
 #base-row{gap:0 var(--s4)}
 #ind-list{display:flex;flex-direction:column;max-height:320px;overflow:auto}
@@ -248,7 +265,6 @@ td.good,.kv .good{color:var(--up)}td.bad,.kv .bad{color:var(--down)}
 }
 .add{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s4)}
 .add select{flex:1 1 200px;max-width:100%}
-.tgl label{display:flex;align-items:center;gap:var(--s2);min-height:var(--tap);min-width:0;overflow-wrap:anywhere}
 .lookup{margin-bottom:var(--s3)}
 .lookup input{flex:1 1 8em;max-width:16em}
 #lookup,.ticker-form input,#pass{text-align:left}
@@ -337,7 +353,7 @@ td.tk button{border:0;background:transparent;padding:0 4px;min-height:var(--tap)
 .lock p,.lock .card-h{margin:0}
 .lock .card-h{font-size:var(--fs-lg)}
 .lock .row{margin-top:var(--s2)}
-.lock .row input{flex:1 1 200px;width:auto}
+:is(.lock,#journal) .row input{flex:1 1 200px;width:auto}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));z-index:6;margin:0;max-width:min(480px,calc(100vw - 32px));width:max-content;padding:var(--s3) var(--s4);border-radius:14px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;box-shadow:var(--sheet-shadow)}
 
 @media (max-width:520px){

@@ -7,16 +7,17 @@ import { tmpdir } from 'node:os';
 import { join, normalize, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { makeFixture, PASSPHRASE } from './make-fixture.mjs';
+import { makeFixture, PASSPHRASE, JOURNAL_PE } from './make-fixture.mjs';
 import { screen } from '../../src/screener/evaluate.js';
 import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
-import { fmtNum, fmtDate } from '../../src/shared/format.js';
+import { fmtNum, fmtPct, fmtDate } from '../../src/shared/format.js';
 import { foreignRows, industryNames } from '../../src/ui/view.js';
 import { quotesOf } from '../../src/dash/stats.js';
 import { sectorRows } from '../../src/dash/sector.js';
 import { marketPe, breadthMa } from '../../src/dash/market.js';
 import { scoreTicker } from '../../src/dash/score.js';
 import { summarize } from '../../src/dash/portfolio.js';
+import { HORIZONS, sessionList, sessionView, journalStats } from '../../src/dash/journal.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -382,7 +383,7 @@ try {
       page.once('dialog', (d) => d.accept());
       await page.locator('#btn-update').click();
       await barIs(`Bộ lọc: ${name} (có sẵn, đã sửa)`);
-      assert.match(await page.locator('#preset-msg').textContent(), /Telegram vẫn dùng bản cũ/);
+      assert.equal(await page.locator('#preset-msg').isHidden(), true, 'nothing more to say after an update');
       await page.reload();
       await rowsRendered(page); await settled(page);
       await preset(page, 'Xu hướng mạnh').click();
@@ -928,6 +929,162 @@ try {
       assert.equal((await scoresOnPage('CCC'))[1].score, null); // no fundamentals
       await done();
     }],
+
+    ['nhat ky tin hieu: chi tai khi mo muc, so lieu khop Node, bam ma mo tab Ma, khong tran 360px', async () => {
+      const { page, done } = await newPage({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
+      await unlockOk(page);
+      const journalHits = () => hits.filter((x) => x.endsWith('/journal.bin')).length;
+      const box = page.locator('#journal-box');
+      const open = () => box.locator(':scope > summary').click();
+      const text = async (sel) => (await box.locator(sel).first().textContent()).replace(/\s+/g, ' ').trim();
+      assert.equal(await box.getAttribute('open'), null, 'folded at first');
+      assert.equal(journalHits(), 0, 'nothing downloaded before the fold is opened');
+      await open();
+      const pick = box.locator('.jr-pick select');
+      await pick.waitFor();
+      assert.equal(journalHits(), 1);
+
+      // Sessions, newest first; the newest one has no later price yet.
+      const days = sessionList(fx.journal);
+      assert.deepEqual(await pick.locator('option').evaluateAll((o) => o.map((x) => x.value)), days);
+      assert.match(await text('.jr-part'), /chưa có giá về sau/);
+
+      // One older session: every filter with matches, its tickers and their change, as Node computes them.
+      await pick.selectOption(fx.peSession);
+      const view = sessionView(fx.journal, fx.dataset, fx.peSession);
+      const shown = view.sets.filter((s) => s.picks.length > 0);
+      assert.ok(shown.length >= 2, 'fixture: at least two filters with matches');
+      assert.match(await text('.jr-facts'), new RegExp(`P/E thị trường ${fmtNum(JOURNAL_PE.v, 1)} \\(tính từ ${JOURNAL_PE.n} mã\\)`));
+      assert.ok((await text('.jr-facts')).includes(`đến nay ${fmtPct(view.index)}`));
+      const folds = box.locator('.jr-sets .fold');
+      assert.equal(await folds.count(), shown.length);
+      for (const [i, set] of shown.entries()) {
+        const row = (await folds.nth(i).locator('summary').textContent()).trim();
+        assert.ok(row.startsWith(set.name) && row.includes(`${set.picks.length} mã`) && row.endsWith(fmtPct(set.mean)), row);
+        assert.deepEqual(await folds.nth(i).locator('.sec-tkr').evaluateAll((b) => b.map((x) => [...x.children].map((c) => c.textContent))),
+          set.picks.filter((x) => !x.gone).map((x) => [x.t, fmtPct(x.change)]));
+      }
+      const mi = shown.findIndex((s) => s.picks.some((x) => x.gone));
+      await folds.nth(mi).locator('summary').click();
+      assert.match(await folds.nth(mi).textContent(), /ZZZ: không còn dữ liệu/);
+
+      // The other sessions: a session without P/E says nothing about it.
+      await pick.selectOption(days[1]);
+      assert.doesNotMatch(await text('.jr-facts'), /P\/E|NaN|undefined|null/);
+
+      // Averages after 5, 10, 20 sessions.
+      for (const n of HORIZONS) {
+        await box.getByRole('button', { name: `${n} phiên`, exact: true }).click();
+        assert.deepEqual(await box.locator('.seg button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-pressed'))), HORIZONS.map((x) => String(x === n)));
+        const st = journalStats(fx.journal, fx.dataset, n);
+        const rows = st.rows.filter((r) => r.picks > 0);
+        const cells = await box.locator('.peers tbody tr').evaluateAll((tr) => tr.map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent)));
+        const pts = (x) => (x === null ? '—' : fmtPct(x).replace('%', ''));
+        assert.deepEqual(cells, rows.map((r) => [fmtPct(r.mean), pts(r.vsGroup), pts(r.vsIndex)]), `${n} sessions`);
+        const all = await box.textContent();
+        assert.ok(all.includes(`Mới đo được ${st.sessions} phiên: còn quá ít để kết luận`), 'sample size stated');
+        assert.match(all, /không phải bằng chứng độc lập/);
+        assert.equal(/không còn trong gói dữ liệu/.test(all.split('Trung bình sau khi lọt')[1]), st.gone + st.goneGroup > 0, 'lost tickers counted');
+        assert.doesNotMatch(all, /NaN|undefined|null/);
+      }
+
+      // Phone: nothing sticks out, everything tappable is 44px high.
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'no horizontal overflow at 360px');
+      assert.equal(await box.locator('.scroll').evaluate((el) => el.scrollWidth - el.clientWidth), 0, 'the table fits 360px');
+      const low = await box.locator('summary:visible, button:visible, select:visible').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height < 43.5).map((e) => e.textContent.slice(0, 30)));
+      assert.deepEqual(low, [], 'tap targets of 44px');
+
+      // New data while open: read again, and the chosen session and unfolded filter stay.
+      await pick.selectOption(fx.peSession);
+      await Promise.all([page.waitForResponse((r) => r.url().includes('/journal.bin')), page.locator('#btn-reload').click()]);
+      await settled(page);
+      assert.equal(await pick.inputValue(), fx.peSession);
+      assert.notEqual(await folds.nth(mi).getAttribute('open'), null, 'unfolded filter kept');
+
+      // A ticker opens its own tab.
+      const first = folds.nth(mi).locator('.sec-tkr').first();
+      const t = (await first.locator('.tkr').textContent()).trim();
+      await first.click();
+      await page.locator('#tab-ma').waitFor({ state: 'visible' });
+      assert.ok((await page.locator('#tab-ma').textContent()).includes(t));
+      await done();
+    }],
+    ['nhat ky tin hieu: chua co file, mat mang va file hong chi bao trong muc, phan con lai chay binh thuong', async () => {
+      const dir = join(tmp, 'data-nojournal');
+      await makeFixture(dir, { journalPass: null });
+      dataDir = dir;
+      const { ctx, page, done } = await newPage({ allow: [/404/, /ERR_FAILED|ERR_INTERNET/] });
+      await unlockOk(page);
+      const body = page.locator('#journal');
+      const says = (re) => page.waitForFunction((s) => new RegExp(s).test(document.querySelector('#journal').textContent), re.source, { timeout: 10000 });
+      await page.locator('#journal-box > summary').click();
+      await says(/Nhật ký bắt đầu ghi từ lượt quét tới/);
+      assert.equal(await body.locator('button').count(), 0);
+
+      const again = async () => { await page.locator('#journal-box > summary').click(); await page.locator('#journal-box > summary').click(); };
+      const isJournal = (u) => u.pathname.endsWith('/journal.bin');
+      await ctx.route(isJournal, (r) => r.abort());
+      await again();
+      await says(/Không tải được nhật ký/);
+      await ctx.unroute(isJournal);
+      await ctx.route(isJournal, (r) => r.fulfill({ status: 200, body: 'khong phai nhat ky' }));
+      await body.getByRole('button', { name: 'Thử lại' }).click();
+      await says(/file bị hỏng/);
+      await ctx.unroute(isJournal);
+
+      await preset(page, 'Breakout T+').click();
+      assert.deepEqual(await tickers(page), fx.expected, 'the filter still works');
+      assert.equal(await page.locator('#error').isHidden(), true);
+      await done();
+    }],
+    ['nhat ky tin hieu: ghi bang mat khau cu thi hoi mat khau cu, khong luu lai', async () => {
+      const OLD = 'mat-khau-cu-gia';
+      const dir = join(tmp, 'data-oldjournal');
+      const old = await makeFixture(dir, { journalPass: OLD });
+      dataDir = dir;
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      // Names of everything in the page's store, and the salt of the remembered key.
+      const keyRecord = (pg) => pg.evaluate(() => new Promise((resolveP, reject) => {
+        const req = indexedDB.open('bo-loc-co-phieu', 1);
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const kv = req.result.transaction('kv', 'readonly').objectStore('kv');
+          const names = kv.getAllKeys(); const key = kv.get('key');
+          key.onsuccess = () => resolveP({ names: names.result, fields: Object.keys(key.result), salt: key.result.salt });
+          key.onerror = () => reject(key.error);
+        };
+      }));
+      const before = await keyRecord(page);
+      const body = page.locator('#journal');
+      await page.locator('#journal-box > summary').click();
+      const input = body.locator('input[type=password]');
+      await input.waitFor();
+      assert.match(await body.textContent(), /mật khẩu khác/);
+      await input.fill('sai-mat-khau');
+      await body.getByRole('button', { name: 'Mở nhật ký' }).click();
+      await body.locator('.field-err').waitFor();
+      assert.equal(await input.inputValue(), '', 'typed passphrase is not kept in the box');
+      await input.fill(OLD);
+      await body.getByRole('button', { name: 'Mở nhật ký' }).click();
+      await body.locator('.jr-pick select').waitFor();
+      assert.equal(await body.locator('.jr-pick option').count(), old.journal.days.length);
+      // The page's own key is untouched, and the old passphrase is nowhere on the device.
+      const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.body.outerHTML);
+      assert.ok(!kept.includes(OLD));
+      assert.deepEqual(await keyRecord(page), before, 'the remembered key was replaced');
+      // Reading again in the same visit does not ask twice; after a reload it does.
+      await Promise.all([page.waitForResponse((r) => r.url().includes('/journal.bin')), page.locator('#btn-reload').click()]);
+      await settled(page);
+      await body.locator('.jr-pick select').waitFor();
+      assert.equal(await input.count(), 0);
+      await page.reload();
+      await rowsRendered(page);
+      await settled(page);
+      await page.locator('#journal-box > summary').click();
+      await input.waitFor();
+      await done();
+    }],
     ['login.html generates a data passphrase (format, new value each click, no external request)', async () => {
       const { page, done } = await newPage();
       await page.goto(`${origin}/login.html`);
@@ -1191,7 +1348,7 @@ try {
       await done();
     }],
 
-    ['Danh muc: totals equal Node, partial sale, backup round trip, private data stays out of filters, Telegram and Gist', async () => {
+    ['Danh muc: totals equal Node, partial sale, backup round trip, private data stays out of filters and Gist', async () => {
       const { ctx, page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 390, height: 844 } });
       const gh = fakeGithub();
       await ctx.route((u) => u.hostname === 'api.github.com', gh.handler);
@@ -1246,16 +1403,14 @@ try {
       await tab.locator('.pf-item').waitFor();
       assert.deepEqual(await saved(), after);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
-      // nothing private in the filter export, the Telegram text or the Gist
+      // nothing private in the filter export or the Gist
       await page.locator('#tabs [data-tab="loc"]').click();
-      await page.locator('#btn-telegram').click();
-      const tg = await page.locator('#tg-text').inputValue();
       const [exp] = await Promise.all([page.waitForEvent('download'), page.locator('#btn-export').click()]);
       await page.locator('#btn-sync').click();
       await page.locator('#sync-token').fill(GH_TOKEN);
       await page.locator('#btn-sync-connect').click();
       await vi(() => gh.gists.size === 1);
-      const out = [tg, await readFile(await exp.path(), 'utf8'), JSON.stringify(gh.seen)].join('\n');
+      const out = [await readFile(await exp.path(), 'utf8'), JSON.stringify(gh.seen)].join('\n');
       assert.doesNotMatch(out, /GHI-CHU-RIENG|20150|positions|personal/);
       await done();
     }],

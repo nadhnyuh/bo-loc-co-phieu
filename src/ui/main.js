@@ -1,16 +1,17 @@
 // Filter page: loads the encrypted package (loader), screens it in the browser and renders. Never calls TCBS.
 import { clampSessions, FOREIGN_DEFAULT_N } from '../shared/foreign.js';
-import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
+import { PRESETS, DEFAULT_BASE, normBase, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
 import { screen, evalCondition, inScope, rsnContext } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
-import { listPresets, builtinName, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG, PRESETS_KEY } from './presets.js';
+import { listPresets, builtinName, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, validPreset, INVALID_MSG, PRESETS_KEY } from './presets.js';
 import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
 import { createPersonalSync } from './personal-sync.js';
 import { createLoader, openKv, resolveDataBase } from './loader.js';
 import { tickerNotes } from '../screener/comment.js';
 import { createShell } from './shell.js';
+import { mountJournal } from './journal-ui.js';
 import { hasWatch } from './personal.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty, canonical } from './persist.js';
@@ -46,6 +47,7 @@ const store = (() => { try { return localStorage; } catch { return null; } })();
 const memory = new Map();
 const safeStore = store ?? { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, String(v)); }, removeItem: (k) => { memory.delete(k); } };
 let syncUi = null;
+let journalBox = null; // the signal journal fold (journal-ui.js)
 // Watchlist and portfolio: opt-in, encrypted before they leave this device (personal-sync.js).
 const personalSync = createPersonalSync({
   store: safeStore,
@@ -141,6 +143,7 @@ async function doLoad() {
     loading = false;
     $('btn-reload').disabled = false;
     render();
+    journalBox.refresh();
     updateKeyNote();
   }
 }
@@ -180,6 +183,7 @@ async function forget() {
   showMsg(null);
   showLock('Đã quên mật khẩu trên máy này. Nhập lại để dùng tiếp.');
   render();
+  journalBox.refresh();
 }
 
 // Whether an edit needs a (cheap, cached) reload: weekly/monthly series were not asked for yet.
@@ -527,7 +531,6 @@ function buildStaticUi() {
   });
   $('btn-forget').addEventListener('click', forget);
   $('btn-ind-off').addEventListener('click', () => setIndustries([]));
-  $('tg-link').href = GITHUB_EDIT_URL;
   buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);
   $('lookup-form').addEventListener('submit', lookup);
@@ -543,7 +546,7 @@ function buildStaticUi() {
 }
 
 
-// ---------- saved filters, export/import, Telegram ----------
+// ---------- saved filters, export/import ----------
 function presetMsg(text) { const m = $('preset-msg'); m.textContent = text ?? ''; m.hidden = !text; }
 // Opens a saved or built-in filter: its base and conditions become the page state and its snapshot the clean reference.
 function adoptPreset(p) {
@@ -594,7 +597,7 @@ function renderOpenBar() {
       class: 'btn', type: 'button', id: 'btn-update', ...(problem ? { disabled: true, title: problem } : {}),
       onclick: () => {
         if (!window.confirm(`Ghi đè bộ lọc «${cur.name}»?${changedElsewhere(storedOpen() ?? cur) ? ' Bản vừa sửa ở tab hoặc máy khác sẽ mất.' : ''}${cur.builtIn ? ' Bấm «Khôi phục bản gốc» để lấy lại bản có sẵn.' : ''}`)) return;
-        try { updatePreset(safeStore, cur.id, state); presetMsg(cur.builtIn && TELEGRAM_DEFAULTS.includes(cur.id) ? TELEGRAM_KEEPS_OLD : null); } catch (e) { presetMsg(e.message); return; }
+        try { updatePreset(safeStore, cur.id, state); presetMsg(null); } catch (e) { presetMsg(e.message); return; }
         setOpenClean(cur.id, cur.builtIn);
         afterPresetChange();
       },
@@ -612,7 +615,6 @@ function renderOpenBar() {
   if (note) kids.push(h('details', { class: 'preset-note' }, h('summary', {}, 'Cách dùng và điểm yếu'), h('p', {}, note)));
   bar.replaceChildren(...kids);
 }
-const TELEGRAM_KEEPS_OLD = 'Đã cập nhật trên trang. Tin Telegram vẫn dùng bản cũ cho tới khi bạn chép lại cấu hình ở «Cấu hình Telegram».';
 function restoreOriginal(cur) {
   if (!window.confirm(`Bỏ bản sửa và tên bạn đặt, khôi phục bản gốc của «${cur.name}»?`)) return;
   try { restorePreset(safeStore, cur.id); presetMsg(`Đã khôi phục bản gốc của «${cur.name}».`); } catch (e) { presetMsg(e.message); return; }
@@ -627,7 +629,7 @@ function renameSet(p) {
     if (name === null) return;
     try {
       renamePreset(safeStore, p.id, name);
-      presetMsg(p.builtIn && TELEGRAM_DEFAULTS.includes(p.id) ? 'Đã đổi tên trên trang. Tin Telegram vẫn dùng tên cũ cho tới khi bạn chép lại cấu hình ở «Cấu hình Telegram».' : null);
+      presetMsg(null);
       break;
     } catch (e) {
       if (e.code === 'exists' || e.code === 'empty') { ask = `${e.message}. Nhập tên khác:`; continue; }
@@ -693,25 +695,10 @@ function renderUserPresets() {
       afterPresetChange();
     } }, 'Xoá'))));
 }
-function renderTelegramPanel() {
-  const all = listPresets(safeStore);
-  const list = $('tg-list');
-  const checked = new Set([...list.querySelectorAll('input:checked')].map((i) => i.value));
-  const first = list.children.length === 0;
-  list.replaceChildren(...all.map((p) => h('label', { class: 'chk' },
-    h('input', { type: 'checkbox', value: p.id, ...((first ? TELEGRAM_DEFAULTS.includes(p.id) : checked.has(p.id)) ? { checked: true } : {}) }),
-    h('span', null, validPreset(p) ? p.name : `${p.name} — bị bỏ qua (cấu hình lỗi)`))));
-  list.querySelectorAll('input').forEach((i) => i.addEventListener('change', updateTelegramText));
-  updateTelegramText();
-}
-function updateTelegramText() {
-  const ids = new Set([...$('tg-list').querySelectorAll('input:checked')].map((i) => i.value));
-  $('tg-text').value = telegramConfig(listPresets(safeStore).filter((p) => ids.has(p.id)));
-}
 // After the user changed the saved filters: redraw, then push to the Gist a moment later.
 function afterPresetChange() { refreshPresetUi(); syncer.schedule(); }
 const TOOK_NEWER = 'Bộ lọc đang mở vừa được sửa ở tab hoặc máy khác, trang đã lấy bản mới.';
-function refreshPresetUi() { if (followStored()) { showOpened(); presetMsg(TOOK_NEWER); } renderUserPresets(); renderOpenBar(); if (!$('tg-panel').hidden) renderTelegramPanel(); }
+function refreshPresetUi() { if (followStored()) { showOpened(); presetMsg(TOOK_NEWER); } renderUserPresets(); renderOpenBar(); }
 
 function buildPresetTools() {
   $('btn-save').addEventListener('click', () => {
@@ -736,15 +723,6 @@ function buildPresetTools() {
     } catch (err) { presetMsg(err.message); }
     afterPresetChange();
   });
-  $('btn-telegram').addEventListener('click', () => {
-    const p = $('tg-panel');
-    p.hidden = !p.hidden;
-    if (!p.hidden) renderTelegramPanel();
-  });
-  $('btn-tg-copy').addEventListener('click', async () => {
-    const ta = $('tg-text');
-    try { await navigator.clipboard.writeText(ta.value); presetMsg('Đã chép. Dán vào config/telegram.json trên GitHub rồi lưu.'); } catch { ta.select(); presetMsg('Chọn toàn bộ văn bản và chép thủ công.'); }
-  });
   syncUi = mountSync({ panel: $('sync-panel'), statusEl: $('sync-status'), button: $('btn-sync'), syncer, personalSync });
   renderUserPresets();
 }
@@ -756,6 +734,7 @@ async function main() {
   shell = createShell({ getDataset: () => dataset, store: safeStore, persistent: store !== null, personalSync, onPersonalSaved: () => { if (personalSync.markLocal()) syncer.schedule(); }, openSync: () => syncUi.show(), filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); } });
   addEventListener('popstate', () => { if (detailEntry && !history.state?.detail) { detailEntry = false; closeDetail(); } });
   addEventListener('storage', (e) => { if (e.key === null || e.key === PRESETS_KEY) refreshPresetUi(); }); // another browser tab saved a filter
+  journalBox = mountJournal({ box: $('journal-box'), body: $('journal'), load: (opts) => loader.journal(opts), ctx: shell.ctx });
   shell.start();
   renderOpenBar();
   renderConds();

@@ -1,5 +1,5 @@
 // Private data of this device (localStorage): watchlist, positions, closed trades.
-// Pure over a `store` with getItem/setItem/removeItem. Never logged, never exported to Telegram. Leaves the device
+// Pure over a `store` with getItem/setItem/removeItem. Never logged. Leaves the device
 // only encrypted, and only when the owner turns that on (personal-sync.js).
 import { MAX_BUYS, mergeLots } from '../dash/portfolio.js';
 

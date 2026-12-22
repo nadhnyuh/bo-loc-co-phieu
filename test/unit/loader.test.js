@@ -6,6 +6,7 @@ import { deriveKey, encryptJson, makeCheck, newSalt } from '../../src/shared/cry
 import { packStocks } from '../../src/shared/pack.js';
 import { screen } from '../../src/screener/evaluate.js';
 import { PRESETS } from '../../src/screener/model.js';
+import { journalHead } from '../../src/shared/journal.js';
 
 const ITER = 1000;
 const PASS = 'mat khau thu nghiem';
@@ -399,4 +400,75 @@ test('a .bin that answers HTTP 404 with no cache: status updating, no dataset', 
   const r = await l.load({ needWM: false });
   assert.equal(r.status, 'updating');
   assert.equal(r.dataset, null);
+});
+
+// ---- signal journal (journal.bin): read only when its panel is opened ----
+const JOURNAL = { v: 1, sets: { k: { id: 'x', name: 'Bộ thử', group: 'g', base: {}, conditions: [] } }, days: [{ s: SESSION, at: 1, n: [3, 3], vni: 1, hits: { k: { t: 'AAA', x: 0 } }, groups: { g: 'AAA BBB' }, px: {} }] };
+const journalFile = async (key, salt, journal = JOURNAL) => {
+  const body = await encryptJson(key, journal);
+  const head = new TextEncoder().encode(journalHead(salt, ITER));
+  const out = new Uint8Array(head.length + body.length);
+  out.set(head); out.set(body, head.length);
+  return out;
+};
+async function journalSetup({ old = false } = {}) {
+  const pkg = await build();
+  const net = fakeFetch(pkg);
+  const idb = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: net.impl, idb: idb.indexedDB });
+  if (old) {
+    const salt = newSalt();
+    pkg.files.journal = await journalFile(await deriveKey('mat khau cu', salt, ITER), salt);
+  } else pkg.files.journal = await journalFile(pkg.key, pkg.manifest.kdf.salt);
+  await loader.unlock(PASS);
+  return { pkg, net, idb, loader };
+}
+
+test('journal: cùng salt thì mở bằng khoá đã nhớ, và load() không bao giờ tải journal.bin', async () => {
+  const { net, loader } = await journalSetup();
+  await loader.load();
+  assert.ok(!net.calls.some((u) => u.includes('journal')));
+  assert.deepEqual(await loader.journal(), { status: 'ok', journal: JOURNAL });
+});
+
+test('journal: chưa có file, mất mạng, chưa mở khoá, file hỏng', async () => {
+  const { pkg, loader, idb } = await journalSetup();
+  const good = pkg.files.journal;
+  delete pkg.files.journal;
+  assert.deepEqual(await loader.journal(), { status: 'none', journal: null });
+  pkg.files.journal = good.slice(0, good.length - 4);
+  assert.equal((await loader.journal()).status, 'broken');
+  pkg.files.journal = new Uint8Array([1, 2, 3]);
+  assert.equal((await loader.journal()).status, 'broken');
+  pkg.files.journal = await journalFile(pkg.key, pkg.manifest.kdf.salt, { v: 2 });
+  assert.equal((await loader.journal()).status, 'broken');
+  const off = createLoader({ fetchImpl: fakeFetch(pkg, { offline: true }).impl, idb: idb.indexedDB });
+  assert.equal((await off.journal()).status, 'offline');
+  await loader.forget();
+  assert.deepEqual(await loader.journal(), { status: 'locked', journal: null });
+});
+
+test('journal: ghi bằng mật khẩu cũ thì hỏi mật khẩu cũ; đúng thì chỉ nhớ khoá trong bộ nhớ trang', async () => {
+  const { net, idb, loader } = await journalSetup({ old: true });
+  assert.equal((await loader.journal()).status, 'other_pass');
+  assert.equal((await loader.journal({ pass: 'sai' })).status, 'wrong_pass');
+  assert.equal((await loader.journal()).status, 'other_pass', 'nhập sai thì không giữ lại gì');
+  const before = [...idb.data.keys()];
+  assert.deepEqual(await loader.journal({ pass: 'mat khau cu' }), { status: 'ok', journal: JOURNAL });
+  assert.equal((await loader.journal()).status, 'ok', 'tải lại trong cùng lần mở trang thì không hỏi lại');
+  assert.deepEqual([...idb.data.keys()], before);
+  assert.equal(await loader.hasKey(), true);
+  assert.equal((await createLoader({ fetchImpl: net.impl, idb: idb.indexedDB }).journal()).status, 'other_pass', 'mở trang lần khác phải nhập lại');
+});
+
+test('journal: quên máy trong lúc đang tải thì bỏ kết quả', async () => {
+  const { pkg, idb } = await journalSetup();
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { impl } = fakeFetch(pkg);
+  const loader = createLoader({ fetchImpl: async (u) => { await gate; return impl(u); }, idb: idb.indexedDB });
+  const p = loader.journal();
+  await loader.forget();
+  release();
+  assert.deepEqual(await p, { status: 'locked', journal: null });
 });

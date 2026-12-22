@@ -1,4 +1,4 @@
-// Nhat ky tin hieu: chi GHI ma nao lot bo nao moi phien. Khong cham diem, khong hien thi.
+// Nhat ky tin hieu, phan GHI: ma nao lot bo nao moi phien. Phan doc: dash-journal.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -1,6 +1,7 @@
 // Nhat ky tin hieu: moi phien da dong, ghi ma nao lot bo loc nao de vai thang sau doi chieu voi gia that.
-// Chi GHI: khong cham diem, khong hien len trang, khong them tin Telegram. File rieng journal.bin (ma hoa nhu goi du lieu);
-// trang khong tai file nay. Day la du lieu DUY NHAT khong quet lai duoc, nen khong bao gio ghi de file khong mo duoc.
+// Chi GHI; phan doc va tinh ket qua ve sau o trang: src/dash/journal.js. File rieng journal.bin (ma hoa nhu goi du lieu),
+// dinh dang o src/shared/journal.js; trang chi tai khi mo muc "Nhat ky tin hieu".
+// Day la du lieu DUY NHAT khong quet lai duoc, nen khong bao gio ghi de file khong mo duoc.
 //
 // { v: 1,
 //   sets: { <khoa>: { id, name, group, base, conditions } },   khoa = ma bam cua pham vi + dieu kien, sua dieu kien la ra khoa moi
@@ -12,16 +13,15 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
-import { deriveKey, encryptJson, decryptJson } from '../src/shared/crypto.js';
+import { deriveKey, encryptJson } from '../src/shared/crypto.js';
+import { JOURNAL_FILE as FILE, emptyJournal, journalHead, splitJournal, decryptJournal } from '../src/shared/journal.js';
 import { normBase, normalizeCondition } from '../src/screener/model.js';
 import { screen } from '../src/screener/evaluate.js';
 import { marketPe } from '../src/dash/market.js';
 
-const FILE = 'journal.bin';
-export const emptyJournal = () => ({ v: 1, sets: {}, days: [] });
+export { emptyJournal };
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
-const valid = (j) => isObj(j) && j.v === 1 && isObj(j.sets) && Array.isArray(j.days);
 
 const sorted = (x) => {
   if (Array.isArray(x)) return x.map(sorted);
@@ -76,17 +76,9 @@ export function recordSession(journal, { dataset, presets, loaded, universe, now
   return { v: 1, sets, days };
 }
 
-// File = mot dong JSON { v, salt, iter } + '\n' + phan ma hoa. Salt phai di cung file: doi mat khau goi la manifest.json
-// (noi giu salt cua goi) bi thay, neu khong co salt rieng thi mat khau cu cung khong mo lai duoc nhat ky cu.
-const MAX_ITER = 5_000_000; // chan so vong vo ly khi file hong
 export async function readJournal(bytes, passphrase) {
-  const nl = bytes.indexOf(10);
-  if (nl < 0 || nl > 200) throw new Error('bad_journal');
-  const { salt, iter } = JSON.parse(new TextDecoder().decode(bytes.subarray(0, nl)));
-  if (typeof salt !== 'string' || !Number.isInteger(iter) || iter < 1 || iter > MAX_ITER) throw new Error('bad_journal');
-  const journal = await decryptJson(await deriveKey(passphrase, salt, iter), bytes.slice(nl + 1));
-  if (!valid(journal)) throw new Error('bad_journal');
-  return journal;
+  const { salt, iter, body } = splitJournal(bytes);
+  return decryptJournal(await deriveKey(passphrase, salt, iter), body);
 }
 
 // Khong mo duoc (doi mat khau, file hong): doi ten file cu de giu lai va bat dau nhat ky moi. Loi doc dia thi nem ra.
@@ -108,7 +100,7 @@ export async function openJournal({ dir, passphrase, nowMs }) {
 // (pushData bo qua *.tmp).
 export async function saveJournal({ dir, key, salt, iter, journal }) {
   const tmp = join(dir, `${FILE}.tmp`);
-  const head = Buffer.from(`${JSON.stringify({ v: 1, salt, iter })}\n`);
+  const head = Buffer.from(journalHead(salt, iter));
   await writeFile(tmp, Buffer.concat([head, Buffer.from(await encryptJson(key, journal))]));
   await rename(tmp, join(dir, FILE));
 }
