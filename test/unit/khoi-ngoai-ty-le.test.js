@@ -67,11 +67,11 @@ test('foreignPct: validate n 1..60 nguyen, op, value (cho phep am)', () => {
   assert.deepEqual(UNITS_BY_TYPE.foreignPct, ['D']);
 });
 
-test('foreignPct: mac dinh va khong nam trong preset nao', () => {
+test('foreignPct: mac dinh va chi nam trong preset foreignBuy', () => {
   const c = newCondition('foreignPct');
   assert.deepEqual({ n: c.n, op: c.op, value: c.value }, { n: 20, op: '>=', value: 5 });
   assert.equal(validateCondition(c), null);
-  assert.ok(PRESETS.every((p) => p.conditions.every((x) => x.type !== 'foreignPct')));
+  assert.ok(PRESETS.every((p) => p.id === 'foreignBuy' || p.conditions.every((x) => x.type !== 'foreignPct')));
 });
 
 test('foreignPct: ten loai them vao cuoi, cung nhom voi foreignNet', () => {

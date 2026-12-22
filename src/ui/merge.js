@@ -1,7 +1,7 @@
 // Pure merge of two lists of saved filters (this device and the Gist). No storage, no network.
 // A list is { presets: [{ id, name, base, conditions, updatedAt? }], deleted: [{ id, deletedAt }] }.
 import { PRESETS, validPreset, stripRemoved } from '../screener/model.js';
-import { cleanPreset, newId, isBuiltinId, builtinName, MAX_NAME, TOMBSTONE_MS, RESERVED_NAMES } from './presets.js';
+import { cleanPreset, newId, isBuiltinId, builtinName, labelOf, MAX_NAME, TOMBSTONE_MS, RESERVED_NAMES } from './presets.js';
 
 export { TOMBSTONE_MS };
 
@@ -13,7 +13,7 @@ function stable(x) {
   if (isObj(x)) return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${stable(x[k])}`).join(',')}}`;
   return JSON.stringify(x);
 }
-const content = (p) => stable({ name: p.name, base: p.base, conditions: p.conditions });
+const content = (p) => stable({ name: p.name, base: p.base, conditions: p.conditions, ...(p.label ? { label: p.label } : {}) });
 
 // Order-independent text of a list; two lists with the same filters and tombstones give the same text.
 export function canonical({ presets, deleted }) {
@@ -30,7 +30,11 @@ function normalize(data, now) {
     const p = { ...raw, conditions: stripRemoved(raw.conditions).conditions };
     if (!validPreset(p)) { dropped++; continue; }
     const out = { id: raw.id, ...cleanPreset(p) };
-    if (isBuiltinId(raw.id)) out.name = builtinName(raw.id); // an edited built-in set keeps the built-in's name
+    if (isBuiltinId(raw.id)) { // an edited built-in set keeps the built-in's name; the user's name for it is the label
+      out.name = builtinName(raw.id);
+      const label = labelOf(raw);
+      if (label) out.label = label;
+    }
     if (Number.isFinite(raw.updatedAt)) out.updatedAt = raw.updatedAt;
     presets.push(out);
   }
@@ -45,6 +49,7 @@ function normalize(data, now) {
 function pick(l, r) {
   if (content(l) === content(r)) return stamp(l) >= stamp(r) ? l : r;
   if (stamp(l) !== stamp(r)) return stamp(l) > stamp(r) ? l : r;
+  if (Boolean(l.label) !== Boolean(r.label)) return l.label ? l : r; // an older page synced it and lost the label
   return content(l) > content(r) ? l : r;
 }
 
@@ -90,16 +95,18 @@ export function mergeData(local, remote, { now = Date.now() } = {}) {
   // Same name twice: the one that won later (newer, then by id) gets " (2)", " (3)"…
   const taken = new Set(RESERVED_NAMES);
   const rename = new Map();
-  for (const p of [...out].sort((a, b) => stamp(a) - stamp(b) || (a.id < b.id ? -1 : 1))) {
-    if (isBuiltinId(p.id)) continue; // its name is meant to equal the built-in's
-    const name = nameFor(taken, p.name);
+  const order = [...out].sort((a, b) => stamp(a) - stamp(b) || (a.id < b.id ? -1 : 1));
+  // A built-in set's own name is meant to equal the built-in's; the label the user gave it counts, and goes first.
+  for (const p of [...order.filter((x) => isBuiltinId(x.id) && x.label), ...order.filter((x) => !isBuiltinId(x.id))]) {
+    const cur = p.label ?? p.name;
+    const name = nameFor(taken, cur);
     taken.add(name);
-    if (name !== p.name) rename.set(p.id, name);
+    if (name !== cur) rename.set(p.id, name);
   }
   // An unstamped set is an old one that has now been synced: stamp it 1 so both sides carry a stamp from here on,
   // later edits follow "newer wins" and the same id never produces a duplicate again.
   const presets = out.map((p) => {
-    const q = rename.has(p.id) ? { ...p, name: rename.get(p.id) } : p;
+    const q = rename.has(p.id) ? { ...p, [p.label ? 'label' : 'name']: rename.get(p.id) } : p;
     return q.updatedAt === undefined ? { ...q, updatedAt: 1 } : q;
   });
   const deleted = [...tombs].map(([id, deletedAt]) => ({ id, deletedAt })).sort((a, b) => (a.id < b.id ? -1 : 1));

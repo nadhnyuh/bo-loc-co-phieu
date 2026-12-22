@@ -310,6 +310,8 @@ const NOTE_BREAKOUT = 'Quy tắc giao dịch: vào lệnh phiên kế tiếp, gi
   + 'Giữ tối đa 15 phiên. Tối đa khoảng 5 mã cùng lúc.';
 const NOTE_INVEST = 'Giữ 6–12 tháng. Xem lại mỗi quý khi có báo cáo. Bán khi cơ bản xấu đi (CFO/lợi nhuận dưới 0,6, EPS âm 2 quý, '
   + 'nợ vay tăng vọt, ý kiến kiểm toán ngoại trừ), kèm giá đóng cửa tuần dưới MA40 tuần.';
+// Every newer preset says what it looks for, where it is weak, and that it has no track record yet.
+const UNTESTED = ' Chưa kiểm chứng bằng dữ liệu quá khứ: dùng để rút gọn danh sách cần xem, không phải tín hiệu mua.';
 
 export const PRESETS = [
   preset('minervini', 'Xu hướng mạnh', [
@@ -398,6 +400,46 @@ export const PRESETS = [
     fund('fcf', 0, null),
     fund('debtEq', null, 1),
   ], hnxHose(3), NOTE_INVEST),
+  preset('profitAccel', 'Lợi nhuận tăng tốc', [
+    { ...fund('profitQ', 20, null), n: 2 },
+    { ...fund('revenueQ', 10, null), n: 2 },
+    fund('coreShare', 70, null),
+    fund('roe', 15, null),
+    above(50),
+    ma50over200,
+    { type: 'range52', fromLow: 1.2, fromHigh: 0.8 },
+    rs(70),
+  ], hnxHose(3), 'Tìm doanh nghiệp tăng cả lợi nhuận lẫn doanh thu trong 2 quý liền, lãi chủ yếu từ kinh doanh chính, và giá đang khoẻ hơn '
+    + 'phần lớn thị trường. Điểm yếu: ngành chu kỳ (thép, phân bón, chứng khoán) hay lọt vào đúng lúc lợi nhuận sắp đạt đỉnh. '
+    + 'Không có ngân hàng, vì ngân hàng không có số liệu lợi nhuận cốt lõi.' + UNTESTED),
+  preset('garp', 'Tăng trưởng giá hợp lý', [
+    fund('peg', null, 1),
+    fund('corePe', null, 15),
+    fund('coreShare', 70, null),
+    fund('roe', 15, null),
+    fund('cfoProfit', 0.8, null),
+    fund('debtEq', null, 1.5),
+    above(200),
+  ], hnxHose(3), 'Tìm mã có định giá thấp so với tốc độ tăng EPS 3 năm (PEG từ 1 trở xuống), lãi thật bằng tiền và nợ vừa phải. '
+    + 'Điểm yếu: PEG dùng tăng trưởng đã qua, không phải dự báo; EPS 3 năm trước thấp bất thường sẽ làm PEG đẹp giả. '
+    + 'Không có ngân hàng.' + UNTESTED),
+  preset('foreignBuy', 'Khối ngoại gom', [
+    { type: 'foreignNet', n: 20, op: '>=', value: 20 },
+    { type: 'foreignPct', n: 20, op: '>=', value: 5 },
+    chg(20, -5, 15),
+    above(50),
+  ], hnxHose(5), 'Tìm mã khối ngoại mua ròng 20 phiên từ 20 tỉ và từ 5% giá trị giao dịch, trong khi giá chưa chạy xa. '
+    + 'Điểm yếu: khối ngoại ở Việt Nam thường mua theo đà giá, và một thoả thuận lớn hay đợt cơ cấu quỹ ETF cũng tạo ra con số này. '
+    + 'Lúc khối ngoại bán ròng mạnh, bộ này có thể ra rất ít mã.' + UNTESTED),
+  preset('tightBase', 'Nền chặt gần đỉnh', [
+    { type: 'base', unit: 'W', n: 6, maxPct: 15 },
+    { type: 'range52', fromLow: 1.25, fromHigh: 0.85 },
+    { type: 'volSpike', op: '<=', mult: 1, n: 20 },
+    ma50over200,
+    rising200,
+    rs(70),
+  ], hnxHose(3), 'Tìm mã khoẻ đang đi ngang 6 tuần trong biên độ hẹp, gần đỉnh 52 tuần, khối lượng cạn dần. Đây là danh sách chờ: '
+    + 'chờ giá vượt nền kèm khối lượng rồi mới xét. Điểm yếu: nền có thể gãy xuống, nhất là khi VN-Index yếu.' + UNTESTED),
 ];
 
 // Presets sent to Telegram by default (spec 10).

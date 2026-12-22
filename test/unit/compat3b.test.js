@@ -51,7 +51,7 @@ const TREND_LIKE = [
   { type: 'rsiRange', min: 40, max: 75 },
 ];
 const STATES = [
-  ...PRESETS.map((p) => [p.id, p.conditions]),
+  ...PRESETS.slice(0, 9).map((p) => [p.id, p.conditions]),
   ...LEGACY.map((c, i) => [`legacy-${i}`, [c]]),
   ['legacy-all', LEGACY],
   ['legacy-6', [LEGACY_D]],

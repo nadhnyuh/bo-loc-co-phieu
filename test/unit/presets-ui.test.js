@@ -24,13 +24,55 @@ test('listPresets: built-ins first, then saved ones', () => {
   assert.deepEqual(mine.base, { exchanges: ['HOSE'], minValueBn: 2 });
 });
 
-test('built-in presets cannot be deleted or renamed', () => {
+test('built-in presets cannot be deleted', () => {
   const s = memStore();
   const id = PRESETS[0].id;
   assert.throws(() => deletePreset(s, id), { code: 'builtin' });
-  assert.throws(() => renamePreset(s, id, 'Tên khác'), { code: 'builtin' });
   assert.equal(listPresets(s).find((p) => p.id === id).name, PRESETS[0].name);
   assert.equal(s.m.size, 0); // nothing was written
+});
+
+test('đổi tên bộ có sẵn: chỉ tên đổi, điều kiện vẫn theo bản gốc; đặt lại tên gốc thì hết dấu vết', () => {
+  const s = memStore();
+  const { id, name } = PRESETS[0];
+  const original = listPresets(s)[0];
+  renamePreset(s, id, '  Tên của tôi ');
+  const p = listPresets(s)[0];
+  assert.deepEqual([p.id, p.name, p.builtIn, p.renamed, p.edited], [id, 'Tên của tôi', true, true, undefined]);
+  assert.deepEqual([p.base, p.conditions], [original.base, original.conditions]);
+  assert.equal(listPresets(s).length, PRESETS.length);
+  assert.throws(() => renamePreset(s, id, '   '), { code: 'empty' });
+  renamePreset(s, id, name);
+  assert.deepEqual(listPresets(s)[0], original);
+  assert.deepEqual(readSyncData(s).presets, []);
+  assert.deepEqual(readSyncData(s).deleted.map((t) => t.id), [id]); // the other device drops the name too
+});
+
+test('đổi tên bộ có sẵn: không trùng tên bộ khác, kể cả tên đã đặt; bộ mới không lấy được tên đó', () => {
+  const s = memStore();
+  savePreset(s, 'Của tôi', stateOf());
+  assert.throws(() => renamePreset(s, PRESETS[0].id, 'Của tôi'), { code: 'exists' });
+  assert.throws(() => renamePreset(s, PRESETS[0].id, PRESETS[1].name), { code: 'exists' });
+  renamePreset(s, PRESETS[0].id, 'Tên mới');
+  assert.throws(() => savePreset(s, 'Tên mới', stateOf()), { code: 'exists' });
+  assert.throws(() => renamePreset(s, PRESETS[1].id, 'Tên mới'), { code: 'exists' });
+});
+
+test('đổi tên + sửa bộ có sẵn: sửa sau vẫn giữ tên, xuất file dùng tên đó, khôi phục thì mất cả hai', () => {
+  const s = memStore();
+  const id = PRESETS[0].id;
+  renamePreset(s, id, 'Tên mới');
+  updatePreset(s, id, stateOf(1, 7));
+  let p = listPresets(s)[0];
+  assert.deepEqual([p.name, p.renamed, p.edited, p.base.minValueBn], ['Tên mới', true, true, 7]);
+  assert.deepEqual(JSON.parse(exportPresets(s)).presets.map((x) => x.name), ['Tên mới']);
+  renamePreset(s, id, PRESETS[0].name); // only the name goes back
+  p = listPresets(s)[0];
+  assert.deepEqual([p.name, p.renamed, p.edited, p.base.minValueBn], [PRESETS[0].name, undefined, true, 7]);
+  renamePreset(s, id, 'Tên mới');
+  restorePreset(s, id);
+  p = listPresets(s)[0];
+  assert.deepEqual([p.name, p.renamed, p.edited], [PRESETS[0].name, undefined, undefined]);
 });
 
 test('save, rename, delete a saved preset; names are trimmed and unique', () => {
@@ -244,7 +286,6 @@ test('sửa bộ có sẵn: lưu chồng giữ id, tên, vị trí; khôi phục
   assert.equal(readSyncData(s).presets.length, 1);
   assert.equal(listPresets(s)[3].base.minValueBn, 9);
   assert.throws(() => deletePreset(s, id), { code: 'builtin' });
-  assert.throws(() => renamePreset(s, id, 'Tên khác'), { code: 'builtin' });
   restorePreset(s, id);
   assert.deepEqual(listPresets(s)[3], original);
   assert.deepEqual(readSyncData(s).deleted.map((t) => t.id), [id]);

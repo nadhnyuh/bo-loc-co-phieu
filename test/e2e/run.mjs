@@ -249,7 +249,7 @@ try {
       page.once('dialog', (d) => d.accept('Bo loc thu nghiem'));
       await page.locator('#btn-save').click();
       await page.waitForFunction(() => document.querySelector('#btn-save').hidden); // the saved filter is now open (clean)
-      assert.match(await page.locator('#open-bar').textContent(), /^Bộ lọc: Bo loc thu nghiem$/);
+      assert.match(await page.locator('#open-bar .open-name').textContent(), /^Bộ lọc: Bo loc thu nghiem$/);
       const mine = page.locator('#userpresets .userpreset');
       await mine.first().waitFor();
       assert.equal(await mine.count(), 1);
@@ -284,7 +284,7 @@ try {
     ['edit a saved filter: chưa lưu, hoàn tác, cập nhật, lưu mới', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
-      const bar = page.locator('#open-bar');
+      const bar = page.locator('#open-bar .open-name');
       const btn = (n) => page.getByRole('button', { name: n, exact: true });
       await preset(page, 'Breakout T+').click();
       assert.equal(await bar.textContent(), 'Bộ lọc: Breakout T+ (có sẵn)');
@@ -303,7 +303,7 @@ try {
       await toggle();
       page.once('dialog', (d) => d.accept('Sua duoc'));
       await btn('Lưu thành bộ lọc mới').click();
-      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Sua duoc');
+      await page.waitForFunction(() => document.querySelector('#open-bar .open-name')?.textContent === 'Bộ lọc: Sua duoc');
       await toggle();
       assert.match(await bar.textContent(), /Sua duoc • chưa lưu/);
       await page.reload();
@@ -313,7 +313,7 @@ try {
       let msg = '';
       page.once('dialog', (d) => { msg = d.message(); d.accept(); });
       await btn('Cập nhật bộ lọc này').click();
-      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Sua duoc');
+      await page.waitForFunction(() => document.querySelector('#open-bar .open-name')?.textContent === 'Bộ lọc: Sua duoc');
       assert.equal(msg, 'Ghi đè bộ lọc «Sua duoc»?');
       const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:presets:v1')).presets[0].conditions[0].on);
       assert.equal(saved, true, 'update must store the re-enabled condition, not leave the old value');
@@ -333,7 +333,7 @@ try {
       const toggle = () => page.locator('#conds .cond input[type=checkbox]').first().click();
       page.once('dialog', (d) => d.accept('Thử sửa'));
       await page.locator('#btn-save').click();
-      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Thử sửa');
+      await page.waitForFunction(() => document.querySelector('#open-bar .open-name')?.textContent === 'Bộ lọc: Thử sửa');
       assert.doesNotMatch(await bar.textContent(), /chưa lưu/);
       await toggle();
       assert.match(await bar.textContent(), /Thử sửa • chưa lưu/);
@@ -352,12 +352,12 @@ try {
       let msg = '';
       page.once('dialog', (d) => { msg = d.message(); d.accept(); });
       await btn('Cập nhật bộ lọc này').click();
-      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Thử sửa');
+      await page.waitForFunction(() => document.querySelector('#open-bar .open-name')?.textContent === 'Bộ lọc: Thử sửa');
       assert.equal(msg, 'Ghi đè bộ lọc «Thử sửa»?');
       await page.reload();
       await rowsRendered(page);
       await settled(page);
-      assert.equal(await bar.textContent(), 'Bộ lọc: Thử sửa');
+      assert.equal(await bar.locator('.open-name').textContent(), 'Bộ lọc: Thử sửa');
       await done();
     }],
 
@@ -394,6 +394,21 @@ try {
       assert.equal(await page.locator('#presets .edited').count(), 0);
       assert.equal(await first.isChecked(), true);
       assert.match(await bar.textContent(), /có sẵn/);
+      // a built-in can be renamed: same stocks, new name, still there after a reload, and it can go back
+      page.once('dialog', (d) => d.accept('Tên của tôi'));
+      await page.locator('#btn-rename').click();
+      await barIs('Bộ lọc: Tên của tôi (có sẵn, đã đổi tên)');
+      assert.deepEqual(await tickers(page), rows0);
+      await page.reload();
+      await rowsRendered(page); await settled(page);
+      await preset(page, 'Tên của tôi').click();
+      assert.deepEqual(await tickers(page), rows0);
+      page.once('dialog', (d) => d.accept());
+      await page.locator('#btn-restore').click();
+      await barIs(`Bộ lọc: ${name} (có sẵn)`);
+      await page.locator('#presets .btn', { hasText: 'Khối ngoại gom' }).click();
+      await page.locator('.preset-note summary').click();
+      assert.match(await page.locator('.preset-note p').textContent(), /Chưa kiểm chứng/);
       await done();
     }],
 
@@ -406,9 +421,9 @@ try {
       let suggested = '';
       page.once('dialog', (d) => { suggested = d.defaultValue(); d.accept(suggested); }); // OK on the pre-filled name
       await page.getByRole('button', { name: 'Lưu thành bộ lọc mới', exact: true }).click();
-      await page.waitForFunction(() => /\(2\)$/.test(document.querySelector('#open-bar').textContent));
+      await page.waitForFunction(() => /\(2\)$/.test(document.querySelector('#open-bar .open-name')?.textContent));
       assert.match(suggested, /^.*Xu hướng mạnh.* \(2\)$/);
-      assert.equal(await bar.textContent(), `Bộ lọc: ${suggested}`);
+      assert.equal(await bar.locator('.open-name').textContent(), `Bộ lọc: ${suggested}`);
       // Typing a taken name re-prompts with the reason instead of silently doing nothing.
       await page.locator('#conds .cond input[type=checkbox]').first().click();
       const msgs = [];
@@ -417,7 +432,7 @@ try {
         await d.accept(msgs.length === 1 ? suggested : 'Bộ thứ ba');
       });
       await page.getByRole('button', { name: 'Lưu thành bộ lọc mới', exact: true }).click();
-      await page.waitForFunction(() => document.querySelector('#open-bar').textContent === 'Bộ lọc: Bộ thứ ba');
+      await page.waitForFunction(() => document.querySelector('#open-bar .open-name')?.textContent === 'Bộ lọc: Bộ thứ ba');
       assert.equal(msgs.length, 2);
       assert.match(msgs[1], /trùng tên/);
       await done();

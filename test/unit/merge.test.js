@@ -226,6 +226,19 @@ test('hai máy đồng bộ lần lượt hội tụ về cùng một kết qu�
   assert.equal(g2.presets[0].name, 'A sửa');
 });
 
+test('tên đặt cho bộ có sẵn đi theo đồng bộ; trùng tên thì bộ của người dùng thêm (2)', () => {
+  const { id, name } = PRESETS[0];
+  const named = { ...mk(id, name, { updatedAt: T + 1 }), label: 'Tên mới' };
+  for (const m of [merge(data([named]), data()), merge(data(), data([named]))]) assert.equal(m.presets[0].label, 'Tên mới');
+  // an older page that does not know labels may send the same record back without it
+  const bare = mk(id, name, { updatedAt: T + 1 });
+  for (const m of [merge(data([named]), data([bare])), merge(data([bare]), data([named]))]) assert.equal(m.presets[0].label, 'Tên mới');
+  assert.equal(merge(data([named]), data([{ ...bare, updatedAt: T + 2 }])).presets[0].label, undefined); // newer wins
+  const clash = merge(data([mk('a', 'Tên mới', { updatedAt: T })]), data([named]));
+  assert.deepEqual(clash.presets.map((p) => p.label ?? p.name).sort(), ['Tên mới', 'Tên mới (2)']);
+  assert.equal(clash.presets.find((p) => p.id === id).label, 'Tên mới');
+});
+
 test('bản sửa của bộ có sẵn: giữ tên bộ có sẵn (không thêm (2)), mới hơn thắng, dấu xoá khôi phục ở máy kia', () => {
   const { id, name } = PRESETS[0];
   const m = merge(data([mk(id, 'Tên cũ', { updatedAt: T + 1, min: 60 })]), data([mk(id, name, { updatedAt: T + 2, min: 80 })]));

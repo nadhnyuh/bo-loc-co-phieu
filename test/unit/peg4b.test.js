@@ -75,11 +75,12 @@ test('evaluate: peg max 1 dat / khong dat; thieu du lieu giong chi so co ban', (
   assert.equal(r.missing, 1);
 });
 
-test('compat: PRESETS khong dung peg, cung ket qua khi f co them peg; luu/khoi phuc dieu kien peg', () => {
-  for (const p of PRESETS) assert.ok(!p.conditions.some((c) => c.metric === 'peg'), p.id);
+test('compat: chi preset garp dung peg, con lai cung ket qua khi f co them peg; luu/khoi phuc dieu kien peg', () => {
+  const others = PRESETS.filter((p) => p.id !== 'garp');
+  for (const p of PRESETS) assert.equal(p.conditions.some((c) => c.metric === 'peg'), p.id === 'garp', p.id);
   const F = { pe: 8.9, pb: 2, roe: 26.2, growth5y: 18, de: 0.9, ebitInt: 9, evEbitda: 6, roa: 10, epsGrowth: 20, debtEq: 0.5, grossMargin: 30, netMargin: 12, cfo: 500, fcf: 300, cfoProfit: 1.2, netProfit: 400 };
   const mk = (f) => ({ session: '2026-12-18', stocks: [{ t: 'A', ex: 'HOSE', avgrs: 80, d: FPT, w: FPT, m: FPT, f, mc: 77e12 }, { t: 'B', ex: 'HNX', avgrs: 30, d: FPT, w: FPT, m: FPT, f: { ...f, roe: 5 }, mc: 1e12 }] });
-  for (const p of PRESETS) {
+  for (const p of others) {
     const base = { exchanges: ['HOSE', 'HNX', 'UPCOM'], minValueBn: 0 };
     assert.deepEqual(screen(mk({ ...F, peg: 0.5 }), p.conditions, base), screen(mk(F), p.conditions, base), p.id);
   }

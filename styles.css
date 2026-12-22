@@ -197,6 +197,8 @@ td.good,.kv .good{color:var(--up)}td.bad,.kv .bad{color:var(--down)}
 .open-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin-top:var(--s3);padding:var(--s3);border-radius:var(--radius-sm);background:var(--accent-soft)}
 .open-name{flex:1 1 100%;font-weight:600;font-size:14px;overflow-wrap:anywhere}
 .open-bar .btn{background:var(--panel)}
+.preset-note{flex-basis:100%;font-size:var(--fs-s,.85rem)}
+.preset-note p{margin:var(--s2) 0 0;color:var(--muted)}
 .open-bar #btn-update{background:var(--accent);color:var(--on-accent)}
 #btn-save{margin-top:var(--s3)}
 .fold{margin-top:var(--s2)}

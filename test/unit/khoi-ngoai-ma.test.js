@@ -106,11 +106,11 @@ test('foreignNet: validate n 1..60 nguyen, op, value', () => {
   assert.equal(barsNeeded(fx({ n: 60 })), 0);
 });
 
-test('foreignNet: mac dinh va khong nam trong preset nao', () => {
+test('foreignNet: mac dinh va chi nam trong preset foreignBuy', () => {
   const c = newCondition('foreignNet');
   assert.deepEqual({ n: c.n, op: c.op, value: c.value }, { n: 20, op: '>=', value: 0 });
   assert.equal(validateCondition(c), null);
-  assert.ok(PRESETS.every((p) => p.conditions.every((x) => x.type !== 'foreignNet')));
+  assert.ok(PRESETS.every((p) => p.id === 'foreignBuy' || p.conditions.every((x) => x.type !== 'foreignNet')));
 });
 
 // ---- UI text ----

@@ -23,10 +23,15 @@ const isTomb = (t) => isObj(t) && typeof t.id === 'string' && Number.isFinite(t.
 const pruneTombs = (list, now) => list.filter((t) => now - t.deletedAt <= TOMBSTONE_MS);
 
 // An edited built-in set is stored among the user's sets under the built-in's own id (random ids start with "u", so they
-// never clash). It always carries the built-in's name, and deleting it brings the original back.
+// never clash). It always carries the built-in's name, and deleting it brings the original back. The name the user gave a
+// built-in set is kept apart, in `label`: pages of an older version ignore it and still find the name they expect.
 const BUILTIN = new Map(PRESETS.map((p) => [p.id, p]));
 export const isBuiltinId = (id) => BUILTIN.has(id);
 export const builtinName = (id) => BUILTIN.get(id)?.name ?? null;
+export const labelOf = (p) => (isBuiltinId(p.id) && typeof p.label === 'string' && p.label.trim().slice(0, MAX_NAME)) || null;
+const shownName = (p) => labelOf(p) ?? p.name;
+const setText = (p) => JSON.stringify([normBase(p.base), p.conditions.map((c) => Object.entries(normalizeCondition(c)).sort(([a], [b]) => (a < b ? -1 : 1)))]);
+const isOriginal = (o) => setText(o) === setText(BUILTIN.get(o.id));
 
 function readAll(store) {
   try {
@@ -64,21 +69,24 @@ export function newId(used = []) {
 // A built-in's former display name stays reserved: pages of an older version still have a built-in of that name and would
 // rename a user's set on every sync.
 export const RESERVED_NAMES = [...PRESETS.map((p) => p.name), 'Minervini'];
-const nameTaken = (list, name, exceptId = null) => RESERVED_NAMES.includes(name) || list.some((p) => p.name === name && p.id !== exceptId);
+const nameTaken = (list, name, exceptId = null) => RESERVED_NAMES.includes(name) || list.some((p) => shownName(p) === name && p.id !== exceptId);
 const uniqueName = (list, name) => {
   if (!nameTaken(list, name)) return name;
   for (let n = 2; ; n++) if (!nameTaken(list, `${name} (${n})`)) return `${name} (${n})`;
 };
 
-// -> [{ id, name, builtIn, edited?, base, conditions }]; `edited`: a built-in set the user has overwritten.
+// -> [{ id, name, builtIn, edited?, renamed?, base, conditions }]; `edited`: a built-in set the user has overwritten,
+// `renamed`: one the user gave another name. Only renamed: it keeps following the built-in's own conditions.
 export function listPresets(store) {
   const user = readUser(store);
   return [
     ...PRESETS.map((p) => {
       const o = user.find((x) => x.id === p.id);
-      const edited = Boolean(o) && validPreset({ ...o, name: p.name }); // a broken override falls back to the original
+      const label = o ? labelOf(o) : null;
+      // a broken override falls back to the original
+      const edited = Boolean(o) && validPreset({ ...o, name: p.name }) && !(label && isOriginal(o));
       const src = edited ? o : p;
-      return { id: p.id, name: p.name, builtIn: true, ...(edited ? { edited } : {}), base: structuredClone(src.base), conditions: structuredClone(src.conditions) };
+      return { id: p.id, name: label ?? p.name, builtIn: true, ...(edited ? { edited } : {}), ...(label ? { renamed: true } : {}), base: structuredClone(src.base), conditions: structuredClone(src.conditions) };
     }),
     ...ownSets(user).map((p) => ({ id: p.id, name: p.name, builtIn: false, base: p.base, conditions: p.conditions })),
   ];
@@ -125,14 +133,27 @@ export function updatePreset(store, id, state) {
 }
 
 export function renamePreset(store, id, name) {
-  if (PRESETS.some((p) => p.id === id)) throw fail('builtin', 'Không đổi tên được bộ lọc có sẵn');
   const nm = String(name ?? '').trim().slice(0, MAX_NAME);
   if (!nm) throw fail('empty', 'Tên bộ lọc không được để trống');
   const list = readUser(store);
-  const p = list.find((x) => x.id === id);
-  if (!p) throw fail('notfound', 'Không tìm thấy bộ lọc');
-  if (nameTaken(list, nm, id)) throw fail('exists', 'Đã có bộ lọc trùng tên');
-  p.name = nm;
+  let p = list.find((x) => x.id === id);
+  if (isBuiltinId(id)) {
+    const orig = BUILTIN.get(id);
+    if (nm === orig.name) { // its own name again
+      if (!p) return;
+      if (isOriginal(p)) { removeSet(store, id); return; }
+      delete p.label;
+    } else {
+      if (nameTaken(list, nm, id)) throw fail('exists', 'Đã có bộ lọc trùng tên');
+      if (!p) { p = { id }; list.push(p); }
+      if (!validPreset({ ...p, name: orig.name })) Object.assign(p, structuredClone({ name: orig.name, base: normBase(orig.base), conditions: orig.conditions }));
+      p.label = nm;
+    }
+  } else {
+    if (!p) throw fail('notfound', 'Không tìm thấy bộ lọc');
+    if (nameTaken(list, nm, id)) throw fail('exists', 'Đã có bộ lọc trùng tên');
+    p.name = nm;
+  }
   p.updatedAt = Date.now();
   writeUser(store, list);
 }
@@ -153,9 +174,9 @@ function removeSet(store, id) {
   writeAll(store, presets.filter((x) => x.id !== id), pruneTombs([...deleted.filter((t) => t.id !== id), { id, deletedAt: now }], now));
 }
 
-// The user's own sets, plus edited built-in ones under "<name> (bản sửa)" (importing them never overwrites anything).
+// The user's own sets, plus edited built-in ones under the user's name for them or "<name> (bản sửa)" (importing them never overwrites anything).
 export function exportPresets(store) {
-  const sets = readUser(store).map((p) => (isBuiltinId(p.id) ? { ...p, name: `${builtinName(p.id)} (bản sửa)` } : p));
+  const sets = readUser(store).map((p) => (isBuiltinId(p.id) ? { ...p, name: labelOf(p) ?? `${builtinName(p.id)} (bản sửa)` } : p));
   return JSON.stringify({ v: 1, presets: sets.map(clean) }, null, 2);
 }
 

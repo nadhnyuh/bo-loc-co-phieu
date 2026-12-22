@@ -4,7 +4,7 @@ import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, valid
 import { screen, evalCondition, inScope, rsnContext } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
-import { listPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG, PRESETS_KEY } from './presets.js';
+import { listPresets, builtinName, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG, PRESETS_KEY } from './presets.js';
 import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
 import { createLoader, resolveDataBase } from './loader.js';
@@ -572,10 +572,10 @@ function renderOpenBar() {
   // Nothing visible changed: keep the buttons. Rebuilding them while one is being pressed (leaving the GTGD box fires
   // `change` between press and release) would lose the click.
   const elsewhere = dirty && changedElsewhere(cur);
-  const shown = JSON.stringify([cur.id, cur.name, Boolean(cur.edited), dirty, dirty && saveProblem(), elsewhere]);
+  const shown = JSON.stringify([cur.id, cur.name, Boolean(cur.edited), Boolean(cur.renamed), dirty, dirty && saveProblem(), elsewhere]);
   if (bar.dataset.shown === shown && bar.childElementCount > 0) return;
   bar.dataset.shown = shown;
-  const kind = !state.open.builtIn ? '' : cur.edited ? ' (có sẵn, đã sửa)' : ' (có sẵn)';
+  const kind = !state.open.builtIn ? '' : cur.edited ? ' (có sẵn, đã sửa)' : cur.renamed ? ' (có sẵn, đã đổi tên)' : ' (có sẵn)';
   const kids = [h('span', { class: 'open-name' }, `Bộ lọc: ${cur.name}${kind}${dirty ? ' • chưa lưu' : ''}`)];
   if (elsewhere) kids.push(h('span', { class: 'hint' }, 'Bộ lọc này vừa được sửa ở tab hoặc máy khác. "Cập nhật" sẽ ghi đè bản mới đó, "Hoàn tác" sẽ lấy bản mới về.'));
   if (dirty) {
@@ -596,14 +596,35 @@ function renderOpenBar() {
     kids.push(h('button', { class: 'btn', type: 'button', id: 'btn-revert', onclick: revert }, 'Hoàn tác'));
     if (problem) kids.push(h('span', { class: 'hint' }, problem));
   }
-  if (cur.edited) kids.push(h('button', { class: 'btn', type: 'button', id: 'btn-restore', onclick: () => restoreOriginal(cur) }, 'Khôi phục bản gốc'));
+  kids.push(h('button', { class: 'btn', type: 'button', id: 'btn-rename', onclick: () => renameSet(cur) }, 'Đổi tên'));
+  if (cur.edited || cur.renamed) kids.push(h('button', { class: 'btn', type: 'button', id: 'btn-restore', onclick: () => restoreOriginal(cur) }, 'Khôi phục bản gốc'));
+  const note = state.open.builtIn ? PRESETS.find((p) => p.id === cur.id)?.note : null;
+  if (note) kids.push(h('details', { class: 'preset-note' }, h('summary', {}, 'Cách dùng và điểm yếu'), h('p', {}, note)));
   bar.replaceChildren(...kids);
 }
 const TELEGRAM_KEEPS_OLD = 'Đã cập nhật trên trang. Tin Telegram vẫn dùng bản cũ cho tới khi bạn chép lại cấu hình ở «Cấu hình Telegram».';
 function restoreOriginal(cur) {
-  if (!window.confirm(`Bỏ bản sửa và khôi phục bản gốc của «${cur.name}»?`)) return;
+  if (!window.confirm(`Bỏ bản sửa và tên bạn đặt, khôi phục bản gốc của «${cur.name}»?`)) return;
   try { restorePreset(safeStore, cur.id); presetMsg(`Đã khôi phục bản gốc của «${cur.name}».`); } catch (e) { presetMsg(e.message); return; }
   openPreset(listPresets(safeStore).find((p) => p.id === cur.id));
+  afterPresetChange();
+}
+function renameSet(p) {
+  let ask = 'Tên mới cho bộ lọc';
+  let name = p.name;
+  for (;;) {
+    name = window.prompt(ask, name);
+    if (name === null) return;
+    try {
+      renamePreset(safeStore, p.id, name);
+      presetMsg(p.builtIn && TELEGRAM_DEFAULTS.includes(p.id) ? 'Đã đổi tên trên trang. Tin Telegram vẫn dùng tên cũ cho tới khi bạn chép lại cấu hình ở «Cấu hình Telegram».' : null);
+      break;
+    } catch (e) {
+      if (e.code === 'exists' || e.code === 'empty') { ask = `${e.message}. Nhập tên khác:`; continue; }
+      presetMsg(e.message);
+      break;
+    }
+  }
   afterPresetChange();
 }
 function saveAsNew(defaultName) {
@@ -650,17 +671,12 @@ function renderUserPresets() {
   const all = listPresets(safeStore);
   // Opening one applies its conditions and its own base (exchanges, GTGD).
   $('presets').replaceChildren(...all.filter((p) => p.builtIn).map((p) => h('button', {
-    class: `btn preset${p.edited ? ' edited' : ''}`, type: 'button', 'data-preset': p.id, title: p.edited ? 'Bạn đã sửa bộ lọc này' : null, 'aria-pressed': String(state.open?.id === p.id), onclick: () => openPreset(p),
+    class: `btn preset${p.edited ? ' edited' : ''}`, type: 'button', 'data-preset': p.id, title: p.edited ? 'Bạn đã sửa bộ lọc này' : p.renamed ? `Tên gốc: ${builtinName(p.id)}` : null, 'aria-pressed': String(state.open?.id === p.id), onclick: () => openPreset(p),
   }, p.name)));
   const mine = all.filter((p) => !p.builtIn);
   $('userpresets').replaceChildren(...mine.map((p) => h('div', { class: 'userpreset' },
     h('button', { class: 'btn preset', type: 'button', 'data-preset': p.id, 'aria-pressed': String(state.open?.id === p.id), onclick: () => openPreset(p) }, p.name),
-    h('button', { class: 'btn', type: 'button', 'aria-label': `Đổi tên ${p.name}`, onclick: () => {
-      const name = window.prompt('Tên mới cho bộ lọc', p.name);
-      if (name === null) return;
-      try { renamePreset(safeStore, p.id, name); presetMsg(null); } catch (e) { presetMsg(e.message); }
-      afterPresetChange();
-    } }, 'Đổi tên'),
+    h('button', { class: 'btn', type: 'button', 'aria-label': `Đổi tên ${p.name}`, onclick: () => renameSet(p) }, 'Đổi tên'),
     h('button', { class: 'btn', type: 'button', 'aria-label': `Xoá ${p.name}`, onclick: () => {
       if (!window.confirm(`Xoá bộ lọc "${p.name}"?`)) return;
       try { deletePreset(safeStore, p.id); presetMsg(null); if (state.open?.id === p.id) { state.open = null; saveState(); } } catch (e) { presetMsg(e.message); }
