@@ -13,15 +13,17 @@ import { renew } from './auth.mjs';
 import { createMcp, createTcbsClient } from './tcbs.mjs';
 import { TOKEN_FILE } from './token-store.mjs';
 import { readDataBranch, pushData } from './gitdata.mjs';
-import { openPackage, writePackage, FILE_NAMES, LEGACY_FILE_NAMES } from './package.mjs';
+import { openPackage, writePackage, DEFAULT_ITER, FILE_NAMES, LEGACY_FILE_NAMES } from './package.mjs';
 import { planRun, FUND_STALE_MS, COMPLETE_RATIO, CRON_MAIN } from './schedule.mjs';
 import { runDaily } from './daily.mjs';
 import { runFund } from './fundscan.mjs';
+import { openJournal, recordSession, saveJournal } from './journal.mjs';
 import { loadTelegramConfig, formatPresetMessage, shouldSend, sendTelegram, resolveChatId, alertText } from './telegram.mjs';
 import { keepalive, REMIND_TEXT } from './keepalive.mjs';
 import { ictToday, resolveSession } from '../src/data/session.js';
 import { packStocks, unpackStocks } from '../src/shared/pack.js';
 import { screen } from '../src/screener/evaluate.js';
+import { PRESETS } from '../src/screener/model.js';
 import { fmtDate } from '../src/shared/format.js';
 
 export const PAGE_URL = 'https://nadhnyuh.github.io/bo-loc-co-phieu/';
@@ -37,6 +39,7 @@ const ALERT = {
   renew_step_unsaved: '⚠️ Gia hạn TCBS đã đổi mã nhưng bước sau đó lỗi, và mã mới CHƯA lưu được lên nhánh data. Lượt này sẽ thử lại khi kết thúc, đừng huỷ và đừng chạy lại. Nếu sau đó nhận tin «Mất kết nối TCBS» thì mã đã mất: đăng nhập lại ở trang login.html.',
 
   tests_failed: '⚠️ Bộ kiểm thử lỗi: chỉ gia hạn và lưu mã, không quét. Cần sửa mã nguồn.',
+  journal_failed: '⚠️ Phiên này chưa ghi được nhật ký tín hiệu. Dữ liệu quét và bộ lọc vẫn bình thường.',
   run_failed: '⚠️ Lượt quét gặp lỗi không mong đợi (xem nhật ký Actions).',
 };
 const FATAL_TCBS = ['unauthorized', 'needs_reauth', 'not_granted'];
@@ -322,6 +325,41 @@ export async function main({
       }
     }
 
+    // Du lieu cho engine loc va bo loc Telegram: dung chung cho nhat ky (8b) va tin nhan (10). Chi goi khi co daily.
+    let screeningMemo = null;
+    const screening = async () => {
+      if (screeningMemo) return screeningMemo;
+      const dFiles = unpackStocks(changed.d);
+      const wmBy = new Map(unpackStocks(changed.wm).stocks.map((s) => [s.t, s]));
+      const fAll = changed.f || files.f || {};
+      const dataset = {
+        stocks: dFiles.stocks.map((s) => ({ ...s, w: wmBy.get(s.t)?.w, m: wmBy.get(s.t)?.m, f: fAll[s.t] })),
+        market: dFiles.market,
+        session: daily.session,
+      };
+      const cfgText = await fs.readFile(path.join(repoDir, 'config', 'telegram.json'), 'utf8').catch(() => null);
+      screeningMemo = { dataset, tg: loadTelegramConfig(cfgText) };
+      return screeningMemo;
+    };
+
+    // 8b. Nhat ky tin hieu (journal.mjs): di cung lan day goi o buoc 9. Loi o day khong duoc chan viec ghi goi hay gui tin.
+    if (daily && daily.session.closed) {
+      try {
+        const { dataset, tg } = await screening();
+        const { journal, setAside } = await openJournal({ dir: dataDir, passphrase: pass, nowMs });
+        if (setAside) {
+          log('::warning::journal_set_aside');
+          note('Nhật ký tín hiệu cũ không mở được: cất riêng, bắt đầu nhật ký mới');
+        }
+        const next = recordSession(journal, { dataset, presets: [...PRESETS, ...tg.presets], loaded: daily.loaded, universe: daily.universe, nowMs });
+        if (next !== journal) await saveJournal({ dir: dataDir, key: pkg.key, salt: pkg.salt, iter: pkg.manifest.kdf.iter ?? DEFAULT_ITER, journal: next });
+        log(`journal: sessions=${next.days.length} sets=${Object.keys(next.sets).length}`);
+      } catch (e) {
+        log(`::warning::journal_failed code=${errCode(e)}`);
+        await send(ALERT.journal_failed);
+      }
+    }
+
     // 9. Ghi goi va day len.
     let written = null;
     let packagePushed = false;
@@ -341,16 +379,7 @@ export async function main({
     // 10. Telegram: moi phien dung mot lan, chi voi phien da dong.
     if (daily && written && daily.session.closed
       && shouldSend({ manifest: written, loaded: daily.loaded, universe: daily.universe, catchUp: plan.catchUp, session: daily.session.date })) {
-      const dFiles = unpackStocks(changed.d);
-      const wmBy = new Map(unpackStocks(changed.wm).stocks.map((s) => [s.t, s]));
-      const fAll = changed.f || files.f || {};
-      const dataset = {
-        stocks: dFiles.stocks.map((s) => ({ ...s, w: wmBy.get(s.t)?.w, m: wmBy.get(s.t)?.m, f: fAll[s.t] })),
-        market: dFiles.market,
-        session: daily.session,
-      };
-      const cfgText = await fs.readFile(path.join(repoDir, 'config', 'telegram.json'), 'utf8').catch(() => null);
-      const { presets, warnings } = loadTelegramConfig(cfgText);
+      const { dataset, tg: { presets, warnings } } = await screening();
       const results = presets.map((preset) => screen(dataset, preset.conditions, preset.base));
       const texts = presets.map((preset, i) => formatPresetMessage({
         preset, result: results[i], dataset, session: daily.session.date, pageUrl: PAGE_URL,

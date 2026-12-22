@@ -82,7 +82,7 @@ Chỉ số cơ bản mới (dạng `fund`): tính ở `src/shared/fund.js` (máy
 Chưa kiểm / còn mở:
 - Chưa thử giao diện mới (5 tab, biểu đồ chạm, xuất/nhập file) trên iPhone Safari thật.
 - 4 tab mới mới kiểm bằng dữ liệu giả; chưa đối chiếu với số liệu TCBS thật trên trang.
-- Chưa có bằng chứng bộ lọc chọn mã tốt hơn ngẫu nhiên (backtest cũ: Breakout T+ ngang nhóm đối chứng). Đề xuất đầu tiên cho đợt sau: **nhật ký tín hiệu** (máy quét ghi lại mã được chọn mỗi ngày vào nhánh riêng, đã mã hoá; nhánh `data` bị ghi đè mỗi lượt nên hiện mất dấu), rồi so hiệu quả với nhóm đối chứng.
+- Chưa có bằng chứng bộ lọc chọn mã tốt hơn ngẫu nhiên (backtest cũ: Breakout T+ ngang nhóm đối chứng). **Nhật ký tín hiệu** (`scanner/journal.mjs`, nhánh `nhat-ky-tin-hieu`, chờ duyệt gộp) mới chỉ GHI; phần đọc và so với nhóm đối chứng chưa làm, đợi có vài tháng dữ liệu và chủ dự án đồng ý (hệ thống đo cũ đã bị bỏ vì thấy thừa).
 - Cảnh báo Telegram cho mã đang giữ/theo dõi: chưa làm, cần chủ dự án quyết vì phải đưa dữ liệu riêng ra khỏi máy.
 - Điều khoản dữ liệu TCBS chưa kiểm; quy định T+2/biên độ chưa kiểm lại.
 - Đồng bộ Gist (3d) chưa thử với GitHub thật.
@@ -93,6 +93,7 @@ Lỗi nhỏ đã biết (không chặn): trang lọc có thể chớp hàng cũ 
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **22/12/2026** (nhánh `nhat-ky-tin-hieu`, CHƯA gộp `main`) — Nhật ký tín hiệu: mỗi phiên đã đóng, máy quét ghi mã lọt từng bộ mẫu, nhóm đối chứng và giá đóng cửa vào `journal.bin` (mã hoá) trên nhánh `data`. Chỉ ghi, không có tab, không thêm tin Telegram hằng ngày. **Đừng xoá `journal*.bin`: không quét lại được.** Chi tiết: `docs/van-hanh.md` mục 13.
 - **22/12/2026** (nhánh `cai-tien-22-12`, đã gộp `main` 22/12, `11bbd16`) — Theo góp ý của chủ dự án: Ngành xếp nhóm theo khung phiên đang chọn, thêm cách tính theo vốn hoá; bộ mẫu đổi tên được, thêm 4 bộ; thẻ chỉ số ngân hàng; ROE theo quý, PEG so ngành; Theo dõi hiện số đang xếp; Danh mục gộp một dòng mỗi mã; đồng bộ Theo dõi/Danh mục có mã hoá. Máy quét và Telegram không đổi. Chi tiết: `docs/tien-do.md`.
 - **22/12/2026** — Chủ dự án duyệt gộp nhánh `dashboard` (gồm cả `sua-bo-mau`) vào `main`, trang thật dùng bản 5 tab. Chưa kiểm: iPhone thật, số liệu TCBS thật trong 4 tab mới, đồng bộ Gist thật.
 - **22/12/2026** (nhánh `dashboard`) — Sửa sau 2 lượt soát độc lập: tab Ngành bỏ mã ngừng giao dịch và tính theo lịch VN-Index (`changeSince`); bộ lọc sửa ở tab/máy khác thì trang lấy bản mới hoặc cảnh báo; dữ liệu riêng bị hỏng luôn được cất hoặc bắt tải về trước khi lưu (`loadPersonal`); Back đóng bảng chi tiết; tên "Minervini" bị giữ chỗ. 849/0, e2e 42/42.

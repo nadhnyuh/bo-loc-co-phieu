@@ -9,6 +9,8 @@ import { keepalive } from '../../scanner/keepalive.mjs';
 import { AS, RESOURCE } from '../../scanner/tcbs.mjs';
 import { save, fingerprint } from '../../scanner/token-store.mjs';
 import { openPackage } from '../../scanner/package.mjs';
+import { openJournal, readJournal } from '../../scanner/journal.mjs';
+import { PRESETS } from '../../src/screener/model.js';
 import { unpackSeries } from '../../src/shared/pack.js';
 import { startFakeTcbs } from '../helpers/fake-tcbs.mjs';
 import { makeFakeGit } from '../helpers/fake-git.mjs';
@@ -115,7 +117,7 @@ test('luot dau (khong co nhanh data, che do all): token luu truoc khi quet, goi 
     assert.equal(r.code, 0);
     assert.equal(t.fake.tokenRequests.length, 1);
     assert.deepEqual(atFirstCandle, { commits: 1, token: true, hasManifest: false });
-    assert.deepEqual(t.branchFiles(), ['d.bin', 'f.bin', 'manifest.json', 'state/tcbs-token.enc', 'wm.bin']);
+    assert.deepEqual(t.branchFiles(), ['d.bin', 'f.bin', 'journal.bin', 'manifest.json', 'state/tcbs-token.enc', 'wm.bin']);
     assert.equal(t.g.commitCount(), 1);
     const m = t.manifest();
     assert.equal(m.session, SESSION);
@@ -713,5 +715,83 @@ test('goi du lieu cu co hist/signals/stats.bin: bo qua, giu nguyen byte, quet va
     assert.equal(t.manifest().session, '2026-12-17');
     assert.ok(!r.lines.some((l) => /signals_unreadable|measure_failed|::warning::.*(hist|stats)\.bin/.test(l)));
     assert.deepEqual(['hist', 'signals', 'stats'].map((n) => t.blob(`${n}.bin`)), before);
+  } finally { await t.close(); }
+});
+
+// Doc nhat ky tren nhanh data bang dung khoa cua goi (openPackage tra khoa).
+async function journalOf(t, passphrase = SECRETS.DATA_PASSPHRASE) {
+  const dir = dumpBranch(t);
+  return { ...(await openJournal({ dir, passphrase, nowMs: 1 })), files: fs.readdirSync(dir) };
+}
+const NEXT = { env: ALL, nowMs: Date.parse('2026-12-17T09:00:00Z') };
+
+test('nhat ky tin hieu: moi phien mot dong, gom bo mau va bo Telegram, cong don qua cac phien; log chi co so dem', async () => {
+  const t = await setup();
+  try {
+    writeTg(t, [LOOSE]);
+    const r1 = await t.run({ env: ALL });
+    const one = await journalOf(t);
+    assert.deepEqual(one.journal.days.map((d) => d.s), [SESSION]);
+    assert.equal(Object.keys(one.journal.sets).length, PRESETS.length + 1);
+    const loose = Object.entries(one.journal.sets).find(([, s]) => s.name === 'Rong')[0];
+    assert.equal(one.journal.days[0].hits[loose].t, TICKERS.join(' '));
+    assert.equal(Object.keys(one.journal.days[0].px).length, 6);
+    assert.ok(r1.lines.includes(`journal: sessions=1 sets=${PRESETS.length + 1}`));
+    assertNoSecrets(r1.lines);
+    assert.ok(!r1.lines.some((l) => /journal/.test(l) && TICKERS.some((x) => l.includes(x))));
+    t.state.end = '2026-12-17';
+    assert.equal((await t.run(NEXT)).code, 0);
+    const two = await journalOf(t);
+    assert.deepEqual(two.journal.days.map((d) => d.s), [SESSION, '2026-12-17']);
+    assert.deepEqual(two.journal.days[0], one.journal.days[0], 'phien cu khong bi dong toi');
+  } finally { await t.close(); }
+});
+
+test('nhat ky tin hieu: phien chua dong thi khong ghi', async () => {
+  const t = await setup();
+  try {
+    await t.run({ env: ALL, nowMs: Date.parse('2026-12-16T04:00:00Z') });
+    assert.ok(!t.branchFiles().includes('journal.bin'));
+  } finally { await t.close(); }
+});
+
+test('nhat ky tin hieu: doi mat khau thi ban cu duoc cat rieng tren nhanh data, nguyen byte', async () => {
+  const t = await setup();
+  try {
+    await t.run({ env: ALL });
+    const old = t.blob('journal.bin');
+    const NEW = 'another-passphrase-789';
+    const r = await t.run({ env: { ...DAILY, DATA_PASSPHRASE: NEW, ROTATE_DATA: '1' } });
+    assert.equal(r.code, 0);
+    const kept = t.branchFiles().filter((f) => /^journal-old-\d+\.bin$/.test(f));
+    assert.equal(kept.length, 1);
+    assert.equal(t.blob(kept[0]), old);
+    const cu = await readJournal(new Uint8Array(fs.readFileSync(path.join(dumpBranch(t), kept[0]))), SECRETS.DATA_PASSPHRASE);
+    assert.equal(cu.days.length, 1, 'mat khau cu van mo duoc ban cat rieng, du manifest cu da bi thay');
+    assert.equal((await journalOf(t, NEW)).journal.days.length, 1);
+    assert.ok(r.lines.includes('::warning::journal_set_aside'));
+  } finally { await t.close(); }
+});
+
+test('nhat ky tin hieu loi: quet, ghi goi va tin bo loc van chay, exit 0, co tin bao', async () => {
+  const t = await setup();
+  try {
+    await t.run({ env: ALL });
+    // journal.bin la thu muc -> doc loi EISDIR
+    const clone = t.g.tmp('clone-j');
+    const git = (args, cwd) => execFileSync('git', ['-c', 'user.email=a@b.c', '-c', 'user.name=x', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    git(['clone', '--quiet', '--branch', 'data', t.g.bare, clone], t.g.tmp('y'));
+    fs.rmSync(path.join(clone, 'journal.bin'));
+    fs.mkdirSync(path.join(clone, 'journal.bin'));
+    fs.writeFileSync(path.join(clone, 'journal.bin', 'x'), 'x');
+    git(['add', '-A'], clone); git(['commit', '-qm', 'hong'], clone); git(['push', '-q', '--force', 'origin', 'data'], clone);
+    t.state.end = '2026-12-17';
+    const n = t.tg.length;
+    const r = await t.run(NEXT);
+    assert.equal(r.code, 0);
+    assert.equal(t.manifest().session, '2026-12-17');
+    assert.equal(t.manifest().telegramSentFor, '2026-12-17');
+    assert.equal(r.text.slice(n).filter((x) => /nhật ký tín hiệu/.test(x)).length, 1);
+    assert.ok(r.lines.some((l) => l.startsWith('::warning::journal_failed')));
   } finally { await t.close(); }
 });

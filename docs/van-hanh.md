@@ -10,7 +10,7 @@ Lịch tự động và nút "Run workflow" chỉ chạy từ nhánh `main`. Vì
 1. Thêm secret `DATA_PASSPHRASE` (tạo ở `login.html`). Bảy secret trong README phải đủ, kể cả `TELEGRAM_CHAT_ID`.
 2. Vào **Actions → Quet co phieu → Run workflow** (đừng chọn "Thu ket noi TCBS (ban thu)"), chọn mode `all`. Nên bấm sau 15:00 ngày giao dịch hoặc vào thứ 7, chủ nhật: trong giờ giao dịch phiên chưa đóng nên sẽ không có tin kết quả bộ lọc.
 3. Đợi xong (có thể lâu, tối đa 5 giờ). **Đừng bấm Cancel** khi lượt đang chạy: huỷ giữa lúc gia hạn có thể làm mất mã gia hạn mới (TCBS đã thu hồi mã cũ, mã mới chưa kịp lưu lên nhánh `data`). Lỡ bấm Cancel một lần thì bước quét vẫn chạy tiếp tới khi lưu xong mã mới rồi mới dừng, đó là bình thường; **tuyệt đối không bấm "Force cancel"** (cái này giết ngay, có thể mất mã). Hai lượt cũng dùng chung một mã nên GitHub chỉ cho chạy lần lượt; lượt sau tự xếp hàng chờ. Kiểm tra:
-   - Nhánh `data` có `state/tcbs-token.enc`, `manifest.json` và 3 file `.bin`: `d`, `wm`, `f` (gói cũ có thể còn `hist`, `signals`, `stats`: bị bỏ qua, để yên).
+   - Nhánh `data` có `state/tcbs-token.enc`, `manifest.json` và 3 file `.bin`: `d`, `wm`, `f`, cùng `journal.bin` (nhật ký tín hiệu, mục 13, đừng xoá) (gói cũ có thể còn `hist`, `signals`, `stats`: bị bỏ qua, để yên).
    - Nhật ký có dòng `data branch: none, token migrated from main`. Nghĩa là mã đăng nhập cũ nằm trên `main` đã được chuyển sang nhánh `data`.
    - Tóm tắt lượt chạy chỉ có số đếm.
    - Có tin kết quả bộ lọc trên Telegram (cần phiên đã đóng và quét đủ từ 98% số mã). Trang mở được bằng mật khẩu.
@@ -28,6 +28,7 @@ Các tin dưới đây do `scanner/run.mjs` và `scanner/telegram.mjs` gửi. T�
 | `token_push_failed` | Mã gia hạn mới chưa lưu được lên nhánh data | Lần đẩy mã mới lên nhánh `data` đầu tiên bị lỗi. Lượt chạy tự thử lại nhiều lần, kể cả lúc kết thúc | Đợi lượt đó chạy xong, **đừng huỷ và đừng chạy lại** (chạy lại chỉ dùng mã cũ đã chết, không lấy được mã mới trên máy chạy). Nếu không có tin nào khác thì không cần làm gì. Nếu sau đó nhận tin "Mất kết nối TCBS" thì mã đã mất: đăng nhập lại, cập nhật cả ba secret (README) |
 | `renew_step_failed` | Gia hạn đã đổi mã nhưng bước sau đó lỗi | Mã mới đã lưu, nhưng lượt chạy dừng giữa chừng. Nếu tin ghi "CHƯA lưu được lên nhánh data" thì mã mới chưa lên nhánh `data`; lượt chạy sẽ thử lại khi kết thúc | Tin "đã được lưu": xem nhật ký Actions rồi chạy lại. Tin "CHƯA lưu được": đừng huỷ, đừng chạy lại; nếu sau đó nhận "Mất kết nối TCBS" thì đăng nhập lại (README) |
 | `tests_failed` | Bộ kiểm thử lỗi | Chỉ gia hạn và lưu mã, không quét. Nếu bước kiểm thử bị bỏ qua (không chạy) thì cũng chỉ gia hạn, không quét, nhưng không có tin này (xem nhật ký) | Cần sửa mã nguồn |
+| `journal_failed` | Phiên này chưa ghi được nhật ký tín hiệu | Chỉ hỏng phần nhật ký (mục 13), dữ liệu và bộ lọc vẫn bình thường | Lặp lại nhiều phiên thì xem nhật ký Actions |
 | `run_failed` | Lượt quét gặp lỗi không mong đợi | Lỗi ngoài dự kiến | Xem nhật ký Actions |
 | `catchup_incomplete` | Lượt bù đã chạy xong nhưng dữ liệu chưa đủ | Dữ liệu dưới 98% số mã sau lượt 19:07, hoặc lượt 19:07 bị ngắt (hết thời gian, TCBS chậm) nên phiên mới bị loại và trang vẫn hiện dữ liệu phiên trước | Chờ phiên sau, hoặc chạy tay `daily` |
 | `pass_rotated` | Mật khẩu dữ liệu đã được đổi | Gói cũ bị thay | Nếu bạn vừa đổi: nhập mật khẩu mới trên trang. Nếu bạn **không** đổi: secret `DATA_PASSPHRASE` đã bị sửa nhầm và dữ liệu cũ đã mất; tạo mật khẩu mới ở `login.html`, dán vào secret, chạy `all` (mục 6) |
@@ -122,3 +123,20 @@ Ngắt: bấm **Ngắt đồng bộ** trên máy đó (xoá token và id gist kh
 - **Mục "Nhận xét" trong bảng chi tiết mã** (bấm vào mã): tối đa 3 dòng về điều bộ lọc không kiểm tra — đóng cửa giá trần, giá kéo căng so với MA20 / RSI quá mua, cắt lỗ tham khảo (chỉ bộ lọc giao dịch), thanh khoản thấp. Đó là quy tắc cố định, không phải khuyến nghị mua bán, không dùng tin tức hay AI.
 - **Telegram**: 3 mã đầu mỗi mã thêm tối đa 2 dòng nhận xét thụt lề. Tin quá 4.000 ký tự thì bỏ bớt nhận xét trước, không bỏ mã.
 - Muốn chỉnh ngưỡng: các hằng số ở đầu `src/screener/comment.js`.
+
+## 13. Nhật ký tín hiệu
+
+Sau mỗi phiên đã đóng cửa, máy quét ghi vào `journal.bin` trên nhánh `data` (mã hoá cùng mật khẩu với gói dữ liệu):
+- Mã nào lọt từng bộ lọc mẫu và từng bộ trong `config/telegram.json`, kèm số mã bị loại vì thiếu dữ liệu.
+- Nhóm đối chứng: mọi mã cùng sàn và đủ thanh khoản. Bộ lọc chỉ đáng tin nếu mã nó chọn tăng hơn nhóm này.
+- Giá đóng cửa của các mã trong nhóm, và VN-Index.
+
+Trang không tải file này và chưa có chỗ xem. Lượt chạy lại trong cùng phiên giữ bản đầu, trừ khi lần sau tải được nhiều mã hơn.
+
+Giới hạn cần nhớ:
+- **Không quét lại được.** Đừng xoá `journal.bin` hay `journal-old-*.bin`.
+- Bộ lọc bạn tự tạo hoặc tự sửa trên máy không được ghi, trừ khi đưa vào `config/telegram.json`.
+- Sửa điều kiện một bộ mẫu trong code thì phần sau được ghi thành bộ khác, không trộn với kết quả cũ.
+- Đổi mật khẩu gói: nhật ký cũ được đổi tên thành `journal-old-<số>.bin` và chỉ mở được bằng mật khẩu cũ, nên hãy giữ mật khẩu cũ (hàm `readJournal` trong `scanner/journal.mjs`).
+- Giá là giá lúc ghi, chưa điều chỉnh cho cổ tức và chia tách về sau. Khi tính lãi lỗ phải điều chỉnh, nếu không sẽ thấy lỗ giả.
+- Vài tuần đầu số tín hiệu quá ít và nhiều mã lặp lại qua các ngày, chưa kết luận được gì.

@@ -148,5 +148,12 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 - Bộ mẫu mới: `profitAccel`, `garp`, `foreignBuy`, `tightBase`. **Chưa có bằng chứng hiệu quả hơn chọn ngẫu nhiên**, giao diện có ghi điểm yếu từng bộ. Nhánh `data` chỉ giữ 1 commit nên chưa đo được; cần nhật ký tín hiệu.
 - Đồng bộ dữ liệu riêng: quy tắc gộp ở `src/ui/personal-sync.js` (`mergePersonal`), cách dùng ở `docs/van-hanh.md` mục 11.
 - Soát chéo phần đồng bộ dữ liệu riêng: tái hiện 10 lỗi, sửa 9, lỗi còn lại mới chỉ đổi lời báo (hai máy gửi chồng nhau, mất phản hồi khi gửi, máy lâu không mở, dữ liệu hỏng một phần, bộ nhớ đầy…), phần lớn có bài kiểm trong `test/unit/personal-sync.test.js`. Lỗi chưa sửa hẳn: hai máy sửa cùng một ô thì bản của máy sửa gần nhất được dùng, tính theo máy chứ chưa theo từng mã; có thông báo kèm bản kia.
-- Việc nên làm tiếp: (1) nhật ký tín hiệu; (2) nêu tên các mã bị loại vì thiếu dữ liệu.
+- Việc nên làm tiếp: (1) nhật ký tín hiệu (đã viết, xem mục dưới); (2) nêu tên các mã bị loại vì thiếu dữ liệu.
 - Chưa kiểm: iPhone thật, Gist thật, số liệu TCBS thật trong các phần mới.
+
+## Cập nhật 22/12 — Nhật ký tín hiệu (nhánh `nhat-ky-tin-hieu`, chưa gộp `main`)
+
+- Lý do: chưa có bằng chứng bộ lọc nào chọn mã tốt hơn ngẫu nhiên, mà nhánh `data` bị ghi đè mỗi lượt nên không còn dấu vết ngày nào chọn mã nào.
+- Khác hệ thống đo đã bỏ ngày 21/12: không backtest, không tab, không tin thống kê, không chấm điểm. Chỉ ghi thêm một file.
+- Cách ghi và giới hạn: `docs/van-hanh.md` mục 13. Bài kiểm: `test/unit/journal.test.js`, `test/unit/run.test.js`.
+- Chưa kiểm với dữ liệu TCBS thật; lượt quét đầu tiên sau khi gộp mới là lần thử thật.
