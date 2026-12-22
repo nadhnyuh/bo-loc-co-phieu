@@ -158,7 +158,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 - Cách ghi và giới hạn: `docs/van-hanh.md` mục 13. Bài kiểm: `test/unit/journal.test.js`, `test/unit/run.test.js`.
 - Chưa kiểm với dữ liệu TCBS thật; lượt quét đầu tiên sau khi gộp mới là lần thử thật.
 
-## Cập nhật 22/12 — Đợt `cai-tien-23-12` (chưa gộp `main`)
+## Cập nhật 22/12 — Đợt `cai-tien-23-12` (đã gộp `main` 22/12)
 
 - [x] Xoá từng lần mua (`removeBuy` trong `src/dash/portfolio.js`).
 - [x] Bỏ tin kết quả bộ lọc và cấu hình Telegram; giữ cảnh báo sự cố.
