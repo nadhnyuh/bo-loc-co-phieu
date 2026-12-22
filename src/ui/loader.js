@@ -106,6 +106,7 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now,
     try {
       return await Promise.race([(async () => {
         const res = await doFetch(url, { ...init, ...(ctl ? { signal: ctl.signal } : {}) });
+        if (!res.ok) await res.arrayBuffer?.().catch(() => {}); // read an error body to its end: older Chromium logs an unread one as an aborted request
         if (!res.ok) throw Object.assign(new Error(`${what}: HTTP ${res.status}`), { code: 'http', status: res.status });
         return read(res);
       })(), limit]);

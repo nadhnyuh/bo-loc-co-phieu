@@ -167,6 +167,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 - [x] Ô Nhận xét chấm 3 điểm kèm lý do (`src/dash/score.js`).
 - [x] P/E thị trường và biểu đồ % số mã trên MA20/50/200 (`src/dash/market.js`).
 - [x] Kiểm chéo độc lập, sửa 4 lỗi tìm được (3 lỗi quanh đợt đổi sàn, 1 lỗi cờ "ước tính" khi xoá lần mua). `npm test` 958/0, e2e 50/50.
+- [x] Kịch bản trình duyệt 32 từng hỏng riêng trên GitHub (Chromium 153): trang bỏ dở nội dung phản hồi 404 của `journal.bin`. Đã sửa ở `src/ui/loader.js`; 50/50 trên cả Chromium 153 và 158.
 
 Chưa kiểm: số liệu TCBS thật trong mọi phần trên, `journal.bin` thật, iPhone thật, TCBS trả gì quanh 24–28/12.
 
