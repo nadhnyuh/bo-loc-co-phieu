@@ -51,6 +51,35 @@ export function mergeLots(positions) {
   return [...by.values()].map((lots) => [...lots].sort((a, b) => a.date.localeCompare(b.date)).reduce(addBuy));
 }
 
+// Takes one mistyped purchase back out (average cost). The line is found by content, so a list that changed since it was
+// drawn never loses another line; of two identical lines one goes. Sales stay as recorded, stop, target and note stay.
+// -> { position, estimated }: `estimated` when the lines do not explain the current cost because shares were sold between
+// purchases; the order of sales and purchases is not stored. Error codes: 'gone', 'qty' (nothing would be left), 'cost'.
+export function removeBuy(p, line) {
+  const lines = p.buys ?? [];
+  const i = lines.findIndex((b) => b.date === line.date && b.qty === line.qty && b.cost === line.cost);
+  if (i < 0) throw fail('gone', 'Lần mua này vừa thay đổi, chưa xoá gì. Xem lại danh sách.');
+  const gone = lines[i];
+  const qty = p.qty - gone.qty;
+  if (!(qty > 0)) throw fail('qty', `Không xoá được: lần mua này có ${gone.qty} cp nhưng bạn chỉ còn giữ ${p.qty} cp (đã bán bớt).`);
+  const rest = lines.filter((_, k) => k !== i);
+  const average = (list) => sum(list, (b) => b.qty * b.cost) / sum(list, (b) => b.qty);
+  const first = (list) => list.reduce((min, b) => (b.date < min ? b.date : min), list[0].date);
+  const explained = Math.abs(average(lines) - p.cost) < 0.5; // addBuy rounds at every step
+  // Older lines were cut off at MAX_BUYS: the list no longer adds up, so work backwards from the current cost.
+  const cut = sum(lines, (b) => b.qty) < p.qty || p.date < first(lines) || (lines.length >= MAX_BUYS && !explained);
+  // Sold in between: working backwards is exact unless shares were sold after the mistyped line; a result outside the
+  // remaining prices is impossible, then fall back to their average.
+  const back = (p.qty * p.cost - gone.qty * gone.cost) / qty;
+  const prices = rest.map((b) => b.cost);
+  const possible = back >= Math.min(...prices) && back <= Math.max(...prices);
+  const cost = Math.round((cut || (!explained && possible) ? back : average(rest)) * 100) / 100;
+  if (!positive(cost)) throw fail('cost', 'Không tính được giá vốn từ danh sách này. Dùng nút Sửa để nhập lại.');
+  const position = { ...p, qty, cost, date: cut ? p.date : first(rest) };
+  if (rest.length > 1) position.buys = rest; else delete position.buys; // as for a single purchase
+  return { position, estimated: !cut && !explained };
+}
+
 // A corrected quantity, cost or date no longer matches the purchase history, so the history goes.
 export function editPosition(p, patch) {
   const next = { ...p, ...patch };

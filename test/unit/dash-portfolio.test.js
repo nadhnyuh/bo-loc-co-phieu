@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   valuePosition, summarize, sellPosition, tradeResult, tradeStats, parseVnNumber, parseFeePct, formatVnInput,
-  looksLikeThousands, readPositionForm, readSellForm, isDay, addBuy, editPosition, mergeLots,
+  looksLikeThousands, readPositionForm, readSellForm, isDay, addBuy, editPosition, mergeLots, removeBuy, MAX_BUYS,
 } from '../../src/dash/portfolio.js';
 
 const freeze = (x) => { if (x && typeof x === 'object') { Object.values(x).forEach(freeze); Object.freeze(x); } return x; };
@@ -73,6 +73,70 @@ test('gop lo theo ma; sua so luong, gia von hay ngay thi bo lich su mua', () => 
   assert.equal(all[1].buys, undefined);
   assert.equal(editPosition(all[0], { stop: 1 }).buys.length, 2);
   assert.equal(editPosition(all[0], { cost: 49000 }).buys, undefined);
+});
+
+// ---- removeBuy ----
+const lot = (date, qty, cost) => ({ date, qty, cost });
+const bought = (...lines) => lines.map((l, i) => pos({ id: `p${i}`, ...l })).reduce(addBuy);
+
+test('xoa mot lan mua: tinh lai so luong, gia von, ngay tu cac dong con lai', () => {
+  const p = freeze(bought(lot('2026-12-01', 100, 10000), lot('2026-12-05', 200, 13000), lot('2026-12-10', 100, 10001)));
+  const { position, estimated } = removeBuy(p, lot('2026-12-05', 200, 13000));
+  assert.equal(estimated, false);
+  assert.deepEqual([position.qty, position.cost, position.date, position.buys.length], [200, 10000.5, '2026-12-01', 2]);
+  assert.equal(removeBuy(p, p.buys[0]).position.date, '2026-12-05');
+  assert.equal(removeBuy(p, p.buys[0]).position.cost, 12000.33); // lam tron nhu addBuy
+});
+
+test('xoa con mot dong thi bo buys; hai dong giong het chi xoa mot; dong khong con thi tu choi', () => {
+  const same = lot('2026-12-01', 100, 10000);
+  const p = freeze(bought(same, same, lot('2026-12-05', 100, 13000)));
+  const once = removeBuy(p, same).position;
+  assert.deepEqual([once.qty, once.cost, once.buys.length], [200, 11500, 2]);
+  const twice = removeBuy(once, lot('2026-12-05', 100, 13000)).position;
+  assert.deepEqual([twice.qty, twice.cost, twice.date, 'buys' in twice], [100, 10000, '2026-12-01', false]);
+  assert.throws(() => removeBuy(twice, same), code('gone')); // lo mot lan mua: dung nut xoa ma
+  assert.throws(() => removeBuy(p, lot('2026-12-01', 100, 9999)), code('gone'));
+});
+
+test('da ban mot phan: so con = dang giu tru dong xoa; khong du thi tu choi', () => {
+  const p = bought(lot('2026-12-01', 100, 10000), lot('2026-12-05', 300, 20000));
+  const sold = freeze({ ...p, qty: 250 }); // ban 150 sau ca hai lan mua
+  const { position, estimated } = removeBuy(sold, p.buys[0]);
+  assert.deepEqual([position.qty, position.cost, position.date, estimated], [150, 20000, '2026-12-05', false]);
+  assert.throws(() => removeBuy(sold, p.buys[1]), code('qty')); // 250 - 300
+  assert.throws(() => removeBuy({ ...sold, qty: 300 }, p.buys[1]), code('qty')); // con dung 0
+});
+
+test('ban xen giua cac lan mua: binh quan cac dong con lai, bao la uoc tinh', () => {
+  const first = bought(lot('2026-12-01', 50, 10000), lot('2026-12-02', 50, 10000));
+  const p = addBuy({ ...first, qty: 10 }, pos(lot('2026-12-10', 100, 30000))); // ban 90 roi moi mua tiep
+  const { position, estimated } = removeBuy(p, p.buys[0]);
+  assert.deepEqual([position.qty, position.cost, estimated], [60, 23333.33, true]);
+});
+
+test('ban xen giua roi moi go nham: tinh nguoc ra dung gia von truoc khi go nham', () => {
+  const two = bought(lot('2026-12-01', 50, 10000), lot('2026-12-02', 50, 10000));
+  const right = addBuy({ ...two, qty: 10 }, pos(lot('2026-12-10', 100, 20000))); // ban 90 roi moi mua tiep
+  const wrong = addBuy(right, pos(lot('2026-12-11', 100, 30000)));
+  const { position, estimated } = removeBuy(wrong, lot('2026-12-11', 100, 30000));
+  assert.equal(position.qty, 110);
+  near(position.cost, right.cost, 0.02); // 19.090,91, khong phai 15.000
+  assert.equal(estimated, true);
+});
+
+test('danh sach bi cat 50 dong: tinh nguoc tu gia von hien tai, giu ngay mua dau', () => {
+  let p = pos({ qty: 1000, cost: 10000, date: '2026-01-02' });
+  for (let i = 0; i < MAX_BUYS; i += 1) p = addBuy(p, pos({ qty: 10, cost: 20000, date: '2026-12-01' }));
+  assert.equal(p.buys.length, MAX_BUYS);
+  const { position, estimated } = removeBuy(freeze(p), p.buys[3]);
+  assert.equal(estimated, false);
+  assert.equal(position.qty, 1490);
+  near(position.cost, (1500 * p.cost - 200000) / 1490, 0.01);
+  assert.equal(position.date, '2026-01-02');
+  assert.equal(position.buys.length, MAX_BUYS - 1);
+  // gia von suy ra khong duong: du lieu khong khop, khong doan
+  assert.throws(() => removeBuy({ ...p, cost: 100 }, p.buys[0]), code('cost'));
 });
 
 test('phi khong hop le: khong doan', () => {

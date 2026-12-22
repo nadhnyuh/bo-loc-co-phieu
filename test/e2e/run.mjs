@@ -1108,6 +1108,56 @@ try {
       await done();
     }],
 
+    ['Danh muc: remove one mistyped purchase, the list stays open, numbers survive a reload, 360px', async () => {
+      const { page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 360, height: 780 } });
+      let accept = false;
+      const asked = [];
+      page.on('dialog', (d) => { asked.push(d.message()); return accept ? d.accept() : d.dismiss(); });
+      await unlock(page);
+      const tab = page.locator('#tab-danh-muc');
+      await tab.locator('input[name="t"]').waitFor();
+      const day = (i) => fx.dataset.stocks[0].d.date.at(i);
+      const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:personal:v1')).positions[0]);
+      const rows = tab.locator('.pf-buy');
+      for (const [n, qty, cost, i] of [[1, '100', '20.000', -10], [2, '900', '29.000', -7], [3, '300', '24.000', -5]]) {
+        await tab.locator('input[name="t"]').fill('aaa');
+        await tab.locator('input[name="qty"]').fill(qty);
+        await tab.locator('input[name="cost"]').fill(cost);
+        await tab.locator('input[name="date"]').fill(day(i));
+        await tab.getByRole('button', { name: 'Thêm vào danh mục' }).click();
+        await (n === 1 ? tab.locator('.pf-item') : tab.locator('.pf-item .sub').filter({ hasText: n === 2 ? '1.000 cp' : '1.300 cp' })).first().waitFor({ state: 'attached' });
+      }
+      await tab.locator('.pf-item .rowi').click();
+      await tab.getByText('Các lần mua (3)').click();
+      const middle = rows.nth(1).getByRole('button');
+      assert.ok((await middle.boundingBox()).height >= 44);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
+      const before = await saved();
+      await middle.click(); // refused: nothing changes
+      assert.deepEqual(await saved(), before);
+      for (const part of [fmtDate(day(-7)), '900 cp', '29.000']) assert.ok(asked.at(-1).includes(part), part);
+      accept = true;
+      await middle.click();
+      await tab.getByText('Các lần mua (2)').waitFor();
+      const after = await saved();
+      assert.deepEqual([after.qty, after.cost, after.date, after.buys.map((b) => b.qty)], [400, 23000, day(-10), [100, 300]]);
+      assert.equal(await rows.count(), 2);
+      assert.ok(await rows.first().isVisible(), 'the list stays open');
+      assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Các lần mua (2)');
+      assert.match(await page.locator('#toast').textContent(), /Đã xoá lần mua/);
+      await page.reload();
+      await tab.locator('.pf-item .rowi').click();
+      assert.match(await tab.locator('.pf-item .rowi .sub').first().textContent(), /400 cp · vốn 23\.000/);
+      assert.deepEqual(await saved(), after);
+      // the last two lines: the history goes away, like a single purchase
+      await tab.getByText('Các lần mua (2)').click();
+      await rows.first().getByRole('button').click();
+      await tab.locator('.pf-buys').waitFor({ state: 'detached' });
+      const one = await saved();
+      assert.deepEqual([one.qty, one.cost, 'buys' in one], [100, 20000, false]);
+      await done();
+    }],
+
     ['Danh muc: totals equal Node, partial sale, backup round trip, private data stays out of filters, Telegram and Gist', async () => {
       const { ctx, page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 390, height: 844 } });
       const gh = fakeGithub();

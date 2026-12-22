@@ -2,7 +2,7 @@
 import { h } from './view.js';
 import { newPid, exportPersonal, importPersonal, MAX_NOTE } from './personal.js';
 import {
-  valuePosition, summarize, sellPosition, addBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, parseVnNumber, parseFeePct,
+  valuePosition, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, parseVnNumber, parseFeePct,
   formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT,
 } from '../dash/portfolio.js';
 import { fin } from '../dash/stats.js';
@@ -95,6 +95,7 @@ const lotText = (p) => ({
 export function mount(el, ctx) {
   const open = new Map(); // lot id -> 'info' | 'edit' | 'sell'
   const forms = new Map(); // `edit:id` / `sell:id` -> form
+  const openBuys = new Set(); // lot ids whose purchase list is unfolded
   let allTrades = false;
 
   const quotes = () => ctx.quotes() ?? new Map();
@@ -227,6 +228,32 @@ export function mount(el, ctx) {
     const data = ctx.personal();
     if (ctx.savePersonal({ ...data, positions: data.positions.filter((x) => x.id !== p.id) })) draw();
   }
+  function removeLine(id, line) {
+    const what = `lần mua ngày ${fmtDate(line.date)}: ${money(line.qty)} cp giá ${price(line.cost)}`;
+    // Read the position again: it may have changed since the row was drawn, also while the question was open.
+    const without = () => {
+      const lot = lotOf(id);
+      try {
+        if (lot) return removeBuy(lot, line);
+        window.alert('Mã này không còn trong danh mục.');
+      } catch (e) {
+        window.alert(e.code === 'qty' ? `${e.message} Dùng nút Sửa để nhập lại số lượng và giá vốn, hoặc nút Xoá để bỏ cả mã.` : e.message);
+      }
+      draw();
+      return null;
+    };
+    const ask = without();
+    if (!ask) return;
+    const next = ask.position;
+    const note = ask.estimated ? ' Vì có bán xen giữa các lần mua, giá vốn này chỉ là ước tính. Sai thì chỉnh bằng nút Sửa.' : '';
+    if (!window.confirm(`Xoá ${what}?\n${next.t} còn ${money(next.qty)} cp, giá vốn ${price(next.cost)}.${note}`)) return;
+    const now = without();
+    if (!now) return;
+    const data = ctx.personal();
+    if (!ctx.savePersonal({ ...data, positions: data.positions.map((p) => (p.id === id ? now.position : p)) })) return;
+    draw(now.position.buys ? `buys:${id}` : `row:${id}`);
+    ctx.message(`Đã xoá ${what}. ${now.position.t} còn ${money(now.position.qty)} cp, giá vốn ${price(now.position.cost)}.`);
+  }
   function buyMore(p) {
     addForm.reset({ t: p.t, date: today() });
     addCard.scrollIntoView({ block: 'start' });
@@ -253,8 +280,15 @@ export function mount(el, ctx) {
         kpi('Cắt lỗ', price(p.stop), fin(v.pnlAtStop) ? `nếu chạm: ${signed(v.pnlAtStop)} đ` : 'chưa tính được', true),
         kpi('Chốt lời', price(p.target), null, true)),
       h('p', { class: 'foot' }, `${p.buys ? `Mua lần đầu ${fmtDate(p.date)}.` : `Mua ${fmtDate(p.date)}.`}${p.note ? ` ${p.note}` : ''}`),
-      p.buys ? h('details', { class: 'pf-buys' }, h('summary', null, `Các lần mua (${fmtNum(p.buys.length)})`),
-        [...p.buys].reverse().map((b) => h('p', { class: 'foot' }, `${fmtDate(b.date)}: ${money(b.qty)} cp giá ${price(b.cost)}`))) : null,
+      p.buys ? h('details', {
+        class: 'pf-buys', open: openBuys.has(p.id),
+        ontoggle: (e) => { if (e.target.open) openBuys.add(p.id); else openBuys.delete(p.id); },
+      }, h('summary', { 'data-key': `buys:${p.id}` }, `Các lần mua (${fmtNum(p.buys.length)})`),
+        [...p.buys].reverse().map((b, i) => h('div', { class: 'pf-buy' },
+          h('p', { class: 'foot' }, `${fmtDate(b.date)}: ${money(b.qty)} cp giá ${price(b.cost)}`),
+          button('Xoá', () => removeLine(p.id, b), 'ghost', {
+            'aria-label': `Xoá lần mua ngày ${fmtDate(b.date)}: ${money(b.qty)} cp giá ${price(b.cost)}`, 'data-key': `buy:${p.id}:${i}`,
+          })))) : null,
       h('div', { class: 'pf-actions' },
         button('Mua thêm', () => buyMore(p), '', { 'data-key': `more:${p.id}` }), toggle('sell', 'Bán'), toggle('edit', 'Sửa'),
         button('Mở trang phân tích', () => ctx.openTicker(p.t), 'ghost', { 'data-key': `go:${p.id}` }),

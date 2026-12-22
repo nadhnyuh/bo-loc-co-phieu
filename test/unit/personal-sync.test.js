@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPersonalSync, mergePersonal, PSYNC_KEY, PSYNC_MESSAGES } from '../../src/ui/personal-sync.js';
+import { addBuy, removeBuy } from '../../src/dash/portfolio.js';
 import { createSyncer, PRIVATE_FILE, API } from '../../src/ui/sync.js';
 import { badCopies, emptyPersonal, loadPersonal, writePersonal, PERSONAL_KEY } from '../../src/ui/personal.js';
 
@@ -237,6 +238,26 @@ test('disconnecting switches it off here and keeps the data', async () => {
   await new Promise((r) => { setTimeout(r, 5); });
   assert.deepEqual([a.ps.isOn(), a.kv.size, tickers(a.get().watch)], [false, 0, ['AAA']]);
   assert.ok(c.files[PRIVATE_FILE]);
+});
+
+test('mergePersonal: a removed purchase stays removed, unless the other device changed the same position', () => {
+  const two = addBuy(pos('AAA'), pos('AAA', { qty: 300, cost: 24000, date: '2026-12-05' }));
+  const base = data({ positions: [addBuy(two, pos('AAA', { qty: 50, cost: 30000, date: '2026-12-09' }))] });
+  for (const from of [base.positions[0], two]) { // 3 -> 2 lines, and 2 -> 1 (the history goes away)
+    const shared = data({ positions: [from] });
+    const gone = data({ positions: [removeBuy(from, from.buys.at(-1)).position] });
+    for (const [local, remote] of [[gone, shared], [shared, gone]]) {
+      const r = mergePersonal(shared, local, clone(remote), { localNewer: local === shared });
+      assert.deepEqual(r.data.positions, gone.positions);
+      assert.deepEqual(r.conflicts, []);
+    }
+  }
+  // limit: the other side bought more from the old list, so one side wins whole and the owner is told
+  const gone = data({ positions: [removeBuy(base.positions[0], base.positions[0].buys[2]).position] });
+  const more = data({ positions: [addBuy(base.positions[0], pos('AAA', { qty: 10, cost: 21000, date: '2026-12-11' }))] });
+  const r = mergePersonal(base, gone, more, { localNewer: false });
+  assert.equal(r.data.positions[0].buys.length, 4);
+  assert.equal(r.conflicts.length, 1);
 });
 
 test('mergePersonal: closed trades and the fee follow the same rules', () => {
