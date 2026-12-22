@@ -17,7 +17,12 @@ const $ = (id) => document.getElementById(id);
 // personalSync: see personal-sync.js; onPersonalSaved() runs after every change made here; openSync() shows the sync panel.
 export function createShell({ getDataset, store, persistent = true, personalSync, onPersonalSaved, openSync, filterIndustry, onTab }) {
   let route = parseRoute(location.hash);
-  let { data: personal, unsaved } = loadPersonal(store); // unsaved: see loadPersonal
+  const load = () => {
+    const x = loadPersonal(store);
+    if (x.dropped) personalSync.forgetHistory(); // before any save hides that entries are missing
+    return x;
+  };
+  let { data: personal, unsaved } = load(); // unsaved: see loadPersonal
   let quotes = new Map();
   let quotesFor = null; // the dataset `quotes` was computed from
   let drawnFor; // the dataset the open tab shows
@@ -54,6 +59,7 @@ export function createShell({ getDataset, store, persistent = true, personalSync
       return true;
     },
     // Where the private data lives, as the closing line of the two private tabs.
+    syncOn: () => personalSync.isOn(),
     storageNote: (name) => h('p', { class: 'foot' }, personalSync.isOn() ? `${name} được mã hoá và đồng bộ giữa các máy của bạn. ` : `${name} chỉ lưu trên máy này. `,
       personalSync.isOn() ? null : h('button', { class: 'link', type: 'button', onclick: () => { after = openSync; go('loc'); } }, 'Đồng bộ sang máy khác')),
     // Follow or unfollow; asks first when a note or an alert price would be lost.
@@ -142,7 +148,7 @@ export function createShell({ getDataset, store, persistent = true, personalSync
     run?.();
   });
   function reloadPersonal() {
-    ({ data: personal, unsaved } = loadPersonal(store));
+    ({ data: personal, unsaved } = load());
     drawNote();
     draw();
   }

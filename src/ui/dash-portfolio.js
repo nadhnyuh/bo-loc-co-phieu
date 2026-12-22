@@ -428,7 +428,7 @@ export function mount(el, ctx) {
     const now = ctx.personal();
     const count = (d) => `${fmtNum(d.positions.length)} mã đang giữ, ${fmtNum(d.trades.length)} lệnh đã bán, ${fmtNum(d.watch.length)} mã theo dõi`;
     const lost = dropped ? ` Bỏ ${fmtNum(dropped)} mục bị lỗi.` : '';
-    if (!window.confirm(`File có ${count(data)}.${lost} Máy này đang có ${count(now)}. Thay toàn bộ Theo dõi và Danh mục trên máy này?`)) return;
+    if (!window.confirm(`File có ${count(data)}.${lost} Máy này đang có ${count(now)}. Thay toàn bộ Theo dõi và Danh mục trên máy này?${ctx.syncOn() ? ' Đồng bộ đang bật nên các máy khác cũng sẽ đổi theo.' : ''}`)) return;
     if (!ctx.savePersonal(data)) return;
     open.clear();
     forms.clear();

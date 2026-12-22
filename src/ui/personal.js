@@ -5,7 +5,7 @@ import { MAX_BUYS, mergeLots } from '../dash/portfolio.js';
 
 export const PERSONAL_KEY = 'bo-loc:personal:v1';
 export const PERSONAL_BAD_KEY = 'bo-loc:personal:bad';
-export const MAX_NOTE = 200;
+export const MAX_NOTE = 1000; // roomy: merging the lots of one ticker joins their notes
 export const DEFAULT_FEE = 0.5;
 export const TICKER_RE = /^[A-Z0-9]{2,10}$/;
 
@@ -106,16 +106,16 @@ function backup(store, text) {
   } catch { return false; }
 }
 
-// -> { data, unsaved }: `unsaved` is the raw text when it holds broken entries and no copy could be put aside;
+// -> { data, dropped, unsaved }: `dropped` counts the broken entries; `unsaved` is the raw text when it holds broken entries and no copy could be put aside;
 // saving now would destroy it, so the page must hand it to the user first.
 export function loadPersonal(store) {
   let text = null;
   try { text = store.getItem(PERSONAL_KEY); } catch { /* blocked */ }
-  if (text == null) return { data: emptyPersonal(), unsaved: null };
+  if (text == null) return { data: emptyPersonal(), unsaved: null, dropped: 0 };
   let raw = null;
   try { raw = JSON.parse(text); } catch { /* handled below */ }
   const { data, dropped } = isObj(raw) && raw.v === 1 ? cleanPersonal(raw) : { data: emptyPersonal(), dropped: 1 };
-  return { data, unsaved: dropped > 0 && !backup(store, text) ? text : null };
+  return { data, dropped, unsaved: dropped > 0 && !backup(store, text) ? text : null };
 }
 export const readPersonal = (store) => loadPersonal(store).data;
 

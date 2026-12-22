@@ -20,14 +20,14 @@ test('empty data; new ids differ', () => {
 test('broken entries are dropped and counted one by one', () => {
   const { data, dropped } = cleanPersonal({
     v: 1,
-    watch: [{ t: 'fpt', note: 'n'.repeat(300) }, { t: 'FPT' }, { t: 'HPG', above: -1 }, { t: 'A' }, null, { t: 'VCB', below: 90000 }],
+    watch: [{ t: 'fpt', note: 'n'.repeat(1500) }, { t: 'FPT' }, { t: 'HPG', above: -1 }, { t: 'A' }, null, { t: 'VCB', below: 90000 }],
     positions: [pos(), pos({ date: '2026-02-31' }), pos({ qty: 0 }), pos({ cost: '5' }), pos({ stop: 0 }), pos({ id: 'a', t: 'HPG' }), pos({ id: undefined, t: 'VCB' })],
     trades: [trade({ feePct: 9 }), trade({ sell: Infinity }), trade({ sellDate: '2026-13-01' })],
     settings: { feePct: -1 },
   });
   assert.equal(dropped, 10);
   assert.deepEqual(data.watch.map((w) => w.t), ['FPT', 'VCB']);
-  assert.equal(data.watch[0].note.length, 200);
+  assert.equal(data.watch[0].note.length, 1000);
   assert.equal(data.watch[0].above, null);
   assert.equal(data.positions.length, 3);
   assert.equal(new Set(data.positions.map((p) => p.id)).size, 3);

@@ -32,7 +32,7 @@ export function mountSync({ panel, statusEl, button, syncer, personalSync }) {
       kids.push(h('div', { class: 'row' }, input, go));
     }
     const forget = btn('btn-psync-drop', 'Quên mật khẩu', async () => {
-      if (!window.confirm('Xoá bản mã hoá trên Gist để đặt mật khẩu mới? Dữ liệu trên máy này giữ nguyên. Các máy khác tự tắt đồng bộ và cũng giữ dữ liệu của mình.')) return;
+      if (!window.confirm('Xoá bản mã hoá trên Gist để đặt mật khẩu mới? Dữ liệu trên máy này giữ nguyên. Các máy khác tự tắt đồng bộ và cũng giữ dữ liệu của mình. Lịch sử của Gist vẫn còn bản mã hoá cũ, chỉ mở được bằng mật khẩu cũ; muốn xoá hẳn thì xoá cả Gist trên GitHub.')) return;
       await personalSync.disable();
       const r = await syncer.dropPrivate();
       build();

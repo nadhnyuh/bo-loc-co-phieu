@@ -247,3 +247,148 @@ test('mergePersonal: closed trades and the fee follow the same rules', () => {
   const r = mergePersonal(base, local, remote, { localNewer: true });
   assert.deepEqual([r.data.trades.map((x) => x.id).sort(), r.data.settings.feePct, r.conflicts], [['1', '3'], 0.2, []]);
 });
+
+const failUpload = (c, land = false) => {
+  c.hook = (m, body) => {
+    if (m !== 'PATCH' || !body.includes(PRIVATE_FILE)) return null;
+    c.hook = null;
+    if (land) Object.assign(c.files, JSON.parse(body).files);
+    return 500;
+  };
+};
+const drop = (t) => (p) => { p.positions = p.positions.filter((x) => x.t !== t); };
+
+test('two uploads crossing over a sale: the sold ticker stays gone, without a false notice', async () => {
+  const c = cloud();
+  const [a, b] = await pair(c, data({ positions: [pos('VVV'), pos('HHH')] }));
+  a.edit(drop('VVV'));
+  b.edit((p) => { p.watch.push(watch('YYY')); });
+  let release; const gate = new Promise((r) => { release = r; });
+  c.hook = async (m, body) => { if (m === 'PATCH' && body.includes(PRIVATE_FILE)) { c.hook = null; await gate; } };
+  const late = b.sync();
+  while (c.hook) await new Promise((r) => { setTimeout(r, 1); });
+  await a.sync(); release(); await late;
+  await a.sync(); await b.sync(); await a.sync();
+  for (const d of [a, b]) {
+    assert.deepEqual([tickers(d.get().positions), tickers(d.get().watch)], [['HHH'], ['YYY']]);
+    assert.deepEqual(d.ps.conflicts(), []);
+  }
+});
+
+for (const land of [false, true]) {
+  test(`upload answered with an error (${land ? 'but stored' : 'and not stored'}): a later delete still counts as a delete`, async () => {
+    const c = cloud();
+    const [a, b] = await pair(c, data({ positions: [pos('VVV')] }));
+    a.edit((p) => { p.positions.push(pos('HHH')); });
+    await a.sync();
+    b.edit((p) => { p.watch.push(watch('YYY')); });
+    failUpload(c, land);
+    await b.sync();
+    assert.equal(c.hook, null);
+    b.edit(drop('HHH'));
+    await b.sync(); await a.sync(); await b.sync();
+    for (const d of [a, b]) {
+      assert.deepEqual([tickers(d.get().positions), tickers(d.get().watch)], [['VVV'], ['YYY']]);
+      assert.deepEqual(d.ps.conflicts(), []);
+    }
+  });
+}
+
+test('a device away for more than 50 changes still learns about a delete', async () => {
+  const c = cloud();
+  const [a, b] = await pair(c, data({ positions: [pos('VVV'), pos('HHH')] }));
+  a.edit(drop('VVV'));
+  for (let i = 0; i < 60; i++) { a.edit((p) => { p.positions[0].qty = 100 + i; }); await a.sync(); }
+  await b.sync();
+  assert.deepEqual(tickers(b.get().positions), ['HHH']);
+  assert.deepEqual(b.ps.conflicts(), []);
+});
+
+test('no shared history left: everything is kept and the doubtful tickers are named', async () => {
+  const c = cloud();
+  const [a, b] = await pair(c, data({ positions: [pos('VVV'), pos('HHH')] }));
+  a.edit(drop('VVV'));
+  await a.sync();
+  b.ps.forgetHistory();
+  await b.sync();
+  assert.deepEqual(tickers(b.get().positions), ['HHH', 'VVV']);
+  assert.equal(b.ps.conflicts().length, 1);
+  assert.match(b.ps.conflicts()[0].text, /VVV/);
+  assert.doesNotMatch(b.ps.conflicts()[0].text, /HHH/);
+});
+
+test('an entry lost to damage and saved over afterwards is not deleted elsewhere', async () => {
+  const c = cloud();
+  const [a, b] = await pair(c, data({ positions: [pos('VVV'), pos('HHH')] }));
+  const raw = JSON.parse(b.store.getItem(PERSONAL_KEY));
+  raw.positions.find((p) => p.t === 'VVV').qty = 'hong';
+  b.store.setItem(PERSONAL_KEY, JSON.stringify(raw));
+  const { data: left, dropped } = loadPersonal(b.store);
+  assert.ok(dropped > 0);
+  b.ps.forgetHistory(); // what the app does on such a load
+  left.watch.push(watch('YYY'));
+  writePersonal(b.store, left); b.ps.markLocal();
+  await b.sync(); await a.sync();
+  for (const d of [a, b]) assert.deepEqual(tickers(d.get().positions), ['HHH', 'VVV']);
+});
+
+test('first setup: a fee the owner set beats the default, on whichever device', async () => {
+  for (const flip of [false, true]) {
+    const c = cloud();
+    const own = data({ settings: { feePct: 0.15 } });
+    const [a, b] = await pair(c, flip ? emptyPersonal() : own, flip ? own : emptyPersonal());
+    assert.deepEqual([a.get().settings.feePct, b.get().settings.feePct], [0.15, 0.15]);
+  }
+});
+
+test('storage full in the middle: the data is not replaced silently, and the notice comes with the retry', async () => {
+  for (const key of [PERSONAL_KEY, PSYNC_KEY]) {
+    const c = cloud();
+    const [a, b] = await pair(c, data({ positions: [pos('VVV')] }));
+    b.edit((p) => { p.positions[0].target = 30000; });
+    a.edit((p) => { p.positions[0].target = 31000; });
+    await a.sync();
+    const set = b.store.setItem;
+    b.store.setItem = (k, v) => { if (k === key) throw new Error('full'); set(k, v); };
+    await b.sync();
+    assert.equal(b.get().positions[0].target, 30000, key);
+    assert.equal(b.ps.error(), PSYNC_MESSAGES.storage, key);
+    b.store.setItem = set;
+    await b.sync();
+    assert.equal(b.get().positions[0].target, 31000, key);
+    assert.equal(b.ps.conflicts().length, 1, key);
+    assert.match(b.ps.conflicts()[0].text, /VVV/);
+  }
+});
+
+test('passphrase accepted but the upload failed: it does not claim to be finished', async () => {
+  const c = cloud();
+  const d = await device(c, data({ positions: [pos('VVV')] }));
+  failUpload(c);
+  const r = await d.on();
+  assert.equal(r.ok, true);
+  assert.match(r.message, /chưa gửi/);
+  await d.sync();
+  assert.ok(c.files[PRIVATE_FILE]);
+});
+
+test('a passphrase typed while a round is failing is used by the next one', async () => {
+  const c = cloud();
+  const [, b] = await pair(c, data({ positions: [pos('VVV')] }));
+  b.kv.clear();
+  let typed;
+  c.hook = () => { c.hook = null; typed = b.on(); };
+  await b.sync();
+  assert.equal((await typed).ok, true);
+  assert.equal(b.ps.error(), null);
+});
+
+test('two lots of one ticker become one: both long notes survive the trip', async () => {
+  const c = cloud();
+  const [n1, n2] = ['a'.repeat(190), 'b'.repeat(190)];
+  const [a, b] = await pair(c, data({ positions: [pos('VVV', { note: n1 }), pos('VVV', { id: 'id-2', note: n2, date: '2026-12-02' })] }));
+  for (const d of [a, b]) {
+    assert.equal(d.get().positions.length, 1);
+    for (const n of [n1, n2]) assert.ok(d.get().positions[0].note.includes(n));
+  }
+});

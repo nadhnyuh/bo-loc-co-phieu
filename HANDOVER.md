@@ -39,7 +39,7 @@ Không có bước build. Node ES modules thuần, không framework.
 | `src/ui/` | `main.js`, `view.js` (giao diện, nhãn, ghi chú), `persist.js` (lưu bộ lọc), presets, merge/sync/sync-ui (đồng bộ Gist), copy, loader |
 | `src/dash/` | hàm tính thuần của 4 dashboard: stats, ticker, watch, portfolio, sector |
 | `src/ui/shell.js`, `tabs.js` | khung 5 tab, địa chỉ `#loc #ma/FPT #theo-doi #danh-muc #nganh`, `ctx` dùng chung cho các tab |
-| `src/ui/dash-*.js`, `charts.js`, `personal.js` | vẽ từng tab, biểu đồ SVG, dữ liệu riêng trên máy |
+| `src/ui/dash-*.js`, `charts.js`, `personal.js`, `personal-sync.js` | vẽ từng tab, biểu đồ SVG, dữ liệu riêng trên máy và đồng bộ mã hoá của nó |
 | `styles.css`, `fonts/` | toàn bộ CSS (biến màu ở đầu file), font Be Vietnam Pro (giấy phép OFL) |
 | `test/unit/` | ~55 file test; `test/helpers/fake-git.mjs` |
 | `test/e2e/` | `run.mjs`, `make-fixture.mjs` (dữ liệu giả) |

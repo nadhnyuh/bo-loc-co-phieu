@@ -1,14 +1,16 @@
 // Optional sync of the private data (Theo dõi, Danh mục) between the owner's devices, through a second file of the
 // filter-sync Gist. The file holds ciphertext only: the data is encrypted on the device with a passphrase that never leaves it.
 import { decryptJson, deriveKey, encryptJson, b64, newSalt, normalizePass, unb64 } from '../shared/crypto.js';
-import { badCopies, cleanPersonal, emptyPersonal, loadPersonal, writePersonal, PERSONAL_KEY } from './personal.js';
+import { cleanPersonal, emptyPersonal, loadPersonal, writePersonal, PERSONAL_KEY } from './personal.js';
 import { fmtDate, fmtNum } from '../shared/format.js';
 
 export const PSYNC_KEY = 'bo-loc:personal-sync:v1';
 export const PSYNC_KV = 'personal-sync-key';
 export const MIN_PASS = 8;
 const MAX_CONFLICTS = 20;
-const MAX_PARENTS = 50;
+const MAX_PARENTS = 1000; // a device that slept through more uploads than this merges without a shared base
+const MAX_BASES = 6;
+const MAX_NAMES = 10;
 
 export const PSYNC_MESSAGES = {
   short: `Mật khẩu cần ít nhất ${MIN_PASS} ký tự.`,
@@ -42,7 +44,7 @@ const GROUP_TEXT = {
   t: (x) => `bán ${fmtNum(x.qty)} cp giá ${fmtNum(x.sell)} ngày ${fmtDate(x.sellDate)}`,
 };
 
-function mergeList({ base, local, remote, keyOf, groups, label, whole, localNewer, conflicts }) {
+function mergeList({ base, local, remote, keyOf, groups, label, whole, localNewer, conflicts, single }) {
   const index = (list) => new Map(list.map((x) => [keyOf(x), x]));
   const [B, L, R] = [index(base ?? []), index(local), index(remote)];
   const out = [];
@@ -59,7 +61,7 @@ function mergeList({ base, local, remote, keyOf, groups, label, whole, localNewe
         else if (known !== pl && known !== pr) {
           takeRemote = !localNewer;
           const [kept, lost] = takeRemote ? [r, l] : [l, r];
-          conflicts.push(`${label(l)}: hai máy sửa khác nhau. Giữ bản sửa sau: ${GROUP_TEXT[g[0]](kept)}. Bản kia: ${GROUP_TEXT[g[0]](lost)}.`);
+          conflicts.push(`${label(l)}: hai máy sửa khác nhau. Đang dùng: ${GROUP_TEXT[g[0]](kept)}. Bản kia: ${GROUP_TEXT[g[0]](lost)}.`);
         }
         if (takeRemote) for (const f of g) { if (r[f] === undefined) delete merged[f]; else merged[f] = r[f]; }
       }
@@ -67,6 +69,7 @@ function mergeList({ base, local, remote, keyOf, groups, label, whole, localNewe
       continue;
     }
     const x = l ?? r;
+    if (!b) single.push(label(x));
     if (b && same(x, b, groups)) continue; // deleted on the other side, untouched on this one
     if (b) conflicts.push(`${label(x)}: một máy đã xoá hoặc bán hết, máy kia có sửa. Đã giữ lại ${whole(x)}. Xoá tay nếu không cần.`);
     out.push(x);
@@ -87,9 +90,10 @@ function alignTrades(local, remote) {
 }
 
 // base: the state both sides last shared, or null when unknown; then nothing is treated as deleted.
+// -> { data, conflicts: texts for the owner, single: names of the entries found on one side only and not in the base }
 export function mergePersonal(base, local, remote, { localNewer = true } = {}) {
-  const conflicts = [];
-  const common = { localNewer, conflicts };
+  const [conflicts, single] = [[], []];
+  const common = { localNewer, conflicts, single };
   const list = (key, opts) => mergeList({
     base: base?.[key], local: key === 'trades' && !base ? alignTrades(local.trades, remote.trades) : local[key], remote: remote[key], ...common, ...opts,
   });
@@ -104,12 +108,19 @@ export function mergePersonal(base, local, remote, { localNewer = true } = {}) {
   if (l !== r && b !== r) {
     if (b === l) feePct = r;
     else {
-      feePct = localNewer ? l : r;
-      if (base) conflicts.push(`Phí mỗi chiều: giữ ${fmtNum(feePct, 2)}%, bản kia ${fmtNum(localNewer ? r : l, 2)}%.`);
+      const usual = emptyPersonal().settings.feePct;
+      if (!base && (l === usual || r === usual)) feePct = l === usual ? r : l; // no history: a fee someone set beats the default
+      else feePct = localNewer ? l : r;
+      conflicts.push(`Phí mỗi chiều: đang dùng ${fmtNum(feePct, 2)}%, bản kia ${fmtNum(feePct === l ? r : l, 2)}%.`);
     }
   }
   data.settings = { feePct };
-  return { data, conflicts };
+  return { data, conflicts, single };
+}
+
+function noBaseText(names) {
+  const more = names.length - MAX_NAMES;
+  return `Không còn bản chung để so nên đã gộp cả hai bên. Chỉ có ở một bên: ${names.slice(0, MAX_NAMES).join(', ')}${more > 0 ? ` và ${fmtNum(more)} mục khác` : ''}. Xoá tay mục nào bạn đã bán hoặc đã bỏ.`;
 }
 
 // Same content, whatever the order or the local position ids.
@@ -127,6 +138,7 @@ export function samePersonal(a, b) {
 export function createPersonalSync({ store, keys, now = Date.now, onChange = () => {}, onStatus = () => {}, derive = deriveKey }) {
   let error = null; // code from PSYNC_MESSAGES
   let pending = null; // passphrase waiting for the next round
+  let finished = false; // the last round went through to the end
   let kvP = null;
   const kv = () => (kvP ??= Promise.resolve(keys()));
 
@@ -160,13 +172,18 @@ export function createPersonalSync({ store, keys, now = Date.now, onChange = () 
     if (!state && pass === null) return false;
     const file = parseFile(await gh.readPrivate(gistId));
     // rev null: turned on here, but the first upload never got through
-    if (pass === null && !file && state.rev !== null) { await off(); throw fail('gone'); }
+    if (pass === null && !file && state.rev !== null) {
+      const typed = pending; // a passphrase entered while this round was running is for the next one
+      await off();
+      pending = typed;
+      throw fail('gone');
+    }
     let key = null;
     if (pass !== null) {
       const salt = file?.salt ?? newSalt();
       key = await derive(pass, salt);
       // Another file (new salt) means another history, so the old base says nothing about it.
-      state = state?.salt === salt ? state : { v: 1, salt, base: null, rev: null, localAt: state?.localAt ?? 0, bad: 0, conflicts: state?.conflicts ?? [] };
+      state = state?.salt === salt ? state : { v: 1, salt, bases: [], rev: null, localAt: state?.localAt ?? 0, conflicts: state?.conflicts ?? [] };
     } else {
       if (file && file.salt !== state.salt) throw fail('need_pass');
       key = await (await kv()).get(PSYNC_KV);
@@ -189,33 +206,46 @@ export function createPersonalSync({ store, keys, now = Date.now, onChange = () 
     // From here to the local write nothing waits, so an edit cannot slip in between.
     const hadText = store.getItem(PERSONAL_KEY) !== null;
     const loaded = loadPersonal(store);
-    if (loaded.unsaved !== null) throw fail('broken_local');
+    if (loaded.dropped) state.bases = []; // what is missing here was lost, not deleted
+    if (loaded.unsaved !== null) { saveState(state); throw fail('broken_local'); }
     const local = loaded.data;
-    const bad = badCopies(store).length;
-    const inLine = remote && state.rev && (remote.rev === state.rev || remote.parents.includes(state.rev));
-    const base = inLine && hadText && !remote.dropped && bad <= (state.bad ?? 0) && state.base ? cleanPersonal(state.base).data : null;
-    const { data: merged, conflicts } = remote
+    // The newest revision in the remote's history that this device also knows. An upload that was overwritten is not in it.
+    const bases = state.bases ?? [];
+    const shared = remote && [remote.rev, ...remote.parents].map((rev) => bases.find((x) => x.rev === rev)).find(Boolean);
+    const base = shared && hadText && !remote.dropped ? cleanPersonal(shared.data).data : null;
+    const { data: merged, conflicts, single } = remote
       ? mergePersonal(base, local, remote.data, { localNewer: (state.localAt ?? 0) >= remote.at })
-      : { data: local, conflicts: [] };
+      : { data: local, conflicts: [], single: [] };
+    if (remote && !base && hadText && state.rev !== null && single.length) conflicts.push(noBaseText(single));
     const changed = !samePersonal(merged, local);
-    if (changed) { try { writePersonal(store, merged); } catch { throw fail('storage'); } }
-    if (conflicts.length) {
-      const old = (state.conflicts ?? []).filter((c) => !conflicts.includes(c.text));
-      state.conflicts = [...old, ...conflicts.map((text) => ({ text, at: now() }))].slice(-MAX_CONFLICTS);
+    const seen = state.conflicts ?? [];
+    if (conflicts.length) { // stored before the data changes: a replaced value must never go unmentioned
+      state.conflicts = [...seen.filter((c) => !conflicts.includes(c.text)), ...conflicts.map((text) => ({ text, at: now() }))].slice(-MAX_CONFLICTS);
+      if (!saveState(state)) throw fail('storage');
     }
+    if (changed) {
+      try { writePersonal(store, merged); } catch {
+        saveState({ ...state, conflicts: seen });
+        throw fail('storage');
+      }
+    }
+    // Both possible bases are stored before the upload, because its answer may never arrive.
+    const push = !remote || remote.dropped > 0 || !samePersonal(merged, remote.data);
+    const rev = push ? newSalt() : remote.rev;
+    const known = [...(push ? [{ rev, data: merged }] : []), ...(remote ? [{ rev: remote.rev, data: remote.data }] : [])];
+    state.bases = [...known, ...bases.filter((x) => !known.some((y) => y.rev === x.rev))].slice(0, MAX_BASES);
+    if (remote) state.rev = remote.rev;
     const saved = saveState(state);
     if (changed || conflicts.length) onChange();
     if (!saved) throw fail('storage');
 
-    let { rev } = remote ?? {};
-    if (!remote || remote.dropped || !samePersonal(merged, remote.data)) {
-      rev = newSalt();
+    if (push) {
       const doc = { v: 1, at: Math.max(state.localAt ?? 0, remote?.at ?? 0), rev, parents: remote ? [remote.rev, ...remote.parents].slice(0, MAX_PARENTS) : [], data: merged };
       await gh.writePrivate(gistId, JSON.stringify({ v: 1, salt: state.salt, data: b64(await encryptJson(key, doc)) }));
     }
     const latest = readState(); // localAt or conflicts may have moved during the upload
     if (latest?.salt !== state.salt) return false;
-    if (!saveState({ ...latest, base: merged, rev, bad })) throw fail('storage');
+    if (!saveState({ ...latest, rev })) throw fail('storage');
     return true;
   }
 
@@ -233,11 +263,13 @@ export function createPersonalSync({ store, keys, now = Date.now, onChange = () 
     clearConflicts() { const s = readState(); if (s) saveState({ ...s, conflicts: [] }); },
     // Runs inside a filter-sync round. Its own problems stay here; network and token errors go on to the caller.
     async round(ctx) {
+      const used = pending;
+      finished = false;
       try {
-        if (await sync(ctx)) setError(null);
+        if (await sync(ctx)) { finished = true; setError(null); }
       } catch (e) {
         if (!(e?.code in PSYNC_MESSAGES)) throw e;
-        pending = null;
+        if (pending === used) pending = null;
         setError(e.code);
       }
     },
@@ -253,7 +285,7 @@ export function createPersonalSync({ store, keys, now = Date.now, onChange = () 
       if (!state) error = null; // nothing is on: the answer below is all there is to say
       onStatus();
       if (!taken || !state || code) return { ok: false, message: PSYNC_MESSAGES[code ?? 'failed'] };
-      return { ok: true, message: state.rev === null ? 'Đã bật, nhưng chưa gửi lên được. Sẽ tự thử lại.' : 'Đã bật và đồng bộ xong.' };
+      return { ok: true, message: finished ? 'Đã bật và đồng bộ xong.' : 'Đã bật, nhưng chưa gửi lên được. Sẽ tự thử lại.' };
     },
     async disable() { await off(); setError(null); },
     // After a local change. -> whether a sync is wanted
@@ -261,6 +293,8 @@ export function createPersonalSync({ store, keys, now = Date.now, onChange = () 
       const s = readState();
       return s ? saveState({ ...s, localAt: now() }) : false;
     },
+    // The stored data had broken entries: what is missing from now on was lost, not deleted by the owner.
+    forgetHistory() { const s = readState(); if (s) saveState({ ...s, bases: [] }); },
   };
   return api;
 }
