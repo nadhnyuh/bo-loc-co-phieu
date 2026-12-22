@@ -543,19 +543,22 @@ export function condColumns(conditions) {
   }
   return out;
 }
-export const sortValue = (row, key) => (key.startsWith('c:') ? (row.cv?.[key.slice(2)] ?? null) : row[key]);
-export const resolveSort = (sort, condCols) =>
-  sort.key.startsWith('c:') && !condCols.some((c) => c.key === sort.key) ? { key: 'rs', dir: 'desc' } : sort;
+export const sortValue = (row, key) => (key.startsWith('c:') ? (row.cv?.[key.slice(2)] ?? null)
+  : key.startsWith('s:') ? (row.score?.[key.slice(2)]?.score ?? null) : row[key]);
+export const resolveSort = (sort, condCols, scoreCols = []) =>
+  (sort.key.startsWith('c:') && !condCols.some((c) => c.key === sort.key))
+  || (sort.key.startsWith('s:') && !scoreCols.some(([k]) => `s:${k}` === sort.key)) ? { key: 'rs', dir: 'desc' } : sort;
 
-export const tableColumns = (maLabel, condCols = []) => [
+export const tableColumns = (maLabel, condCols = [], scoreCols = []) => [
   ['t', 'Mã'], ['ind', 'Ngành'], ['ex', 'Sàn'], ['price', 'Giá'], ['chgPct', '%ngày'], ['rsi', 'RSI'],
   ['maPct', `%so ${maLabel}`], ['rs', 'RS'], ['tb20Bn', 'GTGD TB20 (tỷ)'],
   ...condCols.map((c) => [c.key, c.label]),
+  ...scoreCols.map(([k, label]) => [`s:${k}`, `Điểm ${label.toLowerCase()}`]),
 ];
 export const EMPTY_ROWS_TEXT = 'Không có mã nào khớp — thử nới điều kiện.';
 // emptyText: shown as a single row when there are no rows (pass it only once data is loaded).
-export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols = [], emptyText = null) {
-  const cols = tableColumns(maLabel, condCols);
+export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols = [], emptyText = null, scoreCols = []) {
+  const cols = tableColumns(maLabel, condCols, scoreCols);
   const tr = h('tr');
   for (const [k, label] of cols) {
     const th = h('th', { scope: 'col', 'aria-sort': sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
@@ -575,7 +578,8 @@ export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols
       h('td', null, r.ex), h('td', null, fmtNum(r.price)),
       h('td', { class: cls(r.chgPct) }, fmtPct(r.chgPct)), h('td', null, fmtNum(r.rsi, 1)),
       h('td', { class: cls(r.maPct) }, fmtPct(r.maPct)), h('td', null, fmtNum(r.rs)), h('td', null, fmtNum(r.tb20Bn, 1)),
-      ...condCols.map((col) => h('td', null, formatCondValue(col.cond, r.cv?.[col.id])))));
+      ...condCols.map((col) => h('td', null, formatCondValue(col.cond, r.cv?.[col.id]))),
+      ...scoreCols.map(([k]) => h('td', null, fmtNum(r.score?.[k]?.score ?? null, 1)))));
   }
   table.tBodies[0].replaceChildren(frag);
 }

@@ -10,6 +10,7 @@ import { mountSync } from './sync-ui.js';
 import { createPersonalSync } from './personal-sync.js';
 import { createLoader, openKv, resolveDataBase } from './loader.js';
 import { tickerNotes } from '../screener/comment.js';
+import { SCORE_PARTS, SCORE_LEVELS, normScoreFilter, scoreFilterOn, filterByScore, createScorer } from '../dash/score-filter.js';
 import { isStaleSeries } from '../dash/stats.js';
 import { createShell } from './shell.js';
 import { mountJournal } from './journal-ui.js';
@@ -41,6 +42,8 @@ let loading = false;
 let sort = { key: 'rs', dir: 'desc' };
 let selected = null;
 let lastRows = [];
+let scoreFilter = normScoreFilter(null); // in-session only: the scores are conventions, so they are not part of a saved filter
+let scorer = { dataset: null, of: null };
 let shell = null; // tab frame and the four dashboard tabs (shell.js)
 const openConds = new Set(); // phone: condition cards unfolded for editing
 
@@ -261,8 +264,9 @@ function missingUnitNames() {
   return names;
 }
 
-function renderNotes(res) {
+function renderNotes(res, byScore) {
   const notes = [];
+  if (byScore?.noData > 0) notes.push(`${byScore.noData} mã bị loại vì chưa đủ số liệu để chấm điểm`);
   if (res && res.missing > 0) notes.push(`${res.missing} mã bị loại vì thiếu dữ liệu`);
   if (res && res.notLoaded > 0) {
     const names = missingUnitNames();
@@ -286,26 +290,48 @@ function render() {
   renderIndustryPicker();
   renderFreshness();
   let res = null;
+  let byScore = null;
   if (dataset) {
     res = screen(dataset, state.conditions, state.base);
     const stale = new Set(dataset.stocks.filter((s) => isStaleSeries(s.d, dataset.session?.date)).map((s) => s.t));
     lastRows = res.rows.map((r) => ({ ...r, stale: stale.has(r.t) }));
-    $('count').textContent = invalid.length || baseMsg ? '' : `${res.rows.length} mã`; // "0 mã" would read as a result
+    if (scoreFilterOn(scoreFilter)) {
+      if (scorer.dataset !== dataset) scorer = { dataset, of: createScorer(dataset) };
+      byScore = filterByScore(lastRows, scoreFilter, scorer.of);
+      lastRows = byScore.rows;
+    }
+    $('count').textContent = invalid.length || baseMsg ? '' : byScore ? `${lastRows.length}/${res.rows.length} mã` : `${res.rows.length} mã`; // "0 mã" would read as a result
   } else {
     lastRows = [];
     $('count').textContent = '';
   }
   const maLabel = lastRows[0]?.maLabel || 'MA50';
   const condCols = condColumns(state.conditions);
-  sort = resolveSort(sort, condCols);
+  const scoreCols = byScore ? SCORE_PARTS : [];
+  sort = resolveSort(sort, condCols, scoreCols);
   renderTable($('tbl'), sorted(lastRows), sort, maLabel, (k) => {
     sort = { key: k, dir: sort.key === k ? (sort.dir === 'asc' ? 'desc' : 'asc') : (k === 't' || k === 'ex' || k === 'ind' ? 'asc' : 'desc') };
     render();
-  }, pick, condCols, dataset ? EMPTY_ROWS_TEXT : null);
-  renderNotes(res);
+  }, pick, condCols, dataset ? (byScore && res.rows.length ? EMPTY_SCORE_TEXT : EMPTY_ROWS_TEXT) : null, scoreCols);
+  renderNotes(res, byScore);
+  renderScoreFilter();
   renderFilterSummary();
   renderSelected();
   shell?.refresh();
+}
+// The score filter above the results: one level per part, applied to the rows the conditions let through.
+const EMPTY_SCORE_TEXT = 'Không có mã nào đạt mức điểm đã chọn — thử hạ mức hoặc chọn "Bất kỳ".';
+function mountScoreFilter() {
+  $('score-row').replaceChildren(...SCORE_PARTS.map(([k, label]) => h('label', { class: 'chk' }, label,
+    h('select', { 'data-score': k, onchange: (e) => { scoreFilter = normScoreFilter({ ...scoreFilter, [k]: e.target.value }); render(); } },
+      SCORE_LEVELS.map(([v, text]) => h('option', { value: v }, text))))));
+  $('btn-score-off').addEventListener('click', () => { scoreFilter = normScoreFilter(null); render(); });
+}
+function renderScoreFilter() {
+  const levels = new Map(SCORE_LEVELS);
+  for (const el of $('score-row').querySelectorAll('select')) el.value = scoreFilter[el.dataset.score];
+  $('score-sum').textContent = SCORE_PARTS.filter(([k]) => scoreFilter[k]).map(([k, label]) => `${label}: ${levels.get(scoreFilter[k]).toLowerCase()}`).join(' · ') || 'Đang tắt';
+  $('btn-score-off').hidden = !scoreFilterOn(scoreFilter);
 }
 // One line that says what the folded filter does.
 function renderFilterSummary() {
@@ -532,6 +558,7 @@ function buildStaticUi() {
     doLoad();
   });
   $('btn-forget').addEventListener('click', forget);
+  mountScoreFilter();
   $('btn-ind-off').addEventListener('click', () => setIndustries([]));
   buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);

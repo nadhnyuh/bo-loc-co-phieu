@@ -98,9 +98,10 @@ test('model: unitsNeeded dong F cho metric moi; preset hop le voi metric moi', (
   assert.equal(validPreset({ ...p, conditions: [fc('profitQ', { n: NaN })] }), false);
 });
 
-// `minervini` was renamed on 22/12/2026 (display name only): the old name is put back before hashing, so the hash still guards everything else.
 test('compat: PRESETS co san khong doi (bam sha256 cua ban cu)', () => {
-  assert.equal(createHash('sha256').update(JSON.stringify(PRESETS.slice(0, 9).map((p) => (p.id === 'minervini' ? { ...p, name: 'Minervini' } : p)))).digest('hex'), '348af45ff0969aaaa38f66b002885aaee5c0db8fa2fdec3bd39e8b3829d7973d');
+  // Notes and names are wording; id, scope and conditions decide the result (and the journal), so those are what the hash guards.
+  const shape = PRESETS.slice(0, 13).map(({ id, base, conditions }) => ({ id, base, conditions }));
+  assert.equal(createHash('sha256').update(JSON.stringify(shape)).digest('hex'), '3054ee014ead34524d107e24460c9a5e9fcda0876b9f6e37e3d957dc577051c8');
   for (const p of PRESETS.slice(0, 9)) for (const c of p.conditions) if (c.type === 'fund') assert.equal('n' in c, false, `${p.id}/${c.metric}`);
 });
 

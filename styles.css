@@ -182,9 +182,15 @@ button.rowi:hover .tkr,button.rowi:hover .sec-name{color:var(--accent)}
 .market-card{padding-block:var(--s3)}
 #market{margin:0;font-weight:600;font-size:14px}
 #market.good{color:var(--up)}#market.warn{color:var(--warn)}#market.bad{color:var(--down)}
-#foreign summary,.fold summary,#ind-pick summary{min-height:var(--tap);display:flex;align-items:center;gap:var(--s2);cursor:pointer;font-weight:600;font-size:14px;list-style:none;color:var(--muted)}
+#foreign summary,.fold summary,#ind-pick summary,.score-filter summary{min-height:var(--tap);display:flex;align-items:center;gap:var(--s2);cursor:pointer;font-weight:600;font-size:14px;list-style:none;color:var(--muted)}
 summary::-webkit-details-marker{display:none}
-#foreign summary::after,.fold summary::after,#ind-pick summary::after,.filter-box>summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);margin-left:auto;flex:none;transition:transform .15s}
+#foreign summary::after,.fold summary::after,#ind-pick summary::after,.score-filter summary::after,.filter-box>summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);margin-left:auto;flex:none;transition:transform .15s}
+.score-filter .row{display:grid;gap:var(--s2);margin-bottom:var(--s3)}
+.score-filter .row label{display:grid;grid-template-columns:5.5em minmax(0,1fr);align-items:center;gap:var(--s2)}
+.score-filter .row select{width:100%}
+#score-sum{flex:1;min-width:0}
+.score-filter[open] #score-sum{visibility:hidden;white-space:nowrap;overflow:hidden}
+.score-filter summary b{flex:none}
 details[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)!important}
 #foreign .fscroll{overflow-x:auto}
 #foreign table{min-width:260px}

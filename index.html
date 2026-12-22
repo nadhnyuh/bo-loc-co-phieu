@@ -112,6 +112,12 @@
           <button class="btn" type="submit">Xem chi tiết</button>
           <p class="field-err" id="lookup-err" role="alert" hidden></p>
         </form>
+        <details class="score-filter" id="score-filter">
+          <summary><b>Lọc theo điểm</b> <span class="sub" id="score-sum"></span></summary>
+          <div class="row" id="score-row"></div>
+          <button class="btn" id="btn-score-off" type="button" hidden>Bỏ lọc điểm</button>
+          <p class="foot">Chỉ lọc trong các mã đã khớp điều kiện, dùng đúng điểm ở ô Nhận xét của tab Mã. Điểm là quy ước của trang, không phải khuyến nghị. "Đạt mọi tiêu chí" rất hiếm và không có nghĩa là an toàn. Mã thiếu hơn 1/4 số liệu bị loại. Lựa chọn này không lưu theo bộ lọc.</p>
+        </details>
         <div class="scroll"><table id="tbl"><thead></thead><tbody></tbody></table></div>
         <div id="status" aria-live="polite">
           <p class="fund-note" id="key-note" hidden>Trình duyệt này không nhớ được khoá — lần sau cần nhập lại mật khẩu</p>

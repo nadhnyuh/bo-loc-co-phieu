@@ -239,7 +239,7 @@ function volumeCriterion(d) {
 const TECH = 8; // criteria below
 function technicalPart(stock, dataset) {
   const d = stock?.d;
-  const refuse = (text) => ({ score: null, label: NO_SCORE, used: 0, total: TECH, passed: 0, middling: 0, weak: 0, reasons: [{ ok: null, text }] });
+  const refuse = (text) => ({ score: null, label: NO_SCORE, capped: false, used: 0, total: TECH, passed: 0, middling: 0, weak: 0, reasons: [{ ok: null, text }] });
   if (!Array.isArray(d?.close) || last(d.close) === null) return refuse('Chưa có dữ liệu giá của mã này.');
   const session = dataset?.session?.date ?? null;
   if (isStaleSeries(d, session)) return refuse(`Chưa có giá phiên ${fmtDate(session)}, giá mới nhất từ ${fmtDate(d.date[d.date.length - 1])}, nên không chấm.`);
@@ -268,7 +268,7 @@ function summarize(criteria, note = null, caps = []) {
   const gaps = new Map();
   for (const c of criteria) if (!fin(c.pts)) gaps.set(c.why ?? NO_DATA, [...(gaps.get(c.why ?? NO_DATA) ?? []), c.miss]);
   return {
-    score, label: labelOf(score), used, total, passed: count(true), middling: count(null), weak: count(false),
+    score, label: labelOf(score), capped: Boolean(cap), used, total, passed: count(true), middling: count(null), weak: count(false),
     reasons: [
       ...(cap ? [{ ok: false, text: cap.text }] : []),
       ...(enough ? [] : [{ ok: null, text: `Chỉ ${used}/${total} tiêu chí có số liệu, chưa đủ để chấm.` }]),
@@ -282,7 +282,7 @@ function summarize(criteria, note = null, caps = []) {
 const kindOf = (f) => (f.indId === BANK || [f.npl, f.coverage, f.nim, f.cir, f.ldr].some(fin) ? 'bank' : FINANCE.has(f.indId) ? 'finance' : 'company');
 const KIND_NOTE = { bank: 'Ngân hàng: không chấm nợ vay và dòng tiền vì đặc thù ngành.', finance: 'Công ty tài chính: không chấm nợ vay và dòng tiền vì đặc thù ngành.', company: null };
 
-// -> { valuation, quality, technical }, each { score: 0..10 (one decimal) | null, label, used, total, passed, middling, weak, reasons: [{ ok: true|false|null, text }] }
+// -> { valuation, quality, technical }, each { score: 0..10 (one decimal) | null, label, capped, used, total, passed, middling, weak, reasons: [{ ok: true|false|null, text }] }
 // ok: true speaks for the stock, false against it, null is in between or could not be scored.
 export function scoreTicker({ stock = null, dataset = null } = {}) {
   const technical = technicalPart(stock, dataset);

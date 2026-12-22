@@ -323,15 +323,18 @@ export const PRESETS = [
     above(50),
     { type: 'range52', fromLow: 1.3, fromHigh: 0.75 },
     rs(70),
-  ]),
+  ], undefined, 'Tìm mã đang trong xu hướng tăng dài và khoẻ hơn phần lớn thị trường. Điểm yếu: không xét doanh nghiệp làm ăn ra sao, hay lọt mã đã tăng xa; '
+    + 'phạm vi gồm cả UPCoM và mã chỉ giao dịch từ 1 tỉ/phiên, nên xem thanh khoản trước khi mua.'),
   preset('cross50', 'Vừa cắt MA50', [
     { type: 'priceMa', op: 'crossUp', n: 50, unit: 'D', k: 3 },
     vol(1.5),
-  ]),
+  ], undefined, 'Tìm mã vừa vượt lên MA50 trong 3 phiên gần nhất. Điểm yếu: tín hiệu rất hay nhiễu khi giá đi ngang quanh MA50; khối lượng chỉ xét phiên cuối, '
+    + 'có thể không phải phiên cắt lên; không xét xu hướng dài hay VN-Index.'),
   preset('rsiOversold', 'RSI quá bán trên MA200', [
     above(200),
     rsi(0, 35),
-  ]),
+  ], undefined, 'Tìm mã bị bán mạnh trong ngắn hạn nhưng còn trên MA200. Điểm yếu: đây là mua lúc giá đang rơi, RSI thấp có thể còn thấp hơn; '
+    + 'nên chờ giá ngừng giảm và tìm lý do bị bán trước khi xét.'),
   preset('breakoutT', 'Breakout T+', [
     vnAbove50,
     above(50),
@@ -350,7 +353,8 @@ export const PRESETS = [
     dist(20, -2, 3),
     { type: 'volSpike', op: '<=', mult: 1, n: 20 },
     rsi(40, 65),
-  ]),
+  ], undefined, 'Tìm mã đang tăng, vừa nghỉ về gần MA20 với khối lượng nhỏ. Điểm yếu: không xét RS, MA200 hay VN-Index nên vẫn lọt mã yếu hơn thị trường; '
+    + 'phạm vi gồm cả UPCoM và mã chỉ giao dịch từ 1 tỉ/phiên.'),
   preset('quality', 'Tăng trưởng chất lượng', [
     fund('capBn', 3000, null),
     fund('roe', 15, null),
@@ -365,7 +369,7 @@ export const PRESETS = [
     rising200,
     dist(50, -5, 20),
     rs(55),
-  ], hnxHose(3), NOTE_INVEST),
+  ], hnxHose(3), `${NOTE_INVEST} Lưu ý: bộ này không kiểm lãi có đến từ kinh doanh chính không; xem ô Chất lượng ở tab Mã để tránh mã lãi nhờ bán tài sản.`),
   preset('breakoutTA', 'Breakout T+ A+', [
     vnAbove50,
     above(50),
@@ -399,7 +403,7 @@ export const PRESETS = [
     fund('cfoProfit', 0.8, null),
     fund('fcf', 0, null),
     fund('debtEq', null, 1),
-  ], hnxHose(3), NOTE_INVEST),
+  ], hnxHose(3), `${NOTE_INVEST} Lưu ý: tỷ suất chỉ tính cổ tức 12 tháng gần nhất, chưa nói lên trả đều hay không. Muốn chắc hơn, thêm điều kiện "Cổ tức tiền mặt mỗi năm, n năm gần nhất".`),
   preset('profitAccel', 'Lợi nhuận tăng tốc', [
     { ...fund('profitQ', 20, null), n: 2 },
     { ...fund('revenueQ', 10, null), n: 2 },
@@ -440,6 +444,28 @@ export const PRESETS = [
     rs(70),
   ], hnxHose(3), 'Tìm mã khoẻ đang đi ngang 6 tuần trong biên độ hẹp, gần đỉnh 52 tuần, khối lượng cạn dần. Đây là danh sách chờ: '
     + 'chờ giá vượt nền kèm khối lượng rồi mới xét. Điểm yếu: nền có thể gãy xuống, nhất là khi VN-Index yếu.' + UNTESTED),
+  preset('assetValue', 'Rẻ theo tài sản, lãi đều', [
+    fund('pb', null, 1),
+    fund('roe', 8, null),
+    { ...fund('profitYears', 0, null), n: 5 },
+    fund('coreShare', 70, null),
+    fund('cfo', 0, null),
+    fund('debtEq', null, 0.8),
+  ], hnxHose(3), 'Tìm doanh nghiệp giá thị trường không cao hơn giá trị sổ sách, 5 năm gần nhất không năm nào lỗ, nợ vay thấp và lãi từ kinh doanh chính. '
+    + 'Điểm yếu: rẻ có thể rẻ mãi nếu không có gì thay đổi; giá trị sổ sách có thể gồm tồn kho hay phải thu khó thu hồi. '
+    + 'Bộ này không nhìn giá, nên xem thêm điểm Kỹ thuật ở tab Mã. Không có ngân hàng.' + UNTESTED),
+  preset('cycleTurn', 'Chu kỳ vừa hồi', [
+    fund('pb', null, 1.5),
+    fund('roe', null, 12),
+    fund('coreShare', 70, null),
+    { ...fund('profitQ', 20, null), n: 2 },
+    { ...fund('revenueQ', 5, null), n: 2 },
+    fund('debtEq', null, 1.5),
+    { type: 'priceMa', op: 'above', n: 40, unit: 'W', k: 3 },
+    { type: 'maRising', n: 50, lookback: 20, unit: 'D' },
+  ], hnxHose(3), 'Tìm doanh nghiệp ngành chu kỳ (thép, hoá chất, vận tải…) có lợi nhuận và doanh thu vừa tăng lại 2 quý liền, ROE còn thấp và định giá theo sổ sách chưa cao, '
+    + 'giá đã lên trên MA40 tuần. Điểm yếu: 2 quý tăng có thể chỉ do nền năm trước thấp; mã chuyển từ lỗ sang lãi có thể bị sót. '
+    + 'P/E của nhóm này thường cao nhất lúc đáy, nên đừng loại chỉ vì P/E cao. Không có ngân hàng.' + UNTESTED),
 ];
 
 export const DEFAULT_BASE = { exchanges: ['HOSE', 'HNX', 'UPCOM'], minValueBn: 1 };

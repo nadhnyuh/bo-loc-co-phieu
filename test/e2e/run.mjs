@@ -16,6 +16,7 @@ import { quotesOf } from '../../src/dash/stats.js';
 import { sectorRows } from '../../src/dash/sector.js';
 import { marketPe, breadthMa } from '../../src/dash/market.js';
 import { scoreTicker } from '../../src/dash/score.js';
+import { filterByScore, normScoreFilter, createScorer } from '../../src/dash/score-filter.js';
 import { summarize } from '../../src/dash/portfolio.js';
 import { HORIZONS, sessionList, sessionView, journalStats } from '../../src/dash/journal.js';
 
@@ -1724,6 +1725,43 @@ try {
       await d2.page.locator('#psync-error', { hasText: 'đã bị xoá' }).waitFor();
       assert.equal((await stored(d2.page)).positions.length, 1);
       await d1.done(); await d2.done();
+    }],
+
+    ['score filter: rows equal Node, score columns, off switch, not saved with the filter, fits 360px', async () => {
+      const { page, done } = await newPage({ viewport: { width: 360, height: 780 } });
+      await unlockOk(page);
+      page.once('dialog', (d) => d.accept());
+      await page.locator('#btn-clear-all').click(); // no condition: every ticker in scope
+      await page.waitForFunction(() => document.querySelectorAll('.cond').length === 0);
+      const all = await tickers(page);
+      const saved = () => page.evaluate(() => localStorage.getItem('tcbs-screener:v1'));
+      const savedBefore = await saved();
+      const heads = () => page.locator('#tbl thead th').allTextContents();
+      assert.ok(!(await heads()).some((x) => /^Điểm/.test(x)));
+      const of = createScorer(fx.dataset);
+      const want = (f) => filterByScore(all.map((t) => ({ t })), normScoreFilter(f), of);
+      await page.locator('#score-filter summary').click();
+      const pickLevel = (k, v) => page.locator(`#score-row select[data-score="${k}"]`).selectOption(v);
+      let told = 0; let cut = 0;
+      for (const f of [{ technical: '6' }, { technical: 'noweak' }, { technical: 'all' }, { valuation: '6' }, { quality: '6' }, { quality: '6', technical: '6' }]) {
+        for (const k of ['valuation', 'quality', 'technical']) await pickLevel(k, f[k] ?? '');
+        const exp = want(f);
+        assert.deepEqual(await tickers(page), exp.rows.map((r) => r.t).sort(), JSON.stringify(f));
+        assert.equal(await page.locator('#count').textContent(), `${exp.rows.length}/${all.length} mã`);
+        const notes = await page.locator('#notes').textContent();
+        assert.equal(notes.includes(`${exp.noData} mã bị loại vì chưa đủ số liệu để chấm điểm`), exp.noData > 0);
+        told += exp.noData; if (exp.rows.length && exp.dropped + exp.noData) cut += 1;
+      }
+      assert.ok(told > 0 && cut > 0, 'the fixture must have both cases, or the scenario proves nothing');
+      assert.deepEqual((await heads()).slice(-3), ['Điểm định giá', 'Điểm chất lượng', 'Điểm kỹ thuật']);
+      await page.locator('#tbl thead button[data-sort="s:technical"]').click();
+      assert.equal(await page.locator('#tbl thead th[aria-sort="descending"]').textContent(), 'Điểm kỹ thuật');
+      assert.equal(await saved(), savedBefore);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
+      await page.locator('#btn-score-off').click();
+      assert.deepEqual(await tickers(page), all);
+      assert.ok(!(await heads()).some((x) => /^Điểm/.test(x)));
+      await done();
     }],
   ];
 
