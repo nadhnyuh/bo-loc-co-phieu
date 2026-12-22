@@ -99,11 +99,12 @@ test('tone follows the rounded number; findStock explains a failure', () => {
 });
 
 // ---- drawing ----
-function tab(ds, personal = emptyPersonal()) {
+function tab(ds, personal = emptyPersonal(), { recent = [], steps = null } = {}) {
   const el = new N('div');
   const opened = [];
   let mine = personal;
-  const ctx = { dataset: () => ds, quotes: () => quotesOf(ds), personal: () => mine, savePersonal: (d) => { mine = d; return true; }, toggleWatch: (t) => { mine = toggleWatch(mine, t); return true; }, openTicker: (t) => opened.push(t), filterIndustry() {}, message() {} };
+  const ctx = { dataset: () => ds, quotes: () => quotesOf(ds), personal: () => mine, savePersonal: (d) => { mine = d; return true; }, toggleWatch: (t) => { mine = toggleWatch(mine, t); return true; }, openTicker: (t) => opened.push(t), filterIndustry() {}, message() {},
+    recent: () => recent, seen: (t) => { recent = [t, ...recent.filter((x) => x !== t)]; }, forgetRecent: () => { recent = []; }, stepsOf: () => steps, step: (t) => opened.push(`step ${t}`) };
   return { el, opened, mine: () => mine, view: mount(el, ctx) };
 }
 const button = (el, name) => el.all((n) => n.tag === 'button' && n.textContent === name)[0];
@@ -127,6 +128,32 @@ test('without a ticker: chips of the watched and held tickers that are in the da
   const none = tab(null);
   none.view.render('FPT');
   assert.deepEqual(titles(none.el), ['Chưa có dữ liệu']);
+});
+
+test('recently viewed: known tickers without the open one, newest first; "Xoá" empties the row', () => {
+  const { el, view, opened } = tab(data([stock('FPT'), stock('VCB'), stock('HPG')]), emptyPersonal(), { recent: ['VCB', 'ZZZ', 'FPT'] });
+  const row = () => el.all((n) => n.attrs.class === 'recent' || n.className === 'recent')[0];
+  const chips = () => row().all((n) => n.tag === 'button').map((n) => n.textContent);
+  view.render('FPT');
+  assert.deepEqual(chips(), ['VCB', 'Xoá']);
+  view.render('HPG');
+  assert.deepEqual(chips(), ['FPT', 'VCB', 'Xoá']);
+  row().all((n) => n.textContent === 'VCB' && n.tag === 'button')[0].on.click();
+  assert.deepEqual(opened, ['VCB']);
+});
+
+test('opened from a list: previous and next above and below the page, dead at the ends', () => {
+  const steps = { name: 'Đang giữ', pos: 1, total: 3, prev: null, next: 'VCB' };
+  const { el, view, opened } = tab(data([stock('FPT'), stock('VCB')]), emptyPersonal(), { steps });
+  view.render('FPT');
+  const bars = el.all((n) => n.tag === 'nav');
+  assert.equal(bars.length, 2);
+  assert.match(bars[0].textContent, /1\/3Đang giữ/);
+  const [prev, next] = bars[1].all((n) => n.tag === 'button');
+  assert.equal('disabled' in prev.attrs, true);
+  next.on.click();
+  assert.deepEqual(opened, ['step VCB']);
+  sound(el);
 });
 
 test('the search form opens a known ticker and explains an unknown one', () => {

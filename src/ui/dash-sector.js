@@ -97,7 +97,7 @@ export function mount(el, ctx) {
     return h('div', { class: 'sec-tickers' },
       shown.map(({ name, v }) => {
         const text = fmtPct(v);
-        return h('button', { type: 'button', class: 'btn sec-tkr', onclick: () => ctx.openTicker(name) },
+        return h('button', { type: 'button', class: 'btn sec-tkr', onclick: () => ctx.openTicker(name, { name: r.name, list: list.map((x) => x.name) }) },
           h('span', { class: 'tkr' }, name), h('span', { class: tone(text) }, text));
       }),
       list.length > shown.length

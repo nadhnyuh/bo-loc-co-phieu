@@ -653,6 +653,15 @@ function ownBlock(f, kv) {
     ...(o.holders.length ? [h('ul', { class: 'own' }, o.holders.map((x) => h('li', null, x)))] : []),
     h('p', { class: 'foot' }, o.note)];
 }
+// ‹ the previous and next ticker of the list this one was opened from ›
+// s: { name, pos, total, prev, next } (prev/next null at the ends)
+export function stepBar(s, go) {
+  const btn = (t, key, label, text) => h('button', { class: 'btn', type: 'button', 'data-key': key, disabled: t === null, 'aria-label': t === null ? `Không còn ${label}` : `${label}: ${t}`, onclick: () => go(t) }, text);
+  return h('nav', { class: 'steps', 'aria-label': `Chuyển mã trong ${s.name}` },
+    btn(s.prev, 'prev', 'mã trước', s.prev === null ? '‹' : `‹ ${s.prev}`),
+    h('span', { class: 'steps-at' }, h('b', { class: 'num' }, `${s.pos}/${s.total}`), h('span', null, s.name)),
+    btn(s.next, 'next', 'mã sau', s.next === null ? '›' : `${s.next} ›`));
+}
 // d: { t, ex, close, ma: {20,50,150,200}, rsi, hi52, lo52, allHi?, allLo?, bars, checks: [{text, state: 'pass'|'fail'|'miss'}], notes?: string[] }
 export function renderDetail(el, d, onClose) {
   const kv = (label, v) => h('div', null, h('b', null, label), v);
@@ -661,6 +670,7 @@ export function renderDetail(el, d, onClose) {
     h('div', { class: 'dhead' },
       h('h2', null, detailTitle(d)),
       h('button', { class: 'btn', type: 'button', onclick: onClose }, 'Đóng')),
+    ...(d.step ? [stepBar(d.step, d.step.go)] : []),
     ...(d.actions?.length ? [h('div', { class: 'dacts' }, d.actions.map(([label, run]) => h('button', { class: 'btn', type: 'button', onclick: run }, label)))] : []),
     h('h3', { class: 'fund-h first' }, 'Giá & kỹ thuật'),
     h('div', { class: 'kv' },

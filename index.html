@@ -109,10 +109,11 @@
       </details>
     </div>
     <div class="col">
-      <section class="card" id="results" aria-label="Kết quả">
+      <section class="card" id="results" aria-label="Kết quả" tabindex="-1">
         <div class="res-head">
           <span id="count"></span>
           <p id="invalid-msg" hidden>Sửa điều kiện lỗi để xem kết quả</p>
+          <button class="btn ghost" id="btn-copy" type="button" hidden>Chép danh sách mã</button>
         </div>
         <p class="ind-note" id="ind-note" hidden><span></span><button class="btn" id="btn-ind-off" type="button">Bỏ lọc ngành</button></p>
         <form class="row lookup" id="lookup-form" role="search" aria-label="Tra mã">
@@ -152,6 +153,7 @@
 </footer>
 </div>
 <p class="toast" id="toast" role="status" hidden></p>
+<button class="btn primary" id="jump" type="button" hidden></button>
 <aside id="detail" role="dialog" aria-modal="true" aria-label="Chi tiết mã" tabindex="-1" hidden></aside>
 <script type="module" src="./src/ui/main.js"></script>
 </body>

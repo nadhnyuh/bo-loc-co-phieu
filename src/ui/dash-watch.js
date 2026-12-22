@@ -26,6 +26,7 @@ export function mount(el, ctx) {
   const drafts = new Map(); // typed but not saved yet, by field key
   const errors = new Map(); // field key -> message
   let sort = 't';
+  let shownOrder = []; // tickers as listed on screen
   let flip = false; // the active button was pressed again
   let addText = '';
   let addError = '';
@@ -101,7 +102,7 @@ export function mount(el, ctx) {
         price('above', 'Báo khi giá từ (đ)', r.above),
         price('below', 'Báo khi giá xuống (đ)', r.below)),
       h('div', { class: 'watch-actions' },
-        r.missing ? null : h('button', { class: 'btn primary', type: 'button', 'data-key': `go:${r.t}`, onclick: () => ctx.openTicker(r.t) }, 'Mở trang phân tích'),
+        r.missing ? null : h('button', { class: 'btn primary', type: 'button', 'data-key': `go:${r.t}`, onclick: () => ctx.openTicker(r.t, { name: 'Đang theo dõi', list: shownOrder }) }, 'Mở trang phân tích'),
         h('button', { class: 'btn ghost', type: 'button', 'data-key': `del:${r.t}`, onclick: () => remove(r.t) }, 'Bỏ theo dõi')));
   }
 
@@ -186,18 +187,19 @@ export function mount(el, ctx) {
     }
     passing = ctx.passing();
     const rows = watchRows(ctx.personal().watch, ctx.quotes(), { sort, flip });
+    shownOrder = rows.filter((r) => !r.missing).map((r) => r.t);
     const down = (sort === 't') === flip; // big to small, or Z to A
     return [
       h('div', { class: 'card' }, addForm(), addError ? h('p', { class: 'err', role: 'alert' }, addError) : null),
       rows.length === 0
         ? h('div', { class: 'empty' }, h('h3', null, 'Chưa theo dõi mã nào'),
           h('p', null, 'Gõ mã vào ô trên rồi bấm "Thêm".'))
-        : [h('p', { class: 'seg-label' }, 'Xếp theo'),
+        : [h('div', null, h('p', { class: 'seg-label' }, 'Xếp theo'),
         h('div', { class: 'seg', role: 'group', 'aria-label': 'Xếp theo' }, WATCH_SORTS.map(([k, label]) => h('button', {
           type: 'button', 'aria-pressed': String(sort === k), 'data-key': `sort:${k}`,
           'aria-label': sort === k ? `${label}, ${k === 't' ? (down ? 'Z đến A' : 'A đến Z') : (down ? 'cao đến thấp' : 'thấp đến cao')}` : null,
           onclick: () => { flip = sort === k ? !flip : false; sort = k; render(); },
-        }, sort === k ? `${label} ${down ? '↓' : '↑'}` : label))),
+        }, sort === k ? `${label} ${down ? '↓' : '↑'}` : label)))),
         h('div', { class: 'card rows' }, rows.map(item))],
       rows.length > 1 ? h('p', { class: 'foot' }, 'Bấm lần nữa vào nút đang chọn để đảo chiều. Mã chạm mức báo luôn đứng đầu.') : null,
       h('p', { class: 'foot' }, 'Mức báo so với giá đóng cửa gần nhất. Chỉ báo trong trang này.'),

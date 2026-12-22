@@ -40,7 +40,7 @@ export function mountJournal({ box, body, load, ctx }) {
       h('summary', null, h('span', { class: 'jr-name' }, nameOf(set)), h('span', { class: 'sub' }, `${set.picks.length} mã`), pct(set.mean)),
       h('div', { class: 'sec-tickers' }, set.picks.map((x) => (x.gone
         ? h('span', { class: 'chip', title: 'Không còn trong gói dữ liệu' }, `${x.t}: không còn dữ liệu`)
-        : h('button', { type: 'button', class: 'btn sec-tkr', onclick: () => ctx.openTicker(x.t) }, h('span', { class: 'tkr' }, x.t), pct(x.change))))),
+        : h('button', { type: 'button', class: 'btn sec-tkr', onclick: () => ctx.openTicker(x.t, { name: nameOf(set), list: set.picks.filter((y) => !y.gone).map((y) => y.t) }) }, h('span', { class: 'tkr' }, x.t), pct(x.change))))),
       set.mean !== null && p('foot', 'Trung bình ', pct(set.mean), ', nhóm chung ', pct(set.group), '.'),
       set.missing > 0 && p('foot', `${set.missing} mã thiếu dữ liệu nên chưa xét được.`));
     el.addEventListener('toggle', () => { if (el.open) opened.add(set.key); else opened.delete(set.key); });

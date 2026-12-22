@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { toSeries } from '../../src/data/parse.js';
 import { screen } from '../../src/screener/evaluate.js';
-import { nearMiss, passingSets } from '../../src/screener/near.js';
+import { countSet, nearMiss, passingSets } from '../../src/screener/near.js';
 
 const fx = (n) => toSeries(JSON.parse(readFileSync(new URL(`../fixtures/${n}`, import.meta.url), 'utf8')));
 const FPT = fx('candles-FPT-D.json');
@@ -88,4 +88,18 @@ test('passingSets: a set on weekly bars is reported as skipped until those bars 
   assert.deepEqual(before.skipped, ['Tuần']);
   assert.deepEqual(before.names.get('FPT'), ['Ngày']);
   assert.deepEqual(passingSets({ ...DS, hasWM: true }, [weekly, daily], ['FPT']).skipped, []);
+});
+
+test('countSet: the number of rows a set shows once opened; null when that cannot be known', () => {
+  const p = (conditions, base = BASE) => ({ conditions, base });
+  assert.equal(countSet(DS, p([rs(20)])), screen(DS, [rs(20)], BASE).rows.length);
+  assert.equal(countSet(DS, p([rs(20)])), 2);
+  assert.equal(countSet(DS, p([rs(99)])), 0, 'nobody passes: 0, not unknown');
+  assert.equal(countSet(DS, p([RSI(90, 10)])), null, 'an invalid condition');
+  assert.equal(countSet(DS, p([{ ...RSI(90, 10), on: false }, rs(20)])), 2, 'an invalid condition that is off does not matter');
+  assert.equal(countSet(DS, p([rs(20)], { ...BASE, exchanges: [] })), null);
+  assert.equal(countSet(DS, p([rs(20)], { ...BASE, minValueBn: null })), null);
+  const weekly = p([cond('w', { type: 'priceMa', op: 'above', n: 40, unit: 'W', k: 3 })]);
+  assert.equal(countSet(DS, weekly), null, 'weekly bars not loaded');
+  assert.equal(typeof countSet({ ...DS, hasWM: true }, weekly), 'number');
 });

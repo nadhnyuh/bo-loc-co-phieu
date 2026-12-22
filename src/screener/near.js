@@ -37,6 +37,16 @@ export function nearMiss(dataset, conditions, base) {
   return { total, groups: groups.sort((a, b) => b.stocks.length - a.stocks.length) };
 }
 
+const waitsForBars = (dataset, p) => !dataset.hasWM && unitsNeeded(p.conditions).some((u) => u === 'W' || u === 'M');
+
+// How many stocks a set lets through now, the number its results show once opened. null when that is not known:
+// an invalid saved filter, or weekly/monthly bars that are not loaded.
+export function countSet(dataset, p) {
+  if (waitsForBars(dataset, p) || !p.base.exchanges.length || !(fin(p.base.minValueBn) && p.base.minValueBn >= 0)) return null;
+  if (p.conditions.some((c) => c.on && validateCondition(c))) return null;
+  return screen(dataset, p.conditions, p.base).rows.length;
+}
+
 // Which sets each stock in `tickers` passes now -> { names: Map ticker -> set names, skipped: set names }, in the order of `presets`.
 // Same rows as opening each set in the filter. A set that cannot run (an invalid saved filter) passes nobody.
 // skipped: sets on weekly or monthly bars while those are not loaded (dataset.hasWM): nobody can say who passes them.
@@ -45,7 +55,7 @@ export function passingSets(dataset, presets, tickers) {
   const names = new Map();
   const skipped = [];
   for (const p of presets) {
-    if (!dataset.hasWM && unitsNeeded(p.conditions).some((u) => u === 'W' || u === 'M')) { skipped.push(p.name); continue; }
+    if (waitsForBars(dataset, p)) { skipped.push(p.name); continue; }
     for (const { t } of screen(dataset, p.conditions, p.base, only).rows) {
       if (!names.has(t)) names.set(t, []);
       names.get(t).push(p.name);

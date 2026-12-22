@@ -15,6 +15,9 @@ import { isStaleSeries } from '../dash/stats.js';
 import { createShell } from './shell.js';
 import { mountJournal } from './journal-ui.js';
 import { mountNear } from './near-ui.js';
+import { mountJump } from './jump.js';
+import { createPresetCounts } from './preset-counts.js';
+import { around } from '../dash/trail.js';
 import { hasWatch } from './personal.js';
 import { watchViewportShift } from './viewport-shift.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
@@ -226,6 +229,16 @@ function sorted(rows) {
   });
 }
 
+let shownOrder = []; // tickers in the order of the results table
+let updateJump = () => {};
+const refreshCounts = createPresetCounts({
+  getDataset: () => dataset, getSets: shownSets,
+  show(id, n) {
+    const el = document.querySelector(`[data-preset="${CSS.escape(id)}"]`);
+    if (el) { if (n === null) delete el.dataset.n; else el.dataset.n = n.toLocaleString('vi-VN'); }
+  },
+});
+let countedOn = null; // "dataset + weekly bars" the preset counts were last asked for
 let foreignN = FOREIGN_DEFAULT_N;
 try { foreignN = clampSessions(localStorage.getItem(FOREIGN_N_KEY)); } catch { /* no storage: default */ }
 function renderForeignBlock() {
@@ -313,7 +326,13 @@ function render() {
   const condCols = condColumns(state.conditions);
   const scoreCols = byScore ? SCORE_PARTS : [];
   sort = resolveSort(sort, condCols, scoreCols);
-  renderTable($('tbl'), sorted(lastRows), sort, maLabel, (k) => {
+  const inOrder = sorted(lastRows);
+  shownOrder = inOrder.map((r) => r.t);
+  const readable = Boolean(dataset) && !invalid.length && !baseMsg;
+  $('btn-copy').hidden = !readable || shownOrder.length === 0;
+  updateJump(readable ? shownOrder.length : null);
+  if (countedOn?.dataset !== dataset || countedOn?.wm !== dataset?.hasWM) { countedOn = { dataset, wm: dataset?.hasWM }; refreshCounts(); }
+  renderTable($('tbl'), inOrder, sort, maLabel, (k) => {
     sort = { key: k, dir: sort.key === k ? (sort.dir === 'asc' ? 'desc' : 'asc') : (k === 't' || k === 'ex' || k === 'ind' ? 'asc' : 'desc') };
     render();
   }, pick, condCols, dataset ? (byScore && res.rows.length ? EMPTY_SCORE_TEXT : EMPTY_ROWS_TEXT) : null, scoreCols);
@@ -380,6 +399,11 @@ function renderIndustryPicker() {
 const last = (a) => a[a.length - 1];
 // The open panel has its own history entry, so the phone's Back button closes it instead of leaving the tab.
 let detailEntry = false;
+const RESULTS = () => ({ name: 'Kết quả lọc', list: shownOrder });
+async function copyResults() {
+  const list = shownOrder;
+  try { await navigator.clipboard.writeText(list.join(', ')); shell.message(`Đã chép ${list.length} mã.`); } catch { shell.message('Trình duyệt không cho chép. Bạn thử lại hoặc tự bôi đen bảng.'); }
+}
 function pick(t) {
   selected = t;
   renderSelected();
@@ -436,6 +460,7 @@ function renderSelected() {
       stockDiv3y: shareDiv(stock.f.divShare, ctx.session, listedSince(d)) }, mc: stock.mc,
       year: /^\d{4}/.test(ctx.session ?? '') ? Number(ctx.session.slice(0, 4)) : null, closedYear: closedDivYear(ctx.session) ?? undefined } : null;
   const fnRows = tickerForeignRows(stock.fgn);
+  const steps = around(shownOrder, stock.t);
   renderDetail(el, {
     ...(fund ? { fund } : {}),
     ...(fnRows.length ? { foreignNet: fnRows } : {}),
@@ -445,10 +470,11 @@ function renderSelected() {
     ...(stock.m && stock.m.high.length > 0
       ? { allHi: highest(stock.m.high, stock.m.high.length), allLo: lowest(stock.m.low, stock.m.low.length) } : {}),
     actions: [
-      ['Mở trang phân tích', () => { const t = stock.t; const replace = detailEntry; closeDetail(); detailEntry = false; shell.go('ma', t, { replace }); }],
+      ['Mở trang phân tích', () => { const t = stock.t; const replace = detailEntry; closeDetail(); detailEntry = false; shell.ctx.openTicker(t, RESULTS(), { replace }); }],
       [hasWatch(shell.ctx.personal(), stock.t) ? '★ Đang theo dõi' : '☆ Theo dõi',
         () => { if (shell.ctx.toggleWatch(stock.t)) { renderSelected(); el.querySelector('.dacts .btn:last-child')?.focus(); } }],
     ],
+    step: steps && { ...steps, name: RESULTS().name, go: (t) => { pick(t); el.scrollTop = 0; } },
   }, dismissDetail);
 }
 
@@ -737,6 +763,7 @@ function renderUserPresets() {
       try { deletePreset(safeStore, p.id); presetMsg(null); if (state.open?.id === p.id) { state.open = null; saveState(); } } catch (e) { presetMsg(e.message); }
       afterPresetChange();
     } }, 'Xoá'))));
+  refreshCounts();
 }
 // After the user changed the saved filters: redraw, then push to the Gist a moment later.
 function afterPresetChange() { refreshPresetUi(); syncer.schedule(); }
@@ -780,6 +807,8 @@ async function main() {
   shell = createShell({ getDataset: () => dataset, getPresets: shownSets, store: safeStore, persistent: store !== null, personalSync, onPersonalSaved: () => { if (personalSync.markLocal()) syncer.schedule(); }, openSync: () => syncUi.show(), filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); } });
   addEventListener('popstate', () => { if (detailEntry && !history.state?.detail) { detailEntry = false; closeDetail(); } });
   addEventListener('storage', (e) => { if (e.key === null || e.key === PRESETS_KEY) refreshPresetUi(); }); // another browser tab saved a filter
+  updateJump = mountJump({ btn: $('jump'), target: $('results'), root: $('page') });
+  $('btn-copy').addEventListener('click', copyResults);
   journalBox = mountJournal({ box: $('journal-box'), body: $('journal'), load: (opts) => loader.journal(opts), ctx: shell.ctx });
   shell.start();
   renderOpenBar();

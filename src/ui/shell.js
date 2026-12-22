@@ -6,6 +6,7 @@ import { passingSets } from '../screener/near.js';
 import { h } from './view.js';
 import { scroller } from './scroller.js';
 import { PERSONAL_KEY, loadPersonal, writePersonal, toggleWatch, badCopies, dropBadCopies } from './personal.js';
+import { RECENT_KEY, addRecent, around, readRecent } from '../dash/trail.js';
 import { mount as mountTicker } from './dash-ticker.js';
 import { mount as mountWatch } from './dash-watch.js';
 import { mount as mountPortfolio } from './dash-portfolio.js';
@@ -34,6 +35,7 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
   let toastTimer = null;
   const scrolls = new Map(); // address -> scroll position
   let after = null; // runs once after the next tab change
+  let trail = null; // { name, list }: the list the open ticker was picked from, to step through on the ticker tab
 
   // replace: takes the place of the current history entry
   const go = (tab, arg = null, { replace = false } = {}) => {
@@ -83,7 +85,15 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
       if (w && (w.note || w.above !== null || w.below !== null) && !window.confirm(`Bỏ theo dõi ${t}? Ghi chú và mức báo sẽ mất.`)) return false;
       return ctx.savePersonal(toggleWatch(personal, t));
     },
-    openTicker: (t) => go('ma', t),
+    // from: { name, list }, the list the ticker was picked from
+    openTicker(t, from = null, opts) { trail = from; go('ma', t, opts); },
+    // Where a ticker stands in that list -> { name, pos, total, prev, next } | null
+    stepsOf(t) { const s = around(trail?.list, t); return s && { name: trail.name, ...s }; },
+    // The neighbour takes the current history entry, so Back still returns to the list.
+    step(t) { after = () => { scroller().scrollTop = 0; }; go('ma', t, { replace: true }); },
+    recent: () => readRecent(store.getItem(RECENT_KEY)),
+    seen(t) { try { store.setItem(RECENT_KEY, JSON.stringify(addRecent(ctx.recent(), t))); } catch { /* storage full: only a convenience */ } },
+    forgetRecent() { store.removeItem(RECENT_KEY); },
     filterIndustry(id, name) {
       filterIndustry(id);
       after = () => { $('results').scrollIntoView({ block: 'start' }); message(`Đang lọc trong ngành ${name}.`); };

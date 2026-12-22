@@ -1,5 +1,5 @@
 // "Mã" tab: one stock on one page. Drawing only; the numbers come from ../dash/ticker.js and ../dash/stats.js.
-import { h, fundRows, isBank, ownershipRows, divYearRows, tickerForeignRows } from './view.js';
+import { h, stepBar, fundRows, isBank, ownershipRows, divYearRows, tickerForeignRows } from './view.js';
 import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf } from '../dash/stats.js';
@@ -85,8 +85,9 @@ export function mount(el, ctx) {
   });
   const form = h('form', { class: 'form ticker-form', onsubmit: search },
     h('label', { class: 'fld' }, 'Tra mã', input), h('button', { class: 'btn primary', type: 'submit' }, 'Xem'));
+  const recentBox = h('div', { class: 'recent' });
   const body = h('div', { class: 'ticker-body' });
-  el.replaceChildren(h('div', { class: 'card' }, form, error), body);
+  el.replaceChildren(h('div', { class: 'card' }, form, error, recentBox), body);
 
   function search(e) {
     e.preventDefault();
@@ -99,6 +100,16 @@ export function mount(el, ctx) {
     ctx.openTicker(stock.t);
   }
 
+  // The tickers looked at lately on this device, without the open one.
+  function drawRecent(open, dataset) {
+    const known = new Set((dataset?.stocks ?? []).filter((s) => s.d).map((s) => s.t));
+    const list = ctx.recent().filter((t) => t !== open && known.has(t));
+    recentBox.hidden = list.length === 0;
+    recentBox.replaceChildren(h('span', { class: 'sub' }, 'Vừa xem'),
+      h('div', { class: 'recent-list' }, list.map((t) => h('button', { class: 'chip', type: 'button', onclick: () => ctx.openTicker(t) }, t))),
+      h('button', { class: 'btn ghost', type: 'button', 'aria-label': 'Xoá danh sách vừa xem', onclick: () => { ctx.forgetRecent(); recentBox.hidden = true; input.focus(); } }, 'Xoá'));
+  }
+
   // ---- no ticker ----
   function pickers() {
     const data = ctx.personal();
@@ -106,7 +117,7 @@ export function mount(el, ctx) {
     const group = (title, list) => {
       const names = [...new Set(list.map((x) => x.t))].filter((t) => known.has(t)).sort();
       return names.length === 0 ? null : card(title, h('div', { class: 'chips' },
-        names.map((t) => h('button', { class: 'chip', type: 'button', onclick: () => ctx.openTicker(t) }, t))));
+        names.map((t) => h('button', { class: 'chip', type: 'button', onclick: () => ctx.openTicker(t, { name: title, list: names }) }, t))));
     };
     return [group('Đang theo dõi', data.watch), group('Đang giữ', data.positions)];
   }
@@ -267,8 +278,14 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const { stock, error: message } = arg ? findStock(dataset, arg) : {};
     let kids;
     if (!dataset) kids = [empty('Chưa có dữ liệu', 'Mở khoá dữ liệu để xem phân tích từng mã.')];
-    else if (stock) kids = page(stock, dataset);
+    else if (stock) {
+      const steps = ctx.stepsOf(stock.t);
+      const bar = () => steps && stepBar(steps, ctx.step);
+      kids = [bar(), ...page(stock, dataset), bar()];
+      ctx.seen(stock.t);
+    }
     else kids = [empty(message ? 'Không tìm thấy mã' : 'Chọn một mã', message ?? 'Gõ mã vào ô trên, hoặc chọn mã bên dưới nếu có.'), ...pickers()];
+    drawRecent(stock?.t, dataset);
     body.replaceChildren(...kids.filter(Boolean));
     // Saving redraws the open tab: keep the keyboard focus on the follow button.
     if (focusKey === 'follow') body.querySelector('[data-key="follow"]')?.focus({ preventScroll: true });

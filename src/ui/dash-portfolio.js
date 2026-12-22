@@ -33,6 +33,7 @@ const title = (text) => h('div', { class: 'card-h', role: 'heading', 'aria-level
 const kpi = (label, text, sub, plain = false) => h('div', { class: 'kpi' },
   h('div', { class: 'k' }, label), h('div', { class: cls('v', !plain && tone(text)) }, text),
   sub ? h('div', { class: 's' }, sub) : null);
+const whole = (text) => h('span', { class: 'nw' }, text); // breaks before or after, never inside
 const button = (text, onclick, kind = '', attrs = {}) => h('button', { type: 'button', class: cls('btn', kind), onclick, ...attrs }, text);
 
 let formCount = 0;
@@ -105,6 +106,7 @@ export function mount(el, ctx) {
   const quoteFor = (t) => quotes().get(t) ?? null;
   const fees = () => ctx.personal().settings; // { feePct, sellPct? }
   const feeInputs = (s = fees()) => ({ fee: formatVnInput(s.feePct), sell: formatVnInput(s.sellPct ?? s.feePct) });
+  let shownOrder = []; // tickers as listed
   const lotOf = (id) => ctx.personal().positions.find((p) => p.id === id);
 
   // Prices typed in thousands: ask once, and mark the field when the answer is no.
@@ -291,7 +293,7 @@ export function mount(el, ctx) {
         if (!ctx.savePersonal(saved)) return;
         undoable.set(id, { before, after: JSON.stringify(lotOf(id)), watch: next.watch });
         close(id, 'divi');
-        ctx.message(`Đã ghi cổ tức ${lot.t}: còn ${money(next.position.qty)} cp, giá vốn ${price(next.position.cost)}.`);
+        ctx.message(`Đã ghi cổ tức ${lot.t}: nay có ${money(next.position.qty)} cp, giá vốn ${price(next.position.cost)}.`);
       },
     });
     form.node.classList.add('pf-divi');
@@ -385,7 +387,7 @@ export function mount(el, ctx) {
     return h('div', { class: 'pf-more' },
       h('div', { class: 'kpis' },
         kpi('Lãi/lỗ trong phiên', signed(v.dayPnl), v.boughtInSession ? (p.buys ? 'phần mới mua tính từ giá mua' : 'tính từ giá vốn') : null),
-        kpi('Giá trị', fmtNum(v.value), fin(v.pnl) ? `bán lúc này: ${signed(v.pnl)} đ` : null, true),
+        kpi('Giá trị', fmtNum(v.value), fin(v.pnl) ? ['bán lúc này: ', whole(`${signed(v.pnl)} đ`)] : null, true),
         kpi('Cắt lỗ', price(p.stop), fin(v.pnlAtStop) ? `nếu chạm: ${signed(v.pnlAtStop)} đ` : 'chưa tính được', true),
         kpi('Chốt lời', price(p.target), null, true)),
       h('p', { class: 'foot' }, `${p.buys ? `Mua lần đầu ${fmtDate(p.date)}.` : `Mua ${fmtDate(p.date)}.`}${p.note ? ` ${p.note}` : ''}`),
@@ -403,7 +405,7 @@ export function mount(el, ctx) {
           })))) : null,
       h('div', { class: 'pf-actions' },
         button('Mua thêm', () => buyMore(p), '', { 'data-key': `more:${p.id}` }), toggle('sell', 'Bán'), toggle('divi', 'Cổ tức', 'date'), toggle('edit', 'Sửa'),
-        button('Mở trang phân tích', () => ctx.openTicker(p.t), 'ghost', { 'data-key': `go:${p.id}` }),
+        button('Mở trang phân tích', () => ctx.openTicker(p.t, { name: 'Đang giữ', list: shownOrder }), 'ghost', { 'data-key': `go:${p.id}` }),
         button('Xoá cả mã', () => removeLot(p), 'ghost', { 'data-key': `del:${p.id}` })),
       mode === 'info' ? null : formFor(mode, p).node);
   }
@@ -429,7 +431,7 @@ export function mount(el, ctx) {
       },
       h('span', { class: 'main' },
         h('b', { class: 'tkr' }, p.t),
-        h('span', { class: 'sub' }, `${money(p.qty)} cp · vốn ${price(p.cost)} → giá ${price(v.price)}`),
+        h('span', { class: 'sub' }, whole(`${money(p.qty)} cp`), ' · ', whole(`vốn ${price(p.cost)}`), ' ', whole(`→ giá ${price(v.price)}`)),
         weight ? h('span', { class: 'sub' }, weight) : null,
         distances(p, v) ? h('span', { class: 'sub' }, distances(p, v)) : null,
         chips.length ? h('span', { class: 'pf-chips' }, chips) : null),
@@ -451,6 +453,7 @@ export function mount(el, ctx) {
     }
     const value = (p) => valuePosition(p, quoteFor(p.t), fees()).value ?? -1;
     const sorted = [...positions].sort((a, b) => value(b) - value(a) || a.t.localeCompare(b.t));
+    shownOrder = sorted.map((p) => p.t);
     holdings.replaceChildren(title(`Đang giữ (${fmtNum(positions.length)} mã)`),
       h('div', { class: 'rows' }, sorted.map((p) => lotRow(p, sum.value))),
       h('div', { class: 'pf-actions' }, button('Thêm cổ phiếu', goAdd, '', { 'data-key': 'add' })));
