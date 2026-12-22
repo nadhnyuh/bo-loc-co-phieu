@@ -1168,8 +1168,23 @@ try {
       await page.locator('#lookup-form button').click();
       await panel.getByRole('button', { name: 'Mở trang phân tích' }).click();
       await page.locator('#tab-ma h2').waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'tab-ma', 'the keyboard moves to the new tab');
       await page.goBack();
       await page.locator('#tab-loc').waitFor();
+      // reload with the panel open, open another one: one Back press is enough
+      const open = async (t) => { await page.locator('#lookup').fill(t); await page.locator('#lookup-form button').click(); await panel.waitFor(); };
+      await open('BBB');
+      await page.reload();
+      await rowsRendered(page);
+      await open('AAA');
+      await page.goBack();
+      await panel.waitFor({ state: 'hidden' });
+      // Back, Forward, open again: still one press
+      await page.goForward();
+      await open('BBB');
+      await page.goBack();
+      await panel.waitFor({ state: 'hidden' });
+      assert.equal(await page.locator('#tab-loc').isVisible(), true);
       await page.goBack();
       await page.locator('#tab-theo-doi').waitFor();
       await done();
@@ -1214,6 +1229,24 @@ try {
       assert.match(asked.at(-1), /Bản vừa sửa ở tab hoặc máy khác sẽ mất/);
       await b.locator('#btn-revert').click();
       assert.equal(await gtgd(b).inputValue(), '2');
+      // undoing the edit by hand also takes the newer version
+      await edit(b, '7');
+      await edit(a, '3');
+      await a.locator('#btn-update').click();
+      await b.getByText('vừa được sửa ở tab hoặc máy khác').first().waitFor();
+      await gtgd(b).fill('2'); await gtgd(b).press('Tab');
+      await b.waitForFunction(() => document.getElementById('min-value').value === '3');
+      // a stored set of a later version, with a condition this one does not know, must not stop the page
+      await b.evaluate(() => {
+        const k = 'bo-loc:presets:v1'; const o = JSON.parse(localStorage.getItem(k));
+        const c = { id: 'x', type: 'futureType', on: true };
+        o.presets.push({ id: 'u-new', name: 'Mới', base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: [c] });
+        localStorage.setItem(k, JSON.stringify(o));
+        const s = JSON.parse(localStorage.getItem('tcbs-screener:v1')); s.open = { ...s.open, id: 'u-new', builtIn: false };
+        localStorage.setItem('tcbs-screener:v1', JSON.stringify(s));
+      });
+      await b.reload();
+      await rowsRendered(b);
       await done();
     }],
 
@@ -1233,6 +1266,12 @@ try {
       await page.reload();
       await w.locator('[data-key="row:AAA"]').click();
       assert.equal(await w.locator('[data-key="note:AAA"]').inputValue(), 'đang gõ dở');
+      // switching apps in the middle of a price keeps the field as typed and saves nothing
+      const hide = () => page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; });
+      await above.fill('4835'); await hide();
+      assert.equal(await above.inputValue(), '4835');
+      assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('bo-loc:personal:v1'))).watch[0].above, 900000);
+      await above.fill('900.000'); await above.press('Tab');
       // the message of a failed search does not follow to the next ticker
       await page.locator('#tabs [data-tab="ma"]').click();
       await page.locator('#ticker-q').fill('ZZZ'); await page.locator('#ticker-q').press('Enter');
@@ -1251,6 +1290,12 @@ try {
       await page.locator('#personal-note', { hasText: 'mục bị hỏng' }).waitFor();
       const [raw] = await Promise.all([page.waitForEvent('download'), page.locator('#personal-note').getByRole('button', { name: 'Tải bản gốc' }).click()]);
       assert.match(await readFile(await raw.path(), 'utf8'), /"qty":-5/);
+      page.once('dialog', (x) => x.accept());
+      await page.locator('#personal-note').getByRole('button', { name: 'Xoá bản cất' }).click();
+      await page.locator('#personal-note').waitFor({ state: 'hidden' });
+      await page.reload();
+      await d.locator('.pf-item').waitFor();
+      assert.equal(await page.locator('#personal-note').isVisible(), false, 'gone for good');
       await d.locator('.pf-item .rowi').click();
       await d.getByRole('button', { name: 'Bán', exact: true }).click();
       await d.locator('.pf-item input[name="price"]').fill('25');
@@ -1259,6 +1304,26 @@ try {
       await d.getByRole('button', { name: 'Ghi lệnh bán' }).click();
       assert.match(asked[0] ?? '', /Đơn vị có đúng là đồng không/);
       assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('bo-loc:personal:v1'))).trades.length, 0);
+      await done();
+    }],
+
+    ['broken private data and no room for a copy: nothing is saved until the original has been downloaded', async () => {
+      const init = () => {
+        const bad = JSON.stringify({ v: 1, watch: [], positions: [{ id: 'p', t: 'AAA', qty: -5 }], trades: [], settings: { feePct: 0.5 } });
+        if (localStorage.getItem('bo-loc:personal:v1') === null) localStorage.setItem('bo-loc:personal:v1', bad);
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k, v) { if (k.startsWith('bo-loc:personal:bad')) throw new Error('quota'); return set.call(this, k, v); };
+      };
+      const { page, done } = await newPage({ hash: '#ma/AAA', init });
+      await unlock(page);
+      const stored = () => page.evaluate(() => localStorage.getItem('bo-loc:personal:v1'));
+      const follow = page.locator('#tab-ma [data-key="follow"]');
+      await follow.click();
+      assert.match(await page.locator('#toast').textContent(), /Chưa lưu được/);
+      assert.match(await stored(), /"qty":-5/);
+      await Promise.all([page.waitForEvent('download'), page.locator('#personal-note').getByRole('button', { name: 'Tải bản gốc' }).click()]);
+      await follow.click();
+      assert.deepEqual(JSON.parse(await stored()).watch.map((x) => x.t), ['AAA']);
       await done();
     }],
 

@@ -21,7 +21,7 @@ TCBS API → scanner (Actions) → nhánh data (*.bin AES-GCM) → index.html (P
 
 ```bash
 npm test                      # node --test test/unit/*.test.js (hiện 849 pass / 0 fail)
-npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (hiện 41/41)
+npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (hiện 42/42)
 E2E_SHARD=1/4 npm run e2e     # chỉ chạy 1/4 số kịch bản; mở 4 tiến trình 1/4…4/4 cùng lúc cho nhanh
 ```
 
@@ -92,7 +92,7 @@ Lỗi nhỏ đã biết (không chặn): trang lọc có thể chớp hàng cũ 
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
-- **22/12/2026** (nhánh `dashboard`) — Sửa sau 2 lượt soát độc lập: tab Ngành bỏ mã ngừng giao dịch và tính theo lịch VN-Index (`changeSince`); bộ lọc sửa ở tab/máy khác thì trang lấy bản mới hoặc cảnh báo; dữ liệu riêng bị hỏng luôn được cất hoặc bắt tải về trước khi lưu (`loadPersonal`); Back đóng bảng chi tiết; tên "Minervini" bị giữ chỗ. 849/0, e2e 41/41.
+- **22/12/2026** (nhánh `dashboard`) — Sửa sau 2 lượt soát độc lập: tab Ngành bỏ mã ngừng giao dịch và tính theo lịch VN-Index (`changeSince`); bộ lọc sửa ở tab/máy khác thì trang lấy bản mới hoặc cảnh báo; dữ liệu riêng bị hỏng luôn được cất hoặc bắt tải về trước khi lưu (`loadPersonal`); Back đóng bảng chi tiết; tên "Minervini" bị giữ chỗ. 849/0, e2e 42/42.
 - **22/12/2026** (nhánh `dashboard`) — Khung 5 tab, giao diện mới, 4 dashboard: Mã, Theo dõi, Danh mục, Ngành. Không gọi thêm TCBS, máy quét không đổi. CSS tách ra `styles.css`. Danh mục/theo dõi chỉ lưu trên máy. 845/0, e2e 36/36.
 - **22/12/2026** (nhánh `sua-bo-mau`) — Bộ lọc mẫu sửa và lưu chồng được: bản sửa nằm trong danh sách người dùng với **id của bộ mẫu**, `PRESETS` trong code giữ nguyên; "Khôi phục bản gốc" xoá bản sửa. Telegram không tự đổi theo. Tên hiển thị "Minervini" thành "Xu hướng mạnh" (id giữ nguyên). Thêm `.github/workflows/test.yml` chạy unit + e2e khi đẩy code. Sửa lỗi bấm mất nút khi vừa gõ GTGD xong.
 - **21/12/2026** — Tạo `HANDOVER.md`, `FEATURES.md`, `AGENTS.md`. `docs/ban-giao.md` cũ trỏ về đây.

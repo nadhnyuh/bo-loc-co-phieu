@@ -199,13 +199,15 @@ export function mount(el, ctx) {
     }
   }
 
-  // Leaving or reloading the page with the cursor still in a field: save what was typed.
-  const flush = () => {
+  // Leaving or reloading the page with the cursor still in a field: save what was typed. Switching to another app saves
+  // notes only: half a price is a wrong price.
+  const flush = (only = '') => {
     const input = document.activeElement;
-    if (el.contains(input) && drafts.has(input.getAttribute('data-key'))) input.dispatchEvent(new Event('change'));
+    const key = el.contains(input) ? input.getAttribute('data-key') : null;
+    if (key?.startsWith(only) && drafts.has(key)) input.dispatchEvent(new Event('change'));
   };
-  globalThis.addEventListener?.('pagehide', flush);
-  globalThis.document?.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  globalThis.addEventListener?.('pagehide', () => flush());
+  globalThis.document?.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'hidden') flush('note:'); });
 
   return { render };
 }

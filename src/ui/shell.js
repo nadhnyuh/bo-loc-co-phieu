@@ -90,11 +90,12 @@ export function createShell({ getDataset, store, persistent = true, filterIndust
         : 'Theo dõi và Danh mục từng có mục bị hỏng nên không hiện. Bản gốc vẫn được cất trên máy này.'),
       h('div', { class: 'tools' },
         button('Tải bản gốc', () => { for (const x of new Set([...copies, unsaved].filter((x) => x !== null))) download(x); unsaved = null; drawNote(); }),
-        unsaved === null ? button('Xoá bản cất', () => { if (window.confirm('Xoá bản gốc đang cất trên máy này?')) { dropBadCopies(store); drawNote(); } }) : null));
+        unsaved === null ? button('Xoá bản cất', () => { if (window.confirm('Xoá bản gốc đang cất trên máy này?')) { if (ctx.savePersonal(personal)) dropBadCopies(store); drawNote(); } }) : null));
     }
     if (!persistent) kids.push(h('p', null, 'Trình duyệt đang chặn lưu trữ: tải lại trang là mất Theo dõi và Danh mục. Hãy xuất file sao lưu trước khi đóng.'));
     box.replaceChildren(...kids);
-    box.hidden = kids.length === 0 || !['theo-doi', 'danh-muc'].includes(route.tab);
+    // while saving is refused the note is needed wherever something can be saved
+    box.hidden = kids.length === 0 || (unsaved === null && !['theo-doi', 'danh-muc'].includes(route.tab));
   }
 
   function draw() {
@@ -111,7 +112,8 @@ export function createShell({ getDataset, store, persistent = true, filterIndust
     drawNote();
     draw();
     // The control that led here is gone: hand the keyboard to the new tab instead of the top of the page.
-    if (!document.activeElement || document.activeElement === document.body) $(`tab-${route.tab}`).focus({ preventScroll: true });
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || focused.closest('[hidden]')) $(`tab-${route.tab}`).focus({ preventScroll: true });
   }
 
   history.scrollRestoration = 'manual';

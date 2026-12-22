@@ -67,7 +67,7 @@ const storedOpen = () => (state.open ? listPresets(safeStore).find((p) => p.id =
 const changedElsewhere = (cur) => canonical(cur) !== canonical(state.open.snapshot);
 function followStored() {
   const cur = storedOpen();
-  if (!cur || isDirty(state) || !changedElsewhere(cur)) return false;
+  if (!cur || isDirty(state) || !changedElsewhere(cur) || !validPreset(cur)) return false; // a set this version cannot read is not taken over
   adoptPreset(cur);
   return true;
 }
@@ -175,6 +175,7 @@ async function forget() {
 // Whether an edit needs a (cheap, cached) reload: weekly/monthly series were not asked for yet.
 const needsLoad = () => Boolean(dataset) && baseValid() && needWM() && !haveWM && !wmUnavailable;
 function afterEdit() {
+  if (followStored()) { syncBaseInputs(); renderConds(); presetMsg(TOOK_NEWER); } // the last unsaved edit was undone by hand
   saveState();
   renderOpenBar();
   markOpenPreset();
@@ -336,7 +337,9 @@ function pick(t) {
   selected = t;
   renderSelected();
   if ($('detail').hidden) return;
-  if (!detailEntry) { history.pushState({ detail: true }, ''); detailEntry = true; }
+  // After a reload or Forward the current entry already is a panel entry: use it, a second one would swallow a Back press.
+  if (!history.state?.detail) history.pushState({ detail: true }, '');
+  detailEntry = true;
   $('detail').focus();
 }
 function dismissDetail() {
@@ -568,7 +571,7 @@ function renderOpenBar() {
   const dirty = isDirty(state);
   // Nothing visible changed: keep the buttons. Rebuilding them while one is being pressed (leaving the GTGD box fires
   // `change` between press and release) would lose the click.
-  const elsewhere = changedElsewhere(cur); // only possible together with `dirty`, see followStored
+  const elsewhere = dirty && changedElsewhere(cur);
   const shown = JSON.stringify([cur.id, cur.name, Boolean(cur.edited), dirty, dirty && saveProblem(), elsewhere]);
   if (bar.dataset.shown === shown && bar.childElementCount > 0) return;
   bar.dataset.shown = shown;
@@ -681,7 +684,8 @@ function updateTelegramText() {
 }
 // After the user changed the saved filters: redraw, then push to the Gist a moment later.
 function afterPresetChange() { refreshPresetUi(); syncer.schedule(); }
-function refreshPresetUi() { if (followStored()) { showOpened(); presetMsg('Bộ lọc đang mở vừa được sửa ở tab hoặc máy khác, trang đã lấy bản mới.'); } renderUserPresets(); renderOpenBar(); if (!$('tg-panel').hidden) renderTelegramPanel(); }
+const TOOK_NEWER = 'Bộ lọc đang mở vừa được sửa ở tab hoặc máy khác, trang đã lấy bản mới.';
+function refreshPresetUi() { if (followStored()) { showOpened(); presetMsg(TOOK_NEWER); } renderUserPresets(); renderOpenBar(); if (!$('tg-panel').hidden) renderTelegramPanel(); }
 
 function buildPresetTools() {
   $('btn-save').addEventListener('click', () => {
