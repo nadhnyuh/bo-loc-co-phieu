@@ -293,6 +293,7 @@ const preset = (id, name, list, base = { exchanges: ['HOSE', 'HNX', 'UPCOM'], mi
 const above = (n) => ({ type: 'priceMa', op: 'above', n, unit: 'D', k: 3 });
 const fund = (metric, min, max) => ({ type: 'fund', metric, min, max });
 const vnAbove50 = { type: 'vnindexMa', op: 'above', n: 50, unit: 'D' };
+const vnBelow50 = { type: 'vnindexMa', op: 'below', n: 50, unit: 'D' };
 const ma50over200 = { type: 'maMa', a: 50, op: '>', b: 200, unit: 'D' };
 const rising200 = { type: 'maRising', n: 200, lookback: 20, unit: 'D' };
 const dist = (n, min, max) => ({ type: 'priceMaDist', n, unit: 'D', min, max });
@@ -398,7 +399,7 @@ export const PRESETS = [
     above(50),
     ma50over200,
   ], hnxHose(3), NOTE_INVEST),
-  preset('cashDividend', 'Cổ tức tiền mặt bền', [
+  preset('cashDividend', 'Cổ tức tiền mặt cao', [
     fund('divYield', 5, null),
     fund('cfoProfit', 0.8, null),
     fund('fcf', 0, null),
@@ -466,6 +467,17 @@ export const PRESETS = [
   ], hnxHose(3), 'Tìm doanh nghiệp ngành chu kỳ (thép, hoá chất, vận tải…) có lợi nhuận và doanh thu vừa tăng lại 2 quý liền, ROE còn thấp và định giá theo sổ sách chưa cao, '
     + 'giá đã lên trên MA40 tuần. Điểm yếu: 2 quý tăng có thể chỉ do nền năm trước thấp; mã chuyển từ lỗ sang lãi có thể bị sót. '
     + 'P/E của nhóm này thường cao nhất lúc đáy, nên đừng loại chỉ vì P/E cao. Không có ngân hàng.' + UNTESTED),
+  preset('weakMarket', 'Khoẻ khi thị trường yếu', [
+    vnBelow50,
+    above(50),
+    ma50over200,
+    rs(80),
+    { type: 'range52', fromLow: 1.25, fromHigh: 0.85 },
+    chg(20, 0, 15),
+    dist(20, -3, 8),
+  ], hnxHose(5), 'Tìm mã vẫn giữ xu hướng tăng trong lúc VN-Index nằm dưới MA50: giá trên MA50, gần đỉnh 52 tuần, 20 phiên qua không giảm. Khi thị trường hồi, '
+    + 'nhóm này đáng xem trước. VN-Index lên lại trên MA50 thì bộ này trống, đó là cố ý. Điểm yếu: thị trường giảm sâu thì mã khoẻ thường giảm sau cùng chứ không thoát; '
+    + 'giá có thể đứng vững chỉ vì ít người bán hoặc nhờ một tin riêng. Mua ngược thị trường nên đi tiền nhỏ hơn, hoặc chờ VN-Index ngừng giảm.' + UNTESTED),
 ];
 
 export const DEFAULT_BASE = { exchanges: ['HOSE', 'HNX', 'UPCOM'], minValueBn: 1 };

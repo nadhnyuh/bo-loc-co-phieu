@@ -172,12 +172,9 @@ Con số hay muốn đổi (đều là **quy ước tự đặt**, chưa kiểm 
 | 28/12 | Phiên đầu mã HNX trên HOSE. Mã phải mang nhãn HOSE, biên độ ±7%, không mất mã | `docs/van-hanh.md` mục 14. TCBS đổi nhãn kiểu gì **chưa ai kiểm được trước** |
 | 1/7/2027 | Cổ tức năm 2026 bắt đầu được tính vào số năm trả | Không phải lỗi nếu số năm nhảy |
 
-### E2. Chờ chủ dự án quyết — chưa trả lời thì không làm
+### E2. Chờ chủ dự án quyết
 
-1. **Ẩn hai bộ "Vừa cắt MA50" và "RSI quá bán trên MA200"** khỏi danh sách. Chỉ ẩn trên giao diện, giữ trong `PRESETS` để nhật ký vẫn ghi. Xong khi: danh sách không còn hai bộ, `journal.test.js` và `compat*` không phải sửa, bộ người dùng đã lưu từ hai bộ này vẫn mở được.
-2. **Gộp "Breakout T+ A+" vào "Breakout T+"** thành công tắc "Chặt hơn". Hai bộ điều kiện giữ nguyên, nhật ký vẫn ghi riêng từng bộ.
-3. **Đổi tên "Cổ tức tiền mặt bền" → "Cổ tức tiền mặt cao"** (bộ này không kiểm được độ bền). Đổi tham số tên ở `model.js`, giữ id `cashDividend`; sửa tên ở `FEATURES.md`. Đã thử: đúng một test đỏ, "presets: order, ids, on, all valid" trong `model.test.js`, sửa tên ở đó. Sonnet chat làm được.
-4. **Bộ mới "Khoẻ khi thị trường yếu"**. Lưu ý: sẽ luôn trống khi VN-Index nằm trên MA50.
+Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt hơn", đổi tên bộ cổ tức, bộ "Khoẻ khi thị trường yếu") đã làm ngày 23/12 trên nhánh `bo-mau-23-12`; tình trạng gộp xem `HANDOVER.md` mục 8. Bộ "Khoẻ khi thị trường yếu" trống khi VN-Index nằm trên MA50 là đúng thiết kế, không phải lỗi.
 
 ### E3. Đề xuất, làm được khi chủ dự án gật
 

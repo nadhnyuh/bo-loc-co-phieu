@@ -66,7 +66,7 @@ export function newId(used = []) {
 }
 // A built-in's former display name stays reserved: pages of an older version still have a built-in of that name and would
 // rename a user's set on every sync.
-export const RESERVED_NAMES = [...PRESETS.map((p) => p.name), 'Minervini'];
+export const RESERVED_NAMES = [...PRESETS.map((p) => p.name), 'Minervini', 'Cổ tức tiền mặt bền'];
 const nameTaken = (list, name, exceptId = null) => RESERVED_NAMES.includes(name) || list.some((p) => shownName(p) === name && p.id !== exceptId);
 const uniqueName = (list, name) => {
   if (!nameTaken(list, name)) return name;
@@ -89,6 +89,15 @@ export function listPresets(store) {
     ...ownSets(user).map((p) => ({ id: p.id, name: p.name, builtIn: false, base: p.base, conditions: p.conditions })),
   ];
 }
+
+// Built-in sets without a button of their own. They stay in PRESETS, so the signal journal keeps recording them and
+// what a user saved or left open still works. One the user edited or renamed is theirs and keeps its button.
+const HIDDEN = ['cross50', 'rsiOversold', 'breakoutTA'];
+export const shownBuiltins = (all) => all.filter((p) => p.builtIn && (!HIDDEN.includes(p.id) || p.edited || p.renamed));
+// Two built-in sets offered as one, with a switch: `loose` has the button, `strict` is the same idea with more conditions.
+export const STRICT_PAIR = { loose: 'breakoutT', strict: 'breakoutTA' };
+// The button to show as pressed for the open set: a strict set without its own button lights the loose one.
+export const pressedId = (shown, openId) => (openId === STRICT_PAIR.strict && !shown.some((p) => p.id === openId) ? STRICT_PAIR.loose : openId ?? null);
 
 export const INVALID_MSG = 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.';
 

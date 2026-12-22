@@ -390,7 +390,7 @@ try {
       await preset(page, 'Xu hướng mạnh').click();
       await page.locator('#presets .edited').click(); // reopening gives the edited version
       assert.deepEqual(await tickers(page), rows1);
-      assert.equal(await page.locator('#presets .btn').count(), PRESETS.length);
+      assert.equal(await page.locator('#presets .btn').count(), PRESETS.length - 3, 'three built-in sets have no button of their own');
       page.once('dialog', (d) => d.accept());
       await page.locator('#btn-restore').click();
       await barIs(`Bộ lọc: ${name} (có sẵn)`);
@@ -413,6 +413,48 @@ try {
       await page.locator('#presets .btn', { hasText: 'Khối ngoại gom' }).click();
       await page.locator('.preset-note summary').click();
       assert.match(await page.locator('.preset-note p').textContent(), /Chưa kiểm chứng/);
+      await done();
+    }],
+
+    ['Breakout T+: "Chặt hơn" đổi sang bộ chặt và ngược lại, hỏi trước khi bỏ thay đổi; bộ ẩn không có nút', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      const bar = page.locator('#open-bar .open-name');
+      const strict = page.locator('#strict');
+      const ids = () => page.locator('#presets [data-preset]').evaluateAll((l) => l.map((b) => b.dataset.preset));
+      const conds = () => page.locator('#conds .cond').count();
+      const pressed = () => page.locator('#presets [aria-pressed="true"]').evaluateAll((l) => l.map((b) => b.dataset.preset));
+      for (const id of ['cross50', 'rsiOversold', 'breakoutTA']) assert.ok(!(await ids()).includes(id), id);
+      assert.equal(await strict.count(), 0, 'only for the Breakout pair');
+      await preset(page, 'Breakout T+').click();
+      assert.equal(await strict.isChecked(), false);
+      assert.equal(await conds(), presetOf('breakoutT').conditions.length);
+      await strict.click();
+      assert.equal(await bar.textContent(), 'Bộ lọc: Breakout T+ A+ (có sẵn)');
+      assert.equal(await strict.isChecked(), true);
+      assert.equal(await conds(), presetOf('breakoutTA').conditions.length);
+      assert.deepEqual(await pressed(), ['breakoutT']);
+      await page.reload(); // the strict set may match no fixture stock, so wait for the data and not for rows
+      await strict.waitFor(); await settled(page);
+      assert.equal(await strict.isChecked(), true, 'still the strict one after a reload');
+      assert.deepEqual(await pressed(), ['breakoutT']);
+      // unsaved edits: refusing keeps them, accepting drops them
+      await page.locator('#conds .cond input[type=checkbox]').first().click();
+      page.once('dialog', (d) => d.dismiss());
+      await strict.click();
+      assert.equal(await strict.isChecked(), true);
+      assert.match(await bar.textContent(), /A\+ \(có sẵn\) • chưa lưu/);
+      page.once('dialog', (d) => d.accept());
+      await strict.click();
+      assert.equal(await bar.textContent(), 'Bộ lọc: Breakout T+ (có sẵn)');
+      assert.equal(await strict.isChecked(), false);
+      // edited, the strict set is the user's own and gets its button
+      await strict.click();
+      await page.locator('#conds .cond input[type=checkbox]').first().click();
+      page.once('dialog', (d) => d.accept());
+      await page.locator('#btn-update').click();
+      assert.ok((await ids()).includes('breakoutTA'));
+      assert.deepEqual(await pressed(), ['breakoutTA']);
       await done();
     }],
 

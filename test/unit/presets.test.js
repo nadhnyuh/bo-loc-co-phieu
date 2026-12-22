@@ -170,3 +170,29 @@ test('breakoutT only=false: cac ca 1, 7, 8, 9 truot dieu kien do (cac dieu kien 
     assert.deepEqual(res.rows, [], `condition ${i}: stock excluded`);
   }
 });
+
+test('weakMarket: a strong stock passes while VN-Index is under MA50; each condition broken in turn fails', () => {
+  const conds = get('weakMarket').conditions;
+  assert.deepEqual(get('weakMarket').base, { exchanges: ['HOSE', 'HNX'], minValueBn: 5 });
+  // +40/-20 a day from 10000: a year up about 25%, the last 20 sessions up less than 15%
+  const up = (o) => build({ steps: (i) => (i % 2 ? 45 : -20), lastMult: 1, ...o });
+  const strong = up();
+  assert.deepEqual(failedIdx(conds, stockOf(strong, 85), ctxOf(falling)), []);
+  const res = screen({ stocks: [stockOf(strong, 85)], market: { vnindex: rising }, session: '2026-12-16' }, conds, { exchanges: ['HOSE'], minValueBn: 1 });
+  assert.deepEqual(res.rows, [], 'empty once VN-Index is back above MA50');
+  const cases = [
+    [0, strong, 85, rising, true],
+    [1, up({ lastMult: 0.9 }), 85, falling, false],
+    [2, up({ lift: 150 }), 85, falling, false],
+    [3, strong, 79, falling, true],
+    [4, rising, 85, falling, true],
+    [5, up({ lastMult: 0.96 }), 85, falling, false],
+    [6, up({ lastMult: 1.1 }), 85, falling, false],
+  ];
+  assert.equal(cases.length, conds.length);
+  for (const [i, d, r, vn, only] of cases) {
+    const failed = failedIdx(conds, stockOf(d, r), ctxOf(vn));
+    assert.ok(failed.includes(i), `condition ${i} should fail, failed: ${failed}`);
+    if (only) assert.deepEqual(failed, [i], `condition ${i} alone`);
+  }
+});

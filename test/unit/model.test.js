@@ -49,10 +49,10 @@ test('barsNeeded', () => {
 });
 
 test('presets: order, ids, on, all valid', () => {
-  assert.deepEqual(PRESETS.map((p) => p.id), ['minervini', 'cross50', 'rsiOversold', 'breakoutT', 'pullbackT', 'quality', 'breakoutTA', 'bankQuality', 'cashDividend', 'profitAccel', 'garp', 'foreignBuy', 'tightBase', 'assetValue', 'cycleTurn']);
+  assert.deepEqual(PRESETS.map((p) => p.id), ['minervini', 'cross50', 'rsiOversold', 'breakoutT', 'pullbackT', 'quality', 'breakoutTA', 'bankQuality', 'cashDividend', 'profitAccel', 'garp', 'foreignBuy', 'tightBase', 'assetValue', 'cycleTurn', 'weakMarket']);
   for (const p of PRESETS.slice(9)) assert.match(p.note, /Điểm yếu:.*Chưa kiểm chứng bằng dữ liệu quá khứ/s, p.id);
-  assert.deepEqual(PRESETS.slice(9).map((p) => p.name), ['Lợi nhuận tăng tốc', 'Tăng trưởng giá hợp lý', 'Khối ngoại gom', 'Nền chặt gần đỉnh', 'Rẻ theo tài sản, lãi đều', 'Chu kỳ vừa hồi']);
-  assert.deepEqual(PRESETS.slice(0, 9).map((p) => p.name), ['Xu hướng mạnh', 'Vừa cắt MA50', 'RSI quá bán trên MA200', 'Breakout T+', 'Pullback T+', 'Tăng trưởng chất lượng', 'Breakout T+ A+', 'Ngân hàng chất lượng', 'Cổ tức tiền mặt bền']);
+  assert.deepEqual(PRESETS.slice(9).map((p) => p.name), ['Lợi nhuận tăng tốc', 'Tăng trưởng giá hợp lý', 'Khối ngoại gom', 'Nền chặt gần đỉnh', 'Rẻ theo tài sản, lãi đều', 'Chu kỳ vừa hồi', 'Khoẻ khi thị trường yếu']);
+  assert.deepEqual(PRESETS.slice(0, 9).map((p) => p.name), ['Xu hướng mạnh', 'Vừa cắt MA50', 'RSI quá bán trên MA200', 'Breakout T+', 'Pullback T+', 'Tăng trưởng chất lượng', 'Breakout T+ A+', 'Ngân hàng chất lượng', 'Cổ tức tiền mặt cao']);
   for (const p of PRESETS) assert.ok(p.note, `${p.id}: every preset explains itself`);
   assert.equal(PRESETS[0].conditions.length, 8);
   const ids = new Set();

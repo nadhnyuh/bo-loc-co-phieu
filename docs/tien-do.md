@@ -194,4 +194,12 @@ Việc tiếp theo:
 
 - [x] Viết lại `docs/ban-giao.md` cho Antigravity và Sonnet chat. Chủ dự án duyệt gộp `main` 22/12.
 
-Chưa làm, chờ quyết: xem `docs/ban-giao.md` phần E.
+Đề xuất tiếp theo: xem `docs/ban-giao.md` phần E.
+
+## Cập nhật 23/12 — Đợt `bo-mau-23-12`
+
+- [x] Ẩn nút hai bộ "Vừa cắt MA50", "RSI quá bán trên MA200" (nhật ký vẫn ghi).
+- [x] "Breakout T+ A+" thành ô "Chặt hơn" trong Breakout T+.
+- [x] Đổi tên "Cổ tức tiền mặt bền" thành "Cổ tức tiền mặt cao"; tên cũ vẫn được giữ chỗ.
+- [x] Bộ mới "Khoẻ khi thị trường yếu". Chưa kiểm chứng bằng dữ liệu quá khứ, chưa xem số mã lọt trên dữ liệu thật.
+- [ ] Gộp `main`: chờ chủ dự án duyệt.

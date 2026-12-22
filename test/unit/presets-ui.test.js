@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   listPresets, savePreset, updatePreset, renamePreset, deletePreset, exportPresets, importPresets, validPreset, suggestName, restorePreset, readSyncData,
+  shownBuiltins, pressedId,
 } from '../../src/ui/presets.js';
 import { PRESETS, DEFAULT_BASE, validateCondition } from '../../src/screener/model.js';
 import { parseState } from '../../src/ui/persist.js';
@@ -303,4 +304,35 @@ test('the former display name of a built-in set stays reserved', () => {
   const store = memStore();
   assert.throws(() => savePreset(store, 'Minervini', { base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: PRESETS[0].conditions }), { code: 'exists' });
   assert.equal(suggestName(store, 'Minervini'), 'Minervini (2)');
+});
+
+test('the old name of the cash dividend set stays reserved, and an override stored under it still opens', () => {
+  const store = memStore();
+  assert.equal(suggestName(store, 'Cổ tức tiền mặt bền'), 'Cổ tức tiền mặt bền (2)');
+  store.setItem('bo-loc:presets:v1', JSON.stringify({ v: 1, presets: [{ id: 'cashDividend', name: 'Cổ tức tiền mặt bền', ...stateOf(0), updatedAt: 1 }] }));
+  const p = listPresets(store).find((x) => x.id === 'cashDividend');
+  assert.deepEqual([p.name, p.edited, p.base.minValueBn], ['Cổ tức tiền mặt cao', true, 2]);
+});
+
+test('hidden built-in sets: no button, still listed; edited or renamed they get one', () => {
+  const s = memStore();
+  const ids = () => shownBuiltins(listPresets(s)).map((p) => p.id);
+  const hidden = ['cross50', 'rsiOversold', 'breakoutTA'];
+  assert.deepEqual(ids(), PRESETS.map((p) => p.id).filter((id) => !hidden.includes(id)));
+  savePreset(s, 'Của tôi', stateOf());
+  assert.equal(ids().length, PRESETS.length - 3, 'the user\'s own sets are not built-ins');
+  updatePreset(s, 'cross50', stateOf());
+  renamePreset(s, 'rsiOversold', 'Bắt đáy');
+  assert.deepEqual(hidden.map((id) => ids().includes(id)), [true, true, false]);
+  restorePreset(s, 'cross50');
+  assert.equal(ids().includes('cross50'), false);
+});
+
+test('pressedId: the strict Breakout set lights the Breakout T+ button unless it has its own', () => {
+  const s = memStore();
+  assert.equal(pressedId(shownBuiltins(listPresets(s)), 'breakoutTA'), 'breakoutT');
+  assert.equal(pressedId(shownBuiltins(listPresets(s)), 'quality'), 'quality');
+  assert.equal(pressedId(shownBuiltins(listPresets(s)), undefined), null);
+  updatePreset(s, 'breakoutTA', stateOf());
+  assert.equal(pressedId(shownBuiltins(listPresets(s)), 'breakoutTA'), 'breakoutTA');
 });

@@ -4,7 +4,7 @@ import { PRESETS, DEFAULT_BASE, normBase, newCondition, validateCondition, units
 import { screen, evalCondition, inScope, rsnContext } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
-import { listPresets, builtinName, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, validPreset, INVALID_MSG, PRESETS_KEY } from './presets.js';
+import { listPresets, shownBuiltins, STRICT_PAIR, pressedId, builtinName, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, validPreset, INVALID_MSG, PRESETS_KEY } from './presets.js';
 import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
 import { createPersonalSync } from './personal-sync.js';
@@ -622,6 +622,10 @@ function renderOpenBar() {
   const kind = !state.open.builtIn ? '' : cur.edited ? ' (có sẵn, đã sửa)' : cur.renamed ? ' (có sẵn, đã đổi tên)' : ' (có sẵn)';
   const kids = [h('span', { class: 'open-name' }, `Bộ lọc: ${cur.name}${kind}${dirty ? ' • chưa lưu' : ''}`)];
   if (elsewhere) kids.push(h('span', { class: 'hint' }, 'Bộ lọc này vừa được sửa ở tab hoặc máy khác. "Cập nhật" sẽ ghi đè bản mới đó, "Hoàn tác" sẽ lấy bản mới về.'));
+  if (state.open.builtIn && Object.values(STRICT_PAIR).includes(cur.id)) {
+    kids.push(h('label', { class: 'chk', title: 'Thêm điều kiện, ít mã hơn' },
+      h('input', { type: 'checkbox', id: 'strict', checked: cur.id === STRICT_PAIR.strict, onchange: switchStrict }), 'Chặt hơn'));
+  }
   if (dirty) {
     const problem = saveProblem();
     kids.push(h('button', {
@@ -645,6 +649,13 @@ function renderOpenBar() {
   const note = state.open.builtIn ? PRESETS.find((p) => p.id === cur.id)?.note : null;
   if (note) kids.push(h('details', { class: 'preset-note' }, h('summary', {}, 'Cách dùng và điểm yếu'), h('p', {}, note)));
   bar.replaceChildren(...kids);
+}
+// The other half of the pair replaces the conditions on screen, so ask first when some are not saved.
+function switchStrict(e) {
+  const on = e.target.checked;
+  if (isDirty(state) && !window.confirm('Đổi mức sẽ bỏ các thay đổi chưa lưu. Tiếp tục?')) { e.target.checked = !on; return; }
+  openPreset(listPresets(safeStore).find((p) => p.id === (on ? STRICT_PAIR.strict : STRICT_PAIR.loose)));
+  $('strict')?.focus();
 }
 function restoreOriginal(cur) {
   if (!window.confirm(`Bỏ bản sửa và tên bạn đặt, khôi phục bản gốc của «${cur.name}»?`)) return;
@@ -708,13 +719,16 @@ function syncBaseInputs() {
   $('min-value').value = String(state.base.minValueBn).replace('.', ',');
 }
 function markOpenPreset() {
-  document.querySelectorAll('#presets [data-preset], #userpresets [data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(state.open?.id === b.dataset.preset)));
+  const id = pressedId(shownBuiltins(listPresets(safeStore)), state.open?.id);
+  document.querySelectorAll('#presets [data-preset], #userpresets [data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(id === b.dataset.preset)));
 }
 function renderUserPresets() {
   const all = listPresets(safeStore);
   // Opening one applies its conditions and its own base (exchanges, GTGD).
-  $('presets').replaceChildren(...all.filter((p) => p.builtIn).map((p) => h('button', {
-    class: `btn preset${p.edited ? ' edited' : ''}`, type: 'button', 'data-preset': p.id, title: p.edited ? 'Bạn đã sửa bộ lọc này' : p.renamed ? `Tên gốc: ${builtinName(p.id)}` : null, 'aria-pressed': String(state.open?.id === p.id), onclick: () => openPreset(p),
+  const shown = shownBuiltins(all);
+  const openId = pressedId(shown, state.open?.id);
+  $('presets').replaceChildren(...shown.map((p) => h('button', {
+    class: `btn preset${p.edited ? ' edited' : ''}`, type: 'button', 'data-preset': p.id, title: p.edited ? 'Bạn đã sửa bộ lọc này' : p.renamed ? `Tên gốc: ${builtinName(p.id)}` : null, 'aria-pressed': String(openId === p.id), onclick: () => openPreset(p),
   }, p.name)));
   const mine = all.filter((p) => !p.builtIn);
   $('userpresets').replaceChildren(...mine.map((p) => h('div', { class: 'userpreset' },
