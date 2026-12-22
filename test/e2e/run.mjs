@@ -49,7 +49,7 @@ function fakeGithub() {
     }
     if (!gists.has(id)) return json(route, 404, { message: 'Not Found' });
     if (req.method() === 'GET') return json(route, 200, { id, files: gists.get(id).files });
-    if (req.method() === 'PATCH') { Object.assign(gists.get(id).files, JSON.parse(req.postData()).files); return json(route, 200, { id }); }
+    if (req.method() === 'PATCH') { const { files } = gists.get(id); for (const [k, f] of Object.entries(JSON.parse(req.postData()).files)) { if (f) files[k] = f; else delete files[k]; } return json(route, 200, { id }); }
     return json(route, 405, {});
   };
   const file = () => { const g = [...gists.values()][0]; return g ? JSON.parse(g.files['bo-loc-presets.json'].content) : null; };
@@ -1360,6 +1360,80 @@ try {
       await page.locator('#tabs [data-tab="nganh"]').click();
       await page.locator('#personal-note').waitFor({ state: 'hidden' });
       await done();
+    }],
+
+    ['encrypted sync of watchlist and portfolio: off by default, on with a passphrase, second device gets it, conflict shown, forgotten passphrase', async () => {
+      const gh = fakeGithub();
+      const PASS = 'mat khau dong bo e2e';
+      const P = 'bo-loc:personal:v1';
+      const file = () => [...gh.gists.values()][0]?.files['bo-loc-rieng.enc']?.content ?? null;
+      const stored = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), P);
+      const synced = (page) => page.waitForFunction(() => /^Đã đồng bộ lúc \d\d:\d\d$/.test(document.querySelector('#sync-status').textContent));
+      const msg = (page, text) => page.locator('#sync-msg', { hasText: text }).waitFor();
+      const open = async (seed) => {
+        const d = await newPage({ hash: '#theo-doi', init: seed });
+        d.page.setDefaultTimeout(10000);
+        await d.ctx.route('https://api.github.com/**', gh.handler);
+        await unlock(d.page);
+        await d.page.locator('#tab-theo-doi').getByRole('button', { name: 'Đồng bộ sang máy khác' }).click(); // leads to the panel
+        await d.page.locator('#sync-token').fill(GH_TOKEN);
+        await d.page.locator('#btn-sync-connect').click();
+        await synced(d.page);
+        return d;
+      };
+      const enable = async (page, pass) => { await page.locator('#psync-pass').fill(pass); await page.locator('#btn-psync-on').click(); };
+      const now = async (page) => { await page.locator('#tabs [data-tab="loc"]').click(); await page.locator('#btn-sync-now').click(); };
+
+      const d1 = await open(() => { if (!localStorage.getItem('bo-loc:personal:v1')) localStorage.setItem('bo-loc:personal:v1', JSON.stringify({ v: 1, watch: [{ t: 'AAA', note: 'GHI-CHU-RIENG', above: null, below: null, addedAt: '2026-12-01' }], positions: [{ id: 'p1', t: 'AAA', qty: 100, cost: 20150, date: '2026-12-01', stop: null, target: null, note: '' }], trades: [], settings: { feePct: 0.5 } })); });
+      assert.equal(file(), null, 'nothing private before it is turned on');
+      await enable(d1.page, 'ngan');
+      await msg(d1.page, 'ít nhất 8');
+      await enable(d1.page, PASS);
+      await msg(d1.page, 'Đã bật và đồng bộ xong');
+      assert.ok(file());
+
+      const d2 = await open();
+      await enable(d2.page, 'sai mat khau roi');
+      await msg(d2.page, 'Sai mật khẩu');
+      assert.equal(await stored(d2.page), null);
+      await enable(d2.page, PASS);
+      await msg(d2.page, 'Đã bật và đồng bộ xong');
+      await d2.page.locator('#tabs [data-tab="danh-muc"]').click();
+      await d2.page.locator('#tab-danh-muc', { hasText: 'được mã hoá và đồng bộ' }).waitFor();
+      assert.equal((await stored(d2.page)).positions[0].cost, 20150);
+
+      // The same field changed on both sides: the newer edit wins and the page says so.
+      const setQty = (page, qty) => page.evaluate(([k, q]) => { const s = JSON.parse(localStorage.getItem(k)); s.positions[0].qty = q; localStorage.setItem(k, JSON.stringify(s)); }, [P, qty]);
+      await setQty(d1.page, 200); const before = file(); await now(d1.page); await vi(() => file() !== before);
+      await setQty(d2.page, 300); await now(d2.page);
+      const note = d2.page.locator('#personal-note');
+      await d2.page.locator('#tabs [data-tab="danh-muc"]').click();
+      await note.locator('li', { hasText: 'AAA' }).waitFor();
+      await note.getByRole('button', { name: 'Đã xem' }).click();
+      await note.waitFor({ state: 'hidden' });
+
+      // An edit made in the page is pushed by itself.
+      await d2.page.evaluate(() => { location.hash = '#ma/AAA'; });
+      const sent = file();
+      d2.page.once('dialog', (d) => d.accept()); // the ticker has a note, so the page asks first
+      await d2.page.locator('#tab-ma [data-key="follow"]').click();
+      await vi(() => file() !== sent);
+      assert.deepEqual((await stored(d2.page)).watch, []);
+
+      const sentText = gh.seen.map((r) => r.body).join();
+      for (const s of ['GHI-CHU-RIENG', '20150', 'positions', PASS]) assert.ok(!sentText.includes(s), `plain text on the wire: ${s}`);
+      assert.ok(!(await d1.page.evaluate(() => JSON.stringify(localStorage))).includes(PASS));
+
+      await d1.page.locator('#tabs [data-tab="loc"]').click();
+      d1.page.once('dialog', (d) => d.accept());
+      await d1.page.locator('#btn-psync-drop').click();
+      await msg(d1.page, 'Đã xoá bản mã hoá');
+      assert.equal(file(), null);
+      assert.equal((await stored(d1.page)).positions.length, 1);
+      await now(d2.page);
+      await d2.page.locator('#psync-error', { hasText: 'đã bị xoá' }).waitFor();
+      assert.equal((await stored(d2.page)).positions.length, 1);
+      await d1.done(); await d2.done();
     }],
   ];
 

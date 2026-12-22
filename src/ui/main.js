@@ -7,7 +7,8 @@ import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { listPresets, builtinName, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG, PRESETS_KEY } from './presets.js';
 import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
-import { createLoader, resolveDataBase } from './loader.js';
+import { createPersonalSync } from './personal-sync.js';
+import { createLoader, openKv, resolveDataBase } from './loader.js';
 import { tickerNotes } from '../screener/comment.js';
 import { createShell } from './shell.js';
 import { hasWatch } from './personal.js';
@@ -45,11 +46,20 @@ const store = (() => { try { return localStorage; } catch { return null; } })();
 const memory = new Map();
 const safeStore = store ?? { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, String(v)); }, removeItem: (k) => { memory.delete(k); } };
 let syncUi = null;
+// Watchlist and portfolio: opt-in, encrypted before they leave this device (personal-sync.js).
+const personalSync = createPersonalSync({
+  store: safeStore,
+  keys: () => openKv(),
+  onChange: () => shell?.reloadPersonal(),
+  onStatus: () => { syncUi?.refresh(); shell?.refreshNote(); },
+});
 const syncer = createSyncer({
   store: safeStore,
   fetch: (u, i) => globalThis.fetch(u, i),
   onStatus: (s) => syncUi?.onStatus(s),
   onChange: () => refreshPresetUi(), // the Gist brought changes: redraw the list
+  extra: (ctx) => personalSync.round(ctx),
+  onDisconnect: () => { personalSync.disable(); },
 });
 
 function loadState() {
@@ -735,7 +745,7 @@ function buildPresetTools() {
     const ta = $('tg-text');
     try { await navigator.clipboard.writeText(ta.value); presetMsg('Đã chép. Dán vào config/telegram.json trên GitHub rồi lưu.'); } catch { ta.select(); presetMsg('Chọn toàn bộ văn bản và chép thủ công.'); }
   });
-  syncUi = mountSync({ panel: $('sync-panel'), statusEl: $('sync-status'), button: $('btn-sync'), syncer });
+  syncUi = mountSync({ panel: $('sync-panel'), statusEl: $('sync-status'), button: $('btn-sync'), syncer, personalSync });
   renderUserPresets();
 }
 
@@ -743,7 +753,7 @@ function buildPresetTools() {
 async function main() {
   loadState();
   buildStaticUi();
-  shell = createShell({ getDataset: () => dataset, store: safeStore, persistent: store !== null, filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); } });
+  shell = createShell({ getDataset: () => dataset, store: safeStore, persistent: store !== null, personalSync, onPersonalSaved: () => { if (personalSync.markLocal()) syncer.schedule(); }, openSync: () => syncUi.show(), filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); } });
   addEventListener('popstate', () => { if (detailEntry && !history.state?.detail) { detailEntry = false; closeDetail(); } });
   addEventListener('storage', (e) => { if (e.key === null || e.key === PRESETS_KEY) refreshPresetUi(); }); // another browser tab saved a filter
   shell.start();

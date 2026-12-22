@@ -41,7 +41,7 @@ export function marketOf(vn) {
 }
 
 // Key-value store over IndexedDB; falls back to memory (the key then lives only for this page visit).
-async function openKv(idb) {
+export async function openKv(idb) {
   const memory = () => { const m = new Map(); return { memory: true, get: async (k) => m.get(k), set: async (k, v) => { m.set(k, v); }, del: async (k) => { m.delete(k); } }; };
   try {
     const factory = idb ?? (typeof indexedDB === 'undefined' ? null : indexedDB);

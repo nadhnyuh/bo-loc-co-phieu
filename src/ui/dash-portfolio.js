@@ -450,8 +450,8 @@ export function mount(el, ctx) {
       'Lãi/lỗ trong phiên chỉ tính cổ phiếu đang giữ, chưa trừ phí. Phần mua đúng phiên đó tính từ giá mua.',
       'Sau ngày chia cổ tức hoặc tách cổ phiếu, cần tự chỉnh giá vốn và số lượng.',
       `Phí ${formatVnInput(feePct())}% mỗi chiều là ước tính, sửa được ở trên.`,
-      'Danh mục chỉ lưu trên máy này. Nên xuất file sao lưu.',
-    ].map((x) => h('p', null, x)));
+      'Nên xuất file sao lưu mỗi khi có thay đổi lớn.',
+    ].map((x) => h('p', null, x)), ctx.storageNote('Danh mục'));
   }
 
   // `focus`: data-key of the control to focus after redrawing; by default the focused control keeps the focus.

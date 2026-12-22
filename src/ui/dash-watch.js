@@ -191,7 +191,8 @@ export function mount(el, ctx) {
         }, sort === k ? `${label} ${down ? '↓' : '↑'}` : label))),
         h('div', { class: 'card rows' }, rows.map(item))],
       rows.length > 1 ? h('p', { class: 'foot' }, 'Bấm lần nữa vào nút đang chọn để đảo chiều. Mã chạm mức báo luôn đứng đầu.') : null,
-      h('p', { class: 'foot' }, 'Mức báo so với giá đóng cửa gần nhất. Chỉ báo trong trang này, không gửi Telegram. Danh sách chỉ lưu trên máy này.'),
+      h('p', { class: 'foot' }, 'Mức báo so với giá đóng cửa gần nhất. Chỉ báo trong trang này, không gửi Telegram.'),
+      ctx.storageNote('Danh sách'),
     ].flat().filter(Boolean);
   }
 

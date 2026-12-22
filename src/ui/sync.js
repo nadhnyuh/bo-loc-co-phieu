@@ -6,6 +6,7 @@ import { planSync } from './merge.js';
 
 export const SYNC_KEY = 'bo-loc:sync:v1';
 export const GIST_FILE = 'bo-loc-presets.json';
+export const PRIVATE_FILE = 'bo-loc-rieng.enc'; // ciphertext only, see personal-sync.js
 export const API = 'https://api.github.com';
 export const DEBOUNCE_MS = 2000;
 export const VISIBLE_GAP_MS = 60000;
@@ -81,6 +82,17 @@ export function createGithub({ fetch: doFetch, token }) {
     async writeGist(id, data) {
       await call('PATCH', `/gists/${encodeURIComponent(id)}`, { files: { [GIST_FILE]: { content: serialize(data) } } }, true);
     },
+    // The encrypted private file (personal-sync.js), or null when there is none.
+    async readPrivate(id) {
+      const g = await call('GET', `/gists/${encodeURIComponent(id)}`, null, true);
+      const f = g?.files?.[PRIVATE_FILE];
+      if (!f) return null;
+      if (f.truncated || typeof f.content !== 'string') throw fail('bad_file');
+      return f.content;
+    },
+    async writePrivate(id, text) { // null deletes the file
+      await call('PATCH', `/gists/${encodeURIComponent(id)}`, { files: { [PRIVATE_FILE]: text === null ? null : { content: text } } }, true);
+    },
   };
 }
 
@@ -94,7 +106,7 @@ export function statusText(s) {
 
 export function createSyncer({
   store, fetch: doFetch, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout,
-  onStatus = () => {}, onChange = () => {}, debounceMs = DEBOUNCE_MS, visibleGapMs = VISIBLE_GAP_MS, retryMs = RETRY_MS,
+  onStatus = () => {}, onChange = () => {}, extra = null, onDisconnect = () => {}, debounceMs = DEBOUNCE_MS, visibleGapMs = VISIBLE_GAP_MS, retryMs = RETRY_MS,
 }) {
   let status = { kind: 'off' };
   let halted = false; // set by 401/403/404-gist: no automatic sync until the user acts
@@ -133,10 +145,12 @@ export function createSyncer({
       if (!gistId) gistId = await gh.createGist(plan.merged);
       else if (plan.push) await gh.writeGist(gistId, plan.merged);
       if (readConfig()) saveConfig({ token: cfg.token, gistId });
+      if (plan.changedLocal) onChange();
+      if (extra && readConfig()) await extra({ gh, gistId });
+      if (!readConfig()) return;
       halted = false;
       clearTimer(retry); retry = null;
       setStatus({ kind: 'ok', at: now() });
-      if (plan.changedLocal) onChange();
     } catch (e) {
       const code = typeof e?.code === 'string' && e.code in MESSAGES ? e.code : 'network';
       if (code === 'auth' || code === 'gist_missing' || code === 'bad_file') halted = true;
@@ -193,11 +207,23 @@ export function createSyncer({
       }
       return { ok: true };
     },
+    // Deletes the encrypted private file from the Gist. Turn the private sync off first, or the next round would write it again.
+    async dropPrivate() {
+      while (running) await running;
+      const c = readConfig();
+      if (!c?.gistId) return { ok: true };
+      try {
+        const gh = createGithub({ fetch: doFetch, token: c.token });
+        if (await gh.readPrivate(c.gistId).catch((e) => (e.code === 'bad_file' ? '' : Promise.reject(e))) !== null) await gh.writePrivate(c.gistId, null);
+        return { ok: true };
+      } catch (e) { return { ok: false, message: messageFor(e?.code) }; }
+    },
     disconnect() {
       stopTimers();
       clearConfig();
       halted = false;
       again = false;
+      onDisconnect();
       setStatus({ kind: 'off' });
     },
   };

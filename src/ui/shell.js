@@ -14,7 +14,8 @@ const $ = (id) => document.getElementById(id);
 
 // getDataset() -> dataset | null; filterIndustry(id) narrows the filter tab; onTab(tab) runs after every tab change.
 // `persistent` false: the browser blocks storage, so nothing survives a reload.
-export function createShell({ getDataset, store, persistent = true, filterIndustry, onTab }) {
+// personalSync: see personal-sync.js; onPersonalSaved() runs after every change made here; openSync() shows the sync panel.
+export function createShell({ getDataset, store, persistent = true, personalSync, onPersonalSaved, openSync, filterIndustry, onTab }) {
   let route = parseRoute(location.hash);
   let { data: personal, unsaved } = loadPersonal(store); // unsaved: see loadPersonal
   let quotes = new Map();
@@ -48,9 +49,13 @@ export function createShell({ getDataset, store, persistent = true, filterIndust
       if (unsaved !== null) { message('Chưa lưu được: hãy tải bản gốc ở khung vàng phía trên trước.'); return false; }
       try { writePersonal(store, data); } catch (e) { message(e.message); return false; }
       personal = data;
+      onPersonalSaved();
       draw();
       return true;
     },
+    // Where the private data lives, as the closing line of the two private tabs.
+    storageNote: (name) => h('p', { class: 'foot' }, personalSync.isOn() ? `${name} được mã hoá và đồng bộ giữa các máy của bạn. ` : `${name} chỉ lưu trên máy này. `,
+      personalSync.isOn() ? null : h('button', { class: 'link', type: 'button', onclick: () => { after = openSync; go('loc'); } }, 'Đồng bộ sang máy khác')),
     // Follow or unfollow; asks first when a note or an alert price would be lost.
     toggleWatch(t) {
       const w = personal.watch.find((x) => x.t === t);
@@ -92,6 +97,14 @@ export function createShell({ getDataset, store, persistent = true, filterIndust
         button('Tải bản gốc', () => { for (const x of new Set([...copies, unsaved].filter((x) => x !== null))) download(x); unsaved = null; drawNote(); }),
         unsaved === null ? button('Xoá bản cất', () => { if (window.confirm('Xoá bản gốc đang cất trên máy này?')) { if (ctx.savePersonal(personal)) dropBadCopies(store); drawNote(); } }) : null));
     }
+    const problem = personalSync.error();
+    if (problem) kids.push(h('p', null, problem));
+    const conflicts = personalSync.conflicts();
+    if (conflicts.length) {
+      kids.push(h('p', null, 'Có chỗ hai máy sửa khác nhau, kiểm lại giúp:'),
+        h('ul', null, conflicts.map((c) => h('li', null, c.text))),
+        h('div', { class: 'tools' }, button('Đã xem', () => { personalSync.clearConflicts(); drawNote(); })));
+    }
     if (!persistent) kids.push(h('p', null, 'Trình duyệt đang chặn lưu trữ: tải lại trang là mất Theo dõi và Danh mục. Hãy xuất file sao lưu trước khi đóng.'));
     box.replaceChildren(...kids);
     // while saving is refused the note is needed wherever something can be saved
@@ -128,12 +141,15 @@ export function createShell({ getDataset, store, persistent = true, filterIndust
     after = null;
     run?.();
   });
-  // Another browser tab of this page changed the private data: show that, so neither overwrites the other with old data.
-  addEventListener('storage', (e) => {
-    if (e.key !== null && e.key !== PERSONAL_KEY) return;
+  function reloadPersonal() {
     ({ data: personal, unsaved } = loadPersonal(store));
     drawNote();
     draw();
+  }
+  // Another browser tab of this page changed the private data: show that, so neither overwrites the other with old data.
+  addEventListener('storage', (e) => {
+    if (e.key !== null && e.key !== PERSONAL_KEY) return;
+    reloadPersonal();
   });
 
   return {
@@ -142,6 +158,8 @@ export function createShell({ getDataset, store, persistent = true, filterIndust
     go,
     message,
     ctx,
+    reloadPersonal, // a sync changed the private data
+    refreshNote: drawNote,
     // After a (re)load: redraws the open tab only when the data changed.
     refresh() { if (getDataset() !== drawnFor) draw(); },
   };

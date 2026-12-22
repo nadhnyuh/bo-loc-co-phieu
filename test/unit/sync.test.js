@@ -29,7 +29,7 @@ function fakeGithub({ token = TOKEN, fault = () => null } = {}) {
     if (req.method === 'POST' && path === '/gists') { const gid = `g${++n}`; gists.set(gid, { public: req.body.public, files: structuredClone(req.body.files) }); return reply(201, { id: gid }); }
     if (!gists.has(id)) return reply(404, { message: 'Not Found' });
     if (req.method === 'GET') return reply(200, { id, files: structuredClone(gists.get(id).files) });
-    if (req.method === 'PATCH') { Object.assign(gists.get(id).files, structuredClone(req.body.files)); return reply(200, { id }); }
+    if (req.method === 'PATCH') { const { files } = gists.get(id); for (const [k, f] of Object.entries(req.body.files)) { if (f) files[k] = structuredClone(f); else delete files[k]; } return reply(200, { id }); }
     return reply(405, {});
   };
   const fileOf = (id) => JSON.parse(gists.get(id).files[GIST_FILE].content);
