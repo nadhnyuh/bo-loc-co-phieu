@@ -192,4 +192,6 @@ Việc tiếp theo:
 - [x] Bù thanh tab bị lệch trên iOS 26. Chỉ thử bằng độ lệch giả, chưa thử iPhone thật.
 - [x] `docs/cuu-ho.md`; kiểm `npm test` ở ba mốc ngày tương lai.
 
-Chưa làm, chờ quyết: xem `HANDOVER.md` mục 7.
+- [x] Viết lại `docs/ban-giao.md` cho Antigravity và Sonnet chat. Chủ dự án duyệt gộp `main` 22/12.
+
+Chưa làm, chờ quyết: xem `docs/ban-giao.md` phần E.

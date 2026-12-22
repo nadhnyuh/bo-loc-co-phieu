@@ -33,35 +33,7 @@ Nhánh `ban-on-dinh` giữ bản trang đã chạy tốt gần nhất. Không s�
 
 ## 3. Sửa nhỏ bằng khung chat (không cần Claude Code)
 
-Khung chat chỉ đọc file và soạn đoạn sửa; **bạn là người dán lên GitHub**. Hợp với: đổi chữ, đổi một ngưỡng, sửa một lỗi trong một hoặc hai file. Không hợp với: thêm tab, đổi máy quét, đổi định dạng dữ liệu. Những việc đó giao Antigravity (hoặc công cụ khác chạy được `npm test`).
-
-1. Mở cuộc chat mới, đính kèm repo bằng nút "+" → GitHub nếu có. Không có thì tải lên `AGENTS.md`, `HANDOVER.md`, `docs/cuu-ho.md` và file cần sửa.
-2. Dán câu lệnh mẫu bên dưới, kèm ảnh chụp lỗi. Che số tiền và mã đang giữ nếu không muốn chia sẻ.
-3. Trên GitHub: mở file → bút chì → dán đoạn sửa → **Commit changes** → chọn **Create a new branch … and start a pull request**. Đừng chọn commit thẳng vào `main`. Sửa nhiều file thì chọn đúng nhánh vừa tạo rồi sửa tiếp.
-4. Trong Pull request, đợi "Kiem tra code" chạy xong cả `unit` và `e2e`. Xanh hết mới bấm **Merge**. Đỏ thì chép dòng lỗi (bắt đầu bằng `not ok` hoặc `FAIL`) dán lại vào khung chat.
-5. Mở trang thật kiểm lại. Hỏng thì làm mục 2.
-
-Câu lệnh mẫu cho khung chat:
-
-```
-Bạn hỗ trợ sửa repo nadhnyuh/bo-loc-co-phieu. Đọc AGENTS.md, HANDOVER.md mục 3 và 5, docs/cuu-ho.md trước.
-Bạn không chạy được lệnh nên: không nói "đã test"; chỉ rõ chỗ nào là suy đoán.
-Lỗi: <mô tả, ảnh>. Bắt đầu từ: <lúc nào, vừa sửa gì>.
-Việc cần làm:
-1. Nêu nguyên nhân khả dĩ nhất và dòng code làm bằng chứng. Thiếu file nào thì nói tên file để tôi gửi.
-2. Đưa cách sửa nhỏ nhất: tên file, đoạn CŨ chép nguyên văn, đoạn MỚI thay vào. Không viết lại cả file.
-3. Không đổi điều kiện trong PRESETS, không đổi thứ tự loại điều kiện hay FUND_METRICS, không dùng innerHTML, không in dữ liệu ra console.
-4. Cho biết test nào nên thêm hoặc sẽ phải sửa. Không sửa test chỉ để cho xanh.
-Trả lời tiếng Việt, ngắn.
-```
-
-Câu lệnh mẫu cho Antigravity:
-
-```
-Đọc AGENTS.md, HANDOVER.md, FEATURES.md và docs/cuu-ho.md rồi mới làm. Việc: <mô tả>.
-Làm trên nhánh mới, viết test trước khi sửa lỗi, chạy npm test và npm run e2e -- --trace off, đạt hết mới đẩy nhánh.
-Ghi 1–3 dòng vào mục 8 của HANDOVER.md. Hỏi tôi trước khi gộp vào main hay chạy workflow.
-```
+Khung chat đọc file và soạn đoạn sửa; **bạn là người dán lên GitHub**. Các bước, câu lệnh dán sẵn cho Sonnet và Antigravity, việc nào giao cho ai: `docs/ban-giao.md` phần A, B, C.
 
 ## 4. Việc nên làm định kỳ
 

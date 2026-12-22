@@ -1,6 +1,6 @@
 # HANDOVER — đọc file này trước khi sửa repo
 
-Dành cho bất kỳ trợ lý AI hay người nào tiếp quản. Đọc hết file này, rồi `FEATURES.md`. Lịch sử chi tiết ở `docs/tien-do.md`, vận hành ở `docs/van-hanh.md`, **khi có gì hỏng: `docs/cuu-ho.md`**.
+Dành cho bất kỳ trợ lý AI hay người nào tiếp quản. Đọc hết file này, rồi `FEATURES.md`. **Bản đồ "thấy gì trên trang → mở file nào", việc còn lại và câu lệnh giao việc: `docs/ban-giao.md`.** Lịch sử chi tiết ở `docs/tien-do.md`, vận hành ở `docs/van-hanh.md`, **khi có gì hỏng: `docs/cuu-ho.md`**.
 
 Cập nhật lần cuối: 22/12/2026.
 
@@ -96,7 +96,7 @@ Chờ chủ dự án quyết (đừng tự làm): ẩn hai bộ mẫu "Vừa c�
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
-- **22/12/2026** (nhánh `cai-tien-ban-giao`) — Phí mua/bán tách riêng, lãi/lỗ tính như TCBS; siết quy tắc chấm điểm; lọc theo điểm (`score-filter.js`); 2 bộ mẫu mới và ghi chú điểm yếu cho cả 15 bộ; năm cổ tức chốt từ 1/7; "số phiên để bán hết" trong Danh mục; bù thanh tab lệch trên iOS 26 (chưa thử máy thật); `docs/cuu-ho.md`.
+- **22/12/2026** (nhánh `cai-tien-ban-giao`, chủ dự án duyệt gộp `main` 22/12) — Phí mua/bán tách riêng, lãi/lỗ tính như TCBS; siết quy tắc chấm điểm; lọc theo điểm (`score-filter.js`); 2 bộ mẫu mới và ghi chú điểm yếu cho cả 15 bộ; năm cổ tức chốt từ 1/7; "số phiên để bán hết" trong Danh mục; bù thanh tab lệch trên iOS 26 (chưa thử máy thật); `docs/cuu-ho.md`; viết lại `docs/ban-giao.md` làm file bắt đầu cho Antigravity và Sonnet chat.
 
 - **22/12/2026** (nhánh `cai-tien-23-12`, đã gộp `main` 22/12) — Sửa 4 lỗi kiểm chéo: mã HNX hỏi sau cùng ở hàng đợi riêng nên lỗi hàng loạt của HNX không làm hỏng giá HOSE/UPCOM; mã lỗi lẻ giữ nến cũ, không biến mất; `manifest.fresh` = số mã có nến đúng phiên, dưới 98% thì lượt bù hỏi lại và nhật ký ghi lại; xoá lần mua báo "ước tính" cả khi danh sách bị cắt ở 50 dòng.
 - **22/12/2026** (nhánh `cai-tien-23-12`, đã gộp `main` 22/12) — Xoá từng lần mua; xem Nhật ký tín hiệu trong tab Lọc; ô Nhận xét chấm 3 điểm (`src/dash/score.js`); P/E thị trường và tỷ lệ mã trên MA (`src/dash/market.js`); bỏ tin kết quả bộ lọc và cấu hình Telegram, giữ cảnh báo sự cố; bảo vệ khi HNX chuyển sang HOSE 28/12 (`scanner/daily.mjs`). Chi tiết, phần chưa kiểm: `docs/tien-do.md` mục cuối.

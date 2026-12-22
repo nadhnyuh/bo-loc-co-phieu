@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Trợ lý AI (Claude, Antigravity, Codex…) làm việc trong repo này: **đọc `HANDOVER.md` trước**, rồi `FEATURES.md`. Có gì hỏng thì xem `docs/cuu-ho.md`.
+Trợ lý AI (Claude, Antigravity, Codex…) làm việc trong repo này: **đọc `HANDOVER.md` trước**, rồi `FEATURES.md`. Mới tiếp quản: bắt đầu từ `docs/ban-giao.md` (bản đồ màn hình → file, việc còn lại, cách làm). Có gì hỏng thì xem `docs/cuu-ho.md`.
 
 Tóm tắt bắt buộc (chi tiết ở `HANDOVER.md` mục 5):
 - Repo và log Actions công khai: không ghi token/mật khẩu/dữ liệu TCBS ra log hay repo; secret chỉ ghi tên.
