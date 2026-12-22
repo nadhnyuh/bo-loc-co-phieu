@@ -237,7 +237,7 @@ export function mount(el, ctx) {
         if (lot) return removeBuy(lot, line);
         window.alert('Mã này không còn trong danh mục.');
       } catch (e) {
-        window.alert(e.code === 'qty' ? `${e.message} Dùng nút Sửa để nhập lại số lượng và giá vốn, hoặc nút Xoá để bỏ cả mã.` : e.message);
+        window.alert(e.code === 'qty' ? `${e.message} Dùng nút Sửa để nhập lại số lượng và giá vốn, hoặc nút Xoá cả mã.` : e.message);
       }
       draw();
       return null;
@@ -292,7 +292,7 @@ export function mount(el, ctx) {
       h('div', { class: 'pf-actions' },
         button('Mua thêm', () => buyMore(p), '', { 'data-key': `more:${p.id}` }), toggle('sell', 'Bán'), toggle('edit', 'Sửa'),
         button('Mở trang phân tích', () => ctx.openTicker(p.t), 'ghost', { 'data-key': `go:${p.id}` }),
-        button('Xoá', () => removeLot(p), 'ghost', { 'data-key': `del:${p.id}` })),
+        button('Xoá cả mã', () => removeLot(p), 'ghost', { 'data-key': `del:${p.id}` })),
       mode === 'info' ? null : formFor(mode, p).node);
   }
   function lotRow(p, total) {
