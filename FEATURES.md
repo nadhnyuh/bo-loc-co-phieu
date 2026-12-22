@@ -1,7 +1,7 @@
 # FEATURES — danh sách tính năng
 
 Ngắn gọn: tính năng gì, tính thế nào, nằm ở đâu. Chi tiết và lý do ở `docs/tien-do.md`. Quy tắc sửa ở `HANDOVER.md`.
-Cập nhật khi thêm/đổi tính năng. Cập nhật lần cuối: 21/12/2026.
+Cập nhật khi thêm/đổi tính năng. Cập nhật lần cuối: 22/12/2026.
 
 ## 1. Dữ liệu (máy quét, `scanner/`)
 
@@ -67,7 +67,11 @@ Công thức đáng nhớ:
 
 minervini (Xu hướng mạnh), cross50 (Vừa cắt MA50), rsiOversold (RSI quá bán trên MA200), breakoutT (Breakout T+), pullbackT (Pullback T+), quality (Tăng trưởng chất lượng), breakoutTA (Breakout T+ A+), bankQuality (Ngân hàng chất lượng), cashDividend (Cổ tức tiền mặt bền). Telegram mặc định: breakoutT, quality.
 
-## 5. Giao diện (`index.html`, `src/ui/`)
+## 5. Giao diện (`index.html`, `styles.css`, `src/ui/`)
+
+Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab ở đáy; máy tính: ở đầu trang, tab Lọc chia 2 cột. Giá trong mọi tab là giá đóng cửa phiên gần nhất, không phải trực tiếp.
+
+### Tab Lọc
 
 - Nhập mật khẩu → tải và giải mã gói; banner "dữ liệu cũ" (biết ngày lễ).
 - Lọc theo sàn, GTGD tối thiểu, ngành (tối đa 30); thêm điều kiện chia nhóm Kỹ thuật / Cơ bản / Thị trường.
@@ -77,8 +81,28 @@ minervini (Xu hướng mạnh), cross50 (Vừa cắt MA50), rsiOversold (RSI qu�
 - Tra mã: mở chi tiết bất kỳ mã đã quét (chỉ số cơ bản, sở hữu, cổ tức theo năm, khối ngoại 5/20/60 phiên).
 - Bảng khối ngoại theo sàn/ngành dưới dải VN-Index, chọn n phiên.
 - Nhận xét theo luật từng mã (`src/screener/comment.js`): kéo căng, quá mua, thanh khoản thấp, cắt lỗ tham khảo.
+- Điện thoại: khối điều kiện và khối công cụ gập lại (nhớ trạng thái), mỗi điều kiện là một dòng chữ, bấm "Sửa" mới hiện ô nhập.
 - Đồng bộ danh sách bộ lọc qua Gist bí mật (PAT chỉ quyền Gist; `docs/van-hanh.md` mục 11).
 - Chế độ sáng/tối theo máy; `aria-modal` cho chi tiết mã.
+
+### Tab Mã (`src/dash/ticker.js`, `src/ui/dash-ticker.js`)
+- Giá, % 5/20/60 phiên và chênh so với VN-Index (điểm %, tính trên đúng các ngày của mã).
+- Biểu đồ 250 phiên + MA20/50/200 + khối lượng, chạm hoặc rê để xem từng phiên. Gói chỉ có 250 nến nên MA200 chỉ vẽ được khoảng 51 phiên cuối.
+- Tăng trưởng LNST/doanh thu/EPS 8 quý; P/E, P/B, EV/EBITDA, ROE so với trung vị các mã khác cùng ngành (cần ≥ 3 mã có số; bỏ hệ số không dương); khối ngoại cộng dồn; cơ bản, sở hữu, cổ tức, nhận xét.
+
+### Tab Theo dõi (`src/dash/watch.js`, `src/ui/dash-watch.js`)
+- Giá, % ngày, sparkline 30 phiên; mở ra thấy % 5/20 phiên, RSI, so MA20/MA50, khối ngoại 5 phiên, ghi chú.
+- Mức báo trên/dưới so với giá đóng cửa; mã chạm mức lên đầu. Chỉ báo trong trang.
+
+### Tab Danh mục (`src/dash/portfolio.js`, `src/ui/dash-portfolio.js`)
+- Lãi/lỗ = SL × giá × (1 − phí) − SL × vốn × (1 + phí), phí mặc định 0,5% mỗi chiều, sửa được. % trong phiên so với giá trị hôm trước cộng vốn mua trong phiên.
+- Tỉ trọng theo mã/ngành, nhãn "Tập trung" khi một mã > 30% hoặc một ngành > 50%; tổng lãi/lỗ nếu mọi cắt lỗ bị chạm (báo rõ số lô chưa đặt).
+- Bán hết/một phần, thống kê lệnh đã bán (tỉ lệ thắng, lãi/lỗ trung bình, kỳ vọng). Dưới 30 lệnh thì ghi mẫu còn nhỏ.
+- Xuất/nhập file sao lưu (gồm cả Theo dõi). Dữ liệu chỉ nằm trên máy (`src/ui/personal.js`).
+
+### Tab Ngành (`src/dash/sector.js`, `src/ui/dash-sector.js`)
+- Mỗi ngành: trung vị % 1/5/20/60 phiên, chênh VN-Index, % mã trên MA50, GTGD 5 phiên / 20 phiên, khối ngoại.
+- Nhóm theo chênh VN-Index 60 và 20 phiên: Dẫn dắt (≥0, ≥0), Đang lên (<0, ≥0), Suy yếu (≥0, <0), Tụt lại. Dưới 3 mã thì không xếp. Tính trên ~400 mã đang quét.
 
 ## 6. Telegram (`scanner/telegram.mjs`)
 
@@ -87,4 +111,4 @@ Tin sau lượt quét: bảng mã của bộ lọc Telegram, 3 mã đầu × 2 d
 ## 7. Đã bỏ / hoãn
 
 Đã bỏ: backtest, tab "Hiệu quả", theo dõi tín hiệu (`hist.bin`, `signals.bin`, `stats.bin` bị bỏ qua nếu còn), icon Telegram, `bp`.
-Hoãn: 3c thử bộ lọc trên trình duyệt, 4 dashboard.
+Hoãn: 3c thử bộ lọc trên trình duyệt.

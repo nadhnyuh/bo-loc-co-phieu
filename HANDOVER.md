@@ -2,7 +2,7 @@
 
 Dành cho bất kỳ trợ lý AI hay người nào tiếp quản. Đọc hết file này, rồi `FEATURES.md`. Lịch sử chi tiết ở `docs/tien-do.md`, vận hành ở `docs/van-hanh.md`.
 
-Cập nhật lần cuối: 21/12/2026 (main `5845d8d` + commit tài liệu này).
+Cập nhật lần cuối: 22/12/2026.
 
 ## 1. Dự án là gì
 
@@ -20,8 +20,9 @@ TCBS API → scanner (Actions) → nhánh data (*.bin AES-GCM) → index.html (P
 ## 2. Lệnh
 
 ```bash
-npm test                      # node --test test/unit/*.test.js (hiện 776 pass / 0 fail)
-npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (hiện 31/31)
+npm test                      # node --test test/unit/*.test.js (hiện 845 pass / 0 fail)
+npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (hiện 36/36)
+E2E_SHARD=1/4 npm run e2e     # chỉ chạy 1/4 số kịch bản; mở 4 tiến trình 1/4…4/4 cùng lúc cho nhanh
 ```
 
 Không có bước build. Node ES modules thuần, không framework.
@@ -36,7 +37,11 @@ Không có bước build. Node ES modules thuần, không framework.
 | `src/screener/` | `model.js` (loại điều kiện, mặc định, kiểm hợp lệ, bộ lọc mẫu), `evaluate.js` (chấm từng mã), `rank.js`, `comment.js` (nhận xét) |
 | `src/shared/` | crypto, fund (chỉ số cơ bản), foreign (khối ngoại), state-own (sở hữu nhà nước ước tính), format, pack, passgen |
 | `src/ui/` | `main.js`, `view.js` (giao diện, nhãn, ghi chú), `persist.js` (lưu bộ lọc), presets, merge/sync/sync-ui (đồng bộ Gist), copy, loader |
-| `test/unit/` | ~48 file test; `test/helpers/fake-git.mjs` |
+| `src/dash/` | hàm tính thuần của 4 dashboard: stats, ticker, watch, portfolio, sector |
+| `src/ui/shell.js`, `tabs.js` | khung 5 tab, địa chỉ `#loc #ma/FPT #theo-doi #danh-muc #nganh`, `ctx` dùng chung cho các tab |
+| `src/ui/dash-*.js`, `charts.js`, `personal.js` | vẽ từng tab, biểu đồ SVG, dữ liệu riêng trên máy |
+| `styles.css`, `fonts/` | toàn bộ CSS (biến màu ở đầu file), font Be Vietnam Pro (giấy phép OFL) |
+| `test/unit/` | ~55 file test; `test/helpers/fake-git.mjs` |
 | `test/e2e/` | `run.mjs`, `make-fixture.mjs` (dữ liệu giả) |
 | `.github/workflows/scan.yml` | workflow "Quet co phieu" |
 | `.github/workflows/test.yml` | workflow "Kiem tra code": unit + e2e khi đẩy code, không dùng secret |
@@ -56,7 +61,9 @@ Không có bước build. Node ES modules thuần, không framework.
 4. **Tương thích bộ lọc đã lưu:** loại điều kiện mới và chỉ số mới (`FUND_METRICS`) chỉ **thêm vào cuối**, không đổi thứ tự, không đổi tên. Không sửa `PRESETS` (bộ lọc mẫu) nếu chủ dự án chưa duyệt (người dùng sửa bộ mẫu trên trang thì lưu riêng, không đụng `PRESETS`). Bộ lọc cũ phải cho kết quả y như trước.
 5. **Chỉ dùng nguồn TCBS.** Trang ghi rõ không phải sản phẩm TCBS; không bắt chước thương hiệu TCBS. Không nêu tên nhà đầu tư huyền thoại có thật.
 6. **Quy trình:** làm trên nhánh mới → `npm test` + e2e đạt → đẩy nhánh → **hỏi chủ dự án trước khi gộp/đẩy vào `main`** hay chạy workflow.
-7. Sau mỗi thay đổi: thêm một dòng vào mục 8 "Nhật ký bàn giao" bên dưới, cập nhật `FEATURES.md` nếu thêm/đổi tính năng.
+7. **Danh mục và danh sách theo dõi là dữ liệu riêng**, chỉ nằm trong `localStorage` khoá `bo-loc:personal:v1` và file sao lưu do người dùng tự xuất. Không đưa vào repo, Gist, file bộ lọc, cấu hình Telegram hay `console`.
+8. Màu chỉ khai ở biến CSS đầu `styles.css`; `contrast4d.test.js` kiểm độ tương phản, thêm cặp màu mới thì thêm vào `PAIRS`.
+9. Sau mỗi thay đổi: thêm một dòng vào mục 8 "Nhật ký bàn giao" bên dưới, cập nhật `FEATURES.md` nếu thêm/đổi tính năng.
 
 ## 6. Cách thêm một loại điều kiện mới (mẫu: commit `44b8ca3` foreignPct)
 
@@ -70,20 +77,22 @@ Chỉ số cơ bản mới (dạng `fund`): tính ở `src/shared/fund.js` (máy
 
 ## 7. Trạng thái và việc tiếp theo
 
-Đã xong: xem `FEATURES.md`. Mọi nhánh đã gộp vào `main`; chỉ giữ `main` và `data`.
+Đã xong: xem `FEATURES.md`. Kế hoạch và đặc tả dashboard: `docs/ke-hoach-dashboard.md`.
 
 Chưa kiểm / còn mở:
-- Chưa thử giao diện mới trên iPhone Safari thật.
-- Chưa có bằng chứng bộ lọc chọn mã tốt hơn ngẫu nhiên (backtest cũ: Breakout T+ ngang nhóm đối chứng). Đề xuất: ghi lại mã được chọn mỗi tuần, so hiệu quả sau 1–3 tháng.
+- Chưa thử giao diện mới (5 tab, biểu đồ chạm, xuất/nhập file) trên iPhone Safari thật.
+- Chưa có bằng chứng bộ lọc chọn mã tốt hơn ngẫu nhiên (backtest cũ: Breakout T+ ngang nhóm đối chứng). Đề xuất đầu tiên cho đợt sau: **nhật ký tín hiệu** (máy quét ghi lại mã được chọn mỗi ngày vào nhánh riêng, đã mã hoá; nhánh `data` bị ghi đè mỗi lượt nên hiện mất dấu), rồi so hiệu quả với nhóm đối chứng.
+- Cảnh báo Telegram cho mã đang giữ/theo dõi: chưa làm, cần chủ dự án quyết vì phải đưa dữ liệu riêng ra khỏi máy.
 - Điều khoản dữ liệu TCBS chưa kiểm; quy định T+2/biên độ chưa kiểm lại.
 - Đồng bộ Gist (3d) chưa thử với GitHub thật.
 
-Hoãn / để sau: 3c (thử bộ lọc trên trình duyệt), 4 dashboard, nén `d.bin`, ghim action theo SHA. TCBS không có CASA, CAR, ROIC, DCF.
+Hoãn / để sau: 3c (thử bộ lọc trên trình duyệt), nén `d.bin`, ghim action theo SHA. TCBS không có CASA, CAR, ROIC, DCF.
 
-Lỗi nhỏ đã biết (không chặn): trang lọc có thể chớp hàng cũ trước khi hiện dữ liệu mới; manifest chưa có mã kiểm từng file; icon chưa có bản PNG; có thể nhận trùng tin báo gia hạn hỏng; bỏ qua bước quét thì không có cảnh báo Telegram riêng; chưa biết hành vi khi job chạm hạn thời gian.
+Lỗi nhỏ đã biết (không chặn): trang lọc có thể chớp hàng cũ trước khi hiện dữ liệu mới; manifest chưa có mã kiểm từng file; có thể nhận trùng tin báo gia hạn hỏng; bỏ qua bước quét thì không có cảnh báo Telegram riêng; chưa biết hành vi khi job chạm hạn thời gian.
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **22/12/2026** (nhánh `dashboard`) — Khung 5 tab, giao diện mới, 4 dashboard: Mã, Theo dõi, Danh mục, Ngành. Không gọi thêm TCBS, máy quét không đổi. CSS tách ra `styles.css`. Danh mục/theo dõi chỉ lưu trên máy. 845/0, e2e 36/36.
 - **22/12/2026** (nhánh `sua-bo-mau`) — Bộ lọc mẫu sửa và lưu chồng được: bản sửa nằm trong danh sách người dùng với **id của bộ mẫu**, `PRESETS` trong code giữ nguyên; "Khôi phục bản gốc" xoá bản sửa. Telegram không tự đổi theo. Tên hiển thị "Minervini" thành "Xu hướng mạnh" (id giữ nguyên). Thêm `.github/workflows/test.yml` chạy unit + e2e khi đẩy code. Sửa lỗi bấm mất nút khi vừa gõ GTGD xong.
 - **21/12/2026** — Tạo `HANDOVER.md`, `FEATURES.md`, `AGENTS.md`. `docs/ban-giao.md` cũ trỏ về đây.
 - **21/12/2026** `5845d8d` — Ghi chú PEG (dòng kết quả + chi tiết mã). Sửa test chập chờn `gitdata.test.js` (gọi lệnh lần lượt). 776/0, e2e 31/31.

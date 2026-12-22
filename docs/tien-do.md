@@ -133,3 +133,10 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 - Tin Telegram dùng `config/telegram.json`, trang nhắc phải chép lại cấu hình.
 - `test.yml`: chạy khi push (trừ `data`) và pull request.
 - Kiểm: `npm test` 781/0, e2e 31/31.
+
+## Cập nhật 22/12 — 5 tab, 4 dashboard, giao diện mới (nhánh `dashboard`)
+
+- Đặc tả, hợp đồng module và ô đánh dấu ở `docs/ke-hoach-dashboard.md`. Tính năng ở `FEATURES.md` mục 5.
+- Lý do giữ danh mục trên máy: Gist bí mật ai có địa chỉ cũng đọc được, mật khẩu gói dữ liệu có thể chia cho bạn bè. Safari có thể xoá dữ liệu của trang chưa thêm vào màn hình chính, nên có file sao lưu.
+- Bảng màu, font và lớp CSS dùng chung ở `styles.css`. Font tự chứa trong repo, trang không gọi ra ngoài.
+- Khối ngoại theo ngành lấy từ chuỗi ngành của TCBS (giống bảng khối ngoại), không cộng từng mã.

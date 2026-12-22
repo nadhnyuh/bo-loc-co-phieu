@@ -4,12 +4,12 @@ Bắt đầu 22/12/2026. Đọc `AGENTS.md`, `HANDOVER.md` trước. Đánh dấ
 
 ## Việc
 
-- [ ] 1. Sửa/lưu chồng bộ lọc mẫu + tự chạy test khi đẩy code (nhánh `sua-bo-mau`)
-- [ ] 2. Khung 5 tab + giao diện mới (hiện đại, thoáng, nhấn xanh ngọc)
-- [ ] 3. Tab Danh mục
-- [ ] 4. Tab Theo dõi
-- [ ] 5. Tab Mã (phân tích 1 trang)
-- [ ] 6. Tab Ngành
+- [x] 1. Sửa/lưu chồng bộ lọc mẫu + tự chạy test khi đẩy code (nhánh `sua-bo-mau`)
+- [x] 2. Khung 5 tab + giao diện mới (hiện đại, thoáng, nhấn xanh ngọc)
+- [x] 3. Tab Danh mục
+- [x] 4. Tab Theo dõi
+- [x] 5. Tab Mã (phân tích 1 trang)
+- [x] 6. Tab Ngành
 - [ ] 7. Tinh chỉnh, soát ảnh sáng/tối 390px và 1280px
 
 Quyết định: không gọi thêm TCBS, không sửa máy quét. Danh mục và watchlist **chỉ lưu trên máy** + file sao lưu; không lên repo, Gist, file bộ lọc hay cấu hình Telegram. Tab chưa làm thì không hiện.
@@ -51,7 +51,7 @@ Mọi hàm đổi dữ liệu trả về bản mới, không sửa tại chỗ. 
 
 Tab: mỗi file `src/ui/dash-*.js` export `mount(el, ctx) -> { render(arg) }`. `render` vẽ lại từ đầu, giữ ô đang gõ nếu có thể.
 ```
-ctx = { dataset(): dataset|null, quotes(): Map ticker->quote,
+ctx = { toggleWatch(t) -> true|false (hỏi lại nếu mất ghi chú/mức báo), dataset(): dataset|null, quotes(): Map ticker->quote,
         personal(): data, savePersonal(data) -> true|false (tự báo lỗi, tự vẽ lại tab đang mở),
         openTicker(t), filterIndustry(indId), message(text) }
 ```

@@ -12,6 +12,9 @@ import { screen } from '../../src/screener/evaluate.js';
 import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
 import { fmtNum } from '../../src/shared/format.js';
 import { foreignRows, industryNames } from '../../src/ui/view.js';
+import { quotesOf } from '../../src/dash/stats.js';
+import { sectorRows } from '../../src/dash/sector.js';
+import { summarize } from '../../src/dash/portfolio.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -1000,6 +1003,147 @@ try {
       assert.equal(await count(), 0);
       assert.equal(await page.locator('#cond-tools').isHidden(), true);
       assert.equal(await saved(), 0, 'the cleared list is saved');
+      await done();
+    }],
+
+    ['tabs: address opens a tab, Back returns, only one tab is visible, the filter keeps its state', async () => {
+      const { page, done } = await newPage({ hash: '#nganh' });
+      await unlock(page);
+      await page.locator('#tab-nganh .sec-row').first().waitFor();
+      // the address change is handled in a later task, so wait for the tab instead of reading it at once
+      const only = (id) => page.waitForFunction((x) => [...document.querySelectorAll('.tab')].filter((t) => !t.hidden).map((t) => t.id).join() === x, id);
+      await only('tab-nganh');
+      await page.locator('#tabs [data-tab="loc"]').click();
+      await only('tab-loc');
+      await preset(page, 'Breakout T+').click();
+      const rows = await tickers(page);
+      await page.locator('td.tk button').first().click();
+      await page.getByRole('button', { name: 'Mở trang phân tích' }).click();
+      await only('tab-ma');
+      assert.equal(await page.locator('#detail').isHidden(), true);
+      const opened = await page.evaluate(() => location.hash.slice(4));
+      assert.ok(rows.includes(opened));
+      assert.equal(await page.locator('#tab-ma h2').textContent(), opened);
+      assert.equal(await page.locator('#tabs [aria-current="page"]').getAttribute('data-tab'), 'ma');
+      await page.goBack();
+      await only('tab-loc');
+      assert.deepEqual(await tickers(page), rows);
+      await done();
+    }],
+
+    ['Nganh: rows equal Node sectorRows; "Loc trong nganh nay" narrows the filter', async () => {
+      const { page, done } = await newPage({ hash: '#nganh' });
+      await unlock(page);
+      await page.locator('#tab-nganh .sec-row').first().waitFor();
+      const want = sectorRows(fx.dataset);
+      const names = await page.locator('#tab-nganh .sec-name').allTextContents();
+      assert.deepEqual([...names].sort(), want.map((r) => r.name).sort());
+      await page.locator('#tab-nganh .sec-row', { hasText: 'Công nghệ Thông tin' }).click();
+      assert.deepEqual((await page.locator('#tab-nganh .sec-tkr .tkr').allTextContents()).sort(), want.find((r) => r.id === '9500').tickers.sort());
+      await page.getByRole('button', { name: 'Lọc trong ngành này' }).click();
+      await rowsRendered(page);
+      const p = JSON.parse(await page.evaluate(() => localStorage.getItem('tcbs-screener:v1')));
+      assert.deepEqual(p.base.industries, ['9500']);
+      assert.match(await page.locator('#ind-sum').textContent(), /Công nghệ/);
+      await done();
+    }],
+
+    ['Theo doi: add, note, alert, reload keeps them; a wrong ticker is refused', async () => {
+      const { page, done } = await newPage({ hash: '#theo-doi', viewport: { width: 390, height: 844 } });
+      await unlock(page);
+      const add = async (t) => { await page.locator('#tab-theo-doi [data-key="add"]').fill(t); await page.locator('#tab-theo-doi [data-key="add-btn"]').click(); };
+      await page.locator('#tab-theo-doi .empty').waitFor();
+      await add('khong');
+      assert.match(await page.locator('#tab-theo-doi .err').first().textContent(), /Không có mã KHONG/);
+      await add('aaa');
+      await add('BBB');
+      await page.locator('[data-key="row:AAA"]').click();
+      await page.locator('[data-key="note:AAA"]').fill('Chờ <b>nền</b>');
+      await page.locator('[data-key="above:AAA"]').fill('1.000');
+      await page.locator('[data-key="above:AAA"]').press('Tab');
+      await page.getByText('Chạm mức trên').waitFor();
+      await page.reload();
+      await page.locator('[data-key="row:AAA"]').click();
+      assert.equal(await page.locator('[data-key="note:AAA"]').inputValue(), 'Chờ <b>nền</b>');
+      assert.equal(await page.locator('[data-key="above:AAA"]').inputValue(), '1.000');
+      const price = await page.locator('[data-key="row:AAA"] .num').textContent();
+      assert.equal(price, fmtNum(quotesOf(fx.dataset).get('AAA').price));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
+      await done();
+    }],
+
+    ['Danh muc: totals equal Node, partial sale, backup round trip, private data stays out of filters, Telegram and Gist', async () => {
+      const { ctx, page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 390, height: 844 } });
+      const gh = fakeGithub();
+      await ctx.route((u) => u.hostname === 'api.github.com', gh.handler);
+      page.on('dialog', (d) => d.accept());
+      await unlock(page);
+      const tab = page.locator('#tab-danh-muc');
+      await tab.locator('input[name="t"]').waitFor();
+      const day = fx.dataset.stocks[0].d.date.at(-10);
+      const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:personal:v1')));
+      await tab.locator('input[name="t"]').fill('aaa');
+      await tab.locator('input[name="qty"]').fill('1.000');
+      await tab.locator('input[name="cost"]').fill('20.150');
+      await tab.locator('input[name="stop"]').fill('19.000');
+      await tab.locator('input[name="date"]').fill(day);
+      await tab.locator('input[name="note"]').fill('GHI-CHU-RIENG');
+      await tab.getByRole('button', { name: 'Thêm vào danh mục' }).click();
+      await tab.locator('.pf-item').waitFor();
+      const data = await saved();
+      assert.deepEqual([data.positions[0].t, data.positions[0].qty, data.positions[0].cost, data.positions[0].stop, data.positions[0].date], ['AAA', 1000, 20150, 19000, day]);
+      const want = summarize(data.positions, quotesOf(fx.dataset), 0.5);
+      assert.ok((await tab.locator('.kpis').first().textContent()).includes(`${fmtNum(want.value)} đ`));
+      assert.ok((await tab.locator('.kpis').first().textContent()).includes(fmtNum(Math.abs(want.pnl))));
+      await tab.locator('.pf-item .rowi').click();
+      await tab.getByRole('button', { name: 'Bán', exact: true }).click();
+      await tab.locator('.pf-item input[name="qty"]').fill('400');
+      await tab.getByRole('button', { name: 'Ghi lệnh bán' }).click();
+      await tab.getByText('Tỉ lệ thắng').waitFor();
+      const after = await saved();
+      assert.deepEqual([after.positions[0].qty, after.trades.length, after.trades[0].qty], [600, 1, 400]);
+      // backup: export, wipe, import back
+      const [file] = await Promise.all([page.waitForEvent('download'), tab.getByRole('button', { name: 'Xuất file sao lưu' }).click()]);
+      const path = await file.path();
+      await page.evaluate(() => localStorage.removeItem('bo-loc:personal:v1'));
+      await page.reload();
+      await tab.locator('.empty').first().waitFor();
+      await tab.locator('input[type="file"]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"v":1}') });
+      await page.locator('#toast').waitFor();
+      assert.equal(await saved(), null, 'a broken file changes nothing');
+      await tab.locator('input[type="file"]').setInputFiles(path);
+      await tab.locator('.pf-item').waitFor();
+      assert.deepEqual(await saved(), after);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
+      // nothing private in the filter export, the Telegram text or the Gist
+      await page.locator('#tabs [data-tab="loc"]').click();
+      await page.locator('#btn-telegram').click();
+      const tg = await page.locator('#tg-text').inputValue();
+      const [exp] = await Promise.all([page.waitForEvent('download'), page.locator('#btn-export').click()]);
+      await page.locator('#btn-sync').click();
+      await page.locator('#sync-token').fill(GH_TOKEN);
+      await page.locator('#btn-sync-connect').click();
+      await vi(() => gh.gists.size === 1);
+      const out = [tg, await readFile(await exp.path(), 'utf8'), JSON.stringify(gh.seen)].join('\n');
+      assert.doesNotMatch(out, /GHI-CHU-RIENG|20150|positions|personal/);
+      await done();
+    }],
+
+    ['phone, first visit: filter and tools folded, a condition is one line until "Sua", the fold is remembered', async () => {
+      const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      assert.equal(await page.locator('#btn-add').isVisible(), false);
+      assert.equal(await page.locator('#btn-export').isVisible(), false);
+      assert.match(await page.locator('#filter-sum').textContent(), /điều kiện/);
+      await page.locator('#filter-box > summary').click();
+      const c = page.locator('.cond').first();
+      assert.equal(await c.locator('.fields').isVisible(), false);
+      assert.equal(await c.locator('.brief').isVisible(), true);
+      await c.getByRole('button', { name: 'Sửa' }).click();
+      assert.equal(await c.locator('.fields').isVisible(), true);
+      await page.reload();
+      await rowsRendered(page);
+      assert.equal(await page.locator('#btn-add').isVisible(), true);
       await done();
     }],
   ];
