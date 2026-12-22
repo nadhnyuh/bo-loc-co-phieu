@@ -50,7 +50,7 @@ test('barsNeeded', () => {
 
 test('presets: order, ids, on, all valid', () => {
   assert.deepEqual(PRESETS.map((p) => p.id), ['minervini', 'cross50', 'rsiOversold', 'breakoutT', 'pullbackT', 'quality', 'breakoutTA', 'bankQuality', 'cashDividend']);
-  assert.deepEqual(PRESETS.map((p) => p.name), ['Minervini', 'Vừa cắt MA50', 'RSI quá bán trên MA200', 'Breakout T+', 'Pullback T+', 'Tăng trưởng chất lượng', 'Breakout T+ A+', 'Ngân hàng chất lượng', 'Cổ tức tiền mặt bền']);
+  assert.deepEqual(PRESETS.map((p) => p.name), ['Xu hướng mạnh', 'Vừa cắt MA50', 'RSI quá bán trên MA200', 'Breakout T+', 'Pullback T+', 'Tăng trưởng chất lượng', 'Breakout T+ A+', 'Ngân hàng chất lượng', 'Cổ tức tiền mặt bền']);
   assert.equal(PRESETS[0].conditions.length, 8);
   const ids = new Set();
   for (const p of PRESETS) for (const c of p.conditions) {

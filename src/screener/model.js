@@ -312,7 +312,7 @@ const NOTE_INVEST = 'Giữ 6–12 tháng. Xem lại mỗi quý khi có báo cáo
   + 'nợ vay tăng vọt, ý kiến kiểm toán ngoại trừ), kèm giá đóng cửa tuần dưới MA40 tuần.';
 
 export const PRESETS = [
-  preset('minervini', 'Minervini', [
+  preset('minervini', 'Xu hướng mạnh', [
     above(150),
     above(200),
     { type: 'maMa', a: 150, op: '>', b: 200, unit: 'D' },

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  listPresets, savePreset, updatePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL, validPreset, suggestName,
+  listPresets, savePreset, updatePreset, renamePreset, deletePreset, exportPresets, importPresets, telegramConfig, GITHUB_EDIT_URL, validPreset, suggestName, restorePreset, readSyncData,
 } from '../../src/ui/presets.js';
 import { PRESETS, DEFAULT_BASE, validateCondition } from '../../src/screener/model.js';
 import { parseState } from '../../src/ui/persist.js';
@@ -183,10 +183,9 @@ test('savePreset/updatePreset store the normalised base (sorted industries, empt
   assert.deepEqual(listPresets(store).find((x) => x.id === id).base.industries, ['1000', '8300']);
 });
 
-test('updatePreset refuses built-in, unknown id and invalid state', () => {
+test('updatePreset refuses unknown id and invalid state', () => {
   const store = memStore();
   const id = savePreset(store, 'X', stateOf());
-  assert.throws(() => updatePreset(store, PRESETS[0].id, stateOf()), { code: 'builtin' });
   assert.throws(() => updatePreset(store, 'u999', stateOf()), { code: 'notfound' });
   assert.throws(() => updatePreset(store, id, { ...stateOf(), base: { exchanges: [], minValueBn: 0 } }), { code: 'invalid' });
   assert.throws(() => updatePreset(store, id, stateOf(0, NaN)), { code: 'invalid' });
@@ -230,4 +229,54 @@ test('bo loc cu co dieu kien bp: nhap/doc/telegram deu bo dieu kien bp, cac dieu
   const t = loadTelegramConfig(JSON.stringify({ v: 1, presets: [legacy] }));
   assert.deepEqual(t.presets[0].conditions, [rs]);
   assert.deepEqual(t.warnings, []);
+});
+
+test('sửa bộ có sẵn: lưu chồng giữ id, tên, vị trí; khôi phục trả đúng bản gốc và để lại dấu xoá', () => {
+  const s = memStore();
+  const id = PRESETS[3].id;
+  const original = listPresets(s)[3];
+  updatePreset(s, id, stateOf(1, 7));
+  const p = listPresets(s)[3];
+  assert.deepEqual([p.id, p.name, p.builtIn, p.edited, p.base.minValueBn], [id, PRESETS[3].name, true, true, 7]);
+  assert.deepEqual(p.conditions, PRESETS[1].conditions);
+  assert.equal(listPresets(s).length, PRESETS.length); // not listed a second time among the user's own
+  updatePreset(s, id, stateOf(1, 9)); // a second save replaces the first
+  assert.equal(readSyncData(s).presets.length, 1);
+  assert.equal(listPresets(s)[3].base.minValueBn, 9);
+  assert.throws(() => deletePreset(s, id), { code: 'builtin' });
+  assert.throws(() => renamePreset(s, id, 'Tên khác'), { code: 'builtin' });
+  restorePreset(s, id);
+  assert.deepEqual(listPresets(s)[3], original);
+  assert.deepEqual(readSyncData(s).deleted.map((t) => t.id), [id]);
+  assert.throws(() => restorePreset(s, id), { code: 'notfound' });
+  assert.throws(() => restorePreset(s, 'u1'), { code: 'notfound' });
+});
+
+test('sửa bộ có sẵn: trạng thái lỗi không lưu; bản sửa hỏng trong máy thì dùng bản gốc', () => {
+  const s = memStore();
+  const id = PRESETS[0].id;
+  assert.throws(() => updatePreset(s, id, stateOf(0, NaN)), { code: 'invalid' });
+  assert.equal(s.m.size, 0);
+  s.setItem('bo-loc:presets:v1', JSON.stringify({ v: 1, presets: [{ id, name: 'x', base: { exchanges: [], minValueBn: 1 }, conditions: [] }] }));
+  assert.deepEqual(listPresets(s)[0].conditions, PRESETS[0].conditions);
+  assert.equal(listPresets(s)[0].edited, undefined);
+});
+
+test('xuất bản sửa của bộ có sẵn dưới tên riêng, nhập lại thành bộ thường, không ghi đè', () => {
+  const a = memStore();
+  updatePreset(a, PRESETS[0].id, stateOf(1, 7));
+  const text = exportPresets(a);
+  assert.deepEqual(JSON.parse(text).presets.map((p) => p.name), [`${PRESETS[0].name} (bản sửa)`]);
+  const b = memStore();
+  importPresets(b, text);
+  assert.equal(listPresets(b)[0].edited, undefined);
+  assert.deepEqual([listPresets(b).at(-1).builtIn, listPresets(b).at(-1).name], [false, `${PRESETS[0].name} (bản sửa)`]);
+});
+
+test('PRESETS trong code không bị đổi khi sửa bộ có sẵn', () => {
+  const before = JSON.stringify(PRESETS);
+  const s = memStore();
+  updatePreset(s, PRESETS[0].id, stateOf(1, 7));
+  listPresets(s)[0].conditions[0].on = false;
+  assert.equal(JSON.stringify(PRESETS), before);
 });

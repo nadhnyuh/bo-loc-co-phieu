@@ -1,7 +1,7 @@
 // Pure merge of two lists of saved filters (this device and the Gist). No storage, no network.
 // A list is { presets: [{ id, name, base, conditions, updatedAt? }], deleted: [{ id, deletedAt }] }.
 import { PRESETS, validPreset, stripRemoved } from '../screener/model.js';
-import { cleanPreset, newId, MAX_NAME, TOMBSTONE_MS } from './presets.js';
+import { cleanPreset, newId, isBuiltinId, builtinName, MAX_NAME, TOMBSTONE_MS } from './presets.js';
 
 export { TOMBSTONE_MS };
 
@@ -30,6 +30,7 @@ function normalize(data, now) {
     const p = { ...raw, conditions: stripRemoved(raw.conditions).conditions };
     if (!validPreset(p)) { dropped++; continue; }
     const out = { id: raw.id, ...cleanPreset(p) };
+    if (isBuiltinId(raw.id)) out.name = builtinName(raw.id); // an edited built-in set keeps the built-in's name
     if (Number.isFinite(raw.updatedAt)) out.updatedAt = raw.updatedAt;
     presets.push(out);
   }
@@ -90,6 +91,7 @@ export function mergeData(local, remote, { now = Date.now() } = {}) {
   const taken = new Set(PRESETS.map((p) => p.name));
   const rename = new Map();
   for (const p of [...out].sort((a, b) => stamp(a) - stamp(b) || (a.id < b.id ? -1 : 1))) {
+    if (isBuiltinId(p.id)) continue; // its name is meant to equal the built-in's
     const name = nameFor(taken, p.name);
     taken.add(name);
     if (name !== p.name) rename.set(p.id, name);

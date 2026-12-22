@@ -98,8 +98,9 @@ test('model: unitsNeeded dong F cho metric moi; preset hop le voi metric moi', (
   assert.equal(validPreset({ ...p, conditions: [fc('profitQ', { n: NaN })] }), false);
 });
 
+// `minervini` was renamed on 22/12/2026 (display name only): the old name is put back before hashing, so the hash still guards everything else.
 test('compat: PRESETS co san khong doi (bam sha256 cua ban cu)', () => {
-  assert.equal(createHash('sha256').update(JSON.stringify(PRESETS)).digest('hex'), '348af45ff0969aaaa38f66b002885aaee5c0db8fa2fdec3bd39e8b3829d7973d');
+  assert.equal(createHash('sha256').update(JSON.stringify(PRESETS.map((p) => (p.id === 'minervini' ? { ...p, name: 'Minervini' } : p)))).digest('hex'), '348af45ff0969aaaa38f66b002885aaee5c0db8fa2fdec3bd39e8b3829d7973d');
   for (const p of PRESETS) for (const c of p.conditions) if (c.type === 'fund') assert.equal('n' in c, false, `${p.id}/${c.metric}`);
 });
 

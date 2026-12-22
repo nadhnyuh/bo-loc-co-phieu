@@ -260,7 +260,7 @@ try {
       page.once('dialog', (d) => d.accept());
       await page.getByRole('button', { name: 'Xoá Bo loc thu nghiem' }).click();
       await page.waitForFunction(() => document.querySelectorAll('#userpresets .userpreset').length === 0);
-      await preset(page, 'Minervini').click(); // rows move away, so re-applying the import has to bring them back
+      await preset(page, 'Xu hướng mạnh').click(); // rows move away, so re-applying the import has to bring them back
       assert.notDeepEqual(await tickers(page), rowsBefore);
 
       await page.locator('#import-file').setInputFiles(file);
@@ -275,7 +275,7 @@ try {
       await done();
     }],
 
-    ['edit a saved filter: chưa lưu, hoàn tác, cập nhật, lưu mới; built-in cannot be overwritten', async () => {
+    ['edit a saved filter: chưa lưu, hoàn tác, cập nhật, lưu mới', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
       const bar = page.locator('#open-bar');
@@ -286,7 +286,7 @@ try {
       const toggle = () => page.locator('#conds .cond input[type=checkbox]').first().click();
       await toggle();
       assert.match(await bar.textContent(), /Breakout T\+ \(có sẵn\) • chưa lưu/);
-      assert.equal(await btn('Cập nhật bộ lọc này').count(), 0);
+      assert.equal(await btn('Cập nhật bộ lọc này').count(), 1);
       await toggle(); // edit back: clean again
       assert.equal(await bar.textContent(), 'Bộ lọc: Breakout T+ (có sẵn)');
       await toggle();
@@ -355,17 +355,39 @@ try {
       await done();
     }],
 
-    ['bo loc co san khong co nut cap nhat', async () => {
+    ['sua bo co san: cap nhat, giu sau reload va khi mo lai, khoi phuc ban goc', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
       const bar = page.locator('#open-bar');
-      await preset(page, 'Minervini').click();
-      await page.locator('#conds .cond input[type=checkbox]').first().click();
-      const text = await bar.textContent();
-      assert.match(text, /\(có sẵn\)/);
-      assert.match(text, /• chưa lưu/);
-      assert.equal(await page.getByRole('button', { name: 'Cập nhật bộ lọc này', exact: true }).count(), 0);
-      assert.equal(await page.getByRole('button', { name: 'Lưu thành bộ lọc mới', exact: true }).isVisible(), true);
+      const name = 'Breakout T+';
+      const first = page.locator('#conds .cond input[type=checkbox]').first();
+      const barIs = (t) => page.waitForFunction((x) => document.querySelector('#open-bar .open-name')?.textContent === x, t);
+      await preset(page, name).click();
+      const rows0 = await tickers(page);
+      await page.locator('#min-value').fill('1');
+      await page.waitForFunction(() => document.querySelector('#btn-update')?.disabled === false);
+      const rows1 = await tickers(page);
+      assert.notDeepEqual(rows1, rows0, 'the edit must change the result, or the scenario proves nothing');
+      page.once('dialog', (d) => d.dismiss()); // cancel writes nothing
+      await page.locator('#btn-update').click();
+      assert.equal(await page.evaluate(() => localStorage.getItem('bo-loc:presets:v1')), null);
+      page.once('dialog', (d) => d.accept());
+      await page.locator('#btn-update').click();
+      await barIs(`Bộ lọc: ${name} (có sẵn, đã sửa)`);
+      assert.match(await page.locator('#preset-msg').textContent(), /Telegram vẫn dùng bản cũ/);
+      await page.reload();
+      await rowsRendered(page); await settled(page);
+      await preset(page, 'Xu hướng mạnh').click();
+      await page.locator('#presets .edited').click(); // reopening gives the edited version
+      assert.deepEqual(await tickers(page), rows1);
+      assert.equal(await page.locator('#presets .btn').count(), PRESETS.length);
+      page.once('dialog', (d) => d.accept());
+      await page.locator('#btn-restore').click();
+      await barIs(`Bộ lọc: ${name} (có sẵn)`);
+      assert.deepEqual(await tickers(page), rows0);
+      assert.equal(await page.locator('#presets .edited').count(), 0);
+      assert.equal(await first.isChecked(), true);
+      assert.match(await bar.textContent(), /có sẵn/);
       await done();
     }],
 
@@ -373,13 +395,13 @@ try {
       const { page, done } = await newPage();
       await unlockOk(page);
       const bar = page.locator('#open-bar');
-      await preset(page, 'Minervini').click();
+      await preset(page, 'Xu hướng mạnh').click();
       await page.locator('#conds .cond input[type=checkbox]').first().click();
       let suggested = '';
       page.once('dialog', (d) => { suggested = d.defaultValue(); d.accept(suggested); }); // OK on the pre-filled name
       await page.getByRole('button', { name: 'Lưu thành bộ lọc mới', exact: true }).click();
       await page.waitForFunction(() => /\(2\)$/.test(document.querySelector('#open-bar').textContent));
-      assert.match(suggested, /^.*Minervini.* \(2\)$/);
+      assert.match(suggested, /^.*Xu hướng mạnh.* \(2\)$/);
       assert.equal(await bar.textContent(), `Bộ lọc: ${suggested}`);
       // Typing a taken name re-prompts with the reason instead of silently doing nothing.
       await page.locator('#conds .cond input[type=checkbox]').first().click();
@@ -900,10 +922,26 @@ try {
       assert.match(await d2.page.locator('#userpresets').textContent(), /Bo loc dong bo/);
       assert.equal(gh.gists.size, 1, 'device 2 found the gist instead of making another');
 
+      // An edited built-in set reaches the other device, and restoring it there brings the original back here.
+      await preset(d1.page, 'Breakout T+').click();
+      await d1.page.locator('#conds .cond input[type=checkbox]').first().click();
+      d1.page.once('dialog', (d) => d.accept());
+      await d1.page.locator('#btn-update').click();
+      await vi(() => gh.file()?.presets.length === 2);
+      await d2.page.locator('#btn-sync-now').click();
+      await d2.page.locator('#presets .edited').waitFor();
+      assert.equal(await count(d2.page), 1);
+      await d2.page.locator('#presets .edited').click();
+      d2.page.once('dialog', (d) => d.accept());
+      await d2.page.locator('#btn-restore').click();
+      await vi(() => gh.file()?.presets.length === 1);
+      await d1.page.locator('#btn-sync-now').click();
+      await d1.page.waitForFunction(() => document.querySelectorAll('#presets .edited').length === 0);
+
       d2.page.once('dialog', (d) => d.accept());
       await d2.page.getByRole('button', { name: 'Xoá Bo loc dong bo' }).click();
       await d2.page.waitForFunction(() => document.querySelectorAll('#userpresets .userpreset').length === 0);
-      await vi(() => gh.file()?.presets.length === 0 && gh.file().deleted.length === 1);
+      await vi(() => gh.file()?.presets.length === 0 && gh.file().deleted.length === 2);
 
       assert.equal(await count(d1.page), 1);
       await d1.page.locator('#btn-sync-now').click();

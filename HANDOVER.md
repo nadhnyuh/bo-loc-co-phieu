@@ -39,6 +39,7 @@ Không có bước build. Node ES modules thuần, không framework.
 | `test/unit/` | ~48 file test; `test/helpers/fake-git.mjs` |
 | `test/e2e/` | `run.mjs`, `make-fixture.mjs` (dữ liệu giả) |
 | `.github/workflows/scan.yml` | workflow "Quet co phieu" |
+| `.github/workflows/test.yml` | workflow "Kiem tra code": unit + e2e khi đẩy code, không dùng secret |
 
 ## 4. Workflow và secret
 
@@ -52,7 +53,7 @@ Không có bước build. Node ES modules thuần, không framework.
 1. **Repo và log Actions công khai.** Không in token, mật khẩu, chat id, dữ liệu cá nhân. Không in tên công ty, ngành hay bất kỳ dữ liệu TCBS nào ra `console`/log. Giá trị nhạy cảm trong Actions dùng `::add-mask::`.
 2. **Dữ liệu TCBS chỉ vào DOM qua `textContent`/`title`** (helper `h()` trong `view.js`). Không dùng `innerHTML` với dữ liệu.
 3. **Dữ liệu trên nhánh `data` luôn mã hoá.** Không commit dữ liệu thô. Không tìm cách lấy hay giải mã bằng `DATA_PASSPHRASE`/`TOKEN_KEY`.
-4. **Tương thích bộ lọc đã lưu:** loại điều kiện mới và chỉ số mới (`FUND_METRICS`) chỉ **thêm vào cuối**, không đổi thứ tự, không đổi tên. Không sửa `PRESETS` (bộ lọc mẫu) nếu chủ dự án chưa duyệt. Bộ lọc cũ phải cho kết quả y như trước.
+4. **Tương thích bộ lọc đã lưu:** loại điều kiện mới và chỉ số mới (`FUND_METRICS`) chỉ **thêm vào cuối**, không đổi thứ tự, không đổi tên. Không sửa `PRESETS` (bộ lọc mẫu) nếu chủ dự án chưa duyệt (người dùng sửa bộ mẫu trên trang thì lưu riêng, không đụng `PRESETS`). Bộ lọc cũ phải cho kết quả y như trước.
 5. **Chỉ dùng nguồn TCBS.** Trang ghi rõ không phải sản phẩm TCBS; không bắt chước thương hiệu TCBS. Không nêu tên nhà đầu tư huyền thoại có thật.
 6. **Quy trình:** làm trên nhánh mới → `npm test` + e2e đạt → đẩy nhánh → **hỏi chủ dự án trước khi gộp/đẩy vào `main`** hay chạy workflow.
 7. Sau mỗi thay đổi: thêm một dòng vào mục 8 "Nhật ký bàn giao" bên dưới, cập nhật `FEATURES.md` nếu thêm/đổi tính năng.
@@ -83,6 +84,7 @@ Lỗi nhỏ đã biết (không chặn): trang lọc có thể chớp hàng cũ 
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **22/12/2026** (nhánh `sua-bo-mau`) — Bộ lọc mẫu sửa và lưu chồng được: bản sửa nằm trong danh sách người dùng với **id của bộ mẫu**, `PRESETS` trong code giữ nguyên; "Khôi phục bản gốc" xoá bản sửa. Telegram không tự đổi theo. Tên hiển thị "Minervini" thành "Xu hướng mạnh" (id giữ nguyên). Thêm `.github/workflows/test.yml` chạy unit + e2e khi đẩy code. Sửa lỗi bấm mất nút khi vừa gõ GTGD xong.
 - **21/12/2026** — Tạo `HANDOVER.md`, `FEATURES.md`, `AGENTS.md`. `docs/ban-giao.md` cũ trỏ về đây.
 - **21/12/2026** `5845d8d` — Ghi chú PEG (dòng kết quả + chi tiết mã). Sửa test chập chờn `gitdata.test.js` (gọi lệnh lần lượt). 776/0, e2e 31/31.
 - **21/12/2026** `44b8ca3` — Điều kiện `foreignPct` (khối ngoại ròng / GTGD n phiên, %).

@@ -225,3 +225,14 @@ test('hai máy đồng bộ lần lượt hội tụ về cùng một kết qu�
   assert.deepEqual(ids(g2), ['a']);
   assert.equal(g2.presets[0].name, 'A sửa');
 });
+
+test('bản sửa của bộ có sẵn: giữ tên bộ có sẵn (không thêm (2)), mới hơn thắng, dấu xoá khôi phục ở máy kia', () => {
+  const { id, name } = PRESETS[0];
+  const m = merge(data([mk(id, 'Tên cũ', { updatedAt: T + 1, min: 60 })]), data([mk(id, name, { updatedAt: T + 2, min: 80 })]));
+  assert.deepEqual(m.presets.map((p) => [p.id, p.name, p.conditions[0].min]), [[id, name, 80]]);
+  const back = merge(m, data([], [{ id, deletedAt: T + 3 }]));
+  assert.deepEqual([back.presets.length, back.deleted.length], [0, 1]);
+  // a user's own set may not take the built-in's name even when an override exists
+  const two = merge(data([mk(id, name, { updatedAt: T + 1 }), mk('a', name, { updatedAt: T })]), data());
+  assert.deepEqual(two.presets.map((p) => p.name).sort(), [name, `${name} (2)`].sort());
+});

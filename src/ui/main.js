@@ -4,7 +4,7 @@ import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, valid
 import { screen, evalCondition, inScope, rsnContext } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
-import { listPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
+import { listPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
 import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
 import { createLoader, resolveDataBase } from './loader.js';
@@ -397,12 +397,6 @@ function clearConds(how, question) {
 }
 
 function buildStaticUi() {
-  for (const p of PRESETS) {
-    $('presets').append(h('button', {
-      class: 'btn preset', type: 'button',
-      onclick: () => openPreset({ ...p, builtIn: true }), // conditions and the preset's own base (exchanges, GTGD)
-    }, p.name));
-  }
   for (const g of addTypeGroups()) {
     $('add-type').append(h('optgroup', { label: g.label }, ...g.items.map(([v, t]) => h('option', { value: v }, t))));
   }
@@ -475,20 +469,24 @@ function renderOpenBar() {
   bar.hidden = !state.open;
   if (!state.open) { bar.replaceChildren(); return; }
   const dirty = isDirty(state);
-  const kids = [h('span', { class: 'open-name' }, `Bộ lọc: ${cur.name}${state.open.builtIn ? ' (có sẵn)' : ''}${dirty ? ' • chưa lưu' : ''}`)];
+  // Nothing visible changed: keep the buttons. Rebuilding them while one is being pressed (leaving the GTGD box fires
+  // `change` between press and release) would lose the click.
+  const shown = JSON.stringify([cur.id, cur.name, Boolean(cur.edited), dirty, dirty && saveProblem()]);
+  if (bar.dataset.shown === shown && bar.childElementCount > 0) return;
+  bar.dataset.shown = shown;
+  const kind = !state.open.builtIn ? '' : cur.edited ? ' (có sẵn, đã sửa)' : ' (có sẵn)';
+  const kids = [h('span', { class: 'open-name' }, `Bộ lọc: ${cur.name}${kind}${dirty ? ' • chưa lưu' : ''}`)];
   if (dirty) {
     const problem = saveProblem();
-    if (!state.open.builtIn) {
-      kids.push(h('button', {
-        class: 'btn', type: 'button', id: 'btn-update', ...(problem ? { disabled: true, title: problem } : {}),
-        onclick: () => {
-          if (!window.confirm(`Ghi đè bộ lọc «${cur.name}»?`)) return;
-          try { updatePreset(safeStore, cur.id, state); presetMsg(null); } catch (e) { presetMsg(e.message); return; }
-          setOpenClean(cur.id, false);
-          afterPresetChange();
-        },
-      }, 'Cập nhật bộ lọc này'));
-    }
+    kids.push(h('button', {
+      class: 'btn', type: 'button', id: 'btn-update', ...(problem ? { disabled: true, title: problem } : {}),
+      onclick: () => {
+        if (!window.confirm(`Ghi đè bộ lọc «${cur.name}»?${cur.builtIn ? ' Bấm «Khôi phục bản gốc» để lấy lại bản có sẵn.' : ''}`)) return;
+        try { updatePreset(safeStore, cur.id, state); presetMsg(cur.builtIn && TELEGRAM_DEFAULTS.includes(cur.id) ? TELEGRAM_KEEPS_OLD : null); } catch (e) { presetMsg(e.message); return; }
+        setOpenClean(cur.id, cur.builtIn);
+        afterPresetChange();
+      },
+    }, 'Cập nhật bộ lọc này'));
     kids.push(h('button', {
       class: 'btn', type: 'button', id: 'btn-save-new', ...(problem ? { disabled: true, title: problem } : {}),
       onclick: () => saveAsNew(cur.name),
@@ -496,7 +494,15 @@ function renderOpenBar() {
     kids.push(h('button', { class: 'btn', type: 'button', id: 'btn-revert', onclick: revert }, 'Hoàn tác'));
     if (problem) kids.push(h('span', { class: 'hint' }, problem));
   }
+  if (cur.edited) kids.push(h('button', { class: 'btn', type: 'button', id: 'btn-restore', onclick: () => restoreOriginal(cur) }, 'Khôi phục bản gốc'));
   bar.replaceChildren(...kids);
+}
+const TELEGRAM_KEEPS_OLD = 'Đã cập nhật trên trang. Tin Telegram vẫn dùng bản cũ cho tới khi bạn chép lại cấu hình ở «Cấu hình Telegram».';
+function restoreOriginal(cur) {
+  if (!window.confirm(`Bỏ bản sửa và khôi phục bản gốc của «${cur.name}»?`)) return;
+  try { restorePreset(safeStore, cur.id); presetMsg(`Đã khôi phục bản gốc của «${cur.name}».`); } catch (e) { presetMsg(e.message); return; }
+  openPreset(listPresets(safeStore).find((p) => p.id === cur.id));
+  afterPresetChange();
 }
 function saveAsNew(defaultName) {
   let ask = 'Tên bộ lọc muốn lưu';
@@ -532,7 +538,12 @@ function syncBaseInputs() {
   $('min-value').value = String(state.base.minValueBn).replace('.', ',');
 }
 function renderUserPresets() {
-  const mine = listPresets(safeStore).filter((p) => !p.builtIn);
+  const all = listPresets(safeStore);
+  // Opening one applies its conditions and its own base (exchanges, GTGD).
+  $('presets').replaceChildren(...all.filter((p) => p.builtIn).map((p) => h('button', {
+    class: `btn preset${p.edited ? ' edited' : ''}`, type: 'button', 'data-preset': p.id, title: p.edited ? 'Bạn đã sửa bộ lọc này' : null, onclick: () => openPreset(p),
+  }, p.name)));
+  const mine = all.filter((p) => !p.builtIn);
   $('userpresets').replaceChildren(...mine.map((p) => h('div', { class: 'userpreset' },
     h('button', { class: 'btn preset', type: 'button', onclick: () => openPreset(p) }, p.name),
     h('button', { class: 'btn', type: 'button', 'aria-label': `Đổi tên ${p.name}`, onclick: () => {
@@ -576,7 +587,7 @@ function buildPresetTools() {
     const a = h('a', { href: url, download: 'bo-loc-cua-toi.json' });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    presetMsg('Đã xuất các bộ lọc của bạn (không gồm bộ có sẵn).');
+    presetMsg('Đã xuất các bộ lọc của bạn và bản sửa của bộ có sẵn (nếu có).');
   });
   $('btn-import').addEventListener('click', () => $('import-file').click());
   $('import-file').addEventListener('change', async (e) => {

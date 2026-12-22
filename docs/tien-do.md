@@ -126,3 +126,10 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 - Sửa test chập chờn `gitdata.test.js` ("credentials embedded in the remote URL…"): trước đây tạo sẵn cả hai promise rồi mới await lần lượt, khi máy bận lệnh thứ hai có thể lỗi trước khi được gắn handler → `unhandledRejection`. Nay gọi từng lệnh đúng lượt. Chỉ sửa test, không sửa code chạy.
 - Kiểm: `npm test` 5 lần liền 776/0, e2e 31/31.
 - Từ nay nhật ký bàn giao ngắn ghi ở `HANDOVER.md` (mục "Nhật ký bàn giao"); file này giữ lịch sử chi tiết.
+
+## Cập nhật 22/12 — Sửa bộ lọc mẫu, tự chạy test (nhánh `sua-bo-mau`)
+
+- "Cập nhật bộ lọc này" dùng được cho bộ có sẵn. Bản sửa lưu ở `bo-loc:presets:v1` với id của bộ có sẵn, đồng bộ qua Gist như bộ thường (mới hơn thắng); khôi phục để lại dấu xoá nên lan sang máy khác. Xuất file ghi tên "… (bản sửa)", nhập lại thành bộ thường.
+- Tin Telegram dùng `config/telegram.json`, trang nhắc phải chép lại cấu hình.
+- `test.yml`: chạy khi push (trừ `data`) và pull request.
+- Kiểm: `npm test` 781/0, e2e 31/31.

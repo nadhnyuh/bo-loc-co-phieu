@@ -22,6 +22,12 @@ export const TOMBSTONE_MS = 90 * 86400000;
 const isTomb = (t) => isObj(t) && typeof t.id === 'string' && Number.isFinite(t.deletedAt);
 const pruneTombs = (list, now) => list.filter((t) => now - t.deletedAt <= TOMBSTONE_MS);
 
+// An edited built-in set is stored among the user's sets under the built-in's own id (random ids start with "u", so they
+// never clash). It always carries the built-in's name, and deleting it brings the original back.
+const BUILTIN = new Map(PRESETS.map((p) => [p.id, p]));
+export const isBuiltinId = (id) => BUILTIN.has(id);
+export const builtinName = (id) => BUILTIN.get(id)?.name ?? null;
+
 function readAll(store) {
   try {
     const o = JSON.parse(store.getItem(PRESETS_KEY));
@@ -34,6 +40,7 @@ function readAll(store) {
   } catch { return { presets: [], deleted: [] }; }
 }
 const readUser = (store) => readAll(store).presets;
+const ownSets = (list) => list.filter((p) => !isBuiltinId(p.id));
 function writeAll(store, presets, deleted) {
   store.setItem(PRESETS_KEY, JSON.stringify(deleted.length ? { v: 1, presets, deleted } : { v: 1, presets }));
 }
@@ -60,11 +67,17 @@ const uniqueName = (list, name) => {
   for (let n = 2; ; n++) if (!nameTaken(list, `${name} (${n})`)) return `${name} (${n})`;
 };
 
-// -> [{ id, name, builtIn, base, conditions }]
+// -> [{ id, name, builtIn, edited?, base, conditions }]; `edited`: a built-in set the user has overwritten.
 export function listPresets(store) {
+  const user = readUser(store);
   return [
-    ...PRESETS.map((p) => ({ id: p.id, name: p.name, builtIn: true, base: structuredClone(p.base), conditions: structuredClone(p.conditions) })),
-    ...readUser(store).map((p) => ({ id: p.id, name: p.name, builtIn: false, base: p.base, conditions: p.conditions })),
+    ...PRESETS.map((p) => {
+      const o = user.find((x) => x.id === p.id);
+      const edited = Boolean(o) && validPreset({ ...o, name: p.name }); // a broken override falls back to the original
+      const src = edited ? o : p;
+      return { id: p.id, name: p.name, builtIn: true, ...(edited ? { edited } : {}), base: structuredClone(src.base), conditions: structuredClone(src.conditions) };
+    }),
+    ...ownSets(user).map((p) => ({ id: p.id, name: p.name, builtIn: false, base: p.base, conditions: p.conditions })),
   ];
 }
 
@@ -92,14 +105,16 @@ export function savePreset(store, name, state) {
   return id;
 }
 
-// Overwrites base and conditions of one of the user's own sets; id and name stay.
+// Overwrites base and conditions of a set; id and name stay. For a built-in set this creates (or replaces) the user's override.
 export function updatePreset(store, id, state) {
-  if (PRESETS.some((p) => p.id === id)) throw fail('builtin', 'Không ghi đè được bộ lọc có sẵn');
   const list = readUser(store);
-  const p = list.find((x) => x.id === id);
-  if (!p) throw fail('notfound', 'Không tìm thấy bộ lọc');
+  let p = list.find((x) => x.id === id);
+  if (!p && !isBuiltinId(id)) throw fail('notfound', 'Không tìm thấy bộ lọc');
   const s = serializeState(state);
-  if (!validPreset({ name: p.name, base: s.base ?? state.base, conditions: s.conditions })) throw fail('invalid', INVALID_MSG);
+  const name = builtinName(id) ?? p.name;
+  if (!validPreset({ name, base: s.base ?? state.base, conditions: s.conditions })) throw fail('invalid', INVALID_MSG);
+  if (!p) { p = { id }; list.push(p); }
+  p.name = name;
   p.base = normBase(s.base);
   p.conditions = structuredClone(s.conditions);
   p.updatedAt = Date.now();
@@ -120,16 +135,25 @@ export function renamePreset(store, id, name) {
 }
 
 export function deletePreset(store, id) {
-  if (PRESETS.some((p) => p.id === id)) throw fail('builtin', 'Không xoá được bộ lọc có sẵn');
+  if (isBuiltinId(id)) throw fail('builtin', 'Không xoá được bộ lọc có sẵn');
+  removeSet(store, id);
+}
+// Back to the original of a built-in set: drops the override and leaves a tombstone, so other devices drop theirs too.
+export function restorePreset(store, id) {
+  if (!isBuiltinId(id)) throw fail('notfound', 'Không tìm thấy bộ lọc có sẵn');
+  removeSet(store, id);
+}
+function removeSet(store, id) {
   const { presets, deleted } = readAll(store);
   if (!presets.some((x) => x.id === id)) throw fail('notfound', 'Không tìm thấy bộ lọc');
   const now = Date.now();
   writeAll(store, presets.filter((x) => x.id !== id), pruneTombs([...deleted.filter((t) => t.id !== id), { id, deletedAt: now }], now));
 }
 
-// Only the user's own sets (the built-in ones ship with the page).
+// The user's own sets, plus edited built-in ones under "<name> (bản sửa)" (importing them never overwrites anything).
 export function exportPresets(store) {
-  return JSON.stringify({ v: 1, presets: readUser(store).map(clean) }, null, 2);
+  const sets = readUser(store).map((p) => (isBuiltinId(p.id) ? { ...p, name: `${builtinName(p.id)} (bản sửa)` } : p));
+  return JSON.stringify({ v: 1, presets: sets.map(clean) }, null, 2);
 }
 
 // -> { added, dropped, removed }. Unreadable text throws code 'bad_format'. Never overwrites: a clashing name gets " (2)".
