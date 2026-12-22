@@ -15,6 +15,7 @@ import { foreignRows, industryNames } from '../../src/ui/view.js';
 import { quotesOf } from '../../src/dash/stats.js';
 import { sectorRows } from '../../src/dash/sector.js';
 import { marketPe, breadthMa } from '../../src/dash/market.js';
+import { scoreTicker } from '../../src/dash/score.js';
 import { summarize } from '../../src/dash/portfolio.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -893,6 +894,38 @@ try {
       assert.ok(!/Cắt lỗ tham khảo/.test(text), 'no stop-loss note');
       assert.ok(!/Kiểm định|Theo dõi thật/.test(await page.locator('body').textContent()));
       assert.ok(!requested.some((u) => /stats\.bin|signals\.bin|hist\.bin/.test(u)), 'legacy files are never fetched');
+      await done();
+    }],
+    ['tab Ma: ba diem trong o Nhan xet khop Node, ly do con lai nam trong muc mo ra, 360 px khong tran', async () => {
+      const { page, done } = await newPage({ hash: '#ma/AAA', viewport: { width: 360, height: 800 } });
+      await unlock(page);
+      const box = page.locator('.scores-card');
+      await box.waitFor();
+      assert.deepEqual((await page.locator('.ticker-body .card-h').allTextContents()).slice(0, 2), ['Giá 250 phiên', 'Nhận xét']);
+      const scoresOnPage = async (t) => {
+        await page.evaluate((x) => { location.hash = `#ma/${x}`; }, t);
+        await page.waitForFunction((x) => document.querySelector('#tab-ma h2')?.textContent === x, t);
+        const parts = Object.values(scoreTicker({ stock: fx.dataset.stocks.find((s) => s.t === t), dataset: fx.dataset }));
+        assert.deepEqual(await box.locator('.score .chip').allTextContents(), parts.map((p) => p.label));
+        assert.deepEqual(await box.locator('.score .num').allTextContents(), parts.map((p) => (p.score === null ? '—' : `${fmtNum(p.score, 1)}/10`)));
+        const widths = await box.locator('.wbar').evaluateAll((els) => els.map((e) => (e.firstChild ? e.firstChild.getBoundingClientRect().width / e.clientWidth * 10 : null)));
+        parts.forEach((p, i) => assert.ok(p.score === null ? widths[i] === null : Math.abs(widths[i] - p.score) < 0.1, `${t} bar ${i}: ${widths[i]} for ${p.score}`));
+        for (const p of parts) for (const r of p.reasons) assert.ok((await box.textContent()).includes(r.text), r.text);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${t}: no horizontal overflow`);
+        return parts;
+      };
+      const [valuation, quality] = await scoresOnPage('AAA'); // two peers only: no industry median, so no valuation score
+      assert.equal(valuation.score, null);
+      assert.ok(quality.score > 0);
+      const hidden = box.getByText(quality.reasons[3].text);
+      assert.equal(await hidden.isVisible(), false);
+      const more = box.locator('summary');
+      assert.ok((await more.boundingBox()).height >= 44);
+      await more.click();
+      await hidden.waitFor({ state: 'visible' });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no overflow when open');
+      await scoresOnPage('HHH'); // a bank
+      assert.equal((await scoresOnPage('CCC'))[1].score, null); // no fundamentals
       await done();
     }],
     ['login.html generates a data passphrase (format, new value each click, no external request)', async () => {

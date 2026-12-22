@@ -138,7 +138,7 @@ test('one ticker: sections in order, data stays text, follow, growth choice is k
   const { el, view, mine } = tab(ds);
   view.render('fpt');
   sound(el);
-  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Tăng trưởng và ROE theo quý', 'Định giá so với ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức', 'Nhận xét']);
+  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Nhận xét', 'Tăng trưởng và ROE theo quý', 'Định giá so với ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
   assert.match(el.textContent, /<b>x<\/b>/);
   assert.match(el.textContent, /So với 3 mã khác/);
   assert.doesNotMatch(el.textContent, /Chưa có giá phiên mới/);
@@ -169,6 +169,30 @@ test('PEG is compared as a ratio and left out when nobody has one', () => {
   const [row] = peerRows({ peg: 0.5 }, { peg: 1 });
   assert.deepEqual(row, { label: 'PEG', own: '0,50', med: '1,00', text: 'thấp hơn ngành 50%' });
   assert.deepEqual(peerRows({ peg: null }, { peg: null }), []);
+});
+
+test('the comment card scores three parts in words and numbers; the rest of the reasons are folded', () => {
+  const peers = ['P1', 'P2', 'P3'].map((t) => stock(t, { f: fund({ pe: 13.2 }) }));
+  const { el, view } = tab(data([stock('FPT', { f: fund({ pe: 9.8, peg: 0.7, debtEq: 0.4, cfoProfit: 1 }) }), ...peers, stock('NEW', { d: candles(20), f: undefined })]));
+  const box = () => el.all((n) => n.className === 'card scores-card')[0];
+  const rows = () => box().all((n) => n.className === 'score');
+  view.render('FPT'); sound(el);
+  assert.deepEqual(rows().map((r) => r.all((n) => n.tag === 'h4')[0].textContent), ['Định giá', 'Chất lượng', 'Kỹ thuật']);
+  for (const r of rows()) {
+    assert.match(r.textContent, /(Tốt|Khá|Trung bình|Yếu)\d+,\d\/10/);
+    assert.match(r.all((n) => n.className === 'wbar')[0].attrs.style, /^--x:\d+(\.\d)?%$/);
+    assert.ok(r.all((n) => n.tag === 'li').length <= 2);
+  }
+  assert.match(box().textContent, /P\/E 9,8, thấp hơn trung vị ngành 13,2/);
+  const fold = box().all((n) => n.tag === 'details')[0];
+  assert.match(fold.textContent, /Dòng tiền kinh doanh/);
+  assert.match(box().textContent, /quy ước, chưa kiểm chứng bằng lịch sử.*không phải khuyến nghị mua bán/);
+  view.render('NEW'); sound(el);
+  for (const r of rows()) {
+    assert.match(r.textContent, /Chưa đủ dữ liệu—/);
+    assert.equal(r.all((n) => n.className === 'wbar-fill').length, 0); // an empty bar would read as 0
+  }
+  assert.match(box().textContent, /Mới có 20 phiên giá/);
 });
 
 test('a bank gets its own ratios against other banks, and no debt or core profit rows', () => {

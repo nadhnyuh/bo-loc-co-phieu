@@ -4,6 +4,7 @@ import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf } from '../dash/stats.js';
 import { peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, MIN_PEERS } from '../dash/ticker.js';
+import { scoreTicker } from '../dash/score.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { tickerNotes, FOOTNOTE } from '../screener/comment.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
@@ -41,9 +42,33 @@ export function findStock(dataset, raw) {
 }
 
 const card = (title, ...kids) => h('section', { class: 'card' }, h('h3', { class: 'card-h' }, title), ...kids);
+const half = (el) => { el.className += ' half'; return el; }; // sits next to another half on a wide screen
 const foot = (...t) => h('p', { class: 'foot' }, ...t);
 const kv = (label, ...v) => h('div', null, h('b', null, label), ...v);
 const ictDate = (ms) => fmtDate(new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10));
+
+// Scores: [key, name, what a high score means]. The word next to the number carries the verdict, colour only repeats it.
+const SCORES = [
+  ['valuation', 'Định giá', 'Cao điểm là giá đang thấp so với ngành và tăng trưởng'],
+  ['quality', 'Chất lượng', 'Sinh lời, tăng trưởng, độ an toàn'],
+  ['technical', 'Kỹ thuật', 'Đo xu hướng đang mạnh hay yếu, không chỉ ra điểm mua'],
+];
+const SCORE_TONE = { Tốt: 'good', Khá: 'good', 'Trung bình': 'warn', Yếu: 'bad' };
+const SHOWN = 2; // reasons per part outside the fold
+const reasonList = (reasons) => h('ul', { class: 'reasons' }, reasons.map((r) => {
+  const [mark, cls, words] = r.ok === null ? ['•', 'miss', null] : r.ok ? ['✓', 'pass', 'Điểm cộng: '] : ['✗', 'fail', 'Điểm trừ: '];
+  return h('li', null, h('span', { class: cls, 'aria-hidden': 'true' }, mark), h('span', null, words ? h('span', { class: 'sr' }, words) : null, r.text));
+}));
+
+function scoreRow(name, hint, part) {
+  const known = part.score !== null;
+  return h('div', { class: 'score' },
+    h('div', { class: 'score-top' }, h('h4', null, name), h('span', { class: ['chip', SCORE_TONE[part.label]].filter(Boolean).join(' ') }, part.label),
+      h('b', { class: 'num' }, known ? `${fmtNum(part.score, 1)}/10` : DASH)),
+    h('div', { class: 'wbar', 'aria-hidden': 'true', style: known ? `--x:${part.score * 10}%` : null }, known ? h('span', { class: 'wbar-fill' }) : null),
+    h('p', { class: 'sub' }, hint),
+    reasonList(part.reasons.slice(0, SHOWN)));
+}
 
 export function mount(el, ctx) {
   let growth = 'profit'; // kept when another ticker is opened
@@ -177,22 +202,34 @@ export function mount(el, ctx) {
     return [
       card('Chỉ số cơ bản', h('div', { class: 'kv fund' }, fundRows({ f, mc: stock.mc }).filter(([l]) => !(isBank(f) && BANK_METRICS.some(([, label]) => label === l))).map(([l, v]) => kv(l, v))),
         foot(f.at != null && fin(f.at) ? `Cập nhật ${ictDate(f.at)}. ` : null, 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm. TT EPS % = EPS quý mới nhất so cùng kỳ.')),
-      card('Sở hữu', h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', own.total), kv('Nước ngoài', own.foreign)),
-        own.holders.length ? h('ul', { class: 'own' }, own.holders.map((x) => h('li', null, x))) : null, foot(own.note)),
-      card('Cổ tức',
+      half(card('Sở hữu', h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', own.total), kv('Nước ngoài', own.foreign)),
+        own.holders.length ? h('ul', { class: 'own' }, own.holders.map((x) => h('li', null, x))) : null, foot(own.note))),
+      half(card('Cổ tức',
         h('div', { class: 'kv fund' }, kv('Tiền mặt 12 tháng / giá', f.divYield === null ? DASH : `${fmtNum(f.divYield, 1)}%`),
           kv('Cổ phiếu 3 năm', f.stockDiv3y === null ? DASH : `${fmtNum(f.stockDiv3y, 1)}%`)),
         years ? h('div', { class: 'scroll' }, h('table', { class: 'divy' },
           h('thead', null, h('tr', null, ['Năm', 'Tiền mặt %', 'Cổ phiếu %'].map((x) => h('th', { scope: 'col' }, x)))),
           h('tbody', null, years.map((r) => h('tr', null, h('td', null, r.label), h('td', null, r.cash), h('td', null, r.stock)))))) : null,
-        foot('Theo năm tài chính được chia, % mệnh giá 10.000đ. Nguồn TCBS có thể thiếu đợt cổ phiếu thưởng.')),
+        foot('Theo năm tài chính được chia, % mệnh giá 10.000đ. Nguồn TCBS có thể thiếu đợt cổ phiếu thưởng.'))),
     ];
   }
 
-  function notesCard(stock) {
+  function notesCard(stock, dataset) {
+    const scores = scoreTicker({ stock, dataset });
+    const rest = SCORES.filter(([k]) => scores[k].reasons.length > SHOWN);
     const notes = tickerNotes({ stock });
-    return card('Nhận xét', notes.length ? h('ul', { class: 'foot-list auto-notes' }, notes.map((x) => h('li', null, x))) : h('p', null, 'Không có lưu ý nào theo quy tắc.'),
-      foot(FOOTNOTE));
+    const el = card('Nhận xét',
+      h('div', { class: 'scores' }, SCORES.map(([k, name, hint]) => scoreRow(name, hint, scores[k]))),
+      h('details', { class: 'fold' }, h('summary', null, 'Lý do khác và cách chấm'),
+        rest.map(([k, name]) => [h('h4', null, `${name}: chấm trên ${scores[k].used}/${scores[k].total} tiêu chí`), reasonList(scores[k].reasons.slice(SHOWN))]).flat(),
+        h('h4', null, 'Cách chấm'),
+        foot('Mỗi tiêu chí được 0 đến 10 điểm, tăng dần theo số liệu. Điểm của phần là trung bình các tiêu chí có số liệu. Lỗ hay vốn chủ âm làm một chỉ số mất ý nghĩa thì tiêu chí đó được 0.'),
+        foot('Từ 7,5 là Tốt, từ 6 là Khá, từ 4 là Trung bình, dưới 4 là Yếu. Không cộng ba điểm lại vì mỗi điểm trả lời một câu hỏi khác.')),
+      notes.length ? h('h4', null, 'Lưu ý') : null,
+      notes.length ? h('ul', { class: 'foot-list auto-notes' }, notes.map((x) => h('li', null, x))) : null,
+      foot('Các mốc là quy ước, chưa kiểm chứng bằng lịch sử giá. ', FOOTNOTE));
+    el.className += ' scores-card';
+    return el;
   }
 
   function page(stock, dataset) {
@@ -204,10 +241,10 @@ export function mount(el, ctx) {
       returns(stock, dataset.market),
       card(`Giá ${bars} phiên`, priceChart(stock.d, { bars: 250, mas: [20, 50, 200], label: `Giá ${stock.t}` }),
         foot('Chạm hoặc rê ngang để xem từng phiên. Trên bàn phím dùng phím ← →. KL là khối lượng.')),
-      ...(stock.f ? [bankCard(stock, dataset), growthCard(stock.f), peersCard(stock, dataset)] : [card('Số liệu cơ bản', foot('Chưa có số liệu cơ bản của mã này.'))]),
+      notesCard(stock, dataset),
+      ...(stock.f ? [bankCard(stock, dataset), half(growthCard(stock.f)), half(peersCard(stock, dataset))] : [card('Số liệu cơ bản', foot('Chưa có số liệu cơ bản của mã này.'))]),
       foreignCard(stock),
       ...(stock.f ? fundCards(stock, session) : []),
-      notesCard(stock),
     ];
   }
 
