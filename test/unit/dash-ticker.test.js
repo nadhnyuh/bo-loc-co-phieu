@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { peerMedians, peerGap, returnsVsIndex, cumulative, quarterLabels, growthBars, hasQuarters } from '../../src/dash/ticker.js';
+import { peerMedians, peerGap, returnsVsIndex, cumulative, quarterLabels, growthBars, hasQuarters, averagePe, peakProfitNote } from '../../src/dash/ticker.js';
 import { mount, tone, gapText, peerRows, findStock } from '../../src/ui/dash-ticker.js';
 import { quotesOf } from '../../src/dash/stats.js';
 import { emptyPersonal, toggleWatch, hasWatch } from '../../src/ui/personal.js';
@@ -55,6 +55,17 @@ test('the gap to the industry: % for multiples, points for ROE, nothing for loss
   const rows = peerRows({ pe: 8, pb: 2, evEbitda: null, roe: 9 }, { pe: 10, pb: null, evEbitda: null, roe: 9 });
   assert.deepEqual(rows.map((r) => r.label), ['P/E', 'P/B', 'ROE %']); // a bank has no EV/EBITDA row
   assert.equal(rows[1].med, '—');
+});
+
+test('averagePe and its remark: five known years only, and only when it is far above the current P/E', () => {
+  const s = (profit, pe = 5, mc = 1000e9) => ({ mc, f: { pe, yr: { profit } } });
+  assert.equal(averagePe(s([200, 100, 100, 50, 50])), 10);
+  assert.match(peakProfitNote(s([200, 100, 100, 50, 50])), /P\/E hiện tại 5,0, nhưng tính trên lãi bình quân 5 năm là 10,0/);
+  assert.equal(peakProfitNote(s([200, 190, 180, 170, 160])), null);
+  for (const bad of [[200, 100, 100, 50], [200, 100, null, 50, 50], [200, -300, -300, 50, 50], null]) assert.equal(peakProfitNote(s(bad)), null);
+  assert.equal(peakProfitNote(s([200, 100, 100, 50, 50], -5)), null);
+  assert.equal(peakProfitNote(s([200, 100, 100, 50, 50], 5, null)), null);
+  assert.equal(averagePe(null), null);
 });
 
 test('returnsVsIndex reads the index on the same dates and is null-safe', () => {

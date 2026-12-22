@@ -5,6 +5,7 @@
 import { fin, last, maLast, overMa, isStaleSeries } from './stats.js';
 import { peerMedians, usableMetric, returnsVsIndex, MIN_PEERS } from './ticker.js';
 import { sma, avgTradedValue } from '../indicators/indicators.js';
+import { STRETCH_MA20_PCT } from '../screener/comment.js';
 import { divYield, listedSince } from '../shared/fund.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
@@ -13,6 +14,7 @@ const LABELS = [[7.5, 'Tốt'], [6, 'Khá'], [4, 'Trung bình'], [0, 'Yếu']];
 export const labelOf = (score) => (score === null ? NO_SCORE : LABELS.find(([min]) => score >= min)[1]);
 const MIN_USED = 3;
 const MIN_BARS = 50; // shorter series have no trend to speak of
+const LOW_ROE = 8; // below this ROE (%) a low P/B counts for nothing
 const YEAR_BARS = 240; // shorter series have no 52-week high
 const BANK = '8300';
 const FINANCE = new Set(['8500', '8700']); // insurance; securities and other financial services
@@ -66,6 +68,13 @@ function multiple(f, metric, name, digits, med) {
   return med === null ? miss(name, NO_PEERS) : hit(cheaper(f[metric], med), `${name} ${vsMedian(f[metric], med, digits)}`);
 }
 
+// A low P/B next to a poor ROE is usually a fair price, not a bargain: it can no longer count for the stock.
+function pbCriterion(f, med) {
+  if (fin(f.pb) && f.pb < 0) return hit(0, `Vốn chủ âm nên P/B (${num(f.pb, 2)}) không có nghĩa`);
+  const c = multiple(f, 'pb', 'P/B', 2, med);
+  return fin(c.pts) && c.pts > 0.4 && fin(f.roe) && f.roe < LOW_ROE ? hit(0.4, `${c.text}, nhưng ROE chỉ ${num(f.roe)}% nên chưa chắc là rẻ`) : c;
+}
+
 function peCriterion(f, med, loss, factor) {
   if (loss) return hit(0, `${loss} nên P/E không có nghĩa, không tính là rẻ`);
   if (!usableMetric('pe', f.pe)) return miss('P/E');
@@ -99,7 +108,7 @@ function valuationCriteria(stock, session, kind, med) {
   const factor = coreFactor(f, kind === 'finance');
   return [
     peCriterion(f, med.pe, loss, factor),
-    fin(f.pb) && f.pb < 0 ? hit(0, `Vốn chủ âm nên P/B (${num(f.pb, 2)}) không có nghĩa`) : multiple(f, 'pb', 'P/B', 2, med.pb),
+    pbCriterion(f, med.pb),
     ...(kind === 'company' ? [multiple(f, 'evEbitda', 'EV/EBITDA', 1, med.evEbitda)] : []), // no meaning for lenders, insurers, brokers
     pegCriterion(f, loss, factor),
     dividendCriterion(stock, session),
@@ -165,6 +174,23 @@ const maCriterion = (close, n, width) => {
   const gap = overMa(close, n);
   return fin(gap) ? hit(ramp(gap, -width, width), gapText(gap, `MA${n}`)) : miss(`MA${n}`, NO_BARS);
 };
+// MA20 also has a "too far above" end: full points up to +10%, none from STRETCH_MA20_PCT on.
+function nearMaCriterion(close) {
+  const gap = overMa(close, 20);
+  if (!fin(gap) || gap <= 10) return maCriterion(close, 20, 5);
+  return hit(ramp(gap, STRETCH_MA20_PCT, 10), `${gapText(gap, 'MA20')}, ${gap >= STRETCH_MA20_PCT ? 'đã kéo căng' : 'bắt đầu xa đường trung bình'}`);
+}
+// The highest technical score a stock can get when it is stretched or thinly traded, whatever the other criteria say.
+function technicalCaps(d) {
+  const gap = overMa(d.close, 20);
+  const vnd = avgTradedValue(d.close, d.volume ?? [], 20);
+  const bn = fin(vnd) && vnd >= 0 ? vnd / 1e9 : null;
+  return [
+    fin(gap) && gap >= STRETCH_MA20_PCT && { max: 6, text: `Giá đã cao hơn MA20 từ ${STRETCH_MA20_PCT}% nên phần này tối đa 6 điểm: dễ mua đuổi` },
+    bn !== null && bn < 1 && { max: 4, text: 'Giao dịch dưới 1 tỉ mỗi phiên nên phần này tối đa 4 điểm: khó mua bán' },
+    bn !== null && bn >= 1 && bn < 5 && { max: 6, text: 'Giao dịch dưới 5 tỉ mỗi phiên nên phần này tối đa 6 điểm' },
+  ];
+}
 
 function slopeCriterion(close) {
   const now = maLast(close, 50);
@@ -213,32 +239,38 @@ function volumeCriterion(d) {
 const TECH = 8; // criteria below
 function technicalPart(stock, dataset) {
   const d = stock?.d;
-  const refuse = (text) => ({ score: null, label: NO_SCORE, used: 0, total: TECH, reasons: [{ ok: null, text }] });
+  const refuse = (text) => ({ score: null, label: NO_SCORE, used: 0, total: TECH, passed: 0, middling: 0, weak: 0, reasons: [{ ok: null, text }] });
   if (!Array.isArray(d?.close) || last(d.close) === null) return refuse('Chưa có dữ liệu giá của mã này.');
   const session = dataset?.session?.date ?? null;
   if (isStaleSeries(d, session)) return refuse(`Chưa có giá phiên ${fmtDate(session)}, giá mới nhất từ ${fmtDate(d.date[d.date.length - 1])}, nên không chấm.`);
   if (d.close.length < MIN_BARS) return refuse(`Mới có ${d.close.length} phiên giá, cần ít nhất ${MIN_BARS}.`);
   return summarize([
-    maCriterion(d.close, 200, 15), maCriterion(d.close, 50, 8), maCriterion(d.close, 20, 5), slopeCriterion(d.close),
+    maCriterion(d.close, 200, 15), maCriterion(d.close, 50, 8), nearMaCriterion(d.close), slopeCriterion(d.close),
     highCriterion(d), strengthCriterion(stock, dataset?.market), liquidityCriterion(d), volumeCriterion(d),
-  ]);
+  ], null, technicalCaps(d));
 }
 
 // ---- criteria -> one part ----
+// caps: [{ max, text }] (falsy entries are skipped); the lowest one that really lowers the score is applied and named first.
+// passed / middling / weak count the criteria with data, so passed + middling + weak = used.
 // Reasons: the strongest plus, the strongest minus, the rest by strength; then what could not be scored.
-function summarize(criteria, note = null) {
+function summarize(criteria, note = null, caps = []) {
   const have = criteria.filter((c) => fin(c.pts));
   const used = have.length;
   const total = criteria.length;
   const enough = used >= MIN_USED && used >= total / 2;
-  const score = enough ? Math.round(have.reduce((a, c) => a + c.pts, 0) / used * 100) / 10 : null;
+  const raw = enough ? Math.round(have.reduce((a, c) => a + c.pts, 0) / used * 100) / 10 : null;
+  const cap = caps.filter((c) => c && raw !== null && raw > c.max).sort((a, b) => a.max - b.max)[0] ?? null;
+  const score = cap ? cap.max : raw;
+  const count = (v) => have.filter((c) => okOf(c.pts) === v).length;
   const facts = have.map((c) => ({ ok: okOf(c.pts), text: c.text, far: Math.abs(c.pts - 0.5) })).sort((a, b) => b.far - a.far);
   const first = [facts.find((x) => x.ok === true), facts.find((x) => x.ok === false)].filter(Boolean);
   const gaps = new Map();
   for (const c of criteria) if (!fin(c.pts)) gaps.set(c.why ?? NO_DATA, [...(gaps.get(c.why ?? NO_DATA) ?? []), c.miss]);
   return {
-    score, label: labelOf(score), used, total,
+    score, label: labelOf(score), used, total, passed: count(true), middling: count(null), weak: count(false),
     reasons: [
+      ...(cap ? [{ ok: false, text: cap.text }] : []),
       ...(enough ? [] : [{ ok: null, text: `Chỉ ${used}/${total} tiêu chí có số liệu, chưa đủ để chấm.` }]),
       ...[...first, ...facts.filter((x) => !first.includes(x))].map(({ ok, text }) => ({ ok, text })),
       ...[...gaps].map(([why, names]) => ({ ok: null, text: `${why}: ${names.join(', ')}` })),
@@ -250,20 +282,22 @@ function summarize(criteria, note = null) {
 const kindOf = (f) => (f.indId === BANK || [f.npl, f.coverage, f.nim, f.cir, f.ldr].some(fin) ? 'bank' : FINANCE.has(f.indId) ? 'finance' : 'company');
 const KIND_NOTE = { bank: 'Ngân hàng: không chấm nợ vay và dòng tiền vì đặc thù ngành.', finance: 'Công ty tài chính: không chấm nợ vay và dòng tiền vì đặc thù ngành.', company: null };
 
-// -> { valuation, quality, technical }, each { score: 0..10 (one decimal) | null, label, used, total, reasons: [{ ok: true|false|null, text }] }
+// -> { valuation, quality, technical }, each { score: 0..10 (one decimal) | null, label, used, total, passed, middling, weak, reasons: [{ ok: true|false|null, text }] }
 // ok: true speaks for the stock, false against it, null is in between or could not be scored.
 export function scoreTicker({ stock = null, dataset = null } = {}) {
   const technical = technicalPart(stock, dataset);
   const f = stock?.f;
   if (!f) {
-    const none = () => ({ score: null, label: NO_SCORE, used: 0, total: 0, reasons: [{ ok: null, text: 'Chưa có số liệu cơ bản của mã này.' }] });
+    const none = () => ({ score: null, label: NO_SCORE, used: 0, total: 0, passed: 0, middling: 0, weak: 0, reasons: [{ ok: null, text: 'Chưa có số liệu cơ bản của mã này.' }] });
     return { valuation: none(), quality: none(), technical };
   }
   const kind = kindOf(f);
   const { medians } = peerMedians(dataset, f.indId, ['pe', 'pb', 'evEbitda', 'netMargin'], stock.t);
   return {
     valuation: summarize(valuationCriteria(stock, dataset?.session?.date ?? null, kind, medians)),
-    quality: summarize(qualityCriteria(f, kind, medians), KIND_NOTE[kind]),
+    quality: summarize(qualityCriteria(f, kind, medians), KIND_NOTE[kind], [
+      kind === 'company' && fin(f.coreShare) && f.coreShare < 50 && { max: 5, text: `Kinh doanh chính góp ${f.coreShare <= 0 ? 'không đáng kể' : `chỉ ${num(f.coreShare, 0)}%`} lợi nhuận trước thuế nên phần này tối đa 5 điểm: cần xem nguồn lãi` },
+    ]),
     technical,
   };
 }

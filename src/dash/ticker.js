@@ -1,5 +1,6 @@
 // Numbers of the "Mã" tab. Pure: no DOM, no network. Anything that cannot be computed is null, never 0.
 import { fin, median, pctChange, vsIndex } from './stats.js';
+import { fmtNum } from '../shared/format.js';
 
 export const MIN_PEERS = 3; // fewer finite values than this: no industry median
 // A zero or negative multiple means a loss or negative equity, not a low valuation.
@@ -41,6 +42,23 @@ export function returnsVsIndex(stock, market) {
     const then = at(d.date[d.date.length - 1 - n]);
     return { n, ret, rel: fin(now) && fin(then) && then > 0 ? ret - (now / then - 1) * 100 : null };
   });
+}
+
+// P/E on the average profit of the last 5 years: shows a low P/E that rests on one unusually good year.
+// null without 5 known years or without an average profit. f.yr.profit is in billion VND, mc in VND.
+export function averagePe(stock) {
+  const years = (Array.isArray(stock?.f?.yr?.profit) ? stock.f.yr.profit : []).slice(0, 5);
+  if (years.length < 5 || !years.every(fin) || !fin(stock.mc) || !(stock.mc > 0)) return null;
+  const mean = years.reduce((a, v) => a + v, 0) / 5;
+  return mean > 0 ? stock.mc / 1e9 / mean : null;
+}
+const PEAK_RATIO = 1.5;
+// The remark for the case above, or null.
+export function peakProfitNote(stock) {
+  const avg = averagePe(stock);
+  const pe = stock?.f?.pe;
+  if (avg === null || !usableMetric('pe', pe) || avg < pe * PEAK_RATIO) return null;
+  return `P/E hiện tại ${fmtNum(pe, 1)}, nhưng tính trên lãi bình quân 5 năm là ${fmtNum(avg, 1)}: lãi gần đây cao hơn hẳn bình thường. Ngành chu kỳ hay trông rẻ nhất đúng lúc lãi ở đỉnh.`;
 }
 
 // [[ymd, net]] -> [[ymd, running total]]; broken entries are dropped.

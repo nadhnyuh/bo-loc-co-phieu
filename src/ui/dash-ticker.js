@@ -3,7 +3,7 @@ import { h, fundRows, isBank, ownershipRows, divYearRows, tickerForeignRows } fr
 import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf } from '../dash/stats.js';
-import { peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, MIN_PEERS } from '../dash/ticker.js';
+import { peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
 import { scoreTicker } from '../dash/score.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { tickerNotes, FOOTNOTE } from '../screener/comment.js';
@@ -60,6 +60,8 @@ const reasonList = (reasons) => h('ul', { class: 'reasons' }, reasons.map((r) =>
   return h('li', null, h('span', { class: cls, 'aria-hidden': 'true' }, mark), h('span', null, words ? h('span', { class: 'sr' }, words) : null, r.text));
 }));
 
+const tally = (p) => `${p.passed} đạt · ${p.middling} lưng chừng · ${p.weak} yếu, trên ${p.used === p.total ? `${p.total} tiêu chí` : `${p.used}/${p.total} tiêu chí có số liệu`}`;
+
 function scoreRow(name, hint, part) {
   const known = part.score !== null;
   return h('div', { class: 'score' },
@@ -67,6 +69,7 @@ function scoreRow(name, hint, part) {
       h('b', { class: 'num' }, known ? `${fmtNum(part.score, 1)}/10` : DASH)),
     h('div', { class: 'wbar', 'aria-hidden': 'true', style: known ? `--x:${part.score * 10}%` : null }, known ? h('span', { class: 'wbar-fill' }) : null),
     h('p', { class: 'sub' }, hint),
+    part.used > 0 ? h('p', { class: 'sub tally' }, tally(part)) : null,
     reasonList(part.reasons.slice(0, SHOWN)));
 }
 
@@ -138,10 +141,16 @@ export function mount(el, ctx) {
       foot(q?.date ? `Giá đóng cửa ngày ${fmtDate(q.date)}, đơn vị đồng. Không phải giá trực tiếp.` : 'Chưa có giá.'));
   }
 
-  const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(stock, market).map((r) => h('div', { class: 'kpi' },
+  // In words, because a falling stock can still be ahead of the index.
+const versusIndex = (rel) => {
+  if (rel === null) return ['So VN-Index: ', DASH];
+  if (tone(rel) === null) return ['Ngang VN-Index'];
+  return [rel > 0 ? 'Hơn VN-Index ' : 'Kém VN-Index ', h('span', { class: tone(rel) }, `${fmtNum(Math.abs(rel), 1)} điểm %`)];
+};
+const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(stock, market).map((r) => h('div', { class: 'kpi' },
     h('div', { class: 'k' }, `${r.n} phiên`),
     h('div', { class: ['v', tone(r.ret)].filter(Boolean).join(' ') }, fmtPct(r.ret)),
-    h('div', { class: 's' }, 'So VN-Index: ', h('span', { class: tone(r.rel) }, r.rel === null ? DASH : `${signedNum(r.rel)} điểm %`)))));
+    h('div', { class: 's' }, ...versusIndex(r.rel)))));
 
   function growthCard(f) {
     if (!GROWTH_KEYS.some((k) => hasQuarters(f.gq, k))) return card('Tăng trưởng và ROE theo quý', foot('Chưa có số liệu theo quý.'));
@@ -217,13 +226,15 @@ export function mount(el, ctx) {
   function notesCard(stock, dataset) {
     const scores = scoreTicker({ stock, dataset });
     const rest = SCORES.filter(([k]) => scores[k].reasons.length > SHOWN);
-    const notes = tickerNotes({ stock });
+    const notes = [...tickerNotes({ stock }), peakProfitNote(stock)].filter(Boolean);
     const el = card('Nhận xét',
       h('div', { class: 'scores' }, SCORES.map(([k, name, hint]) => scoreRow(name, hint, scores[k]))),
       h('details', { class: 'fold' }, h('summary', null, 'Lý do khác và cách chấm'),
         rest.map(([k, name]) => [h('h4', null, `${name}: chấm trên ${scores[k].used}/${scores[k].total} tiêu chí`), reasonList(scores[k].reasons.slice(SHOWN))]).flat(),
         h('h4', null, 'Cách chấm'),
         foot('Mỗi tiêu chí được 0 đến 10 điểm, tăng dần theo số liệu. Điểm của phần là trung bình các tiêu chí có số liệu. Lỗ hay vốn chủ âm làm một chỉ số mất ý nghĩa thì tiêu chí đó được 0.'),
+        foot('"Đạt" là tiêu chí được từ 6 điểm, "yếu" là từ 4 điểm trở xuống.'),
+        foot('Có mức trần để số đẹp không che mất rủi ro lớn. Kỹ thuật tối đa 6 điểm khi giá đã cao hơn MA20 từ 15% hoặc giao dịch dưới 5 tỉ mỗi phiên, tối đa 4 điểm khi dưới 1 tỉ. Chất lượng tối đa 5 điểm khi kinh doanh chính góp dưới 50% lợi nhuận. P/B thấp mà ROE dưới 8% thì không tính là rẻ.'),
         foot('Từ 7,5 là Tốt, từ 6 là Khá, từ 4 là Trung bình, dưới 4 là Yếu. Không cộng ba điểm lại vì mỗi điểm trả lời một câu hỏi khác.')),
       notes.length ? h('h4', null, 'Lưu ý') : null,
       notes.length ? h('ul', { class: 'foot-list auto-notes' }, notes.map((x) => h('li', null, x))) : null,
@@ -239,6 +250,7 @@ export function mount(el, ctx) {
     return [
       header(stock, q),
       returns(stock, dataset.market),
+      foot('Số lớn là mức tăng giảm của mã sau 5, 20, 60 phiên (khoảng 1 tuần, 1 tháng, 3 tháng). Dòng dưới là hơn hay kém VN-Index trong cùng thời gian. Ví dụ mã tăng 2%, VN-Index giảm 2,3% thì mã hơn 4,3 điểm %.'),
       card(`Giá ${bars} phiên`, priceChart(stock.d, { bars: 250, mas: [20, 50, 200], label: `Giá ${stock.t}` }),
         foot('Chạm hoặc rê ngang để xem từng phiên. Trên bàn phím dùng phím ← →. KL là khối lượng.')),
       notesCard(stock, dataset),

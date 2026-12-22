@@ -155,7 +155,10 @@ test('scores move little by little', () => {
   const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 0.3, `${what}: ${a} -> ${b}`);
   for (let pe = 4; pe < 24; pe += 0.5) near(val({ pe, corePe: pe }), val({ pe: pe + 0.1, corePe: pe + 0.1 }), `pe ${pe}`);
   for (const [k, from, to, step] of [['roe', -5, 40, 0.5], ['debtEq', 0, 3, 0.05], ['cfoProfit', -1, 2, 0.05], ['coreShare', -10, 120, 1], ['netMargin', -5, 40, 0.25]]) {
-    for (let v = from; v < to; v += step) near(qual({ [k]: v }), qual({ [k]: v + step }), `${k} ${v}`);
+    for (let v = from; v < to; v += step) {
+      if (k === 'coreShare' && v < 50 && v + step >= 50) continue; // the cap below 50% is a step on purpose
+      near(qual({ [k]: v }), qual({ [k]: v + step }), `${k} ${v}`);
+    }
   }
   for (let s = 100; s > 2; s -= 1) near(val({ pe: 9.8, corePe: 980 / s, coreShare: s }), val({ pe: 9.8, corePe: 980 / (s - 1), coreShare: s - 1 }), `core share ${s}`);
 });
@@ -223,6 +226,48 @@ test('technical: old or short candles are not scored, and the reason is given', 
   assert.ok(young.score !== null);
   assert.match(text(young), /Chưa đủ phiên giá: MA200, đỉnh 52 tuần/);
   for (const d of [null, {}, { close: [] }, candles(1)]) sound(run(stock('AAA', good(), { d })));
+});
+
+test('technical: a stretched price loses its MA20 points and is capped at 6', () => {
+  const jump = (pct) => run(stock('AAA', good(), { d: candles(260, (i) => (i < 259 ? 10000 + i * 20 : (10000 + 258 * 20) * (1 + pct / 100))) })).technical;
+  const fine = jump(5); const far = jump(12); const over = jump(25);
+  assert.equal(about(fine, /cao hơn MA20 /).ok, true);
+  assert.match(about(far, /cao hơn MA20 /).text, /bắt đầu xa đường trung bình/);
+  assert.match(text(over), /cao hơn MA20 \d+,\d%, đã kéo căng/);
+  assert.equal(over.score, 6);
+  assert.deepEqual([over.reasons[0].ok, /tối đa 6 điểm/.test(over.reasons[0].text)], [false, true]);
+  assert.ok(fine.score > 6);
+  assert.doesNotMatch(text(fine), /tối đa/);
+});
+
+test('technical: thin trading caps the score at 6, very thin trading at 4', () => {
+  const at = (volume) => { const d = candles(260); d.volume = d.volume.map(() => volume); return run(stock('AAA', good(), { d })).technical; };
+  assert.equal(at(2e5).score, 6); // about 3 billion a session
+  assert.equal(at(3e4).score, 4); // about 0.45 billion
+  assert.match(at(3e4).reasons[0].text, /dưới 1 tỉ mỗi phiên nên phần này tối đa 4 điểm/);
+  assert.doesNotMatch(text(at(1e6)), /tối đa/);
+});
+
+test('quality: mostly non-core profit caps the score at 5; not for a broker', () => {
+  const part = (o) => run(stock('AAA', good(o))).quality;
+  assert.ok(part({ coreShare: 50 }).score > 5);
+  assert.equal(part({ coreShare: 49 }).score, 5);
+  assert.match(part({ coreShare: 49 }).reasons[0].text, /chỉ 49% lợi nhuận trước thuế nên phần này tối đa 5 điểm/);
+  assert.ok(part({ coreShare: 10, indId: '8700' }).score > 5);
+});
+
+test('valuation: a low P/B next to a poor ROE is not called cheap', () => {
+  const pb = (o) => about(run(stock('AAA', good({ pb: 0.7, ...o }))).valuation, /P\/B/);
+  assert.equal(pb({ roe: 20 }).ok, true);
+  assert.equal(pb({ roe: 5 }).ok, false);
+  assert.match(pb({ roe: 5 }).text, /ROE chỉ 5,0% nên chưa chắc là rẻ/);
+  assert.doesNotMatch(pb({ roe: 5, pb: 3 }).text, /ROE/); // already dear: nothing to add
+});
+
+test('the counts of passed, middling and weak criteria add up to the ones with data', () => {
+  for (const s of [stock('AAA'), stock('BBB', bank()), stock('CCC', good({ roe: 3, debtEq: 3, peg: null })), stock('DDD', null), stock('EEE', good(), { d: null })]) {
+    for (const part of Object.values(run(s))) assert.equal(part.passed + part.middling + part.weak, part.used);
+  }
 });
 
 test('reasons: the strongest plus and the strongest minus come first', () => {
