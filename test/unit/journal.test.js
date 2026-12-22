@@ -51,7 +51,8 @@ test('khoa cua bo loc theo NOI DUNG: doi ten hay id thi giu, doi dieu kien hay p
 
 test('sua dieu kien: ban cu giu nguyen dinh nghia va lich su, ban moi thanh dong rieng', () => {
   let j = rec(emptyJournal());
-  const ds2 = { ...DS, session: { date: '2026-12-23' } };
+  const end = '2026-12-23';
+  const ds2 = { ...DS, stocks: DS.stocks.map((x) => ({ ...x, d: series(x.d.close[0], { end, vol: x.d.volume[0] }) })), session: { date: end } };
   j = rec(j, { dataset: ds2, presets: [P('RS cao', 65)] });
   assert.equal(Object.keys(j.sets).length, 2);
   assert.equal(hits(j.days[0], P('', 40)), 'BBB DDD');
@@ -75,12 +76,6 @@ test('ghi bu phien cu: van xep theo ngay', () => {
   assert.deepEqual(j.days.map((d) => d.s), ['2026-12-21', S]);
 });
 
-test('ma khong co nen cua phien (ngung giao dich): khong ghi gia, khong bia so', () => {
-  const j = rec(emptyJournal(), { dataset: dataset([stock('AAA', 50000), stock('OLD', 50000, { end: '2026-12-10' })]) });
-  assert.deepEqual(j.days[0].px, { AAA: 50000 });
-  assert.equal(j.days[0].hits[presetKey(P('', 40))].t, 'AAA OLD');
-});
-
 test('thieu du lieu thi ghi so ma bi bo; bo loc hong thi khong ghi (khac voi ghi rong)', () => {
   const peg = { name: 'W', base: BASE, conditions: [{ id: 'm', on: true, type: 'maRising', n: 20, lookback: 5, unit: 'W' }] };
   const bad = P('hong', 'abc');
@@ -92,8 +87,16 @@ test('thieu du lieu thi ghi so ma bi bo; bo loc hong thi khong ghi (khac voi ghi
   assert.deepEqual(h[presetKey(none)], { t: '', x: 0 });
 });
 
-test('trung dieu kien giua bo mau va config Telegram: ghi mot lan, giu ten dau', () => {
-  const j = rec(emptyJournal(), { presets: [{ ...P('Mau', 40), id: 'mau' }, P('Telegram', 40)] });
+test('ma khong co nen cua phien (ngung giao dich, dang doi san): khong vao hits, nhom doi chung lan gia', () => {
+  const j = rec(emptyJournal(), { dataset: dataset([stock('AAA', 50000), stock('CCC', 10000), stock('OLD', 60000, { ex: 'HNX', end: '2026-12-10' })]) });
+  const [day] = j.days;
+  assert.equal(hits(day, P('', 40)), 'AAA');
+  assert.deepEqual(Object.values(day.groups), ['AAA CCC']);
+  assert.deepEqual(day.px, { AAA: 50000, CCC: 10000 });
+});
+
+test('hai bo trung dieu kien: ghi mot lan, giu ten dau', () => {
+  const j = rec(emptyJournal(), { presets: [{ ...P('Mau', 40), id: 'mau' }, P('Ban sao', 40)] });
   assert.deepEqual(Object.values(j.sets).map((s) => [s.id, s.name]), [['mau', 'Mau']]);
 });
 

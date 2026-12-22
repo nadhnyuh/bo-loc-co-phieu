@@ -442,12 +442,9 @@ export const PRESETS = [
     + 'chờ giá vượt nền kèm khối lượng rồi mới xét. Điểm yếu: nền có thể gãy xuống, nhất là khi VN-Index yếu.' + UNTESTED),
 ];
 
-// Presets sent to Telegram by default (spec 10).
-export const TELEGRAM_DEFAULTS = ['breakoutT', 'quality'];
-
 export const DEFAULT_BASE = { exchanges: ['HOSE', 'HNX', 'UPCOM'], minValueBn: 1 };
 
-// Base (scope) and preset rules shared by the page, saved filter sets and the Telegram scanner.
+// Base (scope) and preset rules shared by the page, saved and synced filter sets.
 export const EXCHANGES = ['HOSE', 'HNX', 'UPCOM'];
 export const MAX_INDUSTRIES = 30;
 const isObj = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
@@ -463,7 +460,7 @@ export function validBase(b, { requireExchange = false } = {}) {
     && validIndustries(b.industries);
 }
 
-// Same rules for saved sets and config/telegram.json, so what the page exports the scanner accepts.
+// Same rules for saved, imported and synced sets.
 export function validPreset(p) {
   if (!isObj(p) || typeof p.name !== 'string' || !p.name.trim()) return false;
   if (!validBase(p.base, { requireExchange: true })) return false;

@@ -10,7 +10,7 @@ import { sumLast } from '../shared/foreign.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { barsNeeded, validateCondition, withDefaults, unitsNeeded, UNITS_BY_TYPE, maNeed, maLabel, maLines, FUND_N } from './model.js';
 
-// One scope rule for the screen, the page and Telegram: exchange, then industry.
+// One scope rule for the screen, the page and the journal: exchange, then industry.
 // Unknown industry (no f, or indId not a string) is kept: in scope, never counted as missing.
 export function inScope(stock, base) {
   if (!base.exchanges.includes(stock.ex)) return false;

@@ -568,7 +568,8 @@ export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols
   const cls = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : '');
   if (rows.length === 0 && emptyText) frag.append(h('tr', { class: 'empty' }, h('td', { colspan: cols.length }, h('div', { class: 'empty-in' }, emptyText))));
   for (const r of rows) {
-    const tk = h('td', { class: 'tk' }, h('button', { type: 'button', onclick: () => onPick(r.t) }, r.t));
+    const tk = h('td', { class: 'tk' }, h('button', { type: 'button', onclick: () => onPick(r.t) }, r.t),
+      r.stale ? h('span', { class: 'chip warn' }, 'Chưa có giá phiên mới') : null);
     frag.append(h('tr', { 'data-t': r.t },
       tk, h('td', { class: 'ind', title: r.ind || null }, r.ind ?? 'chưa rõ'),
       h('td', null, r.ex), h('td', null, fmtNum(r.price)),

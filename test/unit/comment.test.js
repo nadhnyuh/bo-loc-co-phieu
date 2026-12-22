@@ -50,6 +50,16 @@ test('tickerNotes: ceiling follows the exchange band (HNX 10%, UPCOM 15%)', () =
   assert.ok(!tickerNotes({ stock: hose, preset: TRADE }).some((x) => /giá trần/.test(x)), '+10% is not a HOSE ceiling');
 });
 
+test('tickerNotes: HOSE label on a bar up to 23/12/2026 may be an HNX bar -> no ceiling line', () => {
+  const at = (date) => mk({ mut: (d) => { d.close[59] = 53500; d.date[59] = date; } });
+  const said = (date) => tickerNotes({ stock: at(date), preset: TRADE }).some((x) => /giá trần/.test(x));
+  assert.equal(said('2026-12-23'), false, 'the moved ticker had a 10% band that day');
+  assert.equal(said('2026-12-24'), true, 'only real HOSE tickers traded on 24/12');
+  assert.equal(said('2026-12-28'), true);
+  const hnx = mk({ ex: 'HNX', mut: (d) => { d.close[59] = 55000; d.date[59] = '2026-12-23'; } });
+  assert.ok(tickerNotes({ stock: hnx, preset: TRADE }).some((x) => /giá trần/.test(x)));
+});
+
 test('tickerNotes: unknown exchange -> no ceiling line (no guessing)', () => {
   const stock = mk({ ex: '???', mut: (d) => { d.close[59] = 53500; } });
   assert.ok(!tickerNotes({ stock, preset: TRADE }).some((x) => /giá trần/.test(x)));

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PRESETS, validateCondition, TELEGRAM_DEFAULTS } from '../../src/screener/model.js';
+import { PRESETS, validateCondition } from '../../src/screener/model.js';
 import { evalCondition, screen } from '../../src/screener/evaluate.js';
 
 const get = (id) => PRESETS.find((p) => p.id === id);
@@ -37,7 +37,6 @@ test('every preset passes validateCondition and carries base and note', () => {
     assert.ok(p.base && Array.isArray(p.base.exchanges), p.id);
     for (const c of p.conditions) assert.equal(validateCondition(c), null, `${p.id}/${c.id}`);
   }
-  for (const id of TELEGRAM_DEFAULTS) assert.ok(get(id), id);
 });
 
 test('breakoutT: clean stock passes all, each condition broken in turn fails that condition', () => {

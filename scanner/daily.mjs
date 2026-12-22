@@ -1,12 +1,17 @@
 // Quet nen D/W/M hang ngay (spec 7.4). Tra du lieu trong bo nho; viec dong goi va day len la cua noi goi.
-import { runQueue } from '../src/data/queue.js';
+import { runQueue, FATAL_CODES } from '../src/data/queue.js';
 import { parseForeign, parseTickerForeign } from '../src/shared/foreign.js';
 import { ictToday, resolveSession } from '../src/data/session.js';
+import { avgTradedValue } from '../src/indicators/indicators.js';
+import { isStaleSeries } from '../src/dash/stats.js';
 
 export const COUNT_BACK = 250; // TCBS chan 250 nen moi lan
 export const COARSE_DAYS = 22;
 export const MIN_AVG_VALUE = 0.25e9;
 export const EXCHANGES = ['HOSE', 'HNX', 'UPCOM'];
+// Ma cua goi truoc ma snapshot khong con thay (san tra rong, loi, dang doi san) duoc giu toi khi nen cuoi cu hon chung nay ngay:
+// du dai cho dot HNX sang HOSE, du ngan de ma huy niem yet that tu bien mat.
+export const KEEP_DAYS = 30;
 // Nganh ICB cap 2 (4 chu so) cho khoi ngoai.
 export const ICB2 = ['0500', '1300', '1700', '2300', '2700', '3300', '3500', '3700', '4500', '5300', '5500', '5700', '6500', '7500', '8300', '8500', '8600', '8700', '9500'];
 const UNITS = [['d', 'D'], ['w', 'W'], ['m', 'M']];
@@ -16,6 +21,7 @@ const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const finiteVal = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const hasBars = (s) => Boolean(s) && Array.isArray(s.close) && s.close.length > 0;
 const keyOf = (s) => (typeof s === 'string' ? s : s && s.date ? s.date + (s.closed ? '' : '~p') : null);
+const daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / 86400000;
 const emptyError = (what) => Object.assign(new Error(`Khong co du lieu: ${what}`), { code: 'empty' });
 
 // Thu lai mot lan khi loi co the thu lai (vi du 5xx, het gio).
@@ -78,8 +84,9 @@ async function fetchTickerForeign({ client, tickers, dOf, reuse, sleep, clock, d
   return { map, ok, total: tickers.length };
 }
 
-// prev: { session: key | {date, closed}, stocks: [{ t, d, w, m }] } hoac null (du lieu da co, de chay tiep).
-// Tra { session, stocks (moi ma co the co fgn: [[ymd, ti]]), market: { vnindex, foreign? }, foreignOk, foreignTotal, tickerForeignOk, tickerForeignTotal, universe, loaded, failed: [{t, code}], complete, snapshotErrors, fatal, aborted }.
+// prev: { session: key | {date, closed}, stocks: [{ t, ex, avgrs, mc, d, w, m }] } hoac null. Cung phien: chay tiep, chi tai phan thieu.
+// Khac phien: chi de khong mat ma khi danh sach san cua TCBS thieu (kept = so ma giu lai nhu vay, oldBars = so ma phai dung nen cu).
+// Tra { session, stocks (moi ma co the co fgn: [[ymd, ti]]), market: { vnindex, foreign? }, foreignOk, foreignTotal, tickerForeignOk, tickerForeignTotal, universe, loaded, kept, oldBars, failed: [{t, code}], complete, snapshotErrors, fatal, aborted }.
 export async function runDaily({
   client, prev = null, session: sessionIn = null, nowMs, deadlineMs = Infinity, concurrency = 4,
   sleep = defaultSleep, clock = Date.now,
@@ -103,32 +110,51 @@ export async function runDaily({
     }
   }
 
-  // 3. Vu tru: val/22 >= 0.25 ti, bo trung (lan dau thang).
-  const seen = new Set();
-  const universeRows = [];
+  // 3. Vu tru: val/22 >= 0.25 ti, bo trung (nhan san dau thang, GTGD lay so lon hon).
+  const prevAll = new Map((prev?.stocks || []).map((s) => [s.t, s]));
+  const recent = (t) => { const d = prevAll.get(t)?.d; return hasBars(d) && daysBetween(d.date.at(-1), session.date) <= KEEP_DAYS; };
+  const listed = new Map();
   for (const r of rows) {
-    if (!r || typeof r.t !== 'string' || seen.has(r.t)) continue;
-    seen.add(r.t);
-    if (finiteVal(r.val) / COARSE_DAYS >= MIN_AVG_VALUE) universeRows.push(r);
+    if (!r || typeof r.t !== 'string') continue;
+    const a = listed.get(r.t);
+    listed.set(r.t, a ? { ...a, val: Math.max(finiteVal(a.val), finiteVal(r.val)), avgrs: a.avgrs ?? r.avgrs, mc: a.mc ?? r.mc } : r);
   }
+  // Snapshot bao GTGD thap nhung nen cua goi truoc noi khac (vua doi san, TCBS dem lai tu dau): tin nen.
+  const liquid = (r) => finiteVal(r.val) / COARSE_DAYS >= MIN_AVG_VALUE
+    || (recent(r.t) && avgTradedValue(prevAll.get(r.t).d.close, prevAll.get(r.t).d.volume, 20) >= MIN_AVG_VALUE);
+  const keptRows = [...prevAll.values()].filter((p) => !listed.has(p.t) && recent(p.t)).map(({ t, ex, avgrs, mc }) => ({ t, ex, avgrs, mc }));
+  const universeRows = [...[...listed.values()].filter(liquid), ...keptRows];
 
-  // 4. Chay tiep: chi dung du lieu cu khi cung phien.
-  const prevBy = new Map();
-  if (prev && keyOf(prev.session) === session.key) for (const s of prev.stocks || []) prevBy.set(s.t, s);
+  // 4. Chay tiep: chi dung du lieu cu khi cung phien. Rieng ma dang doi san (vang, vua doi nhan, hay da dung nen cu o goi truoc)
+  // thi luon hoi lai khi nen chua toi phien nay, va neu TCBS tra loi "khong co nen" thi dung nen cu thay vi tinh la loi.
+  const prevKey = keyOf(prev?.session);
+  const moving = new Set(universeRows.filter((r) => {
+    const p = prevAll.get(r.t);
+    return recent(r.t) && (!listed.has(r.t) || r.ex !== p.ex || isStaleSeries(p.d, prevKey?.slice(0, 10)));
+  }).map((r) => r.t));
+  const prevBy = prevKey === session.key ? prevAll : new Map();
   const have = new Map(universeRows.map((r) => {
-    const p = prevBy.get(r.t) || {};
+    const p = moving.has(r.t) && isStaleSeries(prevAll.get(r.t).d, session.date) ? {} : prevBy.get(r.t) || {};
     return [r.t, { d: hasBars(p.d) ? p.d : null, w: hasBars(p.w) ? p.w : null, m: hasBars(p.m) ? p.m : null }];
   }));
   const pending = universeRows.map((r) => r.t).filter((t) => UNITS.some(([u]) => !have.get(t)[u]));
+  const oldBars = new Set();
 
   const worker = async (t) => {
     const h = have.get(t);
     for (const [u, res] of UNITS) {
       if (h[u]) continue;
       if (clock() >= deadlineMs) return; // het gio: giu phan da co
-      const series = await client.candles(t, res, session.date, COUNT_BACK, 'stock');
-      if (!hasBars(series)) throw emptyError(`${t} ${res}`);
-      h[u] = series;
+      try {
+        const series = await client.candles(t, res, session.date, COUNT_BACK, 'stock');
+        if (!hasBars(series)) throw emptyError(`${t} ${res}`);
+        h[u] = series;
+      } catch (e) {
+        const old = moving.has(t) ? prevAll.get(t)[u] : null;
+        if (e?.retryable === true || FATAL_CODES.includes(e?.code) || !hasBars(old)) throw e;
+        h[u] = old;
+        oldBars.add(t);
+      }
     }
   };
 
@@ -161,13 +187,17 @@ export async function runDaily({
       reuse: (t) => { const f = prevBy.get(t)?.fgn; return Array.isArray(f) && f.length > 0 ? f : null; },
     });
 
+  const isFull = (s) => Boolean(s.d && s.w && s.m);
+  const loaded = universeRows.filter((r) => isFull(have.get(r.t))).length;
   const stocks = universeRows.map((r) => {
-    const h = have.get(r.t);
+    // Ma dang doi san ma chua hoi duoc (loi mang, het gio): van dong goi nen cu de khong mat ma, nhung khong tinh la da tai.
+    const h = moving.has(r.t) && !isFull(have.get(r.t)) ? prevAll.get(r.t) : have.get(r.t);
     const f = tf.map.get(r.t);
-    return { t: r.t, ex: r.ex, avgrs: r.avgrs ?? null, mc: Number.isFinite(r.mc) ? r.mc : null, d: h.d, w: h.w, m: h.m, ...(f ? { fgn: f } : {}) };
+    return { t: r.t, ex: r.ex, avgrs: r.avgrs ?? null, mc: Number.isFinite(r.mc) ? r.mc : null, d: h.d ?? null, w: h.w ?? null, m: h.m ?? null, ...(f ? { fgn: f } : {}) };
   });
-  const loaded = stocks.filter((s) => s.d && s.w && s.m).length;
   const universe = stocks.length;
-  const complete = universe > 0 && loaded === universe && failed.length === 0 && snapshotErrors.length === 0 && !aborted;
-  return { session, stocks, market: fv.foreign ? { vnindex: vn, foreign: fv.foreign } : { vnindex: vn }, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignTotal: tf.total, universe, loaded, failed, complete, snapshotErrors, fatal, aborted };
+  // San khong tra danh sach chi la thieu khi goi truoc cung khong biet gi ve san do; HNX rong han sau khi don sang HOSE la binh thuong.
+  const gaps = snapshotErrors.filter((e) => !prev || (e.code !== 'empty' && ![...prevAll.values()].some((p) => p.ex === e.ex)));
+  const complete = universe > 0 && loaded === universe && failed.length === 0 && gaps.length === 0 && !aborted;
+  return { session, stocks, market: fv.foreign ? { vnindex: vn, foreign: fv.foreign } : { vnindex: vn }, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignTotal: tf.total, universe, loaded, kept: keptRows.length, oldBars: oldBars.size, failed, complete, snapshotErrors, fatal, aborted };
 }

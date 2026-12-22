@@ -174,8 +174,9 @@ function fakeJournal(dataset) {
 }
 
 // opts.passphrase, opts.omit (tickers left out of the package: lets a second package differ from the first);
+// opts.stale (tickers without a candle of the package session: halted, or moving to another exchange);
 // opts.journalPass: write journal.bin with another passphrase and salt, as after a passphrase change; null = no journal.bin.
-export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], journalPass = passphrase } = {}) {
+export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], journalPass = passphrase, stale = [] } = {}) {
   const spec = SPEC.filter((s) => !omit.includes(s.t));
   const by = new Map(spec.map((s) => [s.t, s]));
   const end = lastWeekday();
@@ -185,7 +186,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], jou
   const vn = dailySeries('breakout', end);
   const unitBars = (t, res) => {
     const s = by.get(t);
-    if (res === 'D') return bars(dailySeries(s.kind, end));
+    if (res === 'D') return bars(dailySeries(s.kind, end)).slice(0, stale.includes(t) ? -1 : undefined);
     if (s.wm === null) return []; // the real client turns this into an 'empty' failure: the ticker keeps D only
     return bars(res === 'W' ? coarse(end, 60, 7, s.wm) : coarse(end, 24, 30, s.wm));
   };

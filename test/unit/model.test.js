@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateCondition, barsNeeded, PRESETS, DEFAULT_BASE, newCondition,
-  normalizeCondition, unitsNeeded, UNITS_BY_TYPE, FUND_METRICS, FUND_GROUPS, FUND_HIDDEN, fundDefaults, TELEGRAM_DEFAULTS,
+  normalizeCondition, unitsNeeded, UNITS_BY_TYPE, FUND_METRICS, FUND_GROUPS, FUND_HIDDEN, fundDefaults,
   validBase, validPreset, normBase,
 } from '../../src/screener/model.js';
 
@@ -225,7 +225,6 @@ test('presets: base and note per spec 6.8', () => {
   assert.equal(get('breakoutTA').conditions.length, 14);
   assert.equal(get('bankQuality').conditions.length, 10);
   assert.equal(get('cashDividend').conditions.length, 4);
-  assert.deepEqual(TELEGRAM_DEFAULTS, ['breakoutT', 'quality']);
 });
 
 test('fund metrics: 24 old codes + 9 growth codes + stateOwn + 2 dividend-year codes + peg, groups cover each once, defaults valid', () => {

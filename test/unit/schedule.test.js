@@ -7,7 +7,7 @@ const MAIN = '47 8 * * 1-5';
 const BACKUP = '7 12 * * 1-5';
 const at = (iso, h, m) => Date.parse(`${iso}T00:00:00Z`) + (h * 60 + m) * 60000;
 const TODAY = '2026-12-16'; // thu tu
-const full = { session: TODAY, universe: 450, loaded: 450, telegramSentFor: TODAY };
+const full = { session: TODAY, universe: 450, loaded: 450, closed: true };
 
 test('chinh: phien = hom nay -> doDaily, dung gio', () => {
   const p = planRun({ event: 'schedule', cron: MAIN, nowMs: at(TODAY, 8, 55), manifest: null, sessionIso: TODAY, today: TODAY });
@@ -23,13 +23,19 @@ test('late: bat dau tre hon 30 phut so voi gio cron', () => {
   assert.equal(planRun({ ...base, nowMs: at(TODAY, 9, 18) }).late, true);
 });
 
-test('bu: phien du va da gui Telegram -> chi gia han', () => {
+test('bu: phien du -> chi gia han', () => {
   const p = planRun({ event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), manifest: full, sessionIso: TODAY, today: TODAY });
   assert.deepEqual([p.renewOnly, p.doDaily, p.doFund, p.catchUp], [true, false, false, false]);
 });
 
-test('bu: du 98% nhung chua gui Telegram -> quet bu', () => {
-  const m = { ...full, telegramSentFor: '2026-12-15' };
+test('bu: manifest cu con telegramSentFor -> khong anh huong ke hoach', () => {
+  const m = { session: TODAY, universe: 450, loaded: 450, telegramSentFor: '2026-12-15' };
+  const p = planRun({ event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), manifest: m, sessionIso: TODAY, today: TODAY });
+  assert.equal(p.reason, 'backup_already_done');
+});
+
+test('bu: goi du nhung quet giua phien (closed = false) -> quet bu', () => {
+  const m = { ...full, closed: false };
   const p = planRun({ event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), manifest: m, sessionIso: TODAY, today: TODAY });
   assert.equal(p.doDaily, true);
   assert.equal(p.catchUp, true);

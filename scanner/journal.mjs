@@ -7,7 +7,7 @@
 //   sets: { <khoa>: { id, name, group, base, conditions } },   khoa = ma bam cua pham vi + dieu kien, sua dieu kien la ra khoa moi
 //   days: [{ s: 'YYYY-MM-DD', at, n: [tai duoc, tong so ma], vni,
 //            hits: { <khoa>: { t: 'AAA BBB', x: so ma bi bo vi thieu du lieu } },
-//            groups: { <khoa nhom>: 'AAA BBB CCC' },            nhom doi chung: moi ma cung san + du thanh khoan
+//            groups: { <khoa nhom>: 'AAA BBB CCC' },            nhom doi chung: moi ma cung san + du thanh khoan + co nen cua phien
 //            px: { AAA: gia dong cua },                          gia CHUA dieu chinh ve sau; ma khong giao dich phien do thi khong co
 //            pe: { v, n } }] }                                   P/E thi truong (market.js) va so ma da tinh; khong tinh duoc thi khong co
 import { createHash } from 'node:crypto';
@@ -18,6 +18,7 @@ import { JOURNAL_FILE as FILE, emptyJournal, journalHead, splitJournal, decryptJ
 import { normBase, normalizeCondition } from '../src/screener/model.js';
 import { screen } from '../src/screener/evaluate.js';
 import { marketPe } from '../src/dash/market.js';
+import { isStaleSeries } from '../src/dash/stats.js';
 
 export { emptyJournal };
 
@@ -45,7 +46,9 @@ export function recordSession(journal, { dataset, presets, loaded, universe, now
   const sets = { ...journal.sets };
   const hits = {};
   const groups = {};
-  const list = (rows) => rows.map((r) => r.t).sort();
+  // Ma chua co nen cua phien nay (ngung giao dich, dang doi san) van hien tren trang nhung khong phai tin hieu cua phien.
+  const stale = new Set(dataset.stocks.filter((x) => isStaleSeries(x.d, s)).map((x) => x.t));
+  const list = (rows) => rows.map((r) => r.t).filter((t) => !stale.has(t)).sort();
   const inGroups = new Set();
   for (const preset of presets) {
     const key = presetKey(preset);

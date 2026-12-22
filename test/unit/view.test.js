@@ -297,6 +297,17 @@ test('renderTable Ngành cell: text and title are the industry; unknown shows ch
   assert.equal(b.attrs.title, undefined);
 });
 
+test('renderTable: a row without a bar of the package session says so next to the ticker', () => {
+  fakeDom();
+  const table = { tHead: document.createElement('thead'), tBodies: [document.createElement('tbody')] };
+  const base = { ex: 'HNX', price: 1, chgPct: 0, rsi: 50, maPct: 0, rs: 80, tb20Bn: 5 };
+  renderTable(table, [{ ...base, t: 'AAA', stale: true }, { ...base, t: 'BBB', stale: false }], { key: 'rs', dir: 'desc' }, 'MA50', () => {}, () => {}, []);
+  const [a, b] = table.tBodies[0].children[0].children.map((tr) => tr.children[0]);
+  assert.equal(a.children[1].className, 'chip warn');
+  assert.equal(a.children[1].children[0].text, 'Chưa có giá phiên mới');
+  assert.equal(b.children.length, 1);
+});
+
 const S = (t, ex, indId, ind) => ({ t, ex, f: indId === undefined ? undefined : { indId, ind } });
 test('industryOptions: counts within selected exchanges, unknown note, gone ids kept checked', () => {
   const stocks = [S('A', 'HOSE', '8300', 'Ngân hàng'), S('B', 'HNX', '8300', 'Ngân hàng'), S('C', 'HOSE', '9500', 'Công nghệ Thông tin'), S('D', 'HOSE'), S('E', 'HOSE', null, null)];

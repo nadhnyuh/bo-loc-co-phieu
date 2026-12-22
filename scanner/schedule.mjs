@@ -23,7 +23,8 @@ function scheduledMs(cron, nowMs) {
   return day + Number(hour) * 3600000 + Number(min) * MIN_MS;
 }
 
-const isComplete = (m, today) => Boolean(m) && m.session === today
+// closed = false: goi quet giua phien (chay tay), nen ngay chua chot.
+const isComplete = (m, today) => Boolean(m) && m.session === today && m.closed !== false
   && Number(m.universe) > 0 && Number(m.loaded) / Number(m.universe) >= COMPLETE_RATIO;
 
 // event: 'schedule' | 'workflow_dispatch'; cron: chuoi cron cua lich (khi event=schedule);
@@ -45,7 +46,7 @@ export function planRun({ event, cron, mode, nowMs, manifest = null, sessionIso 
   if (c === CRON_MAIN || c === CRON_BACKUP) {
     if (sessionIso && sessionIso !== today) return plan('holiday', { renewOnly: true, late });
     if (c === CRON_MAIN) return plan('main', { doDaily: true, late });
-    if (isComplete(manifest, today) && manifest.telegramSentFor === today) {
+    if (isComplete(manifest, today)) {
       return plan('backup_already_done', { renewOnly: true, late });
     }
     return plan('backup_catch_up', { doDaily: true, catchUp: true, late });

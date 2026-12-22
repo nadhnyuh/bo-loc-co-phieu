@@ -38,6 +38,11 @@ export function ceilingOf(prevClose, ex) {
   return Math.floor(raw / tick + 1e-9) * tick;
 }
 
+// 23/12/2026 là phiên cuối của HNX trước khi các mã chuyển sang HOSE. Nến tới ngày đó mà mang nhãn HOSE thì có thể là
+// nến HNX (biên 10%) của mã vừa đổi nhãn: không phân biệt được nên không nói gì về giá trần.
+const HNX_LAST_SESSION = '2026-12-23';
+const bandUnsure = (ex, date) => ex === 'HOSE' && typeof date === 'string' && date <= HNX_LAST_SESSION;
+
 // ---------- nhận xét từng mã ----------
 
 // Điều kiện đang bật của bộ lọc đã kiểm tra chính chỉ số đó chưa?
@@ -58,7 +63,7 @@ export function tickerNotes({ stock = null, preset = null } = {}) {
     if (!fin(price)) return out;
 
     // 1. Đóng cửa bằng giá trần
-    const ceil = n >= 2 ? ceilingOf(d.close[n - 2], stock.ex) : null;
+    const ceil = n >= 2 && !bandUnsure(stock.ex, d.date?.[n - 1]) ? ceilingOf(d.close[n - 2], stock.ex) : null;
     if (ceil !== null && Math.abs(price - ceil) < 1e-6) out.push('Đóng cửa giá trần — phiên sau dễ không mua được.');
 
     // 2. Kéo căng

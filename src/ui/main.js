@@ -10,6 +10,7 @@ import { mountSync } from './sync-ui.js';
 import { createPersonalSync } from './personal-sync.js';
 import { createLoader, openKv, resolveDataBase } from './loader.js';
 import { tickerNotes } from '../screener/comment.js';
+import { isStaleSeries } from '../dash/stats.js';
 import { createShell } from './shell.js';
 import { mountJournal } from './journal-ui.js';
 import { hasWatch } from './personal.js';
@@ -287,7 +288,8 @@ function render() {
   let res = null;
   if (dataset) {
     res = screen(dataset, state.conditions, state.base);
-    lastRows = res.rows;
+    const stale = new Set(dataset.stocks.filter((s) => isStaleSeries(s.d, dataset.session?.date)).map((s) => s.t));
+    lastRows = res.rows.map((r) => ({ ...r, stale: stale.has(r.t) }));
     $('count').textContent = invalid.length || baseMsg ? '' : `${res.rows.length} mã`; // "0 mã" would read as a result
   } else {
     lastRows = [];

@@ -462,6 +462,26 @@ try {
       await done();
     }],
 
+    ['ma chua co nen cua phien: van trong ket qua, co nhan "Chưa có giá phiên mới", 360 px khong tran', async () => {
+      const keep = dataDir;
+      const dir = join(tmp, 'data-stale');
+      const old = await makeFixture(dir, { stale: ['BBB'] });
+      dataDir = dir;
+      try {
+        const { page, done } = await newPage({ viewport: { width: 360, height: 780 } });
+        await unlockOk(page);
+        const node = screen(old.dataset, PRESETS[0].conditions, DEFAULT_BASE);
+        assert.deepEqual(await tickers(page), sortedTickers(node));
+        assert.ok(node.rows.length > 1 && node.rows.some((r) => r.t === 'BBB'));
+        assert.deepEqual(await page.$$eval('#tbl td.tk .chip', (els) => els.map((e) => [e.closest('tr').dataset.t, e.textContent])), [['BBB', 'Chưa có giá phiên mới']]);
+        const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('#tbl td.tk').getBoundingClientRect().width]);
+        assert.ok(w[0] <= 360, `scrollWidth ${w[0]} > 360`);
+        assert.ok(w[1] <= 110, `the sticky ticker column takes ${w[1]} px`);
+        if (process.env.E2E_SHOT) await page.locator('.scroll').screenshot({ path: process.env.E2E_SHOT });
+        await done();
+      } finally { dataDir = keep; }
+    }],
+
     ['cot dieu kien co ban: ROE co cot, so khop fund, sap xep tang dan', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
