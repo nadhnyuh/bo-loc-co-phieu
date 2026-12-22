@@ -28,7 +28,7 @@ const fail = (code) => Object.assign(new Error(code), { code });
 // Fields that only make sense together are merged as one group.
 const WATCH_GROUPS = [['note'], ['above'], ['below']];
 const LOT_GROUPS = [['qty', 'cost', 'date', 'buys'], ['stop'], ['target'], ['note']];
-const TRADE_GROUPS = [['t', 'qty', 'cost', 'sell', 'date', 'sellDate', 'feePct', 'note']];
+const TRADE_GROUPS = [['t', 'qty', 'cost', 'sell', 'date', 'sellDate', 'feePct', 'sellPct', 'note']];
 const pick = (x, keys) => JSON.stringify(keys.map((k) => x[k] ?? null));
 const same = (a, b, groups) => groups.every((g) => pick(a, g) === pick(b, g));
 const blank = (x, keys) => keys.every((k) => x[k] == null || x[k] === '');
@@ -89,6 +89,9 @@ function alignTrades(local, remote) {
   });
 }
 
+const feeText = ({ feePct, sellPct }) => `mua ${fmtNum(feePct, 2)}%, bán ${fmtNum(sellPct ?? feePct, 2)}%`;
+const OLD_DEFAULT = feeText({ feePct: 0.5 }); // what a phone had before the owner set anything
+
 // base: the state both sides last shared, or null when unknown; then nothing is treated as deleted.
 // -> { data, conflicts: texts for the owner, single: names of the entries found on one side only and not in the base }
 export function mergePersonal(base, local, remote, { localNewer = true } = {}) {
@@ -103,18 +106,19 @@ export function mergePersonal(base, local, remote, { localNewer = true } = {}) {
     positions: list('positions', { keyOf: (x) => x.t, groups: LOT_GROUPS, label: (x) => `Danh mục ${x.t}`, whole: GROUP_TEXT.qty }),
     trades: list('trades', { keyOf: (x) => x.id, groups: TRADE_GROUPS, label: (x) => `Lệnh đã bán ${x.t}`, whole: GROUP_TEXT.t }),
   };
-  const [b, l, r] = [base, local, remote].map((x) => x?.settings.feePct);
-  let feePct = l;
+  // The two fees belong together, so they are compared and kept as one.
+  const [b, l, r] = [base, local, remote].map((x) => (x ? feeText(x.settings) : undefined));
+  let from = local;
   if (l !== r && b !== r) {
-    if (b === l) feePct = r;
+    if (b === l) from = remote;
     else {
-      const usual = emptyPersonal().settings.feePct;
-      if (!base && (l === usual || r === usual)) feePct = l === usual ? r : l; // no history: a fee someone set beats the default
-      else feePct = localNewer ? l : r;
-      conflicts.push(`Phí mỗi chiều: đang dùng ${fmtNum(feePct, 2)}%, bản kia ${fmtNum(feePct === l ? r : l, 2)}%.`);
+      const usual = [feeText(emptyPersonal().settings), OLD_DEFAULT];
+      if (!base && usual.includes(l) !== usual.includes(r)) from = usual.includes(l) ? remote : local; // no history: a fee someone set beats the default
+      else from = localNewer ? local : remote;
+      conflicts.push(`Phí giao dịch: đang dùng ${from === local ? l : r}, bản kia ${from === local ? r : l}.`);
     }
   }
-  data.settings = { feePct };
+  data.settings = { ...from.settings };
   return { data, conflicts, single };
 }
 
@@ -129,7 +133,7 @@ export function samePersonal(a, b) {
     const m = new Map(b[key].map((x) => [keyOf(x), x]));
     return a[key].length === b[key].length && a[key].every((x) => m.has(keyOf(x)) && same(x, m.get(keyOf(x)), groups));
   };
-  return a.settings.feePct === b.settings.feePct && eq('watch', (x) => x.t, WATCH_GROUPS)
+  return feeText(a.settings) === feeText(b.settings) && eq('watch', (x) => x.t, WATCH_GROUPS)
     && eq('positions', (x) => x.t, LOT_GROUPS) && eq('trades', (x) => x.id, TRADE_GROUPS);
 }
 

@@ -1,5 +1,6 @@
 // "Danh mục" tab: money maths and form parsing. Pure: no DOM, no storage, inputs are never mutated.
-// Unknown is null (shown as "—"), never 0. Prices and amounts are in đồng, fees in % per side.
+// Unknown is null (shown as "—"), never 0. Prices and amounts are in đồng, fees in %.
+// A fee is one number for both sides, or { feePct, sellPct }: feePct when buying, sellPct (fee + tax) when selling. No sellPct = same as feePct.
 import { fin } from './stats.js';
 
 export const TICKER_LIMIT_PCT = 30;
@@ -13,6 +14,12 @@ const MAX_AMOUNT = 1e12;
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const positive = (x) => fin(x) && x > 0;
 const feeRate = (feePct) => (fin(feePct) && feePct >= 0 && feePct < 100 ? feePct / 100 : null);
+// -> { buy, sell } as rates, or null when one of them is unusable
+function feeRates(fees) {
+  const { feePct, sellPct } = typeof fees === 'object' && fees !== null ? fees : { feePct: fees };
+  const [buy, sell] = [feeRate(feePct), feeRate(sellPct ?? feePct)];
+  return buy === null || sell === null ? null : { buy, sell };
+}
 const sum = (list, pick) => list.reduce((acc, x) => acc + pick(x), 0);
 // null as soon as one part is unknown, or when there is nothing to add up.
 const sumAll = (list, pick) => (list.length > 0 && list.every((x) => fin(pick(x))) ? sum(list, pick) : null);
@@ -88,23 +95,26 @@ export function editPosition(p, patch) {
 }
 
 // `dayBase`: what the day's result is measured against: yesterday's market value, or the cost of what was bought on the session date.
+// `gain`: market value minus cost with the buying fee, as brokers show it. `pnl`: what is left after also paying to sell.
 // Day numbers stay null when the last candle is not the session's; shares bought after that candle are left out.
-export function valuePosition(p, quote, feePct) {
+export function valuePosition(p, quote, fees) {
   const out = {
-    missing: true, stale: false, boughtInSession: false, price: null, value: null, costNet: null, exitNet: null, pnl: null, pnlPct: null,
+    missing: true, stale: false, boughtInSession: false, price: null, value: null, costNet: null, exitNet: null, gain: null, gainPct: null, pnl: null, pnlPct: null,
     dayPnl: null, dayBase: null, toStopPct: null, toTargetPct: null, stopHit: null, targetHit: null, pnlAtStop: null,
   };
   if (!positive(quote?.price)) return out;
   const { price, chg, date } = quote;
   const { qty, cost, stop, target } = p;
-  const fee = feeRate(feePct);
+  const fee = feeRates(fees);
   out.missing = false;
   out.stale = Boolean(quote.stale);
   out.price = price;
   out.value = qty * price;
   if (fee !== null) {
-    out.costNet = qty * cost * (1 + fee);
-    out.exitNet = out.value * (1 - fee);
+    out.costNet = qty * cost * (1 + fee.buy);
+    out.exitNet = out.value * (1 - fee.sell);
+    out.gain = out.value - out.costNet;
+    out.gainPct = out.costNet > 0 ? (out.gain / out.costNet) * 100 : null;
     out.pnl = out.exitNet - out.costNet;
     out.pnlPct = out.costNet > 0 ? (out.pnl / out.costNet) * 100 : null;
   }
@@ -126,7 +136,7 @@ export function valuePosition(p, quote, feePct) {
   out.targetHit = positive(target) && price >= target;
   if (positive(stop)) {
     out.toStopPct = ((price - stop) / price) * 100;
-    if (fee !== null) out.pnlAtStop = qty * stop * (1 - fee) - out.costNet;
+    if (fee !== null) out.pnlAtStop = qty * stop * (1 - fee.sell) - out.costNet;
   }
   if (positive(target)) out.toTargetPct = ((target - price) / price) * 100;
   return out;
@@ -135,12 +145,13 @@ export function valuePosition(p, quote, feePct) {
 // Totals cover the lots that have a price; `missing` lists the tickers left out.
 // `atStops` covers priced lots with a stop: `noStop` and `stopsMissing` count what it leaves out,
 // `stopsHit` the lots already at or under their stop (selling now may lose more than atStops says).
-export function summarize(positions, quotes, feePct) {
-  const lots = positions.map((p) => ({ p, q: quotes.get(p.t) ?? null, v: valuePosition(p, quotes.get(p.t) ?? null, feePct) }));
+export function summarize(positions, quotes, fees) {
+  const lots = positions.map((p) => ({ p, q: quotes.get(p.t) ?? null, v: valuePosition(p, quotes.get(p.t) ?? null, fees) }));
   const priced = lots.filter((l) => !l.v.missing);
   const value = sumAll(priced, (l) => l.v.value);
   const cost = sumAll(priced, (l) => l.v.costNet);
   const pnl = sumAll(priced, (l) => l.v.pnl);
+  const gain = sumAll(priced, (l) => l.v.gain);
   const day = priced.filter((l) => l.v.dayPnl !== null);
   const dayPnl = sumAll(day, (l) => l.v.dayPnl);
   const dayBase = sumAll(day, (l) => l.v.dayBase);
@@ -164,7 +175,7 @@ export function summarize(positions, quotes, feePct) {
     }));
 
   return {
-    count: positions.length, value, cost, pnl, pnlPct: pnl !== null && cost > 0 ? (pnl / cost) * 100 : null,
+    count: positions.length, value, cost, gain, gainPct: gain !== null && cost > 0 ? (gain / cost) * 100 : null, pnl, pnlPct: pnl !== null && cost > 0 ? (pnl / cost) * 100 : null,
     dayPnl, dayPct: dayPnl !== null && dayBase > 0 ? (dayPnl / dayBase) * 100 : null,
     dayUnknown: priced.length - day.length, boughtInSession: day.filter((l) => l.v.boughtInSession).length,
     byTicker, byIndustry,
@@ -179,26 +190,27 @@ export function summarize(positions, quotes, feePct) {
 
 // ---- trades ----
 export function tradeResult(trade) {
-  const fee = feeRate(trade?.feePct);
+  const fee = feeRates(trade);
   if (fee === null || !positive(trade.qty) || !positive(trade.cost) || !positive(trade.sell)) return { pnl: null, pnlPct: null };
-  const paid = trade.qty * trade.cost * (1 + fee);
-  const pnl = trade.qty * trade.sell * (1 - fee) - paid;
+  const paid = trade.qty * trade.cost * (1 + fee.buy);
+  const pnl = trade.qty * trade.sell * (1 - fee.sell) - paid;
   return { pnl, pnlPct: (pnl / paid) * 100 };
 }
 
 // Sells all or part of one position at its average cost and records the trade. Error codes: 'id', 'qty', 'price', 'date', 'fee'.
-export function sellPosition(data, id, { qty, price, date, feePct = data.settings?.feePct, tradeId = null } = {}) {
+export function sellPosition(data, id, { qty, price, date, feePct, sellPct, tradeId = null } = {}) {
   const lot = data.positions.find((p) => p.id === id);
   if (!lot) throw fail('id', 'Mã này không còn trong danh mục.');
   // Whole shares only, except when closing a position that was imported with a fraction.
   if (!positive(qty) || qty > lot.qty || !(Number.isInteger(qty) || qty === lot.qty)) throw fail('qty', 'Số lượng không hợp lệ.');
   if (!positive(price)) throw fail('price', 'Giá bán không hợp lệ.');
   if (!isDay(date) || date < lot.date) throw fail('date', 'Ngày bán không hợp lệ.');
-  if (feeRate(feePct) === null) throw fail('fee', 'Phí không hợp lệ.');
+  const fees = feePct === undefined ? { feePct: data.settings?.feePct, sellPct: data.settings?.sellPct } : { feePct, sellPct };
+  if (feeRates(fees) === null) throw fail('fee', 'Phí không hợp lệ.');
   const used = new Set(data.trades.map((x) => x.id));
   let n = 1;
   while (used.has(`${lot.id}-s${n}`)) n += 1;
-  const trade = { id: tradeId ?? `${lot.id}-s${n}`, t: lot.t, qty, cost: lot.cost, sell: price, date: lot.date, sellDate: date, feePct, note: lot.note ?? '' };
+  const trade = { id: tradeId ?? `${lot.id}-s${n}`, t: lot.t, qty, cost: lot.cost, sell: price, date: lot.date, sellDate: date, feePct: fees.feePct, ...(fin(fees.sellPct) ? { sellPct: fees.sellPct } : {}), note: lot.note ?? '' };
   const positions = qty === lot.qty
     ? data.positions.filter((p) => p.id !== id)
     : data.positions.map((p) => (p.id === id ? { ...p, qty: p.qty - qty } : p));

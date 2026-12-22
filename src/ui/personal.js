@@ -6,7 +6,9 @@ import { MAX_BUYS, mergeLots } from '../dash/portfolio.js';
 export const PERSONAL_KEY = 'bo-loc:personal:v1';
 export const PERSONAL_BAD_KEY = 'bo-loc:personal:bad';
 export const MAX_NOTE = 1000; // roomy: merging the lots of one ticker joins their notes
-export const DEFAULT_FEE = 0.5;
+// Free-commission account: 0,03% to the exchange each way, plus the 0,1% tax when selling.
+export const DEFAULT_FEE = 0.03;
+export const DEFAULT_SELL = 0.13;
 export const TICKER_RE = /^[A-Z0-9]{2,10}$/;
 
 const isObj = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
@@ -14,7 +16,9 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
 const positive = (x) => typeof x === 'number' && Number.isFinite(x) && x > 0;
 const optional = (x) => x == null || positive(x);
 const note = (x) => (typeof x === 'string' ? x.slice(0, MAX_NOTE) : '');
-const fee = (x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 5 ? x : DEFAULT_FEE);
+const isFee = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 5;
+// Data saved before the two sides were split has only feePct: it then counts for both, so sellPct stays absent.
+const fees = (x) => (isFee(x?.feePct) ? { feePct: x.feePct, ...(isFee(x.sellPct) ? { sellPct: x.sellPct } : {}) } : { feePct: DEFAULT_FEE, sellPct: DEFAULT_SELL });
 const ticker = (x) => {
   const t = typeof x === 'string' ? x.toUpperCase() : '';
   return TICKER_RE.test(t) ? t : null;
@@ -26,7 +30,7 @@ const isDay = (s) => {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 };
 
-export const emptyPersonal = () => ({ v: 1, watch: [], positions: [], trades: [], settings: { feePct: DEFAULT_FEE } });
+export const emptyPersonal = () => ({ v: 1, watch: [], positions: [], trades: [], settings: { feePct: DEFAULT_FEE, sellPct: DEFAULT_SELL } });
 export const newPid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 function cleanWatch(w) {
@@ -47,7 +51,7 @@ function cleanPosition(p) {
 function cleanTrade(x) {
   const t = ticker(x?.t);
   if (!t || !positive(x.qty) || !positive(x.cost) || !positive(x.sell) || !isDay(x.date) || !isDay(x.sellDate)) return null;
-  return { id: x.id, t, qty: x.qty, cost: x.cost, sell: x.sell, date: x.date, sellDate: x.sellDate, feePct: fee(x.feePct), note: note(x.note) };
+  return { id: x.id, t, qty: x.qty, cost: x.cost, sell: x.sell, date: x.date, sellDate: x.sellDate, ...fees(x), note: note(x.note) };
 }
 function withId(entry, seen) {
   let { id } = entry;
@@ -82,7 +86,7 @@ export function cleanPersonal(raw) {
   }
   // One position per ticker; data saved before that rule had one per purchase.
   data.positions = mergeLots(data.positions).map((p) => ({ ...p, note: note(p.note) }));
-  data.settings.feePct = fee(src.settings?.feePct);
+  data.settings = fees(src.settings);
   return { data, dropped };
 }
 

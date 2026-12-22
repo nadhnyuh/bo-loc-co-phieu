@@ -269,6 +269,16 @@ test('mergePersonal: closed trades and the fee follow the same rules', () => {
   assert.deepEqual([r.data.trades.map((x) => x.id).sort(), r.data.settings.feePct, r.conflicts], [['1', '3'], 0.2, []]);
 });
 
+test('mergePersonal: buying and selling fees stay together; any default gives way', () => {
+  const set = (settings) => data({ settings });
+  const free = { feePct: 0.03, sellPct: 0.13 };
+  const run = (b, l, r, localNewer = true) => { const m = mergePersonal(b && set(b), set(l), set(r), { localNewer }); return [m.data.settings, m.conflicts.length]; };
+  assert.deepEqual(run({ feePct: 0.08 }, { feePct: 0.08 }, free), [free, 0]);
+  assert.deepEqual(run(null, free, { feePct: 0.08 }), [{ feePct: 0.08 }, 1]);
+  assert.deepEqual(run(null, { feePct: 0.08 }, { feePct: 0.5 }, false), [{ feePct: 0.08 }, 1]);
+  assert.deepEqual(run({ feePct: 0.5 }, { feePct: 0.03, sellPct: 0.2 }, { feePct: 0.2, sellPct: 0.13 }), [{ feePct: 0.03, sellPct: 0.2 }, 1]);
+});
+
 const failUpload = (c, land = false) => {
   c.hook = (m, body) => {
     if (m !== 'PATCH' || !body.includes(PRIVATE_FILE)) return null;

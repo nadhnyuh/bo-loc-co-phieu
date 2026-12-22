@@ -1401,9 +1401,21 @@ try {
       assert.equal(await tab.locator('.pf-item').count(), 1);
       const both = (await saved()).positions;
       assert.deepEqual([both.length, both[0].qty, both[0].cost, both[0].stop, both[0].date, both[0].buys.length], [1, 1500, 20650, 19000, day, 2]);
-      const want = summarize(both, quotesOf(fx.dataset), 0.5);
+      const want = summarize(both, quotesOf(fx.dataset), { feePct: 0.03, sellPct: 0.13 });
       assert.ok((await tab.locator('.kpis').first().textContent()).includes(`${fmtNum(want.value)} đ`));
-      assert.ok((await tab.locator('.kpis').first().textContent()).includes(fmtNum(Math.abs(want.pnl))));
+      for (const n of [want.gain, want.pnl]) assert.ok((await tab.locator('.kpis').first().textContent()).includes(fmtNum(Math.abs(n))));
+      // fees: two fields, a wrong one changes nothing, one tap puts the free-commission rates back
+      const fee = (name) => tab.locator(`input[name="${name}"]`);
+      assert.deepEqual([await fee('fee').inputValue(), await fee('sell').inputValue()], ['0,03', '0,13']);
+      await fee('sell').fill('9');
+      await tab.getByRole('button', { name: 'Lưu phí' }).click();
+      assert.deepEqual((await saved()).settings, { feePct: 0.03, sellPct: 0.13 });
+      await fee('fee').fill('0,2'); await fee('sell').fill('0,3');
+      await tab.getByRole('button', { name: 'Lưu phí' }).click();
+      assert.deepEqual((await saved()).settings, { feePct: 0.2, sellPct: 0.3 });
+      await tab.getByRole('button', { name: 'Dùng mức miễn phí môi giới' }).click();
+      assert.deepEqual((await saved()).settings, { feePct: 0.03, sellPct: 0.13 });
+      assert.deepEqual([await fee('fee').inputValue(), await fee('sell').inputValue()], ['0,03', '0,13']);
       await tab.getByRole('button', { name: 'Bán', exact: true }).click(); // the panel is still open after buying more
       await tab.locator('.pf-item input[name="qty"]').fill('400');
       await tab.getByRole('button', { name: 'Ghi lệnh bán' }).click();

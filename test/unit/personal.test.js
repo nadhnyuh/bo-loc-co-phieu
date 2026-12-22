@@ -13,7 +13,7 @@ const pos = (o = {}) => ({ id: 'a', t: 'FPT', qty: 100, cost: 48350, date: '2026
 const trade = (o = {}) => ({ id: 'x', t: 'FPT', qty: 100, cost: 40000, sell: 45000, date: '2026-01-05', sellDate: '2026-02-05', feePct: 0.2, ...o });
 
 test('empty data; new ids differ', () => {
-  assert.deepEqual(emptyPersonal(), { v: 1, watch: [], positions: [], trades: [], settings: { feePct: 0.5 } });
+  assert.deepEqual(emptyPersonal(), { v: 1, watch: [], positions: [], trades: [], settings: { feePct: 0.03, sellPct: 0.13 } });
   assert.notEqual(newPid(), newPid());
 });
 
@@ -32,8 +32,17 @@ test('broken entries are dropped and counted one by one', () => {
   assert.equal(data.positions.length, 3);
   assert.equal(new Set(data.positions.map((p) => p.id)).size, 3);
   assert.equal(data.trades.length, 1);
-  assert.equal(data.trades[0].feePct, 0.5);
-  assert.equal(data.settings.feePct, 0.5);
+  assert.deepEqual([data.trades[0].feePct, data.trades[0].sellPct], [0.03, 0.13]);
+  assert.deepEqual(data.settings, { feePct: 0.03, sellPct: 0.13 });
+});
+
+test('data saved with one fee keeps it for both sides; a wrong selling fee is dropped', () => {
+  const old = cleanPersonal({ v: 1, trades: [trade()], settings: { feePct: 0.08 } }).data;
+  assert.deepEqual(old.settings, { feePct: 0.08 });
+  assert.equal('sellPct' in old.trades[0], false);
+  const two = cleanPersonal({ v: 1, trades: [trade({ sellPct: 0.13 })], settings: { feePct: 0, sellPct: 0.1 } }).data;
+  assert.deepEqual([two.settings, two.trades[0].sellPct], [{ feePct: 0, sellPct: 0.1 }, 0.13]);
+  assert.deepEqual(cleanPersonal({ v: 1, settings: { feePct: 0.03, sellPct: 9 } }).data.settings, { feePct: 0.03 });
 });
 
 test('several purchases of a ticker saved by an older version become one position, nothing lost', () => {

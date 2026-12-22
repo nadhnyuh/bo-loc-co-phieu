@@ -15,6 +15,30 @@ const trade = (o = {}) => ({ id: 'x', t: 'FPT', qty: 100, cost: 10000, sell: 110
 const code = (c) => (e) => e.code === c;
 
 // ---- valuePosition ----
+test('phi mua va phi ban khac nhau: lai tam tinh chi tinh phi mua, ban het tru them phi va thue', () => {
+  const fees = freeze({ feePct: 0.03, sellPct: 0.13 });
+  const v = valuePosition(pos({ stop: 49500 }), quote(), fees);
+  near(v.costNet, 50015000); // 50.000.000 + 15.000
+  near(v.gain, 4985000); // 55.000.000 - 50.015.000
+  near(v.exitNet, 54928500); // 55.000.000 - 71.500
+  near(v.pnl, 4913500);
+  near(v.pnlAtStop, 49500000 * (1 - 0.0013) - 50015000);
+  assert.deepEqual(valuePosition(pos(), quote(), { feePct: 0.5 }), valuePosition(pos(), quote(), 0.5));
+  assert.equal(valuePosition(pos(), quote(), { feePct: 0.5, sellPct: NaN }).pnl, null);
+  const s = summarize([pos()], new Map([['FPT', quote()]]), fees);
+  near(s.gain, 4985000); near(s.gainPct, (4985000 / 50015000) * 100); near(s.pnl, 4913500);
+});
+test('lenh ban luu ca hai muc phi; lenh cu chi co mot muc van tinh nhu truoc', () => {
+  const d0 = { v: 1, watch: [], positions: [pos()], trades: [], settings: { feePct: 0.03, sellPct: 0.13 } };
+  for (const over of [{}, { feePct: 0.03, sellPct: 0.13 }]) {
+    const t1 = sellPosition(d0, 'a', { qty: 100, price: 55000, date: S, ...over }).trades[0];
+    assert.deepEqual([t1.feePct, t1.sellPct], [0.03, 0.13]);
+    near(tradeResult(t1).pnl, 5500000 * 0.9987 - 5000000 * 1.0003);
+  }
+  const old = sellPosition(d0, 'a', { qty: 100, price: 55000, date: S, feePct: 0.5 }).trades[0];
+  assert.equal('sellPct' in old, false);
+  near(tradeResult(old).pnl, 5500000 * 0.995 - 5000000 * 1.005);
+});
 test('phi tinh ca hai chieu', () => {
   const v = valuePosition(freeze(pos({ stop: 49500, target: 60500 })), freeze(quote()), 0.5);
   near(v.costNet, 50250000); // 50.000.000 + 250.000
