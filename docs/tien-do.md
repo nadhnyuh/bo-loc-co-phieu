@@ -7,7 +7,7 @@ Cập nhật lần cuối: 16/12/2026.
 
 ## Quyết định đã chốt
 
-- Chạy trên GitHub Actions của repo công khai này, trang lọc trên GitHub Pages, báo qua Telegram. Không cần mở laptop.
+- Chạy trên GitHub Actions của repo công khai này, trang lọc trên GitHub Pages, báo sự cố qua Telegram (từ 22/12 không gửi kết quả bộ lọc). Không cần mở laptop.
 - Nguồn dữ liệu duy nhất: TCBS. Đã bỏ Vietcap.
 - Dữ liệu trên nhánh `data` được mã hóa bằng mật khẩu (AES-GCM, khóa từ PBKDF2 600k vòng). Mã hóa chỉ giảm rủi ro, không thay cho việc đọc điều khoản TCBS (điều khoản **chưa được kiểm**). Chia sẻ mật khẩu cho bạn bè là rủi ro của chủ dự án.
 - Lịch quét: 15:47, quét bù 19:07 nếu thiếu dữ liệu.
@@ -130,7 +130,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 ## Cập nhật 22/12 — Sửa bộ lọc mẫu, tự chạy test (nhánh `sua-bo-mau`)
 
 - "Cập nhật bộ lọc này" dùng được cho bộ có sẵn. Bản sửa lưu ở `bo-loc:presets:v1` với id của bộ có sẵn, đồng bộ qua Gist như bộ thường (mới hơn thắng); khôi phục để lại dấu xoá nên lan sang máy khác. Xuất file ghi tên "… (bản sửa)", nhập lại thành bộ thường.
-- Tin Telegram dùng `config/telegram.json`, trang nhắc phải chép lại cấu hình.
+- Tin Telegram dùng `config/telegram.json`, trang nhắc phải chép lại cấu hình (đã bỏ ở đợt `cai-tien-23-12`).
 - `test.yml`: chạy khi push (trừ `data`) và pull request.
 - Kiểm: `npm test` 781/0, e2e 31/31.
 
@@ -151,9 +151,31 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 - Việc nên làm tiếp: (1) nhật ký tín hiệu (đã viết, xem mục dưới); (2) nêu tên các mã bị loại vì thiếu dữ liệu.
 - Chưa kiểm: iPhone thật, Gist thật, số liệu TCBS thật trong các phần mới.
 
-## Cập nhật 22/12 — Nhật ký tín hiệu (nhánh `nhat-ky-tin-hieu`, chưa gộp `main`)
+## Cập nhật 22/12 — Nhật ký tín hiệu (nhánh `nhat-ky-tin-hieu`, đã gộp `main`, `bdeb49b`)
 
 - Lý do: chưa có bằng chứng bộ lọc nào chọn mã tốt hơn ngẫu nhiên, mà nhánh `data` bị ghi đè mỗi lượt nên không còn dấu vết ngày nào chọn mã nào.
 - Khác hệ thống đo đã bỏ ngày 21/12: không backtest, không tab, không tin thống kê, không chấm điểm. Chỉ ghi thêm một file.
 - Cách ghi và giới hạn: `docs/van-hanh.md` mục 13. Bài kiểm: `test/unit/journal.test.js`, `test/unit/run.test.js`.
 - Chưa kiểm với dữ liệu TCBS thật; lượt quét đầu tiên sau khi gộp mới là lần thử thật.
+
+## Cập nhật 22/12 — Đợt `cai-tien-23-12` (chưa gộp `main`)
+
+- [x] Xoá từng lần mua (`removeBuy` trong `src/dash/portfolio.js`).
+- [x] Bỏ tin kết quả bộ lọc và cấu hình Telegram; giữ cảnh báo sự cố.
+- [x] Xem Nhật ký tín hiệu trong tab Lọc (`src/shared/journal.js`, `src/dash/journal.js`, `src/ui/journal-ui.js`).
+- [x] Bảo vệ khi HNX chuyển sang HOSE (`docs/van-hanh.md` mục 14).
+- [x] Ô Nhận xét chấm 3 điểm kèm lý do (`src/dash/score.js`).
+- [x] P/E thị trường và biểu đồ % số mã trên MA20/50/200 (`src/dash/market.js`).
+
+Chưa kiểm: số liệu TCBS thật trong mọi phần trên, `journal.bin` thật, iPhone thật, TCBS trả gì quanh 24–28/12.
+
+Giới hạn đã biết:
+- Hai máy cùng sửa một mã trong Danh mục: bản mới hơn thắng cả mã, dòng mua vừa xoá có thể quay lại (có báo xung đột).
+- P/E thị trường chưa nói được đắt hay rẻ cho tới khi nhật ký có lịch sử.
+- Mã HNX/UPCOM giá dưới 1.000đ có thể bị báo nhầm "giá trần" (lỗi có từ trước).
+
+Việc tiếp theo:
+1. Sau lượt quét đầu tiên kể từ khi gộp: nhật ký Actions có `journal: sessions=1`, trang mở được Nhật ký tín hiệu.
+2. 24/12 và 28/12: xem dòng `kept=…` và số mã trên trang.
+3. Nêu tên các mã bị loại vì thiếu dữ liệu.
+4. Khoảng tháng 3/2027, khi nhật ký có trên 40 phiên đo được: xem bộ lọc nào hơn nhóm đối chứng.

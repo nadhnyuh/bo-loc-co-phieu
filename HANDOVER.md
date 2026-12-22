@@ -10,11 +10,11 @@ Bộ lọc cổ phiếu Việt Nam cho nhà đầu tư cá nhân, chạy trên �
 
 - Máy quét (`scanner/*.mjs`) chạy trên GitHub Actions, lấy dữ liệu **chỉ từ TCBS**, mã hoá rồi ghi vào nhánh `data`.
 - Trang lọc tĩnh (GitHub Pages: https://nadhnyuh.github.io/bo-loc-co-phieu/) tải gói đã mã hoá, giải mã bằng mật khẩu người dùng nhập, lọc ngay trên trình duyệt.
-- Kết quả bộ lọc mẫu gửi Telegram sau mỗi lượt quét.
+- Telegram chỉ dùng để báo sự cố vận hành (hỏng đăng nhập, quét lỗi…), không gửi kết quả bộ lọc.
 
 ```
 TCBS API → scanner (Actions) → nhánh data (*.bin AES-GCM) → index.html (Pages, giải mã trên máy) 
-                                  └→ Telegram (tin tóm tắt)
+                                  └→ Telegram (chỉ báo sự cố)
 ```
 
 ## 2. Lệnh
@@ -93,7 +93,8 @@ Lỗi nhỏ đã biết (không chặn): trang lọc có thể chớp hàng cũ 
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
-- **22/12/2026** (nhánh `nhat-ky-tin-hieu`, CHƯA gộp `main`) — Nhật ký tín hiệu: mỗi phiên đã đóng, máy quét ghi mã lọt từng bộ mẫu, nhóm đối chứng và giá đóng cửa vào `journal.bin` (mã hoá) trên nhánh `data`. Chỉ ghi, không có tab, không thêm tin Telegram hằng ngày. **Đừng xoá `journal*.bin`: không quét lại được.** Chi tiết: `docs/van-hanh.md` mục 13.
+- **22/12/2026** (nhánh `cai-tien-23-12`, CHƯA gộp `main`) — Xoá từng lần mua; xem Nhật ký tín hiệu trong tab Lọc; ô Nhận xét chấm 3 điểm (`src/dash/score.js`); P/E thị trường và tỷ lệ mã trên MA (`src/dash/market.js`); bỏ tin kết quả bộ lọc và cấu hình Telegram, giữ cảnh báo sự cố; bảo vệ khi HNX chuyển sang HOSE 28/12 (`scanner/daily.mjs`). Chi tiết, phần chưa kiểm: `docs/tien-do.md` mục cuối.
+- **22/12/2026** (nhánh `nhat-ky-tin-hieu`, đã gộp `main` 22/12, `bdeb49b`) — Nhật ký tín hiệu: mỗi phiên đã đóng, máy quét ghi mã lọt từng bộ mẫu, nhóm đối chứng và giá đóng cửa vào `journal.bin` (mã hoá) trên nhánh `data`. Chỉ ghi, không có tab, không thêm tin Telegram hằng ngày. **Đừng xoá `journal*.bin`: không quét lại được.** Chi tiết: `docs/van-hanh.md` mục 13.
 - **22/12/2026** (nhánh `cai-tien-22-12`, đã gộp `main` 22/12, `11bbd16`) — Theo góp ý của chủ dự án: Ngành xếp nhóm theo khung phiên đang chọn, thêm cách tính theo vốn hoá; bộ mẫu đổi tên được, thêm 4 bộ; thẻ chỉ số ngân hàng; ROE theo quý, PEG so ngành; Theo dõi hiện số đang xếp; Danh mục gộp một dòng mỗi mã; đồng bộ Theo dõi/Danh mục có mã hoá. Máy quét và Telegram không đổi. Chi tiết: `docs/tien-do.md`.
 - **22/12/2026** — Chủ dự án duyệt gộp nhánh `dashboard` (gồm cả `sua-bo-mau`) vào `main`, trang thật dùng bản 5 tab. Chưa kiểm: iPhone thật, số liệu TCBS thật trong 4 tab mới, đồng bộ Gist thật.
 - **22/12/2026** (nhánh `dashboard`) — Sửa sau 2 lượt soát độc lập: tab Ngành bỏ mã ngừng giao dịch và tính theo lịch VN-Index (`changeSince`); bộ lọc sửa ở tab/máy khác thì trang lấy bản mới hoặc cảnh báo; dữ liệu riêng bị hỏng luôn được cất hoặc bắt tải về trước khi lưu (`loadPersonal`); Back đóng bảng chi tiết; tên "Minervini" bị giữ chỗ. 849/0, e2e 42/42.

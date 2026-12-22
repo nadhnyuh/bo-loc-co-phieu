@@ -13,7 +13,7 @@ Lịch tự động và nút "Run workflow" chỉ chạy từ nhánh `main`. Vì
    - Nhánh `data` có `state/tcbs-token.enc`, `manifest.json` và 3 file `.bin`: `d`, `wm`, `f`, cùng `journal.bin` (nhật ký tín hiệu, mục 13, đừng xoá) (gói cũ có thể còn `hist`, `signals`, `stats`: bị bỏ qua, để yên).
    - Nhật ký có dòng `data branch: none, token migrated from main`. Nghĩa là mã đăng nhập cũ nằm trên `main` đã được chuyển sang nhánh `data`.
    - Tóm tắt lượt chạy chỉ có số đếm.
-   - Có tin kết quả bộ lọc trên Telegram (cần phiên đã đóng và quét đủ từ 98% số mã). Trang mở được bằng mật khẩu.
+   - Không có tin báo lỗi trên Telegram. Trang mở được bằng mật khẩu.
 4. Chỉ khi lượt đầu thành công, người bảo trì mới xoá file thử nghiệm cũ và mã cũ trên `main` (công việc "Task 20b"). Đừng xoá sớm, vì lượt đầu cần mã cũ trên `main` để chuyển.
 
 ## 2. Cảnh báo Telegram
@@ -35,9 +35,9 @@ Các tin dưới đây do `scanner/run.mjs` và `scanner/telegram.mjs` gửi. T�
 
 Không nhận được tin nào (kể cả khi lượt chạy đỏ): kiểm tra secret `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID`, và bạn đã nhắn `/start` cho bot. Máy quét không báo được lỗi này qua Telegram; chỉ thấy trong tóm tắt hoặc nhật ký lượt chạy ("Chưa cấu hình Telegram" hoặc "Không xác định được chat Telegram").
 
-Ngoài ra có hai loại tin không phải cảnh báo lỗi:
-- Tin kết quả bộ lọc sau mỗi phiên (tối đa 15 mã mỗi bộ).
-- Tin nhắc quy tắc 60 ngày (mục 5).
+Ngoài ra có tin nhắc quy tắc 60 ngày (mục 5), không phải báo lỗi. Kết quả bộ lọc không còn gửi qua Telegram: xem trên trang.
+
+**Im lặng nghĩa là ổn, trừ một trường hợp:** nếu GitHub ngừng chạy lịch thì cũng không có tin nào. Thấy trang báo "dữ liệu cũ" thì mở tab Actions kiểm tra.
 
 Ghi chú: mã nguồn còn khoá `keepalive` ("Bộ quét vẫn đang chạy") nhưng `run.mjs` hiện không gọi tới nó.
 
@@ -110,7 +110,7 @@ Quy tắc gộp: xoá và sửa — bên nào mới hơn thắng; hai bên cùng
 - Dữ liệu được mã hoá ngay trên máy rồi mới gửi lên, nằm ở tệp `bo-loc-rieng.enc` trong cùng Gist. Ai có địa chỉ Gist chỉ thấy chuỗi mã hoá. Đừng dùng lại mật khẩu dữ liệu đã chia cho bạn bè.
 - Hai máy sửa hai mã khác nhau: giữ cả hai. Cùng sửa một mục: bản mới hơn thắng và có ghi chú để kiểm lại. Một máy xoá, máy kia sửa: giữ lại và ghi chú.
 - **Tắt trên máy này**: máy ngừng đồng bộ, dữ liệu vẫn còn. **Quên mật khẩu**: xoá bản mã hoá trên Gist rồi đặt mật khẩu mới từ máy còn dữ liệu; không có cách lấy lại mật khẩu cũ.
-- Không đồng bộ: giao diện sáng/tối, bộ lọc đang mở dở, mật khẩu, cấu hình Telegram. Vẫn nên xuất file sao lưu định kỳ.
+- Không đồng bộ: giao diện sáng/tối, bộ lọc đang mở dở, mật khẩu. Vẫn nên xuất file sao lưu định kỳ.
 
 Lỗi thường gặp:
 - "Token hết hạn hoặc thiếu quyền Gist": tạo token mới đúng quyền, bấm **Ngắt đồng bộ** rồi kết nối lại. Trang dừng tự đồng bộ cho đến khi bạn bấm **Đồng bộ ngay**.
@@ -121,22 +121,31 @@ Ngắt: bấm **Ngắt đồng bộ** trên máy đó (xoá token và id gist kh
 
 ## 12. Đọc nhận xét tự động
 - **Mục "Nhận xét" trong bảng chi tiết mã** (bấm vào mã): tối đa 3 dòng về điều bộ lọc không kiểm tra — đóng cửa giá trần, giá kéo căng so với MA20 / RSI quá mua, cắt lỗ tham khảo (chỉ bộ lọc giao dịch), thanh khoản thấp. Đó là quy tắc cố định, không phải khuyến nghị mua bán, không dùng tin tức hay AI.
-- **Telegram**: 3 mã đầu mỗi mã thêm tối đa 2 dòng nhận xét thụt lề. Tin quá 4.000 ký tự thì bỏ bớt nhận xét trước, không bỏ mã.
-- Muốn chỉnh ngưỡng: các hằng số ở đầu `src/screener/comment.js`.
+- **Ô Nhận xét ở tab Mã**: ba điểm 0–10 cho định giá, chất lượng, kỹ thuật, mỗi điểm kèm lý do. Mốc chấm là quy ước, chưa kiểm bằng lịch sử. Điểm kỹ thuật cao nghĩa là xu hướng mạnh, không phải điểm mua.
+- Muốn chỉnh ngưỡng: nhận xét ở đầu `src/screener/comment.js`, điểm ở `src/dash/score.js`.
 
 ## 13. Nhật ký tín hiệu
 
 Sau mỗi phiên đã đóng cửa, máy quét ghi vào `journal.bin` trên nhánh `data` (mã hoá cùng mật khẩu với gói dữ liệu):
-- Mã nào lọt từng bộ lọc mẫu và từng bộ trong `config/telegram.json`, kèm số mã bị loại vì thiếu dữ liệu.
+- Mã nào lọt từng bộ lọc mẫu, kèm số mã bị loại vì thiếu dữ liệu.
 - Nhóm đối chứng: mọi mã cùng sàn và đủ thanh khoản. Bộ lọc chỉ đáng tin nếu mã nó chọn tăng hơn nhóm này.
-- Giá đóng cửa của các mã trong nhóm, và VN-Index.
+- Giá đóng cửa của các mã trong nhóm, VN-Index và P/E thị trường.
 
-Trang không tải file này và chưa có chỗ xem. Lượt chạy lại trong cùng phiên giữ bản đầu, trừ khi lần sau tải được nhiều mã hơn.
+Xem ở tab Lọc → "Nhật ký tín hiệu"; trang chỉ tải file này khi bạn mở mục đó. Lượt chạy lại trong cùng phiên giữ bản đầu, trừ khi lần sau tải được nhiều mã hơn.
 
 Giới hạn cần nhớ:
 - **Không quét lại được.** Đừng xoá `journal.bin` hay `journal-old-*.bin`.
-- Bộ lọc bạn tự tạo hoặc tự sửa trên máy không được ghi, trừ khi đưa vào `config/telegram.json`.
+- Bộ lọc bạn tự tạo hoặc tự sửa trên máy không được ghi.
 - Sửa điều kiện một bộ mẫu trong code thì phần sau được ghi thành bộ khác, không trộn với kết quả cũ.
 - Đổi mật khẩu gói: nhật ký cũ được đổi tên thành `journal-old-<số>.bin` và chỉ mở được bằng mật khẩu cũ, nên hãy giữ mật khẩu cũ (hàm `readJournal` trong `scanner/journal.mjs`).
-- Giá là giá lúc ghi, chưa điều chỉnh cho cổ tức và chia tách về sau. Khi tính lãi lỗ phải điều chỉnh, nếu không sẽ thấy lỗ giả.
+- Giá là giá lúc ghi, chưa điều chỉnh cho cổ tức và chia tách về sau. Trang tự điều chỉnh theo giá trong gói hiện tại khi tính % sau 5/10/20 phiên.
 - Vài tuần đầu số tín hiệu quá ít và nhiều mã lặp lại qua các ngày, chưa kết luận được gì.
+
+## 14. HNX chuyển sang HOSE (28/12/2026)
+
+Lịch công bố: 299 mã HNX giao dịch phiên cuối 23/12, nghỉ 24 và 25/12, sang HOSE từ 28/12. **Chưa biết** TCBS trả gì cho các mã này trong những ngày nghỉ và khi nào đổi tên sàn.
+- Mã tạm biến mất khỏi mọi danh sách sàn được giữ tối đa 30 ngày kể từ phiên cuối, máy quét vẫn hỏi giá mới mỗi lượt. Trang ghi "Chưa có giá phiên mới". Mã bị huỷ niêm yết cũng ở lại tới 30 ngày.
+- Mã đang giữ như vậy không được ghi vào nhật ký tín hiệu.
+- Nhận xét "đóng cửa giá trần" tạm tắt cho mọi mã HOSE ở các phiên tới hết 23/12, vì biên độ HNX là 10% còn HOSE 7%. Lịch dời thì sửa `HNX_LAST_SESSION` trong `src/screener/comment.js`.
+- Sau khi chuyển, bộ lọc chỉ chọn HNX sẽ rỗng: đổi sang HOSE.
+- Kiểm: nhật ký Actions có dòng `kept=… old-bars=…`. Nếu TCBS gỡ các mã này trong lúc chuyển thì `kept` sẽ tăng vọt rồi về gần 0 khi chúng xuất hiện ở HOSE; nếu không gỡ thì `kept` gần 0 suốt.

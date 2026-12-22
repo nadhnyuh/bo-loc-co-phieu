@@ -1,6 +1,6 @@
 # Bộ lọc cổ phiếu
 
-Bộ lọc cổ phiếu Việt Nam cho cá nhân. Mỗi ngày giao dịch, máy của GitHub tự lấy dữ liệu, lọc sẵn vài bộ và nhắn kết quả qua Telegram. Bạn cũng mở được trang web để tự lọc trên điện thoại.
+Bộ lọc cổ phiếu Việt Nam cho cá nhân. Mỗi ngày giao dịch, máy của GitHub tự lấy dữ liệu, mã hoá rồi đưa lên trang web để bạn tự lọc trên điện thoại. Telegram chỉ nhắn khi có sự cố.
 
 **Lưu ý quan trọng**
 - Dữ liệu lấy từ máy chủ MCP chính thức của TCBS.
@@ -21,8 +21,8 @@ GitHub tự chạy theo lịch sau (giờ Việt Nam):
 
 | Giờ | Ngày | Việc |
 |---|---|---|
-| 15:47 | Thứ 2 đến thứ 6 | Quét giá ngày, tuần, tháng; gửi Telegram |
-| 19:07 | Thứ 2 đến thứ 6 | Chạy bù. Nếu 15:47 đã đủ dữ liệu và đã gửi Telegram thì chỉ gia hạn mã đăng nhập |
+| 15:47 | Thứ 2 đến thứ 6 | Quét giá ngày, tuần, tháng |
+| 19:07 | Thứ 2 đến thứ 6 | Chạy bù. Nếu 15:47 đã đủ dữ liệu của phiên đã đóng cửa thì chỉ gia hạn mã đăng nhập |
 | 09:23 | Thứ 7 | Quét chỉ số cơ bản (P/E, ROE...) |
 | 09:23 | Chủ nhật | Quét cơ bản bù nếu chưa đủ; nếu đã đủ thì chỉ gia hạn mã đăng nhập |
 
@@ -80,13 +80,13 @@ Hậu quả (theo đúng cách mã đang làm):
 - Lịch sử tín hiệu và thống kê hiệu quả bắt đầu lại từ đầu.
 - Trang bộ lọc hỏi lại mật khẩu. Ai bạn đã chia sẻ phải nhận mật khẩu mới.
 - Gõ nhầm mật khẩu trong secret cũng bị coi là "đổi mật khẩu" và xoá gói cũ. GitHub không cho xem lại secret nên bạn không biết mật khẩu đang dùng là gì. Cách gỡ: tạo mật khẩu mới ở `login.html` và ghi lại, dán vào `DATA_PASSPHRASE`, chạy `all`.
-- Các dấu "đã gửi Telegram" và mốc thời gian quét cơ bản bị xoá. Bạn có thể nhận lại tin kết quả của phiên vừa gửi, và trang có thể báo "Chưa có chỉ số cơ bản" cho tới khi quét cơ bản đủ.
+- Mốc thời gian quét cơ bản bị xoá. Trang có thể báo "Chưa có chỉ số cơ bản" cho tới khi quét cơ bản đủ.
 
 ## Chạy tay
 
 Vào **Actions → Quet co phieu → Run workflow** (file `scan.yml`; đừng chọn "Thu ket noi TCBS (ban thu)", đó là workflow thử cũ), chọn mode:
 
-- `daily`: quét giá ngày, tuần, tháng (như lượt 15:47). Gửi Telegram nếu phiên đã đóng cửa (từ 15:00), chưa gửi cho phiên đó và đã quét đủ từ 98% số mã.
+- `daily`: quét giá ngày, tuần, tháng (như lượt 15:47). Telegram chỉ nhắn khi có sự cố.
 - `fund`: chỉ quét chỉ số cơ bản. Cần đã có dữ liệu giá từ trước.
 - `all`: quét giá và quét cơ bản. Lâu nhất (tối đa 5 giờ). Dùng cho lần chạy đầu tiên và sau khi đổi mật khẩu.
 
@@ -104,11 +104,10 @@ Tick từng ô khi xong.
 - [ ] Lượt chạy kết thúc xanh.
 - [ ] Nhánh `data` có `state/tcbs-token.enc`, `manifest.json` và 3 file `.bin`: `d`, `wm`, `f` (gói cũ có thể còn `hist`, `signals`, `stats`: trang và máy quét bỏ qua).
 - [ ] Tóm tắt lượt chạy chỉ có số đếm, thời gian, OK hoặc lỗi. Không có secret, không có danh sách mã.
-- [ ] Nhận được tin kết quả bộ lọc trên Telegram. Chỉ có khi bấm chạy sau 15:00 ngày giao dịch (hoặc cuối tuần) và quét đủ từ 98% số mã.
 - [ ] Trang bộ lọc mở được trên điện thoại bằng mật khẩu.
 
 **Ba phiên giao dịch liên tiếp**
-- [ ] Phiên 1: có lượt 15:47, có tin Telegram, ngày dữ liệu trên trang đã đổi.
+- [ ] Phiên 1: có lượt 15:47, ngày dữ liệu trên trang đã đổi.
 - [ ] Phiên 2: như trên.
 - [ ] Phiên 3: như trên.
 
@@ -117,7 +116,7 @@ Tick từng ô khi xong.
 - [ ] Chủ nhật: lượt chạy xong (quét cơ bản bù hoặc chỉ gia hạn mã). Không có tin Telegram thống kê.
 
 **Đối chiếu**
-- [ ] Cùng một phiên, số mã khớp trên trang bằng số mã trong tin Telegram (tin Telegram liệt kê tối đa 15 mã).
+- [ ] Cùng một phiên, số mã khớp của một bộ mẫu trên trang bằng số mã ghi trong "Nhật ký tín hiệu" (tab Lọc).
 
 ## Gặp sự cố
 

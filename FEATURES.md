@@ -11,7 +11,8 @@ Cập nhật khi thêm/đổi tính năng. Cập nhật lần cuối: 22/12/2026
 | Chỉ số cơ bản, ~24 quý tỷ số + KQKD, cổ đông lớn, cổ tức 40 dòng, tên/ngành | thứ 7 9:23, bù chủ nhật | chỉ số mới chỉ có sau lượt `fund` kế tiếp |
 | Khối ngoại từng mã (`fgn`, tối đa 60 phiên) và theo sàn/ngành | lượt ngày | ước tính = KL ròng × giá đóng cửa |
 | Gói dữ liệu | mỗi lượt | `*.bin` AES-GCM (PBKDF2 600k) trên nhánh `data`; mật khẩu sai → dừng, không ghi đè |
-| Nhật ký tín hiệu | mỗi phiên đã đóng | `journal.bin` (mã hoá): mã lọt từng bộ mẫu và bộ Telegram, nhóm đối chứng, giá đóng cửa. Chỉ ghi, chưa có chỗ xem (`journal.mjs`) |
+| Nhật ký tín hiệu | mỗi phiên đã đóng | `journal.bin` (mã hoá): mã lọt từng bộ mẫu, nhóm đối chứng, giá đóng cửa, P/E thị trường. Xem ở tab Lọc (`journal.mjs`) |
+| Mã tạm vắng khỏi mọi danh sách sàn | lượt ngày | giữ giá và chỉ số cũ tối đa 30 ngày kể từ phiên cuối, vẫn hỏi giá mới; trang ghi "Chưa có giá phiên mới". Dành cho đợt HNX chuyển sang HOSE 28/12/2026 |
 
 ## 2. Loại điều kiện (`src/screener/model.js` `UNITS_BY_TYPE`, chấm ở `evaluate.js`)
 
@@ -75,6 +76,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 ### Tab Lọc
 
 - Nhập mật khẩu → tải và giải mã gói; banner "dữ liệu cũ" (biết ngày lễ).
+- "Nhật ký tín hiệu" (mục gập, chỉ tải `journal.bin` khi mở): mã lọt từng bộ theo phiên; trung bình sau 5/10/20 phiên so với nhóm đối chứng và VN-Index, giá đã điều chỉnh, chưa trừ phí thuế. Dưới 40 phiên đo được thì ghi "còn quá ít để kết luận" (`src/dash/journal.js`).
 - Lọc theo sàn, GTGD tối thiểu, ngành (tối đa 30); thêm điều kiện chia nhóm Kỹ thuật / Cơ bản / Thị trường.
 - Bảng kết quả: cột giá trị từng điều kiện, cột Mã cố định khi kéo ngang, ghi chú dòng (PEG, khối ngoại…).
 - Bộ lọc đã lưu: chưa lưu / Cập nhật / Lưu mới / Hoàn tác; sửa được cả bộ mẫu (có dấu •, "Khôi phục bản gốc"); điều kiện hỏng chỉ bỏ riêng nó; xoá nhanh (tất cả / đang tắt / theo nhóm).
@@ -87,6 +89,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 - Chế độ sáng/tối theo máy; `aria-modal` cho chi tiết mã.
 
 ### Tab Mã (`src/dash/ticker.js`, `src/ui/dash-ticker.js`)
+- Ô Nhận xét: ba điểm 0–10 riêng (định giá, chất lượng, kỹ thuật) kèm lý do, chấm theo quy tắc cố định ở `src/dash/score.js`, không dùng AI. Có dưới 3 tiêu chí hoặc dưới một nửa thì không chấm. Ngưỡng là quy ước, chưa kiểm bằng lịch sử, không phải khuyến nghị.
 - Giá, % 5/20/60 phiên và chênh so với VN-Index (điểm %, tính trên đúng các ngày của mã).
 - Biểu đồ 250 phiên + MA20/50/200 + khối lượng, chạm hoặc rê để xem từng phiên. Gói chỉ có 250 nến nên MA200 chỉ vẽ được khoảng 51 phiên cuối.
 - Ngân hàng có thẻ riêng: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng, so với trung vị ngành. TCBS không cung cấp CASA, CAR; vốn chủ/tổng tài sản không phải CAR.
@@ -98,6 +101,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 - Xếp theo mã, % ngày, % 20 phiên hoặc RSI; mỗi dòng hiện đúng số đang xếp, bấm lại thì đảo chiều.
 
 ### Tab Danh mục (`src/dash/portfolio.js`, `src/ui/dash-portfolio.js`)
+- Mở mã → "Các lần mua": xoá từng dòng nhập sai; khối lượng, giá vốn, ngày mua đầu tính lại, lệnh đã bán giữ nguyên. Không xoá được nếu số còn lại ≤ 0. Có lần bán xen giữa thì giá vốn là ước tính. "Xoá cả mã" xoá toàn bộ vị thế.
 - Lãi/lỗ = SL × giá × (1 − phí) − SL × vốn × (1 + phí), phí mặc định 0,5% mỗi chiều, sửa được. % trong phiên so với giá trị hôm trước cộng vốn mua trong phiên.
 - Tỉ trọng theo mã/ngành, nhãn "Tập trung" khi một mã > 30% hoặc một ngành > 50%; tổng lãi/lỗ nếu mọi cắt lỗ bị chạm (báo rõ số lô chưa đặt).
 - Mỗi mã một dòng: "Mua thêm" tính giá vốn bình quân theo số lượng, "Các lần mua" giữ lịch sử. Lô cùng mã lưu từ bản cũ tự gộp khi đọc; cắt lỗ/chốt lời khác nhau thì lấy của lô mới nhất.
@@ -105,15 +109,16 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 - Xuất/nhập file sao lưu (gồm cả Theo dõi). Dữ liệu nằm trên máy (`src/ui/personal.js`), muốn thì bật đồng bộ có mã hoá (`src/ui/personal-sync.js`, `docs/van-hanh.md` mục 11); mục bị hỏng được cất riêng ở `bo-loc:personal:bad…` và có nút tải về.
 
 ### Tab Ngành (`src/dash/sector.js`, `src/ui/dash-sector.js`)
+- Thẻ "Thị trường chung" (`src/dash/market.js`): P/E gộp HOSE + HNX (tổng vốn hoá / tổng lợi nhuận, không tính UPCOM) và biểu đồ % số mã trên MA20/50/200. Phần quá khứ dùng danh sách mã hôm nay nên có thể đẹp hơn thực tế.
 - Mỗi ngành: % 1/5/20/60 phiên, chọn cách tính "Mã điển hình" (trung vị) hoặc "Theo vốn hoá"; chênh VN-Index, % mã trên MA50, GTGD 5 phiên / 20 phiên, khối ngoại.
 - Nhóm theo chênh VN-Index ở khung đang chọn và khung dài hơn (1→5, 5→20, 20→60, 60→120 phiên): Dẫn dắt (hơn cả hai), Đang lên (chỉ hơn khung ngắn), Suy yếu (chỉ hơn khung dài), Tụt lại (thua cả hai). Dưới 3 mã thì không xếp. Tính trên ~400 mã đang quét.
 - % tính từ cùng một ngày theo lịch VN-Index; mã không có giá phiên này không tính vào số của ngành và được báo số lượng.
 
 ## 6. Telegram (`scanner/telegram.mjs`)
 
-Tin sau lượt quét: bảng mã của bộ lọc Telegram, 3 mã đầu × 2 dòng nhận xét, ≤ 4.000 ký tự. Báo lỗi gia hạn mã TCBS, mật khẩu gói sai.
+Chỉ báo sự cố vận hành: hỏng hoặc sắp hết hạn đăng nhập TCBS, thiếu secret, đổi mật khẩu gói, quét lỗi hoặc chưa đủ dữ liệu, chưa ghi được nhật ký. Danh sách: `docs/van-hanh.md` mục 2. Mọi thứ ổn thì không có tin nào.
 
 ## 7. Đã bỏ / hoãn
 
-Đã bỏ: backtest, tab "Hiệu quả", hệ thống theo dõi tín hiệu cũ (khác nhật ký `journal.bin` ở mục 1; `hist.bin`, `signals.bin`, `stats.bin` bị bỏ qua nếu còn), icon Telegram, `bp`.
+Đã bỏ: tin kết quả bộ lọc và cấu hình Telegram (`config/telegram.json`), backtest, tab "Hiệu quả", hệ thống theo dõi tín hiệu cũ (khác nhật ký `journal.bin` ở mục 1; `hist.bin`, `signals.bin`, `stats.bin` bị bỏ qua nếu còn), icon Telegram, `bp`.
 Hoãn: 3c thử bộ lọc trên trình duyệt.
