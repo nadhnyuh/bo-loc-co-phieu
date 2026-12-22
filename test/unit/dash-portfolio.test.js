@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   valuePosition, summarize, sellPosition, tradeResult, tradeStats, parseVnNumber, parseFeePct, formatVnInput,
-  looksLikeThousands, readPositionForm, readSellForm, isDay,
+  looksLikeThousands, readPositionForm, readSellForm, isDay, addBuy, editPosition, mergeLots,
 } from '../../src/dash/portfolio.js';
 
 const freeze = (x) => { if (x && typeof x === 'object') { Object.values(x).forEach(freeze); Object.freeze(x); } return x; };
@@ -49,6 +49,30 @@ test('trong phien: mua dung phien tinh tu gia von; gia cu, mua sau phien hoac th
   assert.equal(valuePosition(pos(), quote({ stale: true, date: '2026-12-18' }), 0.5).dayPnl, null);
   assert.equal(valuePosition(pos({ date: '2026-12-23' }), quote(), 0.5).dayPnl, null);
   assert.equal(valuePosition(pos(), quote({ chg: null }), 0.5).dayPnl, null);
+});
+
+test('mua them: gia von binh quan, giu lich su mua; lai lo phien tach phan moi mua', () => {
+  const p = addBuy(freeze(pos({ stop: 45000 })), freeze(pos({ qty: 500, cost: 54500, date: S })));
+  assert.equal(p.qty, 1500); assert.equal(p.cost, 51500); assert.equal(p.date, '2026-12-01'); assert.equal(p.stop, 45000);
+  const v = valuePosition(p, quote(), 0.5);
+  assert.equal(v.boughtInSession, true);
+  near(v.dayPnl, 1250000); // 1.000 x 1.000 + 500 x (55.000 - 54.500)
+  near(v.dayBase, 81250000); // 1.000 x 54.000 + 500 x 54.500
+  // mua sau phien co gia: phan do chua co lai lo phien
+  near(valuePosition(addBuy(pos(), pos({ qty: 500, date: '2026-12-23' })), quote(), 0.5).dayPnl, 1000000);
+  // thieu gia hom truoc: khong doan phan cu
+  assert.equal(valuePosition(p, quote({ chg: null }), 0.5).dayPnl, null);
+  // ban bot: coi nhu ban phan mua truoc
+  near(valuePosition({ ...p, qty: 600 }, quote(), 0.5).dayPnl, 350000); // 100 x 1.000 + 500 x 500
+  assert.equal(addBuy(pos({ qty: 1 , cost: 10000 }), pos({ qty: 2, cost: 10001 })).cost, 10000.67);
+});
+
+test('gop lo theo ma; sua so luong, gia von hay ngay thi bo lich su mua', () => {
+  const all = mergeLots(freeze([pos({ id: 'b', date: '2026-12-10', stop: 48000 }), pos({ id: 'c', t: 'VCB' }), pos({ id: 'a', stop: 45000 })]));
+  assert.deepEqual(all.map((p) => [p.id, p.t, p.qty, p.stop]), [['a', 'FPT', 2000, 48000], ['c', 'VCB', 1000, null]]);
+  assert.equal(all[1].buys, undefined);
+  assert.equal(editPosition(all[0], { stop: 1 }).buys.length, 2);
+  assert.equal(editPosition(all[0], { cost: 49000 }).buys, undefined);
 });
 
 test('phi khong hop le: khong doan', () => {
@@ -113,13 +137,13 @@ test('gia cu: van tinh gia tri, khong tinh trong phien; dem lo da cham cat lo', 
 });
 
 // ---- sellPosition ----
-const data = () => freeze({ v: 1, watch: [], positions: [pos({ note: 'lô 1' }), pos({ id: 'b', qty: 300 })], trades: [], settings: { feePct: 0.5 } });
+const data = () => freeze({ v: 1, watch: [], positions: [pos({ note: 'đợt 1' }), pos({ id: 'b', qty: 300 })], trades: [], settings: { feePct: 0.5 } });
 
 test('ban mot phan roi ban het; du lieu goc khong doi', () => {
   const d0 = data();
   const d1 = freeze(sellPosition(d0, 'a', { qty: 400, price: 55000, date: '2026-12-20', feePct: 0.5 }));
   assert.deepEqual(d1.positions.map((p) => [p.id, p.qty, p.cost]), [['a', 600, 50000], ['b', 300, 50000]]);
-  assert.deepEqual(d1.trades, [{ id: 'a-s1', t: 'FPT', qty: 400, cost: 50000, sell: 55000, date: '2026-12-01', sellDate: '2026-12-20', feePct: 0.5, note: 'lô 1' }]);
+  assert.deepEqual(d1.trades, [{ id: 'a-s1', t: 'FPT', qty: 400, cost: 50000, sell: 55000, date: '2026-12-01', sellDate: '2026-12-20', feePct: 0.5, note: 'đợt 1' }]);
   near(tradeResult(d1.trades[0]).pnl, 1790000); // 21.890.000 - 20.100.000
   near(tradeResult(d1.trades[0]).pnlPct, 8.905472636815921);
   const d2 = sellPosition(d1, 'a', { qty: 600, price: 45000, date: '2026-12-22' });

@@ -25,9 +25,41 @@ export function isDay(s) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
-// ---- positions ----
-// `dayBase`: what the day's result is measured against: yesterday's market value, or the cost of a lot bought on the session date.
-// Day numbers stay null when the last candle is not the session's, or the lot was bought after that candle.
+// ---- positions ---- one per ticker, at the average cost.
+// `buys` is the purchase history [{ date, qty, cost }], oldest first; only positions bought more than once have it.
+export const MAX_BUYS = 50;
+const buysOf = (p) => (p.buys?.length ? p.buys : [{ date: p.date, qty: p.qty, cost: p.cost }]);
+
+// Adds a purchase to a position: weighted average cost, first buying date. A stop or target of the new purchase replaces the old one.
+export function addBuy(p, lot) {
+  const qty = p.qty + lot.qty;
+  const notes = [...new Set([p.note, lot.note].map((x) => (x ?? '').trim()).filter(Boolean))];
+  return {
+    ...p, qty,
+    cost: Math.round(((p.qty * p.cost + lot.qty * lot.cost) / qty) * 100) / 100,
+    date: lot.date < p.date ? lot.date : p.date,
+    stop: lot.stop ?? p.stop ?? null, target: lot.target ?? p.target ?? null,
+    note: notes.join('; '),
+    buys: [...buysOf(p), ...buysOf(lot)].sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_BUYS),
+  };
+}
+
+// Several purchases of a ticker become one position; the latest purchase decides the stop and target.
+export function mergeLots(positions) {
+  const by = new Map();
+  for (const p of positions) by.set(p.t, [...(by.get(p.t) ?? []), p]);
+  return [...by.values()].map((lots) => [...lots].sort((a, b) => a.date.localeCompare(b.date)).reduce(addBuy));
+}
+
+// A corrected quantity, cost or date no longer matches the purchase history, so the history goes.
+export function editPosition(p, patch) {
+  const next = { ...p, ...patch };
+  if (['qty', 'cost', 'date'].some((k) => next[k] !== p[k])) delete next.buys;
+  return next;
+}
+
+// `dayBase`: what the day's result is measured against: yesterday's market value, or the cost of what was bought on the session date.
+// Day numbers stay null when the last candle is not the session's; shares bought after that candle are left out.
 export function valuePosition(p, quote, feePct) {
   const out = {
     missing: true, stale: false, boughtInSession: false, price: null, value: null, costNet: null, exitNet: null, pnl: null, pnlPct: null,
@@ -47,14 +79,18 @@ export function valuePosition(p, quote, feePct) {
     out.pnl = out.exitNet - out.costNet;
     out.pnlPct = out.costNet > 0 ? (out.pnl / out.costNet) * 100 : null;
   }
-  if (!out.stale && !(date && p.date > date)) {
-    out.boughtInSession = Boolean(date) && p.date === date;
-    if (out.boughtInSession) {
-      out.dayPnl = qty * (price - cost);
-      out.dayBase = qty * cost;
-    } else if (fin(chg)) {
-      out.dayPnl = qty * chg;
-      out.dayBase = qty * (price - chg);
+  if (!out.stale) {
+    // After a partial sale the oldest shares are the ones taken as sold.
+    const later = date ? sum(buysOf(p).filter((b) => b.date > date), (b) => b.qty) : 0;
+    const held = Math.max(0, qty - later);
+    const fresh = date ? buysOf(p).filter((b) => b.date === date) : [];
+    const freshQty = Math.min(held, sum(fresh, (b) => b.qty));
+    const freshCost = freshQty > 0 ? sum(fresh, (b) => b.qty * b.cost) / sum(fresh, (b) => b.qty) : 0;
+    const old = held - freshQty;
+    out.boughtInSession = freshQty > 0;
+    if (held > 0 && (old === 0 || fin(chg))) {
+      out.dayPnl = (old > 0 ? old * chg : 0) + freshQty * (price - freshCost);
+      out.dayBase = (old > 0 ? old * (price - chg) : 0) + freshQty * freshCost;
     }
   }
   out.stopHit = positive(stop) && price <= stop;
@@ -121,11 +157,11 @@ export function tradeResult(trade) {
   return { pnl, pnlPct: (pnl / paid) * 100 };
 }
 
-// Sells all or part of one lot and records the trade. Error codes: 'id', 'qty', 'price', 'date', 'fee'.
-export function sellPosition(data, id, { qty, price, date, feePct = data.settings?.feePct } = {}) {
+// Sells all or part of one position at its average cost and records the trade. Error codes: 'id', 'qty', 'price', 'date', 'fee'.
+export function sellPosition(data, id, { qty, price, date, feePct = data.settings?.feePct, tradeId = null } = {}) {
   const lot = data.positions.find((p) => p.id === id);
-  if (!lot) throw fail('id', 'Không còn lô này.');
-  // Whole shares only, except when closing a lot that was imported with a fraction.
+  if (!lot) throw fail('id', 'Mã này không còn trong danh mục.');
+  // Whole shares only, except when closing a position that was imported with a fraction.
   if (!positive(qty) || qty > lot.qty || !(Number.isInteger(qty) || qty === lot.qty)) throw fail('qty', 'Số lượng không hợp lệ.');
   if (!positive(price)) throw fail('price', 'Giá bán không hợp lệ.');
   if (!isDay(date) || date < lot.date) throw fail('date', 'Ngày bán không hợp lệ.');
@@ -133,7 +169,7 @@ export function sellPosition(data, id, { qty, price, date, feePct = data.setting
   const used = new Set(data.trades.map((x) => x.id));
   let n = 1;
   while (used.has(`${lot.id}-s${n}`)) n += 1;
-  const trade = { id: `${lot.id}-s${n}`, t: lot.t, qty, cost: lot.cost, sell: price, date: lot.date, sellDate: date, feePct, note: lot.note ?? '' };
+  const trade = { id: tradeId ?? `${lot.id}-s${n}`, t: lot.t, qty, cost: lot.cost, sell: price, date: lot.date, sellDate: date, feePct, note: lot.note ?? '' };
   const positions = qty === lot.qty
     ? data.positions.filter((p) => p.id !== id)
     : data.positions.map((p) => (p.id === id ? { ...p, qty: p.qty - qty } : p));

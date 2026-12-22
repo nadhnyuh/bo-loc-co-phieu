@@ -1093,16 +1093,28 @@ try {
       await tab.locator('.pf-item').waitFor();
       const data = await saved();
       assert.deepEqual([data.positions[0].t, data.positions[0].qty, data.positions[0].cost, data.positions[0].stop, data.positions[0].date], ['AAA', 1000, 20150, 19000, day]);
-      const want = summarize(data.positions, quotesOf(fx.dataset), 0.5);
+      // a second purchase of the same ticker joins the first one
+      const day2 = fx.dataset.stocks[0].d.date.at(-5);
+      await tab.locator('.pf-item .rowi').click();
+      await tab.getByRole('button', { name: 'Mua thêm' }).click();
+      assert.equal(await tab.locator('input[name="t"]').inputValue(), 'AAA');
+      await tab.locator('input[name="qty"]').fill('500');
+      await tab.locator('input[name="cost"]').fill('21.650');
+      await tab.locator('input[name="date"]').fill(day2);
+      await tab.getByRole('button', { name: 'Thêm vào danh mục' }).click();
+      await tab.getByText('Các lần mua (2)').waitFor({ state: 'attached' });
+      assert.equal(await tab.locator('.pf-item').count(), 1);
+      const both = (await saved()).positions;
+      assert.deepEqual([both.length, both[0].qty, both[0].cost, both[0].stop, both[0].date, both[0].buys.length], [1, 1500, 20650, 19000, day, 2]);
+      const want = summarize(both, quotesOf(fx.dataset), 0.5);
       assert.ok((await tab.locator('.kpis').first().textContent()).includes(`${fmtNum(want.value)} đ`));
       assert.ok((await tab.locator('.kpis').first().textContent()).includes(fmtNum(Math.abs(want.pnl))));
-      await tab.locator('.pf-item .rowi').click();
-      await tab.getByRole('button', { name: 'Bán', exact: true }).click();
+      await tab.getByRole('button', { name: 'Bán', exact: true }).click(); // the panel is still open after buying more
       await tab.locator('.pf-item input[name="qty"]').fill('400');
       await tab.getByRole('button', { name: 'Ghi lệnh bán' }).click();
       await tab.getByText('Tỉ lệ thắng').waitFor();
       const after = await saved();
-      assert.deepEqual([after.positions[0].qty, after.trades.length, after.trades[0].qty], [600, 1, 400]);
+      assert.deepEqual([after.positions[0].qty, after.trades.length, after.trades[0].qty], [1100, 1, 400]);
       // backup: export, wipe, import back
       const [file] = await Promise.all([page.waitForEvent('download'), tab.getByRole('button', { name: 'Xuất file sao lưu' }).click()]);
       const path = await file.path();

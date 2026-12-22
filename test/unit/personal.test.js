@@ -21,7 +21,7 @@ test('broken entries are dropped and counted one by one', () => {
   const { data, dropped } = cleanPersonal({
     v: 1,
     watch: [{ t: 'fpt', note: 'n'.repeat(300) }, { t: 'FPT' }, { t: 'HPG', above: -1 }, { t: 'A' }, null, { t: 'VCB', below: 90000 }],
-    positions: [pos(), pos({ date: '2026-02-31' }), pos({ qty: 0 }), pos({ cost: '5' }), pos({ stop: 0 }), pos({ id: 'a' }), pos({ id: undefined })],
+    positions: [pos(), pos({ date: '2026-02-31' }), pos({ qty: 0 }), pos({ cost: '5' }), pos({ stop: 0 }), pos({ id: 'a', t: 'HPG' }), pos({ id: undefined, t: 'VCB' })],
     trades: [trade({ feePct: 9 }), trade({ sell: Infinity }), trade({ sellDate: '2026-13-01' })],
     settings: { feePct: -1 },
   });
@@ -34,6 +34,24 @@ test('broken entries are dropped and counted one by one', () => {
   assert.equal(data.trades.length, 1);
   assert.equal(data.trades[0].feePct, 0.5);
   assert.equal(data.settings.feePct, 0.5);
+});
+
+test('several purchases of a ticker saved by an older version become one position, nothing lost', () => {
+  const two = { v: 1, watch: [], trades: [], positions: [
+    pos({ id: 'b', qty: 300, cost: 20000, date: '2026-12-10', note: 'mua thêm', target: 30000 }),
+    pos({ id: 'a', qty: 100, cost: 16000, date: '2026-12-01', note: 'đợt đầu', stop: 15000 }),
+  ] };
+  const { data, dropped } = cleanPersonal(two);
+  assert.equal(dropped, 0);
+  assert.deepEqual(data.positions, [{
+    id: 'a', t: 'FPT', qty: 400, cost: 19000, date: '2026-12-01', stop: 15000, target: 30000, note: 'đợt đầu; mua thêm',
+    buys: [{ date: '2026-12-01', qty: 100, cost: 16000 }, { date: '2026-12-10', qty: 300, cost: 20000 }],
+  }]);
+  assert.deepEqual(cleanPersonal(data).data, data); // reading it again changes nothing
+  assert.deepEqual(importPersonal(exportPersonal(data)).data.positions, data.positions);
+  const broken = cleanPersonal({ ...data, positions: [{ ...data.positions[0], buys: [{ date: 'x', qty: 1, cost: 1 }, 5] }] });
+  assert.equal(broken.data.positions[0].buys, undefined);
+  assert.equal(broken.data.positions[0].qty, 400);
 });
 
 test('prototype-like tickers', () => {

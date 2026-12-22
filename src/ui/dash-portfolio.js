@@ -2,7 +2,7 @@
 import { h } from './view.js';
 import { newPid, exportPersonal, importPersonal, MAX_NOTE } from './personal.js';
 import {
-  valuePosition, summarize, sellPosition, tradeResult, tradeStats, readPositionForm, readSellForm, parseVnNumber, parseFeePct,
+  valuePosition, summarize, sellPosition, addBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, parseVnNumber, parseFeePct,
   formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT,
 } from '../dash/portfolio.js';
 import { fin } from '../dash/stats.js';
@@ -129,16 +129,16 @@ export function mount(el, ctx) {
     const dayNotes = [
       fin(sum.dayPnl) ? `${signed(sum.dayPnl)} đ` : null,
       fin(sum.dayPct) ? fmtPct(sum.dayPct, 2) : null,
-      sum.boughtInSession ? `gồm ${fmtNum(sum.boughtInSession)} lô mới mua` : null,
-      sum.dayUnknown ? `chưa tính ${fmtNum(sum.dayUnknown)} lô` : null,
+      sum.boughtInSession ? `${fmtNum(sum.boughtInSession)} mã có mua trong phiên` : null,
+      sum.dayUnknown ? `chưa tính ${fmtNum(sum.dayUnknown)} mã` : null,
     ];
     const line = (parts) => parts.filter(Boolean).join(' · ');
     const notes = [
       sum.missing.length ? `Không có giá: ${sum.missing.join(', ')}. Chưa tính vào các con số trên.` : null,
-      sum.stale ? `${fmtNum(sum.stale)} lô đang dùng giá phiên cũ.` : null,
-      sum.noStop ? `${fmtNum(sum.noStop)} lô chưa đặt cắt lỗ nên không nằm trong số "Nếu chạm mọi cắt lỗ". Rủi ro thật lớn hơn.` : null,
-      sum.stopsHit ? `${fmtNum(sum.stopsHit)} lô đã ở mức cắt lỗ hoặc thấp hơn. Bán lúc này có thể lỗ nhiều hơn số ước tính.` : null,
-      sum.stopsMissing ? `${fmtNum(sum.stopsMissing)} lô có cắt lỗ nhưng không có giá, chưa tính.` : null,
+      sum.stale ? `${fmtNum(sum.stale)} mã đang dùng giá phiên cũ.` : null,
+      sum.noStop ? `${fmtNum(sum.noStop)} mã chưa đặt cắt lỗ nên không nằm trong số "Nếu chạm mọi cắt lỗ". Rủi ro thật lớn hơn.` : null,
+      sum.stopsHit ? `${fmtNum(sum.stopsHit)} mã đã ở mức cắt lỗ hoặc thấp hơn. Bán lúc này có thể lỗ nhiều hơn số ước tính.` : null,
+      sum.stopsMissing ? `${fmtNum(sum.stopsMissing)} mã có cắt lỗ nhưng không có giá, chưa tính.` : null,
     ].filter(Boolean);
     totals.replaceChildren(...[
       h('div', { class: 'kpis' },
@@ -147,7 +147,7 @@ export function mount(el, ctx) {
         kpi(session ? `Lãi/lỗ phiên ${fmtDate(session).slice(0, 5)}` : 'Lãi/lỗ trong phiên', signed(sum.dayPnl, short), line(dayNotes)),
         kpi('Nếu chạm mọi cắt lỗ', signed(sum.atStops, short), line([
           fin(sum.atStops) ? `${signed(sum.atStops)} đ so với vốn` : null,
-          sum.noStop ? `chưa tính ${fmtNum(sum.noStop)} lô chưa đặt cắt lỗ` : null,
+          sum.noStop ? `chưa tính ${fmtNum(sum.noStop)} mã chưa đặt cắt lỗ` : null,
         ]))),
       notes.length ? h('div', { class: 'pf-warn' }, notes.map((x) => h('p', null, x))) : null,
     ].filter(Boolean));
@@ -168,7 +168,7 @@ export function mount(el, ctx) {
         const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== lot[k]));
         if (!unitsOk(form, lot.t, changed, quoteFor(lot.t)?.price ?? patch.cost ?? lot.cost)) return;
         const data = ctx.personal();
-        if (!ctx.savePersonal({ ...data, positions: data.positions.map((p) => (p.id === id ? { ...p, ...patch } : p)) })) return;
+        if (!ctx.savePersonal({ ...data, positions: data.positions.map((p) => (p.id === id ? editPosition(p, patch) : p)) })) return;
         close(id, 'edit');
         ctx.message(`Đã lưu ${lot.t}.`);
       },
@@ -196,7 +196,7 @@ export function mount(el, ctx) {
         const { value, errors } = readSellForm(form.read(), { lot, today: today() });
         if (form.fail(errors) || !unitsOk(form, lot.t, { price: value.price }, quoteFor(lot.t)?.price ?? lot.cost)) return;
         let next = null;
-        try { next = sellPosition(ctx.personal(), id, { ...value, feePct: feePct() }); } catch (err) {
+        try { next = sellPosition(ctx.personal(), id, { ...value, feePct: feePct(), tradeId: newPid() }); } catch (err) {
           form.fail({ [['qty', 'price', 'date'].includes(err.code) ? err.code : 'qty']: err.message });
           return;
         }
@@ -223,9 +223,14 @@ export function mount(el, ctx) {
     return form;
   }
   function removeLot(p) {
-    if (!window.confirm(`Xoá lô ${money(p.qty)} ${p.t}? Lô này sẽ mất, không ghi vào lệnh đã bán.`)) return;
+    if (!window.confirm(`Xoá ${p.t} (${money(p.qty)} cp) khỏi danh mục? Không ghi vào lệnh đã bán.`)) return;
     const data = ctx.personal();
     if (ctx.savePersonal({ ...data, positions: data.positions.filter((x) => x.id !== p.id) })) draw();
+  }
+  function buyMore(p) {
+    addForm.reset({ t: p.t, date: today() });
+    addCard.scrollIntoView({ block: 'start' });
+    addForm.focus('qty');
   }
   const distances = (p, v) => {
     const gap = (pct, near, past) => (pct >= 0 ? `${near} ${fmtNum(pct, 1)}%` : `${past} ${fmtNum(-pct, 1)}%`);
@@ -243,13 +248,15 @@ export function mount(el, ctx) {
     }, '', { 'aria-expanded': String(mode === name), 'data-key': `${name}:${p.id}` });
     return h('div', { class: 'pf-more' },
       h('div', { class: 'kpis' },
-        kpi('Lãi/lỗ trong phiên', signed(v.dayPnl), v.boughtInSession ? 'tính từ giá vốn' : null),
+        kpi('Lãi/lỗ trong phiên', signed(v.dayPnl), v.boughtInSession ? (p.buys ? 'phần mới mua tính từ giá mua' : 'tính từ giá vốn') : null),
         kpi('Giá trị', fmtNum(v.value), null, true),
         kpi('Cắt lỗ', price(p.stop), fin(v.pnlAtStop) ? `nếu chạm: ${signed(v.pnlAtStop)} đ` : 'chưa tính được', true),
         kpi('Chốt lời', price(p.target), null, true)),
-      h('p', { class: 'foot' }, `Mua ${fmtDate(p.date)}.${p.note ? ` ${p.note}` : ''}`),
+      h('p', { class: 'foot' }, `${p.buys ? `Mua lần đầu ${fmtDate(p.date)}.` : `Mua ${fmtDate(p.date)}.`}${p.note ? ` ${p.note}` : ''}`),
+      p.buys ? h('details', { class: 'pf-buys' }, h('summary', null, `Các lần mua (${fmtNum(p.buys.length)})`),
+        [...p.buys].reverse().map((b) => h('p', { class: 'foot' }, `${fmtDate(b.date)}: ${money(b.qty)} cp giá ${price(b.cost)}`))) : null,
       h('div', { class: 'pf-actions' },
-        toggle('edit', 'Sửa'), toggle('sell', 'Bán'),
+        button('Mua thêm', () => buyMore(p), '', { 'data-key': `more:${p.id}` }), toggle('sell', 'Bán'), toggle('edit', 'Sửa'),
         button('Mở trang phân tích', () => ctx.openTicker(p.t), 'ghost', { 'data-key': `go:${p.id}` }),
         button('Xoá', () => removeLot(p), 'ghost', { 'data-key': `del:${p.id}` })),
       mode === 'info' ? null : formFor(mode, p).node);
@@ -297,7 +304,7 @@ export function mount(el, ctx) {
     }
     const value = (p) => valuePosition(p, quoteFor(p.t), feePct()).value ?? -1;
     const sorted = [...positions].sort((a, b) => value(b) - value(a) || a.t.localeCompare(b.t));
-    holdings.replaceChildren(title(`Đang giữ (${fmtNum(positions.length)} lô)`),
+    holdings.replaceChildren(title(`Đang giữ (${fmtNum(positions.length)} mã)`),
       h('div', { class: 'rows' }, sorted.map((p) => lotRow(p, sum.value))),
       h('div', { class: 'pf-actions' }, button('Thêm cổ phiếu', goAdd, '', { 'data-key': 'add' })));
   }
@@ -371,14 +378,20 @@ export function mount(el, ctx) {
       const quote = quoteFor(value.t);
       if (!unitsOk(form, value.t, value, quote?.price ?? value.cost)) return;
       const data = ctx.personal();
-      if (!ctx.savePersonal({ ...data, positions: [...data.positions, { id: newPid(), ...value }] })) return;
+      const held = data.positions.find((p) => p.t === value.t);
+      const next = held ? addBuy(held, value) : { id: newPid(), ...value };
+      if (!ctx.savePersonal({ ...data, positions: held ? data.positions.map((p) => (p === held ? next : p)) : [...data.positions, next] })) return;
       form.reset({ date: today() });
       draw();
+      if (held) {
+        ctx.message(`Đã cộng vào ${value.t}: ${money(next.qty)} cp, giá vốn trung bình ${price(next.cost)} đ.`);
+        return;
+      }
       ctx.message(quote || !ctx.dataset() ? `Đã thêm ${value.t}.` : `Đã thêm ${value.t}. Mã này không có trong dữ liệu quét, nên chưa tính được lãi/lỗ.`);
     },
   });
   const addCard = h('div', { class: 'card' }, title('Thêm cổ phiếu'), addForm.node,
-    h('p', { class: 'foot' }, 'Giá nhập theo đồng. Mua nhiều lần thì thêm nhiều lô.'));
+    h('p', { class: 'foot' }, 'Giá nhập theo đồng. Mua thêm mã đang giữ thì tự cộng số lượng và tính giá vốn trung bình.'));
 
   // ---- (6) fee and backup ----
   const feeForm = makeForm({
@@ -413,7 +426,7 @@ export function mount(el, ctx) {
     } finally { e.target.value = ''; }
     const { data, dropped } = result;
     const now = ctx.personal();
-    const count = (d) => `${fmtNum(d.positions.length)} lô đang giữ, ${fmtNum(d.trades.length)} lệnh đã bán, ${fmtNum(d.watch.length)} mã theo dõi`;
+    const count = (d) => `${fmtNum(d.positions.length)} mã đang giữ, ${fmtNum(d.trades.length)} lệnh đã bán, ${fmtNum(d.watch.length)} mã theo dõi`;
     const lost = dropped ? ` Bỏ ${fmtNum(dropped)} mục bị lỗi.` : '';
     if (!window.confirm(`File có ${count(data)}.${lost} Máy này đang có ${count(now)}. Thay toàn bộ Theo dõi và Danh mục trên máy này?`)) return;
     if (!ctx.savePersonal(data)) return;
@@ -434,7 +447,7 @@ export function mount(el, ctx) {
       !session?.date ? 'Giá là giá đóng cửa phiên gần nhất, không phải trực tiếp.'
         : session.closed === false ? `Giá phiên ${fmtDate(session.date)} còn tạm tính vì phiên chưa đóng cửa, không phải trực tiếp.`
           : `Giá đóng cửa phiên ${fmtDate(session.date)}, không phải trực tiếp.`,
-      'Lãi/lỗ trong phiên chỉ tính lô đang giữ, chưa trừ phí. Lô mua đúng phiên đó tính từ giá vốn.',
+      'Lãi/lỗ trong phiên chỉ tính cổ phiếu đang giữ, chưa trừ phí. Phần mua đúng phiên đó tính từ giá mua.',
       'Sau ngày chia cổ tức hoặc tách cổ phiếu, cần tự chỉnh giá vốn và số lượng.',
       `Phí ${formatVnInput(feePct())}% mỗi chiều là ước tính, sửa được ở trên.`,
       'Danh mục chỉ lưu trên máy này. Nên xuất file sao lưu.',

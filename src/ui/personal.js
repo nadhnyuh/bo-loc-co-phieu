@@ -1,5 +1,7 @@
 // Private data of this device (localStorage): watchlist, positions, closed trades.
 // Pure over a `store` with getItem/setItem/removeItem. Never logged, never synced or exported to Telegram.
+import { MAX_BUYS, mergeLots } from '../dash/portfolio.js';
+
 export const PERSONAL_KEY = 'bo-loc:personal:v1';
 export const PERSONAL_BAD_KEY = 'bo-loc:personal:bad';
 export const MAX_NOTE = 200;
@@ -34,7 +36,12 @@ function cleanWatch(w) {
 function cleanPosition(p) {
   const t = ticker(p?.t);
   if (!t || !positive(p.qty) || !positive(p.cost) || !isDay(p.date) || !optional(p.stop) || !optional(p.target)) return null;
-  return { id: p.id, t, qty: p.qty, cost: p.cost, date: p.date, stop: p.stop ?? null, target: p.target ?? null, note: note(p.note) };
+  const buys = (Array.isArray(p.buys) ? p.buys : []).filter((b) => isDay(b?.date) && positive(b.qty) && positive(b.cost))
+    .slice(-MAX_BUYS).map((b) => ({ date: b.date, qty: b.qty, cost: b.cost }));
+  return {
+    id: p.id, t, qty: p.qty, cost: p.cost, date: p.date, stop: p.stop ?? null, target: p.target ?? null, note: note(p.note),
+    ...(buys.length > 1 ? { buys } : {}),
+  };
 }
 function cleanTrade(x) {
   const t = ticker(x?.t);
@@ -72,6 +79,8 @@ export function cleanPersonal(raw) {
     const ids = new Set();
     each(key, clean, (e) => data[key].push(withId(e, ids)));
   }
+  // One position per ticker; data saved before that rule had one per purchase.
+  data.positions = mergeLots(data.positions).map((p) => ({ ...p, note: note(p.note) }));
   data.settings.feePct = fee(src.settings?.feePct);
   return { data, dropped };
 }
