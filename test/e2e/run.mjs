@@ -10,10 +10,11 @@ import assert from 'node:assert/strict';
 import { makeFixture, PASSPHRASE } from './make-fixture.mjs';
 import { screen } from '../../src/screener/evaluate.js';
 import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
-import { fmtNum } from '../../src/shared/format.js';
+import { fmtNum, fmtDate } from '../../src/shared/format.js';
 import { foreignRows, industryNames } from '../../src/ui/view.js';
 import { quotesOf } from '../../src/dash/stats.js';
 import { sectorRows } from '../../src/dash/sector.js';
+import { marketPe, breadthMa } from '../../src/dash/market.js';
 import { summarize } from '../../src/dash/portfolio.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -1061,6 +1062,25 @@ try {
       const p = JSON.parse(await page.evaluate(() => localStorage.getItem('tcbs-screener:v1')));
       assert.deepEqual(p.base.industries, ['9500']);
       assert.match(await page.locator('#ind-sum').textContent(), /Công nghệ/);
+      await done();
+    }],
+
+    ['Nganh: market card equals Node marketPe and breadthMa, MA switch, fits 360px', async () => {
+      const { page, done } = await newPage({ hash: '#nganh', viewport: { width: 360, height: 780 } });
+      await unlock(page);
+      const card = page.locator('#tab-nganh .mkt');
+      await card.locator('.ch-svg').waitFor();
+      const pe = marketPe(fx.dataset.stocks);
+      assert.ok(pe.v > 0, 'the fixture must give a P/E, or the scenario proves nothing');
+      assert.equal(await card.locator('.kpi.hero .v').textContent(), fmtNum(pe.v, 1));
+      assert.match(await card.textContent(), new RegExp(`${pe.n}/${pe.total} mã HOSE và HNX`));
+      for (const n of [50, 20, 200]) {
+        await card.getByRole('button', { name: `MA${n}`, exact: true }).click();
+        const p = breadthMa(fx.dataset.stocks, { n, session: fx.dataset.session.date }).at(-1);
+        assert.equal(await card.locator('.ch-read').textContent(), `${fmtDate(p.date)}${p.above}/${p.total} mã${fmtNum(p.pct)}%`);
+      }
+      assert.ok((await card.getByRole('button', { name: 'MA200', exact: true }).boundingBox()).height >= 44);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
       await done();
     }],
 

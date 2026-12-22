@@ -376,3 +376,50 @@ export function areaChart(series, { label = '', unit = '' } = {}) {
   });
   return root;
 }
+
+// A share of stocks over time on a fixed 0-100 % scale, with the 50 % mark. points = breadthMa(): [{ date, above, total, pct }].
+export function shareChart(points, { label = '' } = {}) {
+  const list = arr(points);
+  const n = list.length;
+  if (n === 0) return emptyChart(label);
+  const dates = list.map((p) => p.date);
+  const count = (p) => `${fmtNum(p.above)}/${fmtNum(p.total)} mã`;
+  const end = list[n - 1];
+  const svg = svgRoot('ch-svg ch-touch', `${label ? `${label}: ` : ''}${fmtNum(end.pct)}% (${count(end)}) ngày ${fmtDate(end.date)}, ${n} phiên`, { tabindex: 0 });
+  const date = h('span', { class: 'ch-date' });
+  const share = h('b', null);
+  const many = h('span', { class: 'ch-item' });
+  const read = h('div', { class: 'ch-read' }, h('div', { class: 'ch-row' }, date, many, share));
+  const root = h('div', { class: 'chart' }, read, svg);
+  const ticks = [0, 25, 50, 75, 100];
+  const right = 4 * CHAR_W + 8;
+  const cross = s('g', { class: 'ch-cross' });
+  let g = null;
+  const show = (i) => {
+    const k = i ?? n - 1;
+    const p = list[k];
+    date.textContent = fmtDate(p.date);
+    many.textContent = count(p);
+    share.textContent = `${fmtNum(p.pct)}%`;
+    cross.replaceChildren(...(i === null ? [] : [rule('ch-hair', g.x(k), g.top, g.x(k), g.bottom)]),
+      s('circle', { class: 'ch-pt px', cx: r1(g.x(k)), cy: r1(g.y(p.pct)), r: 4, 'stroke-width': 2 }));
+  };
+  const at = cursor(svg, n, () => g, show, read);
+  responsive(root, (w) => {
+    const top = 8; const bottom = w < 600 ? 158 : 208;
+    const slot = (w - right) / n;
+    const x = (i) => (i + 0.5) * slot;
+    const y = scale(0, 100, bottom, top);
+    g = { w, x0: 0, slot, x, y, top, bottom };
+    const pts = list.map((p, i) => [x(i), y(p.pct)]);
+    put(svg, w, bottom + 20,
+      ticks.map((t) => rule(t === 50 ? 'ch-mid' : 'ch-grid', 0, y(t), w - right, y(t))),
+      s('path', { class: 'ch-wash px', d: areaPath(pts, bottom) }),
+      line('ch-line px', linePath(pts)),
+      ticks.map((t) => text(w, clamp(y(t) + 4, 10, bottom), 'end', `${t}%`)),
+      xTicks(dateTicks(dates, w < 600 ? 4 : 6), x, bottom + 16, w - right),
+      cross);
+    show(at());
+  });
+  return root;
+}

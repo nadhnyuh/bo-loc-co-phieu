@@ -7,13 +7,15 @@
 //   days: [{ s: 'YYYY-MM-DD', at, n: [tai duoc, tong so ma], vni,
 //            hits: { <khoa>: { t: 'AAA BBB', x: so ma bi bo vi thieu du lieu } },
 //            groups: { <khoa nhom>: 'AAA BBB CCC' },            nhom doi chung: moi ma cung san + du thanh khoan
-//            px: { AAA: gia dong cua } }] }                     gia CHUA dieu chinh ve sau; ma khong giao dich phien do thi khong co
+//            px: { AAA: gia dong cua },                          gia CHUA dieu chinh ve sau; ma khong giao dich phien do thi khong co
+//            pe: { v, n } }] }                                   P/E thi truong (market.js) va so ma da tinh; khong tinh duoc thi khong co
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deriveKey, encryptJson, decryptJson } from '../src/shared/crypto.js';
 import { normBase, normalizeCondition } from '../src/screener/model.js';
 import { screen } from '../src/screener/evaluate.js';
+import { marketPe } from '../src/dash/market.js';
 
 const FILE = 'journal.bin';
 export const emptyJournal = () => ({ v: 1, sets: {}, days: [] });
@@ -68,6 +70,8 @@ export function recordSession(journal, { dataset, presets, loaded, universe, now
     if (Number.isFinite(c)) px[stock.t] = c;
   }
   const day = { s, at: nowMs, n: [loaded, universe], vni: closeOn(dataset.market?.vnindex), hits, groups, px };
+  const pe = marketPe(dataset.stocks);
+  if (pe.v !== null) day.pe = { v: pe.v, n: pe.n };
   const days = [...journal.days.filter((d) => d !== old), day].sort((a, b) => (a.s < b.s ? -1 : 1));
   return { v: 1, sets, days };
 }

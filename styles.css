@@ -137,6 +137,8 @@ button.chip:hover{background:var(--accent-soft);color:var(--accent)}
 .kpi .v{font:600 20px/1.35 var(--num);letter-spacing:-.01em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .kpi .s{color:var(--muted);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
 .kpi .s.up{color:var(--up)}.kpi .s.down{color:var(--down)}
+.kpi.hero .v{font-size:32px;line-height:1.2}
+.mkt-sub{margin:var(--s4) 0 var(--s2);font-size:var(--fs-sm);font-weight:600}
 .rows{display:grid;grid-template-columns:minmax(0,1fr)}
 .rowi{display:flex;align-items:center;gap:var(--s3);width:100%;min-height:64px;padding:10px 0;border:0;background:transparent;color:inherit;text-align:left;cursor:default;min-width:0}
 button.rowi{cursor:pointer;border-radius:var(--radius-sm)}
@@ -377,6 +379,7 @@ td.tk button{border:0;background:transparent;padding:0 4px;min-height:var(--tap)
 .ch-val{font:600 11px var(--num);fill:var(--ink);font-variant-numeric:tabular-nums}
 .ch-grid{stroke:var(--line)}
 .ch-zero,.ch-hair{stroke:var(--ctl)}
+.ch-mid{stroke:var(--muted);stroke-dasharray:4 4}
 .ch-cross{pointer-events:none}
 .px{--c:var(--accent)}.ma1{--c:var(--ma20)}.ma2{--c:var(--ma50)}.ma3{--c:var(--ma200)}.pos{--c:var(--up)}.neg{--c:var(--down)}
 .ch-line{stroke:var(--c)}

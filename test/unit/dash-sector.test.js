@@ -144,10 +144,10 @@ test('render: empty states, data stays text, open row and horizon survive render
   assert.equal(row().attrs['aria-expanded'], 'false');
   assert.equal(find(el, 'dbar-fill')[0].attrs.style, '--x:100%');
   row().on.click();
-  find(el, 'seg')[0].children[3].on.click(); // 60 sessions
+  find(el, 'seg')[1].children[3].on.click(); // 60 sessions
   tab.render(null);
   assert.equal(row().attrs['aria-expanded'], 'true');
-  assert.equal(find(el, 'seg')[0].children[3].attrs['aria-pressed'], 'true');
+  assert.equal(find(el, 'seg')[1].children[3].attrs['aria-pressed'], 'true');
   assert.match(find(el, 'dbar-fill')[0].className, /down/);
   assert.equal(find(el, 'sec-tkr').length, 15);
   assert.equal(textOf(find(el, 'sec-tkr')[0]), 'M00,0%'); // best over 60 sessions first
@@ -210,9 +210,27 @@ test('render: the group card names the chosen window and the weighting switch ch
   mount(el, { dataset: () => DS(stocks), openTicker() {}, filterIndustry() {} }).render();
   assert.match(textOf(el), /Sức mạnh so VN-Index, 20 phiên/);
   assert.match(textOf(find(el, 'sec-row')[0]), /Dẫn dắt.*\+25,0%/);
-  find(el, 'seg')[1].children[1].on.click();
+  find(el, 'seg')[2].children[1].on.click();
   assert.match(textOf(find(el, 'sec-row')[0]), /Tụt lại.*−/);
-  find(el, 'seg')[0].children[1].on.click();
+  find(el, 'seg')[1].children[1].on.click();
   assert.match(textOf(el), /Sức mạnh so VN-Index, 5 phiên/);
   assert.match(textOf(el), /Xét 5 và 20 phiên/);
+});
+
+test('render: the market card sits first, shows P/E with its coverage and "—" when unknown', () => {
+  fakeDom();
+  const el = document.createElement('div');
+  const f = (indId, p) => ({ indId, ind: indId, yr: { profit: [p] } });
+  const stocks = [S('A1', 'A', 1, 1, { ex: 'HOSE', mc: 1e12, f: f('A', 100) }), S('A2', 'A', 1, 1, { ex: 'HNX', mc: 1e12, f: f('A', 100) }), S('A3', 'A', 1, 1, { ex: 'UPCOM', mc: 1e12 })];
+  let dataset = DS(stocks);
+  const tab = mount(el, { dataset: () => dataset, openTicker() {}, filterIndustry() {} });
+  tab.render();
+  const card = () => el.children[0];
+  assert.match(textOf(card()), /^Thị trường chung/);
+  assert.match(textOf(card()), /P\/E thị trường10,0.*2\/2 mã HOSE và HNX.*Chưa đủ giá để tính MA50/);
+  find(card(), 'seg')[0].children[2].on.click();
+  assert.match(textOf(card()), /Chưa đủ giá để tính MA200/);
+  dataset = DS([S('A1', 'A', 1, 1)]);
+  tab.render();
+  assert.match(textOf(card()), /P\/E thị trường—P\/E trung vị \(mã đứng giữa\)—/);
 });

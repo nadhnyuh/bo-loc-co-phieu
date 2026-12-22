@@ -149,3 +149,14 @@ test('loi doc file (khong phai thieu file): nem loi, khong coi la rong', async (
   await assert.rejects(openJournal({ dir, passphrase: PASS, nowMs: 1 }));
   assert.equal(fs.existsSync(path.join(dir, 'journal.bin')), true);
 });
+
+test('P/E thi truong: ghi { v, n } moi phien; khong tinh duoc thi bo truong; ban ghi cu khong co pe van doc duoc', () => {
+  const f = { yr: { profit: [100] } }; // 100 ty; mc 1000 ty moi ma
+  const withFund = dataset([stock('AAA', 10000, { f }), stock('BBB', 50000, { f })]);
+  const old = rec(emptyJournal());
+  assert.equal('pe' in old.days[0], false, 'du lieu co ban thieu thi khong ghi pe');
+  delete old.days[0].pe;
+  old.days[0].s = '2026-12-21';
+  const j = rec(old, { dataset: withFund });
+  assert.deepEqual(j.days.map((d) => d.pe), [undefined, { v: 10, n: 2 }]);
+});

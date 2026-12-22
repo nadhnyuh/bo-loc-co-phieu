@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { scale, domainOf, niceTicks, linePath, areaPath, barPath, maSeries, dateTicks, isoOf, signedNum, fmtVol,
-  sparkline, priceChart, barChart, areaChart } from '../../src/ui/charts.js';
+  sparkline, priceChart, barChart, areaChart, shareChart } from '../../src/ui/charts.js';
 
 // ---- a small DOM: enough for h() and the SVG builder ----
 class N {
@@ -176,4 +176,13 @@ test('charts are redrawn at the container width', () => {
     assert.match(svgOf(el).attrs.viewBox, /^0 0 800 /);
     sound(el);
   } finally { delete globalThis.ResizeObserver; }
+});
+
+test('shareChart: 0-100 scale with the 50% mark, newest day in the readout, odd input', () => {
+  const p = [{ date: '2026-01-05', above: 3, total: 10, pct: 30 }, { date: '2026-01-06', above: 312, total: 690, pct: 312 * 100 / 690 }];
+  const el = sound(shareChart(p, { label: 'Số mã trên MA50' }));
+  assert.equal(svgOf(el).attrs['aria-label'], 'Số mã trên MA50: 45% (312/690 mã) ngày 06/01/2026, 2 phiên');
+  assert.equal(el.all(cls('ch-mid')).length, 1);
+  assert.match(el.textContent, /06\/01\/2026.*312\/690 mã.*45%/);
+  for (const v of [[], null, p.slice(0, 1)]) sound(shareChart(v));
 });

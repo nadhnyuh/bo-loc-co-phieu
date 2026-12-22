@@ -2,9 +2,12 @@
 import { h } from './view.js';
 import { sectorRows, sortSectors, unknownCount, GROUPS, WEIGHTS, FAR } from '../dash/sector.js';
 import { fin, changeSince, isStaleSeries } from '../dash/stats.js';
+import { marketPe, breadthMa } from '../dash/market.js';
 import { fmtNum, fmtPct } from '../shared/format.js';
+import { shareChart } from './charts.js';
 
 const HORIZONS = [1, 5, 20, 60];
+const MAS = [20, 50, 200];
 const WEIGHT_NOTE = {
   med: 'Mã điển hình = trung vị: mỗi mã tính như nhau, một mã lớn không kéo lệch được cả ngành.',
   cap: 'Theo vốn hoá = mã càng lớn càng nặng, giống cách tính VN-Index. Vài mã lớn có thể quyết định cả ngành.',
@@ -32,6 +35,32 @@ export function mount(el, ctx) {
   let weight = 'med';
   let openId = null;
   let showAll = false;
+  let ma = 50;
+
+  // P/E of the whole market and the share of stocks above their moving average. `refs`: controls to refocus.
+  const marketCard = (refs) => {
+    const { stocks, session } = ctx.dataset();
+    const pe = marketPe(stocks);
+    const points = breadthMa(stocks, { n: ma, session: session?.date });
+    const now = points[points.length - 1];
+    const bar = h('div', { class: 'seg', role: 'group', 'aria-label': 'Đường trung bình' },
+      MAS.map((n) => (refs[`ma${n}`] = h('button', {
+        type: 'button', 'aria-pressed': String(n === ma), onclick: () => { ma = n; draw(`ma${n}`); },
+      }, `MA${n}`))));
+    const big = kpi('P/E thị trường', fmtNum(pe.v, 1));
+    big.className = 'kpi hero';
+    return h('div', { class: 'card mkt' },
+      h('div', { class: 'card-h' }, 'Thị trường chung'),
+      h('div', { class: 'kpis' }, big, kpi('P/E trung vị (mã đứng giữa)', fmtNum(pe.median, 1))),
+      h('p', { class: 'foot' },
+        `P/E = vốn hoá chia lãi 4 quý gần nhất, tức số đồng phải trả cho 1 đồng lãi một năm. Tính trên ${fmtNum(pe.n)}/${fmtNum(pe.total)} mã HOSE và HNX đang quét`,
+        fin(pe.share) ? ` (${fmtNum(pe.share * 100)}% vốn hoá nhóm này)` : '',
+        `, gồm cả mã lỗ; trung vị chỉ tính ${fmtNum(pe.nMedian)} mã có lãi. Lịch sử P/E mới được ghi từ nay nên chưa so được cao hay thấp.`),
+      h('h3', { class: 'mkt-sub' }, 'Số mã trên đường trung bình'),
+      bar,
+      now ? shareChart(points, { label: `Số mã trên MA${ma}` }) : h('p', { class: 'foot' }, `Chưa đủ giá để tính MA${ma}.`),
+      h('p', { class: 'foot' }, `Trên vạch 50%: quá nửa số mã đang cao hơn giá trung bình ${ma} phiên, đà tăng lan rộng. Dưới 50%: phần đông đang yếu, dù chỉ số có thể vẫn tăng. Quá khứ tính lại trên các mã đang quét hôm nay.`));
+  };
 
   const summaryCard = (rows) => {
     const unranked = rows.filter((r) => !r.group).length;
@@ -123,11 +152,13 @@ export function mount(el, ctx) {
       return;
     }
     const rows = sectorRows(dataset);
+    const refs = {};
+    const overview = marketCard(refs);
     if (!rows.length) {
-      el.replaceChildren(empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
+      el.replaceChildren(overview, empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
+      if (focus) refs[focus]?.focus?.();
       return;
     }
-    const refs = {};
     const view = rows.map((r) => ({ ...r, v: r.by[weight].c[horizon], rel: r.by[weight].rel[horizon], group: r.by[weight].group[horizon] }));
     const sorted = sortSectors(view, 'v');
     const max = Math.max(0, ...sorted.map((r) => r.v).filter(fin).map(Math.abs));
@@ -137,6 +168,7 @@ export function mount(el, ctx) {
     HORIZONS.forEach((n, i) => { refs[`h${n}`] = bar.children[i]; });
     WEIGHTS.forEach(([w], i) => { refs[`w${w}`] = weights.children[i]; });
     el.replaceChildren(
+      overview,
       bar,
       weights,
       summaryCard(sorted),
