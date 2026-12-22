@@ -35,7 +35,8 @@ export function ceilingOf(prevClose, ex) {
   if (!fin(prevClose) || !Object.hasOwn(BAND, ex)) return null;
   const raw = prevClose * (1 + BAND[ex]);
   const tick = tickOf(ex, raw);
-  return Math.floor(raw / tick + 1e-9) * tick;
+  const ceiling = Math.floor(raw / tick + 1e-9) * tick;
+  return ceiling > prevClose ? ceiling : null; // giá quá thấp: biên nhỏ hơn một bước giá, không nói được đâu là trần
 }
 
 // 23/12/2026 là phiên cuối của HNX trước khi các mã chuyển sang HOSE. Nến tới ngày đó mà mang nhãn HOSE thì có thể là

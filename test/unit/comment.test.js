@@ -168,3 +168,9 @@ test('tickerNotes: pure, deterministic, does not mutate inputs', () => {
 test('FOOTNOTE text', () => {
   assert.equal(FOOTNOTE, 'Nhận xét tự động theo quy tắc, không phải khuyến nghị mua bán.');
 });
+
+test('ceilingOf: a band smaller than one price step has no usable ceiling', () => {
+  assert.equal(ceilingOf(500, 'HNX'), null); // +10% = 550, floored to 500
+  assert.equal(ceilingOf(600, 'UPCOM'), null); // +15% = 690, floored to 600
+  assert.equal(ceilingOf(1000, 'HNX'), 1100);
+});

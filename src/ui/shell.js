@@ -2,6 +2,7 @@
 // Only the open tab is drawn. The filter tab is static markup and belongs to main.js.
 import { TABS, parseRoute, routeHash } from './tabs.js';
 import { quotesOf } from '../dash/stats.js';
+import { passingSets } from '../screener/near.js';
 import { h } from './view.js';
 import { PERSONAL_KEY, loadPersonal, writePersonal, toggleWatch, badCopies, dropBadCopies } from './personal.js';
 import { mount as mountTicker } from './dash-ticker.js';
@@ -13,9 +14,10 @@ const TOAST_MS = 4000;
 const $ = (id) => document.getElementById(id);
 
 // getDataset() -> dataset | null; filterIndustry(id) narrows the filter tab; onTab(tab) runs after every tab change.
+// getPresets() -> the filter sets on show, [{ name, base, conditions }].
 // `persistent` false: the browser blocks storage, so nothing survives a reload.
 // personalSync: see personal-sync.js; onPersonalSaved() runs after every change made here; openSync() shows the sync panel.
-export function createShell({ getDataset, store, persistent = true, personalSync, onPersonalSaved, openSync, filterIndustry, onTab }) {
+export function createShell({ getDataset, getPresets, store, persistent = true, personalSync, onPersonalSaved, openSync, filterIndustry, onTab }) {
   let route = parseRoute(location.hash);
   const load = () => {
     const x = loadPersonal(store);
@@ -25,6 +27,8 @@ export function createShell({ getDataset, store, persistent = true, personalSync
   let { data: personal, unsaved } = load(); // unsaved: see loadPersonal
   let quotes = new Map();
   let quotesFor = null; // the dataset `quotes` was computed from
+  let passing = { names: new Map(), skipped: [] }; // see passingSets
+  let passingFor = []; // what `passing` was computed from
   let drawnFor; // the dataset the open tab shows
   let toastTimer = null;
   const scrolls = new Map(); // address -> scroll position
@@ -48,6 +52,16 @@ export function createShell({ getDataset, store, persistent = true, personalSync
       const ds = getDataset();
       if (ds !== quotesFor) { quotes = ds ? quotesOf(ds) : new Map(); quotesFor = ds; }
       return quotes;
+    },
+    // Which filter sets the followed tickers pass now.
+    passing() {
+      const ds = getDataset();
+      if (!ds) return { names: new Map(), skipped: [] };
+      const sets = getPresets();
+      const tickers = personal.watch.map((w) => w.t);
+      const key = [ds, JSON.stringify(sets), tickers.join()];
+      if (key.some((x, i) => x !== passingFor[i])) { passing = passingSets(ds, sets, tickers); passingFor = key; }
+      return passing;
     },
     personal: () => personal,
     savePersonal(data) {
@@ -168,5 +182,6 @@ export function createShell({ getDataset, store, persistent = true, personalSync
     refreshNote: drawNote,
     // After a (re)load: redraws the open tab only when the data changed.
     refresh() { if (getDataset() !== drawnFor) draw(); },
+    presetsChanged() { if (route.tab === 'theo-doi') draw(); },
   };
 }

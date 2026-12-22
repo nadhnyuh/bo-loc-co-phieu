@@ -14,6 +14,7 @@ import { SCORE_PARTS, SCORE_LEVELS, normScoreFilter, scoreFilterOn, filterByScor
 import { isStaleSeries } from '../dash/stats.js';
 import { createShell } from './shell.js';
 import { mountJournal } from './journal-ui.js';
+import { mountNear } from './near-ui.js';
 import { hasWatch } from './personal.js';
 import { watchViewportShift } from './viewport-shift.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
@@ -52,6 +53,7 @@ const store = (() => { try { return localStorage; } catch { return null; } })();
 const memory = new Map();
 const safeStore = store ?? { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, String(v)); }, removeItem: (k) => { memory.delete(k); } };
 let syncUi = null;
+let updateNear = null; // the "one condition short" fold (near-ui.js)
 let journalBox = null; // the signal journal fold (journal-ui.js)
 // Watchlist and portfolio: opt-in, encrypted before they leave this device (personal-sync.js).
 const personalSync = createPersonalSync({
@@ -314,6 +316,7 @@ function render() {
     sort = { key: k, dir: sort.key === k ? (sort.dir === 'asc' ? 'desc' : 'asc') : (k === 't' || k === 'ex' || k === 'ind' ? 'asc' : 'desc') };
     render();
   }, pick, condCols, dataset ? (byScore && res.rows.length ? EMPTY_SCORE_TEXT : EMPTY_ROWS_TEXT) : null, scoreCols);
+  updateNear({ ok: Boolean(dataset) && !invalid.length && !baseMsg && !noEx, dataset, conditions: state.conditions, base: state.base, rows: res?.rows.length ?? 0 });
   renderNotes(res, byScore);
   renderScoreFilter();
   renderFilterSummary();
@@ -743,7 +746,9 @@ function renderUserPresets() {
 // After the user changed the saved filters: redraw, then push to the Gist a moment later.
 function afterPresetChange() { refreshPresetUi(); syncer.schedule(); }
 const TOOK_NEWER = 'Bộ lọc đang mở vừa được sửa ở tab hoặc máy khác, trang đã lấy bản mới.';
-function refreshPresetUi() { if (followStored()) { showOpened(); presetMsg(TOOK_NEWER); } renderUserPresets(); renderOpenBar(); }
+function refreshPresetUi() { if (followStored()) { showOpened(); presetMsg(TOOK_NEWER); } renderUserPresets(); renderOpenBar(); shell?.presetsChanged(); }
+// Every set the user can open now: the built-in ones on show, then their own.
+function shownSets() { const all = listPresets(safeStore); return [...shownBuiltins(all), ...all.filter((p) => !p.builtIn)]; }
 
 function buildPresetTools() {
   $('btn-save').addEventListener('click', () => {
@@ -776,7 +781,8 @@ function buildPresetTools() {
 async function main() {
   loadState();
   buildStaticUi();
-  shell = createShell({ getDataset: () => dataset, store: safeStore, persistent: store !== null, personalSync, onPersonalSaved: () => { if (personalSync.markLocal()) syncer.schedule(); }, openSync: () => syncUi.show(), filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); } });
+  updateNear = mountNear({ box: $('near-box'), sum: $('near-sum'), body: $('near'), pick });
+  shell = createShell({ getDataset: () => dataset, getPresets: shownSets, store: safeStore, persistent: store !== null, personalSync, onPersonalSaved: () => { if (personalSync.markLocal()) syncer.schedule(); }, openSync: () => syncUi.show(), filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); } });
   addEventListener('popstate', () => { if (detailEntry && !history.state?.detail) { detailEntry = false; closeDetail(); } });
   addEventListener('storage', (e) => { if (e.key === null || e.key === PRESETS_KEY) refreshPresetUi(); }); // another browser tab saved a filter
   journalBox = mountJournal({ box: $('journal-box'), body: $('journal'), load: (opts) => loader.journal(opts), ctx: shell.ctx });

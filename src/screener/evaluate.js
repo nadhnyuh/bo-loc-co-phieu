@@ -334,7 +334,8 @@ export function rsnContext(stocks, conditions) {
   return rsn;
 }
 
-export function screen(dataset, conditions, base) {
+// `only` (a Set of tickers) judges just those stocks; market-wide figures such as RSN still use every stock.
+export function screen(dataset, conditions, base, only = null) {
   const invalid = [];
   const active = [];
   for (const c of conditions) {
@@ -357,7 +358,7 @@ export function screen(dataset, conditions, base) {
   let notLoaded = 0;
 
   for (const stock of dataset.stocks) {
-    if (!inScope(stock, base)) continue;
+    if ((only && !only.has(stock.t)) || !inScope(stock, base)) continue;
     const d = stock.d;
     if (!d || (units.includes('W') && !stock.w) || (units.includes('M') && !stock.m) || (units.includes('F') && !stock.f)) { notLoaded++; continue; }
     if (blocked) continue;

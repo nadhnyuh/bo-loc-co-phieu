@@ -152,6 +152,7 @@ button.rowi:hover .tkr,button.rowi:hover .sec-name{color:var(--accent)}
 .watch-item+.watch-item,.sec-item+.sec-item,.pf-item+.pf-item,.rows>.rowi+.rowi{border-top:1px solid var(--line)}
 .watch-chips,.pf-chips{display:flex;flex-wrap:wrap;gap:4px}
 .watch-chips:empty,.pf-chips:empty{display:none}
+.watch-sets{margin:0;font-size:14px;overflow-wrap:anywhere}
 .watch-more,.pf-more,.sec-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4);padding:var(--s2) 0 var(--s5)}
 .watch-actions,.pf-actions{display:flex;flex-wrap:wrap;gap:var(--s2)}
 
@@ -191,6 +192,13 @@ summary::-webkit-details-marker{display:none}
 #score-sum{flex:1;min-width:0}
 .score-filter[open] #score-sum{visibility:hidden;white-space:nowrap;overflow:hidden}
 .score-filter summary b{flex:none}
+.near-group{border-top:1px solid var(--line)}
+.near-group summary{color:var(--ink);font-weight:400;padding-block:6px}
+.near .near-group summary b{min-width:4.6em;font-family:var(--num);font-variant-numeric:tabular-nums}
+.near-group summary span{min-width:0;overflow-wrap:anywhere}
+.near-group .chips{padding-bottom:var(--s3)}
+.near-group .chips+.foot{margin:0 0 var(--s3)}
+.near button.chip{font-variant-numeric:tabular-nums}
 details[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)!important}
 #foreign .fscroll{overflow-x:auto}
 #foreign table{min-width:260px}

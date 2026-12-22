@@ -31,13 +31,17 @@ export function mount(el, ctx) {
   let rendering = false; // removing a focused input fires blur/change: ignore those
   let quiet = false; // saving from a field must not rebuild the page under the next tap
 
+  let passing = { names: new Map(), skipped: [] }; // filter sets each followed ticker passes, see ctx.passing
+
   const rowOf = (t) => watchRows(ctx.personal().watch.filter((w) => w.t === t), ctx.quotes())[0];
 
   function chips(r) {
+    const n = passing.names.get(r.t)?.length;
     return [
       r.hitAbove ? h('span', { class: 'chip good' }, 'Chạm mức trên') : null,
       r.hitBelow ? h('span', { class: 'chip bad' }, 'Chạm mức dưới') : null,
       !r.missing && r.stale ? h('span', { class: 'chip warn' }, 'Chưa có giá phiên mới') : null,
+      n ? h('span', { class: 'chip' }, `Lọt ${n} bộ lọc`) : null,
     ].filter(Boolean);
   }
 
@@ -88,6 +92,8 @@ export function mount(el, ctx) {
         pct('5 phiên', r.c5), pct('20 phiên', r.c20), kpi('RSI (14)', fmtNum(r.rsi, 1)),
         pct('So với MA20', r.ma20Pct), pct('So với MA50', r.ma50Pct),
         kpi('Khối ngoại 5 phiên (tỉ)', signed(r.f5), tone(r.f5))),
+      r.missing ? null : h('p', { class: 'watch-sets' }, h('b', null, 'Bộ lọc đang lọt: '), passing.names.get(r.t)?.join(', ') ?? 'không bộ nào',
+        '.', passing.skipped.length ? h('span', { class: 'sub' }, ` Chưa xét ${passing.skipped.join(', ')}: cần nến tuần/tháng, mở bộ đó ở tab Lọc để tải.`) : null),
       h('div', { class: 'form' },
         field(r.t, 'note', 'Ghi chú', r.note, { maxlength: MAX_NOTE }, chipBox),
         price('above', 'Báo khi giá từ (đ)', r.above),
@@ -176,6 +182,7 @@ export function mount(el, ctx) {
     if (!ctx.dataset()) {
       return [h('div', { class: 'empty' }, h('h3', null, 'Chưa có dữ liệu'), h('p', null, 'Mở khoá dữ liệu bằng mật khẩu để xem danh sách theo dõi.'))];
     }
+    passing = ctx.passing();
     const rows = watchRows(ctx.personal().watch, ctx.quotes(), { sort, flip });
     const down = (sort === 't') === flip; // big to small, or Z to A
     return [
