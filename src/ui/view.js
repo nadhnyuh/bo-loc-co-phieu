@@ -646,6 +646,7 @@ export function renderDetail(el, d, onClose) {
     h('div', { class: 'dhead' },
       h('h2', null, detailTitle(d)),
       h('button', { class: 'btn', type: 'button', onclick: onClose }, 'Đóng')),
+    ...(d.actions?.length ? [h('div', { class: 'dacts' }, d.actions.map(([label, run]) => h('button', { class: 'btn', type: 'button', onclick: run }, label)))] : []),
     h('h3', { class: 'fund-h first' }, 'Giá & kỹ thuật'),
     h('div', { class: 'kv' },
       kv('Giá đóng cửa', fmtNum(d.close)),

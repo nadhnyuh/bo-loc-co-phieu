@@ -1,0 +1,197 @@
+// Danh muc: lai/lo sau phi, ti trong, ban tung phan, thong ke lenh, doc so kieu Viet Nam. So trong test tinh tay.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  valuePosition, summarize, sellPosition, tradeResult, tradeStats, parseVnNumber, parseFeePct, formatVnInput,
+  looksLikeThousands, readPositionForm, readSellForm, isDay,
+} from '../../src/dash/portfolio.js';
+
+const freeze = (x) => { if (x && typeof x === 'object') { Object.values(x).forEach(freeze); Object.freeze(x); } return x; };
+const near = (a, b, eps = 1e-6) => assert.ok(typeof a === 'number' && Math.abs(a - b) < eps, `${a} != ${b}`);
+const S = '2026-12-22';
+const pos = (o = {}) => ({ id: 'a', t: 'FPT', qty: 1000, cost: 50000, date: '2026-12-01', stop: null, target: null, note: '', ...o });
+const quote = (o = {}) => ({ t: 'FPT', price: 55000, chg: 1000, chgPct: 1.85, ind: 'Công nghệ', date: S, stale: false, ...o });
+const trade = (o = {}) => ({ id: 'x', t: 'FPT', qty: 100, cost: 10000, sell: 11000, date: '2026-11-01', sellDate: '2026-12-01', feePct: 0, note: '', ...o });
+const code = (c) => (e) => e.code === c;
+
+// ---- valuePosition ----
+test('phi tinh ca hai chieu', () => {
+  const v = valuePosition(freeze(pos({ stop: 49500, target: 60500 })), freeze(quote()), 0.5);
+  near(v.costNet, 50250000); // 50.000.000 + 250.000
+  near(v.exitNet, 54725000); // 55.000.000 - 275.000
+  near(v.pnl, 4475000);
+  near(v.pnlPct, 8.905472636815921); // 4.475 / 50.250
+  assert.equal(v.value, 55000000);
+  assert.equal(v.dayPnl, 1000000);
+  assert.equal(v.dayBase, 54000000);
+  near(v.toStopPct, 10); near(v.toTargetPct, 10);
+  near(v.pnlAtStop, -997500); // 49.500.000 - 247.500 - 50.250.000
+  assert.equal(v.stopHit, false); assert.equal(v.targetHit, false); assert.equal(v.missing, false);
+});
+
+test('cham cat lo, chot loi tinh ca khi bang muc; cat lo tren gia von (keo theo) ra lai', () => {
+  assert.equal(valuePosition(pos({ stop: 55000 }), quote(), 0.5).stopHit, true);
+  assert.equal(valuePosition(pos({ target: 55000 }), quote(), 0.5).targetHit, true);
+  near(valuePosition(pos({ stop: 52000 }), quote(), 0.5).pnlAtStop, 1490000); // 52.000.000 - 260.000 - 50.250.000
+});
+
+test('khong co gia: moi so la null', () => {
+  for (const q of [null, undefined, quote({ price: null })]) {
+    const v = valuePosition(pos({ stop: 1, target: 2 }), q, 0.5);
+    assert.equal(v.missing, true);
+    for (const k of ['value', 'costNet', 'exitNet', 'pnl', 'pnlPct', 'dayPnl', 'toStopPct', 'toTargetPct', 'pnlAtStop']) assert.equal(v[k], null, k);
+  }
+});
+
+test('trong phien: mua dung phien tinh tu gia von; gia cu, mua sau phien hoac thieu gia hom truoc thi null', () => {
+  const v = valuePosition(pos({ date: S, cost: 54500 }), quote({ chg: 3000 }), 0.5);
+  assert.equal(v.dayPnl, 500000); assert.equal(v.dayBase, 54500000); assert.equal(v.boughtInSession, true);
+  assert.equal(valuePosition(pos(), quote({ stale: true, date: '2026-12-18' }), 0.5).dayPnl, null);
+  assert.equal(valuePosition(pos({ date: '2026-12-23' }), quote(), 0.5).dayPnl, null);
+  assert.equal(valuePosition(pos(), quote({ chg: null }), 0.5).dayPnl, null);
+});
+
+test('phi khong hop le: khong doan', () => {
+  const v = valuePosition(pos({ stop: 40000 }), quote(), undefined);
+  assert.equal(v.pnl, null); assert.equal(v.pnlAtStop, null); assert.equal(v.value, 55000000);
+});
+
+// ---- summarize ----
+const book = () => [
+  pos({ id: 'a', stop: 45000 }), // 55tr
+  pos({ id: 'b', qty: 500, cost: 60000 }), // 27,5tr, chua co cat lo
+  pos({ id: 'c', t: 'VCB', qty: 100, cost: 80000, stop: 85000 }), // 9tr
+  pos({ id: 'd', t: 'HPG', qty: 100, cost: 10000, date: S }), // 1,2tr mua trong phien
+  pos({ id: 'e', t: 'ZZZ', stop: 10 }), // khong co gia
+];
+const quotes = () => new Map([
+  ['FPT', quote()],
+  ['VCB', quote({ t: 'VCB', price: 90000, chg: -500, ind: 'Ngân hàng' })],
+  ['HPG', quote({ t: 'HPG', price: 12000, chg: 1500, ind: null })],
+]);
+
+test('tong hop: gop lo, phan con thieu duoc bao rieng', () => {
+  const s = summarize(freeze(book()), quotes(), 0);
+  assert.equal(s.count, 5);
+  assert.equal(s.value, 92700000);
+  assert.equal(s.cost, 89000000); // 50 + 30 + 8 + 1
+  assert.equal(s.pnl, 3700000);
+  near(s.pnlPct, 4.157303370786517);
+  assert.equal(s.dayPnl, 1650000); // 1.000.000 + 500.000 - 50.000 + 100 x (12.000 - 10.000)
+  near(s.dayPct, (1650000 / 91050000) * 100); // hom truoc 54.000.000 + 27.000.000 + 9.050.000, cong von mua trong phien 1.000.000
+  assert.equal(s.boughtInSession, 1);
+  assert.deepEqual(s.missing, ['ZZZ']);
+  assert.equal(s.atStops, -4500000); // FPT -5.000.000, VCB +500.000
+  assert.equal(s.noStop, 2); assert.equal(s.stopsHit, 0); assert.equal(s.stopsMissing, 1);
+});
+
+test('ti trong theo ma va theo nganh cong bang 100, co danh dau tap trung', () => {
+  const s = summarize(book(), quotes(), 0.5);
+  near(s.byTicker.reduce((a, x) => a + x.pct, 0), 100);
+  near(s.byIndustry.reduce((a, x) => a + x.pct, 0), 100);
+  assert.deepEqual(s.byTicker.map((x) => [x.t, x.value, x.heavy]), [['FPT', 82500000, true], ['VCB', 9000000, false], ['HPG', 1200000, false]]);
+  assert.deepEqual(s.byIndustry.map((x) => [x.name, x.heavy, x.tickers]), [['Công nghệ', true, ['FPT']], ['Ngân hàng', false, ['VCB']], ['Chưa rõ ngành', false, ['HPG']]]);
+  // Dung nguong thi chua danh dau.
+  const at = summarize([pos({ qty: 30 }), pos({ id: 'b', t: 'VCB', qty: 70 })], new Map([['FPT', quote({ price: 1000 })], ['VCB', quote({ price: 1000, ind: 'B' })]]), 0);
+  assert.deepEqual(at.byTicker.map((x) => x.heavy), [true, false]);
+});
+
+test('khong co lo nao tinh duoc: tong la null, khong phai 0', () => {
+  for (const s of [summarize([], quotes(), 0.5), summarize([pos({ t: 'ZZZ' })], new Map(), 0.5)]) {
+    for (const k of ['value', 'cost', 'pnl', 'pnlPct', 'dayPnl', 'dayPct', 'atStops']) assert.equal(s[k], null, k);
+  }
+  const s = summarize([pos({ date: S, cost: 54000 })], quotes(), 0.5);
+  assert.equal(s.dayPnl, 1000000); near(s.dayPct, (1000000 / 54000000) * 100); // so voi von mua trong phien
+});
+
+test('gia cu: van tinh gia tri, khong tinh trong phien; dem lo da cham cat lo', () => {
+  const q = quotes();
+  q.set('VCB', quote({ t: 'VCB', price: 84000, chg: -9000, stale: true, date: '2026-12-10' }));
+  const s = summarize(book(), q, 0);
+  assert.equal(s.value, 92100000); assert.equal(s.dayPnl, 1700000);
+  assert.equal(s.dayUnknown, 1); assert.equal(s.stale, 1); assert.equal(s.stopsHit, 1);
+});
+
+// ---- sellPosition ----
+const data = () => freeze({ v: 1, watch: [], positions: [pos({ note: 'lô 1' }), pos({ id: 'b', qty: 300 })], trades: [], settings: { feePct: 0.5 } });
+
+test('ban mot phan roi ban het; du lieu goc khong doi', () => {
+  const d0 = data();
+  const d1 = freeze(sellPosition(d0, 'a', { qty: 400, price: 55000, date: '2026-12-20', feePct: 0.5 }));
+  assert.deepEqual(d1.positions.map((p) => [p.id, p.qty, p.cost]), [['a', 600, 50000], ['b', 300, 50000]]);
+  assert.deepEqual(d1.trades, [{ id: 'a-s1', t: 'FPT', qty: 400, cost: 50000, sell: 55000, date: '2026-12-01', sellDate: '2026-12-20', feePct: 0.5, note: 'lô 1' }]);
+  near(tradeResult(d1.trades[0]).pnl, 1790000); // 21.890.000 - 20.100.000
+  near(tradeResult(d1.trades[0]).pnlPct, 8.905472636815921);
+  const d2 = sellPosition(d1, 'a', { qty: 600, price: 45000, date: '2026-12-22' });
+  assert.deepEqual(d2.positions.map((p) => p.id), ['b']);
+  assert.deepEqual(d2.trades.map((x) => [x.id, x.qty, x.feePct]), [['a-s1', 400, 0.5], ['a-s2', 600, 0.5]]);
+  near(tradeResult(d2.trades[1]).pnl, -3285000); // 26.865.000 - 30.150.000
+  assert.equal(d0.positions[0].qty, 1000); assert.equal(d0.trades.length, 0);
+});
+
+test('ban sai: ma loi ro rang, ban cung ngay mua thi duoc', () => {
+  const ok = { qty: 100, price: 55000, date: S, feePct: 0.5 };
+  for (const qty of [0, -1, 1001, 1.5, NaN, null]) assert.throws(() => sellPosition(data(), 'a', { ...ok, qty }), code('qty'));
+  for (const price of [0, -5, NaN, undefined]) assert.throws(() => sellPosition(data(), 'a', { ...ok, price }), code('price'));
+  for (const date of ['2026-11-30', '2026-02-31', '', undefined]) assert.throws(() => sellPosition(data(), 'a', { ...ok, date }), code('date'));
+  assert.throws(() => sellPosition(data(), 'zz', ok), code('id'));
+  assert.throws(() => sellPosition(data(), 'a', { ...ok, feePct: NaN }), code('fee'));
+  assert.equal(sellPosition(data(), 'a', { ...ok, date: '2026-12-01' }).trades.length, 1);
+});
+
+// ---- tradeStats ----
+test('thong ke lenh: lenh hoa khong tinh la thang', () => {
+  const s = tradeStats(freeze([trade(), trade({ sell: 12000 }), trade({ sell: 9000 }), trade({ sell: 10000 })])); // +10, +20, -10, 0
+  assert.deepEqual([s.count, s.wins, s.losses, s.even], [4, 2, 1, 1]);
+  near(s.winRate, 50); near(s.avgWinPct, 15); near(s.avgLossPct, -10); near(s.expectancyPct, 5); near(s.total, 200000);
+  assert.equal(tradeStats([]), null);
+  const one = tradeStats([trade({ sell: 10000 })]);
+  assert.equal(one.winRate, 0); assert.equal(one.avgWinPct, null); assert.equal(one.avgLossPct, null);
+  // Ban bang gia von van lo tien phi.
+  const fee = tradeStats([trade({ sell: 10000, feePct: 0.5 })]);
+  assert.equal(fee.losses, 1); near(fee.total, -10000);
+});
+
+// ---- typed numbers ----
+test('doc so kieu Viet Nam', () => {
+  const good = { '48.350': 48350, '1.000': 1000, 48350: 48350, '1.234.567': 1234567, '48.350,5': 48350.5, '48,35': 48.35, ' 48 350 ': 48350, '1,000,000': 1000000, '1,234.5': 1234.5, '0,5': 0.5, 0: 0 };
+  for (const [text, value] of Object.entries(good)) assert.deepEqual(parseVnNumber(text), { value, error: null }, text);
+  for (const text of ['48.35', '48,350', '1.5', '0.500', '1234.567']) assert.deepEqual(parseVnNumber(text), { value: null, error: 'ambiguous' }, text);
+  for (const text of ['abc', '-5', '5e3', '48.', ',5', '1.000.00', '48 35', '48.350đ', '1..000', '9999999999999']) assert.deepEqual(parseVnNumber(text), { value: null, error: 'bad' }, text);
+  for (const text of ['', '  ', null, undefined]) assert.equal(parseVnNumber(text).error, 'blank');
+});
+
+test('so dien san doc lai dung nhu cu', () => {
+  for (const n of [1, 100, 1000, 48350, 48350.25, 48.35, 48.123, 1234567.5, 0.5]) assert.equal(parseVnNumber(formatVnInput(n)).value, n);
+  assert.equal(formatVnInput(null), '');
+});
+
+test('phi: 0,5 va 0.5 nhu nhau, tu 0 den 5', () => {
+  for (const [text, value] of [['0,5', 0.5], ['0.5', 0.5], ['0', 0], ['5', 5], ['0,15%', 0.15]]) assert.equal(parseFeePct(text).value, value);
+  for (const text of ['', '-1', '5,1', 'x']) assert.ok(parseFeePct(text).error);
+});
+
+test('nghi go theo nghin dong', () => {
+  assert.equal(looksLikeThousands(48.35, 48350), true);
+  assert.equal(looksLikeThousands(900, 950), false);
+  assert.equal(looksLikeThousands(48350, 48350), false);
+  assert.equal(looksLikeThousands(48.35, null), false);
+  assert.equal(looksLikeThousands(null, 48350), false);
+});
+
+// ---- forms ----
+test('bieu mau them: doc dung, loi theo tung o, cat lo tren gia von khong bao loi', () => {
+  const f = { t: ' fpt ', qty: '1.000', cost: '48.350', date: S, stop: '50.000', target: '', note: ' a ' };
+  assert.deepEqual(readPositionForm(freeze(f), { today: S }), { value: { t: 'FPT', qty: 1000, cost: 48350, date: S, stop: 50000, target: null, note: 'a' }, errors: {} });
+  const bad = readPositionForm({ t: 'F-1', qty: '1,5', cost: '48.35', date: '2026-12-23', stop: '0', target: 'x' }, { today: S });
+  assert.deepEqual(Object.keys(bad.errors), ['t', 'qty', 'cost', 'date', 'stop', 'target']);
+  assert.ok(readPositionForm({ ...f, qty: '', cost: '', date: '' }, { today: S }).errors.cost);
+});
+
+test('bieu mau ban: khong vuot lo, khong truoc ngay mua', () => {
+  const lot = freeze(pos());
+  assert.deepEqual(readSellForm({ qty: '1.000', price: '55.000', date: S }, { lot, today: S }), { value: { qty: 1000, price: 55000, date: S }, errors: {} });
+  assert.deepEqual(Object.keys(readSellForm({ qty: '1.001', price: '', date: '2026-11-30' }, { lot, today: S }).errors), ['qty', 'price', 'date']);
+  assert.equal(readSellForm({ qty: '10,5', price: '1', date: S }, { lot: pos({ qty: 10.5 }), today: S }).value.qty, 10.5);
+  assert.equal(isDay('2026-02-29'), false);
+});

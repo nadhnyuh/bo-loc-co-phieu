@@ -1,0 +1,179 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { scale, domainOf, niceTicks, linePath, areaPath, barPath, maSeries, dateTicks, isoOf, signedNum, fmtVol,
+  sparkline, priceChart, barChart, areaChart } from '../../src/ui/charts.js';
+
+// ---- a small DOM: enough for h() and the SVG builder ----
+class N {
+  constructor(tag = '') { this.tag = tag; this.kids = []; this.attrs = {}; this.on = {}; this.className = ''; }
+  append(...k) { this.kids.push(...k); }
+  replaceChildren(...k) { this.kids = [...k]; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k] ?? null; }
+  addEventListener(k, f) { this.on[k] = f; }
+  getBoundingClientRect() { return { left: 0, width: 360 }; }
+  get textContent() { return this.kids.map((k) => k.textContent).join(''); }
+  set textContent(t) { this.kids = [new T(t)]; }
+  all(f, out = []) { if (f(this)) out.push(this); for (const k of this.kids) if (k.all) k.all(f, out); return out; }
+}
+class T extends N { constructor(t) { super('#text'); this.t = String(t); } get textContent() { return this.t; } set textContent(t) { this.t = t; } }
+before(() => {
+  globalThis.Node = N;
+  globalThis.document = { createElement: (t) => new N(t), createElementNS: (_, t) => new N(t), createTextNode: (t) => new T(t) };
+});
+after(() => { delete globalThis.Node; delete globalThis.document; });
+const cls = (c) => (n) => ` ${n.attrs.class ?? n.className} `.includes(` ${c} `);
+const svgOf = (el) => (el.tag === 'svg' ? el : el.all((n) => n.tag === 'svg')[0]);
+function sound(el) {
+  const svg = svgOf(el);
+  assert.equal(svg.attrs.role, 'img');
+  assert.ok(svg.attrs['aria-label']);
+  for (const n of el.all(() => true)) {
+    for (const [k, v] of Object.entries(n.attrs)) assert.doesNotMatch(v, /NaN|Infinity|undefined|null/, `${n.tag} ${k}`);
+    for (const k of ['fill', 'stroke']) assert.ok([undefined, 'none', 'transparent'].includes(n.attrs[k]), 'colours belong to the CSS');
+    assert.equal(n.attrs.style, undefined);
+  }
+  assert.doesNotMatch(el.textContent, /NaN|undefined|Infinity/);
+  return el;
+}
+const days = (n, from = Date.UTC(2026, 0, 1)) => Array.from({ length: n }, (_, i) => new Date(from + i * 86400000).toISOString().slice(0, 10));
+const series = (close, volume = close.map(() => 1000)) => ({ date: days(close.length), close, volume });
+const ramp = (n) => Array.from({ length: n }, (_, i) => 1000 + i * 10);
+
+test('scale and domainOf stay finite on flat and empty input', () => {
+  assert.equal(scale(0, 10, 100, 0)(5), 50);
+  assert.equal(scale(3, 3, 0, 100)(3), 50);
+  assert.equal(domainOf([null, NaN]), null);
+  const flat = domainOf([5, 5]);
+  assert.ok(flat[0] < 5 && flat[1] > 5);
+  assert.deepEqual(domainOf([0, 0], { zero: true }), [-1, 1]);
+  assert.equal(domainOf([10, 20], { zero: true })[0], 0);
+  assert.equal(domainOf([-10, -20], { zero: true })[1], 0);
+});
+
+test('niceTicks gives 3-5 round values inside the domain', () => {
+  assert.deepEqual(niceTicks(0, 100), [0, 50, 100]);
+  assert.deepEqual(niceTicks(10, 10), []);
+  assert.deepEqual(niceTicks(NaN, 1), []);
+  for (let k = 0; k < 400; k++) {
+    const lo = (k - 200) * 37.3; const hi = lo + 1.7 ** (k % 30);
+    const t = niceTicks(lo, hi);
+    assert.ok(t.length >= 3 && t.length <= 5, `${lo} ${hi} -> ${t}`);
+    assert.ok(t.every((v) => v >= lo - 1e-6 && v <= hi + 1e-6));
+    assert.ok(t.every((v) => !Object.is(v, -0)));
+  }
+});
+
+test('paths leave a gap at null; a lone point is a dot', () => {
+  assert.equal(linePath([[0, 1], [1, 2], [2, null], [3, 4]]), 'M0 1L1 2M3 4L3 4');
+  assert.equal(linePath([]), '');
+  assert.equal(areaPath([[0, 1], [1, 2], [2, null], [3, 4]], 9), 'M0 9L0 1L1 2L1 9Z');
+  assert.match(barPath(0, 10, 50, 20), /^M0 50V24Q0 20 4 20H6Q10 20 10 24V50Z$/);
+  assert.match(barPath(0, 10, 50, 80), /^M0 50V76Q0 80 4 80/);
+});
+
+test('maSeries: a window with a hole is null, not an average with 0', () => {
+  assert.deepEqual(maSeries([1, 2, 3, 4], 2), [null, 1.5, 2.5, 3.5]);
+  assert.deepEqual(maSeries([1, null, 3, 5], 2), [null, null, null, 4]);
+  assert.deepEqual(maSeries([1, 2], 5), [null, null]);
+});
+
+test('dateTicks, isoOf, signedNum and fmtVol', () => {
+  assert.deepEqual(dateTicks([]), []);
+  assert.deepEqual(dateTicks(['2026-01-05']), [{ i: 0, label: '05/01' }]);
+  const t = dateTicks(days(360), 4);
+  assert.ok(t.length <= 4 && t.length >= 3);
+  assert.match(t[t.length - 1].label, /^12\/2026$/);
+  assert.equal(isoOf(20261222), '2026-12-22');
+  assert.equal(signedNum(-1234.5), '−1.234,5');
+  assert.equal(signedNum(null), '—');
+  assert.equal(fmtVol(1234567), '1,23 triệu');
+  assert.equal(fmtVol(null), '—');
+});
+
+test('sparkline: direction class, gist and odd series', () => {
+  const up = sound(sparkline([1, 2, 3], { label: 'FPT' }));
+  assert.ok(cls('up')(up));
+  assert.match(up.attrs['aria-label'], /^FPT: \+200,0% trong 3 phiên$/);
+  assert.ok(cls('down')(sparkline([3, 1])));
+  for (const v of [[], [5], [5, 5], [null, null], [null, 5, null], null]) sound(sparkline(v));
+});
+
+test('priceChart: legend, warm-up from all candles, odd series', () => {
+  const el = sound(priceChart(series(ramp(250)), { bars: 50, mas: [20, 200], label: 'Giá FPT' }));
+  const legend = el.all(cls('ch-legend'))[0].textContent;
+  assert.match(legend, /MA20 3\.395/);
+  assert.match(legend, /MA200 2\.495/); // needs the 200 candles before the drawn window
+  assert.match(svgOf(el).attrs['aria-label'], /Giá FPT: 50 phiên đến 07\/09\/2026, giá 3\.490/);
+  assert.ok(cls('ch-touch')(svgOf(el)));
+  assert.match(sound(priceChart(series(ramp(10)))).all(cls('ch-legend'))[0].textContent, /MA200 —/);
+  for (const c of [[], [5000], [5000, 5000, 5000], [null, null], [null, 5000, null, 5100]]) sound(priceChart(series(c)));
+  sound(priceChart(series([1, 2, 3], [0, 0, 0])));
+  sound(priceChart({ date: days(2), close: [1, 2] }));
+  sound(priceChart(null));
+});
+
+test('priceChart: crosshair by pointer and by keyboard', () => {
+  const el = priceChart(series(ramp(100)), { mas: [20] });
+  const svg = svgOf(el);
+  const read = () => el.all(cls('ch-read'))[0];
+  const hair = () => el.all(cls('ch-hair')).length;
+  const key = (k) => svg.on.keydown({ key: k, preventDefault() {} });
+  assert.equal(hair(), 0);
+  svg.on.pointermove({ clientX: 0 });
+  assert.match(read().textContent, /^01\/01\/2026Giá 1\.000KL 1 nghìnMA20 —$/);
+  assert.equal(hair(), 1);
+  sound(el);
+  svg.on.pointerleave({ pointerType: 'mouse' });
+  assert.equal(hair(), 0);
+  key('ArrowLeft');
+  assert.match(read().textContent, /Giá 1\.990/); // first press lands on the newest session
+  key('ArrowLeft');
+  assert.match(read().textContent, /Giá 1\.980/);
+  assert.equal(read().attrs['aria-live'], 'polite');
+  key('Home'); key('ArrowLeft');
+  assert.match(read().textContent, /Giá 1\.000/);
+  key('Escape');
+  assert.equal(hair(), 0);
+  svg.on.pointermove({ clientX: 5000 });
+  assert.match(read().textContent, /Giá 1\.990/);
+});
+
+test('barChart: signs, gaps and odd series', () => {
+  const el = sound(barChart([{ label: '−2 quý', value: 12.34 }, { label: '−1 quý', value: null }, { label: 'Mới nhất', value: -5 }], { unit: '%', label: 'LNST' }));
+  assert.deepEqual(el.all(cls('ch-val')).map((n) => n.textContent), ['+12,3%', '—', '−5,0%']);
+  assert.equal(el.all(cls('pos')).length, 1);
+  assert.equal(el.all(cls('neg')).length, 1);
+  assert.match(svgOf(el).attrs['aria-label'], /−1 quý chưa có số liệu/);
+  const item = (value) => ({ label: 'a', value });
+  for (const v of [[], [item(null), item(null)], [item(0)], [item(-3)], [item(5), item(5)], [item(1e-9), item(1e9)], null]) sound(barChart(v, { unit: '%' }));
+});
+
+test('areaChart: gist, both sides of zero, unique clip ids, odd series', () => {
+  const s = [[20260105, 5], [20260106, -3.5], [20260107, 12]];
+  const [a, b] = [areaChart(s, { label: 'KN', unit: 'tỉ' }), areaChart(s)].map(sound);
+  assert.equal(svgOf(a).attrs['aria-label'], 'KN: +12,0 tỉ đến 07/01/2026, 3 phiên');
+  const ids = [a, b].flatMap((x) => x.all((n) => n.tag === 'clipPath').map((n) => n.attrs.id));
+  assert.equal(new Set(ids).size, 4);
+  for (const v of [[], [[20260105, 0]], [[20260105, 4]], [[20260105, 0], [20260106, 0]], [[20260105, null], [20260106, null]], [[20260105, -2], [20260106, null], [20260107, -4]], null]) sound(areaChart(v));
+});
+
+test('labels are text, never markup', () => {
+  const el = barChart([{ label: '<b>x</b>', value: 1 }], { label: '<i>' });
+  assert.equal(el.all((n) => n.tag === 'b').length, 0);
+  assert.match(el.textContent, /<b>x<\/b>/);
+});
+
+test('charts are redrawn at the container width', () => {
+  let cb = null;
+  globalThis.ResizeObserver = class { constructor(f) { cb = f; } observe() {} };
+  try {
+    const el = priceChart(series(ramp(250)));
+    assert.match(svgOf(el).attrs.viewBox, /^0 0 360 /);
+    cb([{ contentRect: { width: 800.4 } }]);
+    assert.match(svgOf(el).attrs.viewBox, /^0 0 800 /);
+    cb([{ contentRect: { width: 0 } }]);
+    assert.match(svgOf(el).attrs.viewBox, /^0 0 800 /);
+    sound(el);
+  } finally { delete globalThis.ResizeObserver; }
+});

@@ -1,0 +1,199 @@
+// "Theo dõi" tab: drawing only. Rows and parsing are in ../dash/watch.js, saving in ./personal.js.
+import { h } from './view.js';
+import { sparkline } from './charts.js';
+import { hasWatch, toggleWatch, updateWatch, MAX_NOTE } from './personal.js';
+import { watchRows, parseTicker, parsePrice, WATCH_SORTS } from '../dash/watch.js';
+import { fmtNum, fmtPct } from '../shared/format.js';
+
+const tone = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : null);
+const signed = (x, digits = 1) => fmtPct(x, digits).replace('%', '');
+const PRICE_ERROR = 'Giá chưa đúng. Ví dụ: 48.350.';
+const BAD_TICKER = 'Mã không hợp lệ. Mã gồm 2–10 chữ hoặc số.';
+
+export function mount(el, ctx) {
+  const open = new Set();
+  const drafts = new Map(); // typed but not saved yet, by field key
+  const errors = new Map(); // field key -> message
+  let sort = 't';
+  let addText = '';
+  let addError = '';
+  let rendering = false; // removing a focused input fires blur/change: ignore those
+  let quiet = false; // saving from a field must not rebuild the page under the next tap
+
+  const rowOf = (t) => watchRows(ctx.personal().watch.filter((w) => w.t === t), ctx.quotes())[0];
+
+  function chips(r) {
+    return [
+      r.hitAbove ? h('span', { class: 'chip good' }, 'Chạm mức trên') : null,
+      r.hitBelow ? h('span', { class: 'chip bad' }, 'Chạm mức dưới') : null,
+      !r.missing && r.stale ? h('span', { class: 'chip warn' }, 'Chưa có giá phiên mới') : null,
+    ].filter(Boolean);
+  }
+
+  function field(t, name, label, stored, attrs, chipBox) {
+    const key = `${name}:${t}`;
+    const error = h('span', { class: 'err', role: 'alert' }, errors.get(key) ?? '');
+    const commit = (input) => {
+      if (rendering || !drafts.has(key)) return;
+      const value = name === 'note' ? input.value : parsePrice(input.value);
+      if (Number.isNaN(value)) {
+        errors.set(key, PRICE_ERROR);
+        error.textContent = PRICE_ERROR;
+        return;
+      }
+      quiet = true;
+      let ok = false;
+      try { ok = ctx.savePersonal(updateWatch(ctx.personal(), t, { [name]: value })); } finally { quiet = false; }
+      if (!ok) return;
+      drafts.delete(key);
+      errors.delete(key);
+      error.textContent = '';
+      if (name !== 'note') {
+        input.value = value === null ? '' : fmtNum(value);
+        chipBox.replaceChildren(...chips(rowOf(t)));
+      }
+    };
+    const input = h('input', {
+      type: 'text', autocomplete: 'off', 'data-key': key, ...attrs,
+      oninput: (e) => drafts.set(key, e.target.value),
+      onchange: (e) => commit(e.target),
+      onblur: (e) => commit(e.target),
+    });
+    input.value = drafts.get(key) ?? stored;
+    return h('label', { class: 'fld' }, label, input, error);
+  }
+
+  function details(r, chipBox) {
+    const kpi = (k, v, cls) => h('div', { class: 'kpi' }, h('div', { class: 'k' }, k), h('div', { class: cls ? `v ${cls}` : 'v' }, v));
+    const pct = (k, x) => kpi(k, fmtPct(x), tone(x));
+    const price = (name, label, value) => field(r.t, name, label, value === null ? '' : fmtNum(value), { inputmode: 'decimal' }, chipBox);
+    return h('div', { class: 'watch-more' },
+      r.missing ? null : h('div', { class: 'kpis' },
+        pct('5 phiên', r.c5), pct('20 phiên', r.c20), kpi('RSI (14)', fmtNum(r.rsi, 1)),
+        pct('So với MA20', r.ma20Pct), pct('So với MA50', r.ma50Pct),
+        kpi('Khối ngoại 5 phiên (tỉ)', signed(r.f5), tone(r.f5))),
+      h('div', { class: 'form' },
+        field(r.t, 'note', 'Ghi chú', r.note, { maxlength: MAX_NOTE }, chipBox),
+        price('above', 'Báo khi giá từ (đ)', r.above),
+        price('below', 'Báo khi giá xuống (đ)', r.below)),
+      h('div', { class: 'watch-actions' },
+        r.missing ? null : h('button', { class: 'btn primary', type: 'button', 'data-key': `go:${r.t}`, onclick: () => ctx.openTicker(r.t) }, 'Mở trang phân tích'),
+        h('button', { class: 'btn ghost', type: 'button', 'data-key': `del:${r.t}`, onclick: () => remove(r.t) }, 'Bỏ theo dõi')));
+  }
+
+  function remove(t) {
+    if (!window.confirm(`Bỏ theo dõi ${t}? Ghi chú và mức báo sẽ mất.`)) return;
+    const data = ctx.personal();
+    if (!hasWatch(data, t)) return;
+    open.delete(t);
+    for (const name of ['note', 'above', 'below']) {
+      drafts.delete(`${name}:${t}`);
+      errors.delete(`${name}:${t}`);
+    }
+    ctx.savePersonal(toggleWatch(data, t));
+  }
+
+  function item(r) {
+    const chipBox = h('span', { class: 'watch-chips' }, chips(r));
+    const wrap = h('div', { class: 'watch-item' });
+    const head = h('button', {
+      class: 'rowi', type: 'button', 'aria-expanded': String(open.has(r.t)), 'data-key': `row:${r.t}`,
+      onclick: () => {
+        const show = !open.has(r.t);
+        if (show) open.add(r.t); else open.delete(r.t);
+        head.setAttribute('aria-expanded', String(show));
+        // Fresh numbers: a field saved since the last render must show its new value.
+        if (show) wrap.append(details(rowOf(r.t), chipBox));
+        else wrap.querySelector('.watch-more')?.remove();
+      },
+    },
+    h('span', { class: 'main' },
+      h('b', { class: 'tkr' }, r.t),
+      h('span', { class: 'sub' }, r.missing ? 'Không có trong dữ liệu quét' : r.name),
+      chipBox),
+    h('span', { class: 'mid' }, r.missing ? null : sparkline(r.spark, { label: `Giá ${r.t} 30 phiên` })),
+    h('span', { class: 'end' },
+      h('span', { class: 'num' }, fmtNum(r.price)),
+      h('span', { class: tone(r.chgPct) ? `sub ${tone(r.chgPct)}` : 'sub' }, fmtPct(r.chgPct))));
+    wrap.append(head);
+    if (open.has(r.t)) wrap.append(details(r, chipBox));
+    return wrap;
+  }
+
+  function add(event) {
+    event.preventDefault();
+    const t = parseTicker(addText);
+    const data = ctx.personal();
+    if (!t) addError = BAD_TICKER;
+    else if (!ctx.dataset()?.stocks.some((s) => s.t === t)) addError = `Không có mã ${t} trong dữ liệu quét.`;
+    else if (hasWatch(data, t)) addError = `${t} đã có trong danh sách.`;
+    else {
+      const typed = addText;
+      addText = '';
+      addError = '';
+      if (ctx.savePersonal(toggleWatch(data, t))) return;
+      addText = typed;
+    }
+    render();
+  }
+
+  function addForm() {
+    const input = h('input', {
+      type: 'text', list: 'lookup-list', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
+      maxlength: '10', placeholder: 'Ví dụ FPT', 'data-key': 'add',
+      oninput: (e) => {
+        const box = e.target;
+        const upper = box.value.toUpperCase();
+        if (!e.isComposing && upper !== box.value) {
+          const at = box.selectionStart;
+          box.value = upper;
+          box.setSelectionRange(at, at);
+        }
+        addText = box.value;
+      },
+    });
+    input.value = addText;
+    return h('form', { class: 'form', onsubmit: add },
+      h('label', { class: 'fld' }, 'Thêm mã', input),
+      h('button', { class: 'btn primary', type: 'submit', 'data-key': 'add-btn' }, 'Thêm'));
+  }
+
+  function body() {
+    if (!ctx.dataset()) {
+      return [h('div', { class: 'empty' }, h('h3', null, 'Chưa có dữ liệu'), h('p', null, 'Tải dữ liệu quét để xem danh sách theo dõi.'))];
+    }
+    const rows = watchRows(ctx.personal().watch, ctx.quotes(), { sort });
+    return [
+      h('div', { class: 'card' }, addForm(), addError ? h('p', { class: 'err', role: 'alert' }, addError) : null),
+      rows.length === 0
+        ? h('div', { class: 'empty' }, h('h3', null, 'Chưa theo dõi mã nào'),
+          h('p', null, 'Gõ mã vào ô trên rồi bấm "Thêm".'))
+        : [h('div', { class: 'seg', role: 'group', 'aria-label': 'Sắp xếp' }, WATCH_SORTS.map(([k, label]) => h('button', {
+          type: 'button', 'aria-pressed': String(sort === k), 'data-key': `sort:${k}`,
+          onclick: () => { sort = k; render(); },
+        }, label))),
+        h('div', { class: 'card rows' }, rows.map(item))],
+      h('p', { class: 'foot' }, 'Mức báo so với giá đóng cửa gần nhất. Chỉ báo trong trang này, không gửi Telegram. Danh sách chỉ lưu trên máy này.'),
+    ].flat();
+  }
+
+  function render() {
+    if (quiet) return;
+    const active = el.contains(document.activeElement) ? document.activeElement : null;
+    const key = active?.getAttribute('data-key') ?? null;
+    const caret = active?.selectionStart ?? null;
+    rendering = true;
+    try {
+      el.replaceChildren(...body());
+      const next = key === null ? null : [...el.querySelectorAll('[data-key]')].find((n) => n.getAttribute('data-key') === key);
+      if (next) {
+        next.focus({ preventScroll: true });
+        if (caret !== null) next.setSelectionRange?.(caret, caret);
+      }
+    } finally {
+      rendering = false;
+    }
+  }
+
+  return { render };
+}

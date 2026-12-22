@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  PERSONAL_KEY, PERSONAL_BAD_KEY, emptyPersonal, cleanPersonal, newPid, readPersonal, writePersonal,
+  hasWatch, toggleWatch, updateWatch, exportPersonal, importPersonal,
+} from '../../src/ui/personal.js';
+
+const memStore = (init = {}) => {
+  const m = new Map(Object.entries(init));
+  return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+};
+const pos = (o = {}) => ({ id: 'a', t: 'FPT', qty: 100, cost: 48350, date: '2026-12-01', ...o });
+const trade = (o = {}) => ({ id: 'x', t: 'FPT', qty: 100, cost: 40000, sell: 45000, date: '2026-01-05', sellDate: '2026-02-05', feePct: 0.2, ...o });
+
+test('empty data; new ids differ', () => {
+  assert.deepEqual(emptyPersonal(), { v: 1, watch: [], positions: [], trades: [], settings: { feePct: 0.5 } });
+  assert.notEqual(newPid(), newPid());
+});
+
+test('broken entries are dropped and counted one by one', () => {
+  const { data, dropped } = cleanPersonal({
+    v: 1,
+    watch: [{ t: 'fpt', note: 'n'.repeat(300) }, { t: 'FPT' }, { t: 'HPG', above: -1 }, { t: 'A' }, null, { t: 'VCB', below: 90000 }],
+    positions: [pos(), pos({ date: '2026-02-31' }), pos({ qty: 0 }), pos({ cost: '5' }), pos({ stop: 0 }), pos({ id: 'a' }), pos({ id: undefined })],
+    trades: [trade({ feePct: 9 }), trade({ sell: Infinity }), trade({ sellDate: '2026-13-01' })],
+    settings: { feePct: -1 },
+  });
+  assert.equal(dropped, 10);
+  assert.deepEqual(data.watch.map((w) => w.t), ['FPT', 'VCB']);
+  assert.equal(data.watch[0].note.length, 200);
+  assert.equal(data.watch[0].above, null);
+  assert.equal(data.positions.length, 3);
+  assert.equal(new Set(data.positions.map((p) => p.id)).size, 3);
+  assert.equal(data.trades.length, 1);
+  assert.equal(data.trades[0].feePct, 0.5);
+  assert.equal(data.settings.feePct, 0.5);
+});
+
+test('prototype-like tickers', () => {
+  const { data, dropped } = cleanPersonal({ watch: [{ t: '__proto__' }, { t: 'constructor' }, { t: 'toString' }, { t: 'valueOf' }] });
+  assert.equal(dropped, 2); // "__proto__" and the 11-character "constructor"
+  assert.deepEqual(data.watch.map((w) => w.t), ['TOSTRING', 'VALUEOF']);
+  assert.equal(hasWatch(emptyPersonal(), '__proto__'), false);
+  assert.equal(hasWatch(emptyPersonal(), 'toString'), false);
+});
+
+test('corrupt store reads as empty and keeps the first bad copy', () => {
+  for (const text of ['{oops', '{"v":2,"watch":[]}', 'null', '[]']) {
+    const store = memStore({ [PERSONAL_KEY]: text });
+    assert.deepEqual(readPersonal(store), emptyPersonal());
+    assert.equal(store.getItem(PERSONAL_BAD_KEY), text);
+    store.setItem(PERSONAL_KEY, 'other junk');
+    readPersonal(store);
+    assert.equal(store.getItem(PERSONAL_BAD_KEY), text);
+  }
+});
+
+test('a partly broken store keeps good entries and backs up the raw text', () => {
+  const text = JSON.stringify({ v: 1, watch: [{ t: 'FPT' }, { t: '!' }] });
+  const store = memStore({ [PERSONAL_KEY]: text });
+  assert.deepEqual(readPersonal(store).watch.map((w) => w.t), ['FPT']);
+  assert.equal(store.getItem(PERSONAL_BAD_KEY), text);
+});
+
+test('write then read; a blocked store throws code storage', () => {
+  const store = memStore();
+  assert.deepEqual(readPersonal(store), emptyPersonal());
+  const data = toggleWatch(emptyPersonal(), 'fpt');
+  writePersonal(store, data);
+  assert.deepEqual(readPersonal(store), data);
+  assert.equal(store.getItem(PERSONAL_BAD_KEY), null);
+  const full = { ...store, setItem: () => { throw new Error('quota'); } };
+  assert.throws(() => writePersonal(full, data), { code: 'storage' });
+  const blocked = { getItem: () => { throw new Error('denied'); } };
+  assert.deepEqual(readPersonal(blocked), emptyPersonal());
+});
+
+test('watch changes never mutate the input', () => {
+  const a = Object.freeze({ ...emptyPersonal(), watch: Object.freeze([]) });
+  const b = toggleWatch(a, 'fpt');
+  assert.equal(hasWatch(b, 'FPT'), true);
+  Object.freeze(b.watch[0]);
+  const c = updateWatch(b, 'FPT', { above: 50000, note: 'xem', t: 'HPG' });
+  assert.deepEqual([c.watch[0].t, c.watch[0].above, c.watch[0].note, b.watch[0].above], ['FPT', 50000, 'xem', null]);
+  assert.equal(updateWatch(c, 'FPT', { above: -5 }).watch[0].above, 50000);
+  assert.equal(updateWatch(c, 'FPT', { above: null }).watch[0].above, null);
+  assert.equal(hasWatch(toggleWatch(c, 'FPT'), 'FPT'), false);
+  assert.deepEqual(toggleWatch(a, 'bad ticker').watch, []);
+});
+
+test('export and import round trip', () => {
+  const data = { ...toggleWatch(emptyPersonal(), 'FPT'), positions: [{ ...pos(), stop: null, target: 60000, note: '' }], trades: [{ ...trade(), note: '' }] };
+  assert.deepEqual(importPersonal(exportPersonal(data)), { data, dropped: 0 });
+});
+
+test('a corrupt import throws bad_format and leaves stored data alone', () => {
+  const store = memStore();
+  writePersonal(store, toggleWatch(emptyPersonal(), 'FPT'));
+  const before = [...store.m];
+  for (const text of ['', 'abc', '{"v":1}', '{"v":2,"watch":[],"positions":[],"trades":[]}', '{"v":1,"watch":{},"positions":[],"trades":[]}']) {
+    assert.throws(() => importPersonal(text), { code: 'bad_format' });
+  }
+  assert.deepEqual([...store.m], before);
+});

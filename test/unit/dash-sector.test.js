@@ -1,0 +1,159 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sectorRows, sortSectors, unknownCount, GROUPS } from '../../src/dash/sector.js';
+import { mount } from '../../src/ui/dash-sector.js';
+
+// 61 closes: base everywhere, except the last (now) and the close n sessions back.
+const closes = ({ now = 100, c1 = 100, c5 = 100, c20 = 100, c60 = 100 } = {}) => {
+  const a = Array(61).fill(100);
+  a[60] = now; a[59] = c1; a[55] = c5; a[40] = c20; a[0] = c60;
+  return a;
+};
+const series = (close, volume = close.map(() => 1000)) => ({ close, volume });
+// A stock whose 20- and 60-session changes are exactly p20 and p60 %.
+const S = (t, indId, p20, p60, extra = {}) => ({
+  t, f: { indId, ind: `Ngành ${indId}` }, d: series(closes({ now: 100, c20: 100 / (1 + p20 / 100), c60: 100 / (1 + p60 / 100) })), ...extra,
+});
+const DS = (stocks, index = series(closes())) => ({ stocks, market: { vnindex: index } });
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
+
+test('medians per horizon, rel20 and rel60 against VN-Index', () => {
+  const st = (t, c) => ({ t, f: { indId: 'A', ind: 'Ngân hàng' }, d: series(closes(c)) });
+  const stocks = [
+    st('A1', { now: 110, c1: 100, c5: 88, c20: 100, c60: 50 }),  // c1 10, c5 25, c20 10, c60 120
+    st('A2', { now: 120, c1: 100, c5: 100, c20: 96, c60: 100 }), // c1 20, c5 20, c20 25, c60 20
+    st('A3', { now: 90, c1: 100, c5: 100, c20: 120, c60: 75 }),  // c1 -10, c5 -10, c20 -25, c60 20
+    st('A4', { now: 100, c1: 100, c5: 100, c20: 80, c60: 100 }), // c1 0, c5 0, c20 25, c60 0
+  ];
+  const index = series(closes({ now: 105, c20: 100, c60: 84 })); // c20 5, c60 25
+  const [r] = sectorRows(DS(stocks, index));
+  assert.equal(r.name, 'Ngân hàng');
+  assert.equal(r.count, 4);
+  assert.deepEqual(r.tickers, ['A1', 'A2', 'A3', 'A4']);
+  near(r.c1, 5); near(r.c5, 10); near(r.c20, 17.5); near(r.c60, 20);
+  near(r.rel20, 12.5); near(r.rel60, -5);
+  assert.equal(r.group, 'improve');
+  const [noIndex] = sectorRows(DS(stocks, null));
+  assert.equal(noIndex.rel20, null);
+  assert.equal(noIndex.group, null);
+});
+
+test('four groups, and 0 counts as not behind', () => {
+  const ind = (id, p20, p60) => [1, 2, 3].map((i) => S(`${id}${i}`, id, p20, p60));
+  const rows = byId(sectorRows(DS([
+    ...ind('LE', 2, 3), ...ind('IM', 2, -3), ...ind('WE', -2, 3), ...ind('LA', -2, -3),
+    ...ind('Z0', 0, 0), ...ind('Z1', 0, -3), ...ind('Z2', -2, 0),
+  ])));
+  assert.deepEqual(['LE', 'IM', 'WE', 'LA', 'Z0', 'Z1', 'Z2'].map((k) => rows[k].group),
+    ['lead', 'improve', 'weaken', 'lag', 'lead', 'improve', 'weaken']);
+  assert.deepEqual(GROUPS.map((g) => g[0]), ['lead', 'improve', 'weaken', 'lag']);
+});
+
+test('under minStocks: medians, breadth and group are null; unknown industry is only counted', () => {
+  const stocks = [S('A', 'X', 1, 1), S('B', 'X', 1, 1), { t: 'N', d: series(closes()) }, { t: 'O', f: {} }];
+  const rows = sectorRows(DS(stocks));
+  assert.equal(rows.length, 1);
+  const [r] = rows;
+  assert.equal(r.count, 2);
+  for (const k of ['c1', 'c5', 'c20', 'c60', 'rel20', 'rel60', 'breadth', 'group']) assert.equal(r[k], null, k);
+  assert.equal(unknownCount(DS(stocks)), 2);
+  assert.equal(sectorRows(DS(stocks), { minStocks: 2 })[0].group, 'lead');
+});
+
+test('breadth counts only stocks with an MA50, strictly above it', () => {
+  const st = (t, close) => ({ t, f: { indId: 'B', ind: 'B' }, d: series(close) });
+  const up = closes({ now: 130 });
+  const down = closes({ now: 70 });
+  const [r] = sectorRows(DS([st('U', up), st('D', down), st('E', closes()), st('F', down), st('SHORT', [1, 2, 3])]));
+  assert.equal(r.breadth, 25);
+});
+
+test('flow: sum of 5-session values over sum of 20-session values, only stocks with both', () => {
+  const st = (t, close, volume) => ({ t, f: { indId: 'C', ind: 'C' }, d: { close, volume } });
+  const flat = Array(20).fill(10);
+  const a = st('A', flat, [...Array(15).fill(100), ...Array(5).fill(300)]); // tb5 3000, tb20 1500
+  const b = st('B', flat, Array(20).fill(100)); // tb5 1000, tb20 1000
+  const short = st('S', Array(10).fill(10), Array(10).fill(1e9));
+  near(sectorRows(DS([a, b, short, { t: 'X', f: { indId: 'C' } }]))[0].flow, 4000 / 2500);
+  assert.equal(sectorRows(DS([short]))[0].flow, null);
+});
+
+test('foreign net: the industry series of the dataset; too short or absent -> null', () => {
+  const fgn = (n, v) => Array.from({ length: n }, (_, i) => [20260101 + i, v]);
+  const ds = DS([S('A', 'D', 1, 1, { fgn: fgn(20, 99) }), S('B', 'E', 1, 1), S('C', 'F', 1, 1)]);
+  ds.market.foreign = { ind: { D: fgn(20, -1.5), E: fgn(6, 2) } };
+  const r = byId(sectorRows(ds));
+  assert.deepEqual([r.D.f5, r.D.f20], [-7.5, -30]); // not the sum of the stocks' own series
+  assert.deepEqual([r.E.f5, r.E.f20], [10, null]);
+  assert.deepEqual([r.F.f5, r.F.f20], [null, null]);
+});
+
+test('stocks with no candles, and empty datasets', () => {
+  const [r] = sectorRows(DS(['A', 'B', 'C'].map((t) => ({ t, f: { indId: 'E', ind: 'E' } }))));
+  assert.equal(r.count, 3);
+  for (const k of ['c1', 'c20', 'rel60', 'breadth', 'flow', 'f5', 'group']) assert.equal(r[k], null, k);
+  for (const d of [null, undefined, {}, { stocks: [] }]) {
+    assert.deepEqual(sectorRows(d), []);
+    assert.equal(unknownCount(d), 0);
+  }
+});
+
+test('sortSectors: descending, nulls last, input untouched', () => {
+  const rows = [{ name: 'a', c20: null }, { name: 'b', c20: -1 }, { name: 'c', c20: 4 }, { name: 'd', c20: 0 }];
+  assert.deepEqual(sortSectors(rows, 'c20').map((r) => r.name), ['c', 'd', 'b', 'a']);
+  assert.equal(rows[0].name, 'a');
+});
+
+// A tiny DOM, just enough for h() and replaceChildren().
+function fakeDom() {
+  class N {
+    constructor() { this.children = []; this.attrs = {}; this.className = ''; this.on = {}; }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    addEventListener(k, f) { this.on[k] = f; }
+    append(...k) { this.children.push(...k); }
+    replaceChildren(...k) { this.children = k; }
+  }
+  class T extends N { constructor(t) { super(); this.text = t; } }
+  globalThis.Node = N;
+  globalThis.document = { createElement: (tag) => Object.assign(new N(), { tag }), createTextNode: (t) => new T(t) };
+}
+const all = (n) => [n, ...n.children.flatMap(all)];
+const textOf = (n) => all(n).map((x) => x.text ?? '').join('');
+const find = (root, cls) => all(root).filter((n) => n.className.split(' ').includes(cls));
+
+test('render: empty states, data stays text, open row and horizon survive render(), actions', () => {
+  fakeDom();
+  const el = document.createElement('div');
+  let dataset = null;
+  const calls = [];
+  const tab = mount(el, { dataset: () => dataset, openTicker: (t) => calls.push(t), filterIndustry: (id) => calls.push(id) });
+  tab.render(null);
+  assert.equal(el.children[0].className, 'empty');
+  dataset = DS([{ t: 'A', d: series(closes()) }]);
+  tab.render(null);
+  assert.match(textOf(el), /lần quét cơ bản/);
+
+  const many = Array.from({ length: 18 }, (_, i) => S(`M${i}`, '8300', i, -i));
+  for (const s of many) s.f.ind = '<b>x</b>';
+  dataset = DS(many);
+  tab.render(null);
+  const row = () => find(el, 'sec-row')[0];
+  assert.equal(find(el, 'sec-name')[0].children[0].text, '<b>x</b>');
+  assert.equal(all(el).some((n) => n.tag === 'b'), false);
+  assert.equal(row().attrs['aria-expanded'], 'false');
+  assert.equal(find(el, 'dbar-fill')[0].attrs.style, '--x:100%');
+  row().on.click();
+  find(el, 'seg')[0].children[3].on.click(); // 60 sessions
+  tab.render(null);
+  assert.equal(row().attrs['aria-expanded'], 'true');
+  assert.equal(find(el, 'seg')[0].children[3].attrs['aria-pressed'], 'true');
+  assert.match(find(el, 'dbar-fill')[0].className, /down/);
+  assert.equal(find(el, 'sec-tkr').length, 15);
+  assert.equal(textOf(find(el, 'sec-tkr')[0]), 'M00,0%'); // best over 60 sessions first
+  find(el, 'ghost')[0].on.click();
+  assert.equal(find(el, 'sec-tkr').length, 18);
+  find(el, 'sec-tkr')[1].on.click();
+  find(el, 'primary')[0].on.click();
+  assert.deepEqual(calls, ['M1', '8300']);
+});

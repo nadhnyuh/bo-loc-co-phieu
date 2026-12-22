@@ -1,10 +1,10 @@
-// Buoc 4d: do ty le tuong phan WCAG 2.x (AA) cua cac cap mau chu/nen chinh, doc truc tiep tu bien CSS trong index.html.
+// Buoc 4d: do ty le tuong phan WCAG 2.x (AA) cua cac cap mau chu/nen chinh, doc truc tiep tu bien CSS trong styles.css.
 // Chu thuong >= 4.5:1; chu lon (>= 24px, hoac >= 18.66px dam) va vien/ky hieu giao dien (nut, o nhap, tieu diem) >= 3:1.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const html = readFileSync(process.env.INDEX_HTML || new URL('../../index.html', import.meta.url), 'utf8'); // INDEX_HTML: only to measure another version
+const html = readFileSync(process.env.STYLES_CSS || new URL('../../styles.css', import.meta.url), 'utf8'); // STYLES_CSS: only to measure another version
 const block = (re) => { const m = html.match(re); assert.ok(m, `khong thay khoi CSS ${re}`); return m[1]; };
 const declsOf = (body) => Object.fromEntries([...body.matchAll(/--([\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 
@@ -62,18 +62,18 @@ const PAIRS = [
   ['up', 'panel', T, 'số tăng trên thẻ'], ['up', 'zebra', T, 'số tăng hàng chẵn'], ['up', 'hover', T, 'số tăng hàng được trỏ'],
   ['up', 'bg', T, 'số tăng trên nền trang'],
   ['on-accent', 'accent', T, 'chữ nút chính (Mở khoá)'],
-  ['band-ink', 'band', T, 'chữ trên băng đầu trang'], ['band-ink', 'band', T, 'ghi chú băng đầu trang (độ đậm 0,88)', 0.88],
-  ['band-ink', 'band', T, 'ghi chú bộ nhớ đệm (độ đậm 0,8)', 0.8],
-  ['band-warn', 'band', T, 'cảnh báo dữ liệu cũ / thị trường vàng trên băng'], ['band-good', 'band', T, 'thị trường tốt trên băng'],
-  ['band-bad', 'band', T, 'thị trường xấu trên băng'],
+  ['accent', 'accent-soft', T, 'nút đang chọn, nút được trỏ'], ['ink', 'accent-soft', T, 'tên bộ lọc đang mở, thông báo'],
+  ['up', 'up-soft', T, 'nhãn xanh'], ['down', 'down-soft', T, 'nhãn đỏ, thanh lỗi'], ['warn', 'warn-soft', T, 'nhãn vàng'],
+  ['warn', 'panel', T, 'thị trường vàng trên thẻ'], ['warn', 'bg', T, 'dữ liệu cũ ở đầu trang'], ['bg', 'ink', T, 'thông báo nổi'],
+  ['muted', 'line', T, 'nút chọn khoảng thời gian chưa bấm'],
   ['warn-ink', 'warn-bg', T, 'chữ thanh cảnh báo / nhãn vàng'],
   // vien nut, vien o nhap, tieu diem, ky hieu: >= 3:1 voi nen ke ben
   ['ctl', 'panel', L, 'viền nút / ô nhập trên thẻ'], ['ctl', 'field', L, 'viền ô nhập so với ruột ô'], ['ctl', 'bg', L, 'viền nút trên nền trang'],
   ['ctl', 'hover', L, 'viền nút mẫu'], ['ctl', 'zebra', L, 'viền trên hàng chẵn'],
   ['accent', 'panel', L, 'vòng tiêu điểm / ô tích / thanh tiến trình trên thẻ'], ['accent', 'bg', L, 'vòng tiêu điểm trên nền trang'],
   ['accent', 'field', L, 'vòng tiêu điểm trong ô nhập'],
+  ['ma20', 'panel', L, 'đường MA20'], ['ma50', 'panel', L, 'đường MA50'], ['ma200', 'panel', L, 'đường MA200'],
 ];
-const BAND_BTN = { name: 'viền nút trên băng (trắng độ đậm 0,45)', alpha: 0.45, min: L };
 
 for (const theme of ['light', 'dark']) {
   test(`tuong phan WCAG AA, nen ${theme === 'light' ? 'sang' : 'toi'}: moi cap mau dat nguong`, () => {
@@ -88,10 +88,6 @@ for (const theme of ['light', 'dark']) {
       rows.push(`${theme}\t${fg} / ${bg}\t${r.toFixed(2)}\t≥${min}\t${desc}`);
       if (r < min) fails.push(`${fg} trên ${bg}: ${r.toFixed(2)} < ${min} (${desc})`);
     }
-    const band = col('band');
-    const rb = ratio(over({ r: 255, g: 255, b: 255 }, band, BAND_BTN.alpha), band);
-    rows.push(`${theme}\ttrắng 0,45 / band\t${rb.toFixed(2)}\t≥${BAND_BTN.min}\t${BAND_BTN.name}`);
-    if (rb < BAND_BTN.min) fails.push(`${BAND_BTN.name}: ${rb.toFixed(2)}`);
     if (process.env.CONTRAST_TABLE) process.stdout.write(`${rows.join('\n')}\n`);
     assert.deepEqual(fails, []);
   });

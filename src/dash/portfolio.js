@@ -1,0 +1,244 @@
+// "Danh mục" tab: money maths and form parsing. Pure: no DOM, no storage, inputs are never mutated.
+// Unknown is null (shown as "—"), never 0. Prices and amounts are in đồng, fees in % per side.
+import { fin } from './stats.js';
+
+export const TICKER_LIMIT_PCT = 30;
+export const INDUSTRY_LIMIT_PCT = 50;
+export const MIN_TRADES = 30;
+export const MAX_FEE_PCT = 5; // same limit as cleanPersonal
+const UNKNOWN_INDUSTRY = 'Chưa rõ ngành';
+const EVEN_VND = 0.5; // a result under half a đồng is break-even (floating point dust included)
+const MAX_AMOUNT = 1e12;
+
+const fail = (code, message) => Object.assign(new Error(message), { code });
+const positive = (x) => fin(x) && x > 0;
+const feeRate = (feePct) => (fin(feePct) && feePct >= 0 && feePct < 100 ? feePct / 100 : null);
+const sum = (list, pick) => list.reduce((acc, x) => acc + pick(x), 0);
+// null as soon as one part is unknown, or when there is nothing to add up.
+const sumAll = (list, pick) => (list.length > 0 && list.every((x) => fin(pick(x))) ? sum(list, pick) : null);
+const mean = (list) => (list.length ? sum(list, (x) => x) / list.length : null);
+
+// A real calendar day: 2026-02-31 does not survive the round trip.
+export function isDay(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+// ---- positions ----
+// `dayBase`: what the day's result is measured against: yesterday's market value, or the cost of a lot bought on the session date.
+// Day numbers stay null when the last candle is not the session's, or the lot was bought after that candle.
+export function valuePosition(p, quote, feePct) {
+  const out = {
+    missing: true, stale: false, boughtInSession: false, price: null, value: null, costNet: null, exitNet: null, pnl: null, pnlPct: null,
+    dayPnl: null, dayBase: null, toStopPct: null, toTargetPct: null, stopHit: null, targetHit: null, pnlAtStop: null,
+  };
+  if (!positive(quote?.price)) return out;
+  const { price, chg, date } = quote;
+  const { qty, cost, stop, target } = p;
+  const fee = feeRate(feePct);
+  out.missing = false;
+  out.stale = Boolean(quote.stale);
+  out.price = price;
+  out.value = qty * price;
+  if (fee !== null) {
+    out.costNet = qty * cost * (1 + fee);
+    out.exitNet = out.value * (1 - fee);
+    out.pnl = out.exitNet - out.costNet;
+    out.pnlPct = out.costNet > 0 ? (out.pnl / out.costNet) * 100 : null;
+  }
+  if (!out.stale && !(date && p.date > date)) {
+    out.boughtInSession = Boolean(date) && p.date === date;
+    if (out.boughtInSession) {
+      out.dayPnl = qty * (price - cost);
+      out.dayBase = qty * cost;
+    } else if (fin(chg)) {
+      out.dayPnl = qty * chg;
+      out.dayBase = qty * (price - chg);
+    }
+  }
+  out.stopHit = positive(stop) && price <= stop;
+  out.targetHit = positive(target) && price >= target;
+  if (positive(stop)) {
+    out.toStopPct = ((price - stop) / price) * 100;
+    if (fee !== null) out.pnlAtStop = qty * stop * (1 - fee) - out.costNet;
+  }
+  if (positive(target)) out.toTargetPct = ((target - price) / price) * 100;
+  return out;
+}
+
+// Totals cover the lots that have a price; `missing` lists the tickers left out.
+// `atStops` covers priced lots with a stop: `noStop` and `stopsMissing` count what it leaves out,
+// `stopsHit` the lots already at or under their stop (selling now may lose more than atStops says).
+export function summarize(positions, quotes, feePct) {
+  const lots = positions.map((p) => ({ p, q: quotes.get(p.t) ?? null, v: valuePosition(p, quotes.get(p.t) ?? null, feePct) }));
+  const priced = lots.filter((l) => !l.v.missing);
+  const value = sumAll(priced, (l) => l.v.value);
+  const cost = sumAll(priced, (l) => l.v.costNet);
+  const pnl = sumAll(priced, (l) => l.v.pnl);
+  const day = priced.filter((l) => l.v.dayPnl !== null);
+  const dayPnl = sumAll(day, (l) => l.v.dayPnl);
+  const dayBase = sumAll(day, (l) => l.v.dayBase);
+  const withStop = priced.filter((l) => positive(l.p.stop));
+
+  const group = (keyOf, make) => {
+    const by = new Map();
+    for (const l of priced) {
+      const key = keyOf(l);
+      if (!by.has(key)) by.set(key, { ...make(l), value: 0 });
+      by.get(key).value += l.v.value;
+    }
+    return [...by.values()].map((g) => ({ ...g, pct: value > 0 ? (g.value / value) * 100 : null })).sort((a, b) => b.value - a.value);
+  };
+  const byTicker = group((l) => l.p.t, (l) => ({ t: l.p.t, ind: l.q.ind ?? null }))
+    .map((g) => ({ ...g, heavy: g.pct > TICKER_LIMIT_PCT }));
+  const byIndustry = group((l) => l.q.ind ?? null, (l) => ({ name: l.q.ind ?? UNKNOWN_INDUSTRY, known: Boolean(l.q.ind) }))
+    .map((g) => ({
+      ...g, heavy: g.known && g.pct > INDUSTRY_LIMIT_PCT,
+      tickers: byTicker.filter((x) => (x.ind ?? UNKNOWN_INDUSTRY) === g.name).map((x) => x.t),
+    }));
+
+  return {
+    count: positions.length, value, cost, pnl, pnlPct: pnl !== null && cost > 0 ? (pnl / cost) * 100 : null,
+    dayPnl, dayPct: dayPnl !== null && dayBase > 0 ? (dayPnl / dayBase) * 100 : null,
+    dayUnknown: priced.length - day.length, boughtInSession: day.filter((l) => l.v.boughtInSession).length,
+    byTicker, byIndustry,
+    atStops: sumAll(withStop, (l) => l.v.pnlAtStop),
+    noStop: positions.filter((p) => !positive(p.stop)).length,
+    stopsHit: withStop.filter((l) => l.v.stopHit).length,
+    stopsMissing: lots.filter((l) => l.v.missing && positive(l.p.stop)).length,
+    stale: priced.filter((l) => l.v.stale).length,
+    missing: [...new Set(lots.filter((l) => l.v.missing).map((l) => l.p.t))],
+  };
+}
+
+// ---- trades ----
+export function tradeResult(trade) {
+  const fee = feeRate(trade?.feePct);
+  if (fee === null || !positive(trade.qty) || !positive(trade.cost) || !positive(trade.sell)) return { pnl: null, pnlPct: null };
+  const paid = trade.qty * trade.cost * (1 + fee);
+  const pnl = trade.qty * trade.sell * (1 - fee) - paid;
+  return { pnl, pnlPct: (pnl / paid) * 100 };
+}
+
+// Sells all or part of one lot and records the trade. Error codes: 'id', 'qty', 'price', 'date', 'fee'.
+export function sellPosition(data, id, { qty, price, date, feePct = data.settings?.feePct } = {}) {
+  const lot = data.positions.find((p) => p.id === id);
+  if (!lot) throw fail('id', 'Không còn lô này.');
+  // Whole shares only, except when closing a lot that was imported with a fraction.
+  if (!positive(qty) || qty > lot.qty || !(Number.isInteger(qty) || qty === lot.qty)) throw fail('qty', 'Số lượng không hợp lệ.');
+  if (!positive(price)) throw fail('price', 'Giá bán không hợp lệ.');
+  if (!isDay(date) || date < lot.date) throw fail('date', 'Ngày bán không hợp lệ.');
+  if (feeRate(feePct) === null) throw fail('fee', 'Phí không hợp lệ.');
+  const used = new Set(data.trades.map((x) => x.id));
+  let n = 1;
+  while (used.has(`${lot.id}-s${n}`)) n += 1;
+  const trade = { id: `${lot.id}-s${n}`, t: lot.t, qty, cost: lot.cost, sell: price, date: lot.date, sellDate: date, feePct, note: lot.note ?? '' };
+  const positions = qty === lot.qty
+    ? data.positions.filter((p) => p.id !== id)
+    : data.positions.map((p) => (p.id === id ? { ...p, qty: p.qty - qty } : p));
+  return { ...data, positions, trades: [...data.trades, trade] };
+}
+
+// Percentages are plain averages over trades (not weighted by size); total is in đồng.
+export function tradeStats(trades) {
+  const done = trades.map(tradeResult).filter((r) => r.pnl !== null);
+  if (done.length === 0) return null;
+  const wins = done.filter((r) => r.pnl >= EVEN_VND);
+  const losses = done.filter((r) => r.pnl <= -EVEN_VND);
+  return {
+    count: done.length, wins: wins.length, losses: losses.length, even: done.length - wins.length - losses.length,
+    winRate: (wins.length / done.length) * 100,
+    avgWinPct: mean(wins.map((r) => r.pnlPct)), avgLossPct: mean(losses.map((r) => r.pnlPct)),
+    expectancyPct: mean(done.map((r) => r.pnlPct)), total: sum(done, (r) => r.pnl),
+  };
+}
+
+// ---- typed numbers ----
+// Vietnamese typing: "." groups thousands, "," is the decimal mark. -> { value, error }, error: 'blank' | 'bad' | 'ambiguous' | null.
+// Ambiguous: "48.35" and "0.500" (thousands or decimals?), "48,350" (48350 or 48.35?). Never guessed.
+export function parseVnNumber(text) {
+  const s = String(text ?? '').replace(/[\s\u00a0\u202f]+/g, ' ').trim();
+  const no = (error) => ({ value: null, error });
+  if (s === '') return no('blank');
+  let plain = null;
+  if (/^\d+$/.test(s)) plain = s;
+  else if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)) plain = s.replace(/\./g, '').replace(',', '.');
+  else if (/^[1-9]\d{0,2}( \d{3})+(,\d+)?$/.test(s)) plain = s.replace(/ /g, '').replace(',', '.');
+  else if (/^[1-9]\d{0,2}(,\d{3}){2,}$/.test(s) || /^[1-9]\d{0,2}(,\d{3})+\.\d+$/.test(s)) plain = s.replace(/,/g, '');
+  else if (/^[1-9]\d{0,2},\d{3}$/.test(s)) return no('ambiguous');
+  else if (/^\d+,\d+$/.test(s)) plain = s.replace(',', '.');
+  else if (/^\d+\.\d+$/.test(s)) return no('ambiguous');
+  const value = plain === null ? NaN : Number(plain);
+  return Number.isFinite(value) && value <= MAX_AMOUNT ? { value, error: null } : no('bad');
+}
+
+// A fee is a small percentage, so "0.5" and "0,5" both mean one half.
+export function parseFeePct(text) {
+  const s = String(text ?? '').trim().replace(/\s*%$/, '');
+  if (s === '') return { value: null, error: 'blank' };
+  const value = /^\d+([.,]\d+)?$/.test(s) ? Number(s.replace(',', '.')) : NaN;
+  return value <= MAX_FEE_PCT ? { value, error: null } : { value: null, error: 'bad' };
+}
+
+// Text for an input that parseVnNumber reads back as the same number.
+const inputFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 6 });
+export function formatVnInput(n) {
+  if (!fin(n)) return '';
+  const s = inputFormat.format(n);
+  return /^\d{1,3},\d{3}$/.test(s) ? `${s}0` : s;
+}
+
+// 48,35 typed for a 48.350 đồng stock.
+export const looksLikeThousands = (typed, reference) => fin(typed) && fin(reference) && typed < 1000 && reference > 1000;
+
+// ---- forms: typed text -> { value, errors } with one short message per wrong field ----
+const NUMBER_ERROR = {
+  bad: 'Số không hợp lệ. Ví dụ: 48.350.',
+  ambiguous: 'Chưa rõ là số nào. Viết liền, ví dụ 48350.',
+};
+function readNumber(text, { required = false, whole = false } = {}) {
+  const { value, error } = parseVnNumber(text);
+  if (error === 'blank') return required ? { error: 'Cần nhập ô này.' } : { value: null };
+  if (error) return { error: NUMBER_ERROR[error] };
+  if (value <= 0) return { error: 'Phải lớn hơn 0.' };
+  if (whole && !Number.isInteger(value)) return { error: 'Phải là số nguyên.' };
+  return { value };
+}
+function readDay(text, today) {
+  if (!isDay(text)) return { error: 'Cần chọn ngày.' };
+  return text > today ? { error: 'Ngày ở tương lai.' } : { value: text };
+}
+function collect(results) {
+  const value = {};
+  const errors = {};
+  for (const [key, r] of Object.entries(results)) {
+    if (r.error) errors[key] = r.error; else value[key] = r.value;
+  }
+  return { value, errors };
+}
+
+export function readPositionForm(f, { today }) {
+  const t = String(f.t ?? '').trim().toUpperCase();
+  return collect({
+    t: /^[A-Z0-9]{2,10}$/.test(t) ? { value: t } : { error: 'Mã gồm 2–10 chữ hoặc số.' },
+    qty: readNumber(f.qty, { required: true, whole: true }),
+    cost: readNumber(f.cost, { required: true }),
+    date: readDay(f.date, today),
+    stop: readNumber(f.stop),
+    target: readNumber(f.target),
+    note: { value: String(f.note ?? '').trim() },
+  });
+}
+
+export function readSellForm(f, { lot, today }) {
+  // Closing a lot with a fraction is fine; any other quantity is whole.
+  const all = parseVnNumber(f.qty).value === lot.qty;
+  const qty = all ? { value: lot.qty } : readNumber(f.qty, { required: true, whole: true });
+  const date = readDay(f.date, today);
+  return collect({
+    qty: qty.value > lot.qty ? { error: 'Nhiều hơn số đang giữ.' } : qty,
+    price: readNumber(f.price, { required: true }),
+    date: date.value < lot.date ? { error: 'Trước ngày mua.' } : date,
+  });
+}

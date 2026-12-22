@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { watchRows, parsePrice, parseTicker } from '../../src/dash/watch.js';
+
+const w = (t, o = {}) => ({ t, note: '', above: null, below: null, addedAt: 1, ...o });
+const quotes = new Map([
+  ['AAA', { t: 'AAA', price: 10000, chgPct: 1, c20: -5, rsi: 40 }],
+  ['BBB', { t: 'BBB', price: 20000, chgPct: -2, c20: 8, rsi: null }],
+  ['CCC', { t: 'CCC', price: 30000, chgPct: 3, c20: null, rsi: 70 }],
+]);
+const order = (rows) => rows.map((r) => r.t).join();
+
+test('sorts: ticker, numbers descending, nulls and missing last', () => {
+  const list = [w('CCC'), w('ZZZ'), w('AAA'), w('BBB')];
+  assert.equal(order(watchRows(list, quotes)), 'AAA,BBB,CCC,ZZZ');
+  assert.equal(order(watchRows(list, quotes, { sort: 'chgPct' })), 'CCC,AAA,BBB,ZZZ');
+  assert.equal(order(watchRows(list, quotes, { sort: 'c20' })), 'BBB,AAA,CCC,ZZZ');
+  assert.equal(order(watchRows(list, quotes, { sort: 'rsi' })), 'CCC,AAA,BBB,ZZZ');
+  assert.equal(order(list), 'CCC,ZZZ,AAA,BBB'); // input untouched
+});
+
+test('alerts: equal price hits, null never hits, hit rows first', () => {
+  const rows = watchRows([w('AAA'), w('BBB', { above: 25000, below: 20000 }), w('CCC', { above: 30000 })], quotes, { sort: 'chgPct' });
+  assert.equal(order(rows), 'CCC,BBB,AAA');
+  assert.deepEqual(rows.map((r) => [r.hitAbove, r.hitBelow]), [[true, false], [false, true], [false, false]]);
+});
+
+test('missing quote: flagged, no hits', () => {
+  const [r] = watchRows([w('ZZZ', { above: 1, below: 1e9, note: 'n' })], quotes);
+  assert.deepEqual([r.missing, r.hitAbove, r.hitBelow, r.price, r.note], [true, false, false, null, 'n']);
+});
+
+test('price typing', () => {
+  assert.equal(parsePrice('48.350'), 48350);
+  assert.equal(parsePrice(' 48350 '), 48350);
+  assert.equal(parsePrice('1.250.000'), 1250000);
+  assert.equal(parsePrice(''), null);
+  for (const bad of ['48,350', '48.35', '48,5', '-5', '0', 'abc', '1e5', '9'.repeat(400)]) assert.ok(Number.isNaN(parsePrice(bad)), bad);
+});
+
+test('ticker typing', () => {
+  assert.equal(parseTicker(' fpt '), 'FPT');
+  for (const bad of ['', 'A', '__proto__', 'CONSTRUCTOR', 'FP T']) assert.equal(parseTicker(bad), null, bad);
+});

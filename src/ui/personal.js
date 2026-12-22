@@ -1,0 +1,143 @@
+// Private data of this device (localStorage): watchlist, positions, closed trades.
+// Pure over a `store` with getItem/setItem/removeItem. Never logged, never synced or exported to Telegram.
+export const PERSONAL_KEY = 'bo-loc:personal:v1';
+export const PERSONAL_BAD_KEY = 'bo-loc:personal:bad';
+export const MAX_NOTE = 200;
+export const DEFAULT_FEE = 0.5;
+export const TICKER_RE = /^[A-Z0-9]{2,10}$/;
+
+const isObj = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+const fail = (code, message) => Object.assign(new Error(message), { code });
+const positive = (x) => typeof x === 'number' && Number.isFinite(x) && x > 0;
+const optional = (x) => x == null || positive(x);
+const note = (x) => (typeof x === 'string' ? x.slice(0, MAX_NOTE) : '');
+const fee = (x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 5 ? x : DEFAULT_FEE);
+const ticker = (x) => {
+  const t = typeof x === 'string' ? x.toUpperCase() : '';
+  return TICKER_RE.test(t) ? t : null;
+};
+// A real calendar day: 2026-02-31 does not survive the round trip.
+const isDay = (s) => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+
+export const emptyPersonal = () => ({ v: 1, watch: [], positions: [], trades: [], settings: { feePct: DEFAULT_FEE } });
+export const newPid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+function cleanWatch(w) {
+  const t = ticker(w?.t);
+  if (!t || !optional(w.above) || !optional(w.below)) return null;
+  return { t, note: note(w.note), above: w.above ?? null, below: w.below ?? null, addedAt: Number.isFinite(w.addedAt) ? w.addedAt : 0 };
+}
+function cleanPosition(p) {
+  const t = ticker(p?.t);
+  if (!t || !positive(p.qty) || !positive(p.cost) || !isDay(p.date) || !optional(p.stop) || !optional(p.target)) return null;
+  return { id: p.id, t, qty: p.qty, cost: p.cost, date: p.date, stop: p.stop ?? null, target: p.target ?? null, note: note(p.note) };
+}
+function cleanTrade(x) {
+  const t = ticker(x?.t);
+  if (!t || !positive(x.qty) || !positive(x.cost) || !positive(x.sell) || !isDay(x.date) || !isDay(x.sellDate)) return null;
+  return { id: x.id, t, qty: x.qty, cost: x.cost, sell: x.sell, date: x.date, sellDate: x.sellDate, feePct: fee(x.feePct), note: note(x.note) };
+}
+function withId(entry, seen) {
+  let { id } = entry;
+  while (typeof id !== 'string' || id === '' || seen.has(id)) id = newPid();
+  seen.add(id);
+  return { ...entry, id };
+}
+
+// Each entry is checked on its own: a broken one is dropped and counted, the others stay.
+export function cleanPersonal(raw) {
+  const data = emptyPersonal();
+  let dropped = 0;
+  const src = isObj(raw) ? raw : {};
+  const each = (key, clean, add) => {
+    if (src[key] === undefined) return;
+    if (!Array.isArray(src[key])) { dropped += 1; return; }
+    for (const item of src[key]) {
+      const entry = isObj(item) ? clean(item) : null;
+      if (!entry || !add(entry)) dropped += 1;
+    }
+  };
+  const tickers = new Set();
+  each('watch', cleanWatch, (w) => {
+    if (tickers.has(w.t)) return false;
+    tickers.add(w.t);
+    data.watch.push(w);
+    return true;
+  });
+  for (const [key, clean] of [['positions', cleanPosition], ['trades', cleanTrade]]) {
+    const ids = new Set();
+    each(key, clean, (e) => data[key].push(withId(e, ids)));
+  }
+  data.settings.feePct = fee(src.settings?.feePct);
+  return { data, dropped };
+}
+
+// Keep the first unreadable copy so nothing is lost when the next save overwrites the main key.
+function backup(store, text) {
+  try {
+    if (store.getItem(PERSONAL_BAD_KEY) == null) store.setItem(PERSONAL_BAD_KEY, text);
+  } catch { /* storage full or blocked */ }
+}
+
+export function readPersonal(store) {
+  let text = null;
+  try { text = store.getItem(PERSONAL_KEY); } catch { return emptyPersonal(); }
+  if (text == null) return emptyPersonal();
+  let raw = null;
+  try { raw = JSON.parse(text); } catch { /* handled below */ }
+  if (!isObj(raw) || raw.v !== 1) {
+    backup(store, text);
+    return emptyPersonal();
+  }
+  const { data, dropped } = cleanPersonal(raw);
+  if (dropped > 0) backup(store, text);
+  return data;
+}
+
+export function writePersonal(store, data) {
+  try {
+    store.setItem(PERSONAL_KEY, JSON.stringify(data));
+  } catch {
+    throw fail('storage', 'Không lưu được trên máy này.');
+  }
+}
+
+export function hasWatch(data, t) {
+  const key = ticker(t);
+  return key !== null && data.watch.some((w) => w.t === key);
+}
+
+export function toggleWatch(data, t) {
+  const key = ticker(t);
+  if (key === null) return { ...data };
+  const watch = hasWatch(data, key)
+    ? data.watch.filter((w) => w.t !== key)
+    : [...data.watch, { t: key, note: '', above: null, below: null, addedAt: Date.now() }];
+  return { ...data, watch };
+}
+
+// Only note, above and below can change; an invalid value leaves that field as it was.
+export function updateWatch(data, t, patch) {
+  const key = ticker(t);
+  const next = {};
+  if (typeof patch?.note === 'string') next.note = note(patch.note);
+  for (const k of ['above', 'below']) {
+    if (patch?.[k] === null || positive(patch?.[k])) next[k] = patch[k];
+  }
+  return { ...data, watch: data.watch.map((w) => (w.t === key ? { ...w, ...next } : w)) };
+}
+
+export const exportPersonal = (data) => JSON.stringify(cleanPersonal(data).data, null, 2);
+
+export function importPersonal(text) {
+  let raw = null;
+  try { raw = JSON.parse(text); } catch { /* handled below */ }
+  if (!isObj(raw) || raw.v !== 1 || !['watch', 'positions', 'trades'].every((k) => Array.isArray(raw[k]))) {
+    throw fail('bad_format', 'File sao lưu không đúng định dạng.');
+  }
+  return cleanPersonal(raw);
+}

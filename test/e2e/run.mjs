@@ -15,7 +15,7 @@ import { foreignRows, industryNames } from '../../src/ui/view.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.css': 'text/css' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png' };
 const ROTATED_PASS = 'e2e-rotated-pass-456'; // fake, test-only
 const LOOPBACK = ['127.0.0.1', 'localhost'];
 const rowsSel = '#tbl tbody tr[data-t]';
@@ -81,15 +81,17 @@ try {
 
   // Every scenario watches page errors, console errors, failed requests and any request leaving loopback.
   // `allow` lists the problems a scenario expects on purpose (regexes over the recorded text).
-  async function newPage({ allow = [], ...opts } = {}) {
+  // `folds: true` opens the foldable blocks, so a scenario can reach every control without unfolding first.
+  async function newPage({ allow = [], folds = true, hash = '', ...opts } = {}) {
     const ctx = await browser.newContext({ acceptDownloads: true, ...opts });
+    if (folds) await ctx.addInitScript(() => { localStorage.setItem('tcbs-screener:folds', '{"filter-box":true,"tools-box":true}'); });
     const issues = []; const external = [];
     await ctx.route((u) => !LOOPBACK.includes(u.hostname), (route) => { external.push(route.request().url()); route.abort(); });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => issues.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') issues.push(`console.error: ${m.text()}`); });
     page.on('requestfailed', (r) => issues.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`));
-    await page.goto(url);
+    await page.goto(url + hash);
     const done = async () => {
       const bad = issues.filter((i) => !allow.some((re) => re.test(i)));
       await ctx.close();
@@ -1002,8 +1004,11 @@ try {
     }],
   ];
 
-  total = scenarios.length;
-  for (const [i, [name, fn]] of scenarios.entries()) {
+  // E2E_SHARD=2/4 runs every 4th scenario starting with the 2nd, so several processes can share the suite.
+  const [part, parts] = (process.env.E2E_SHARD || '1/1').split('/').map(Number);
+  const mine = [...scenarios.entries()].filter(([i]) => i % parts === part - 1);
+  total = mine.length;
+  for (const [i, [name, fn]] of mine) {
     hits.length = 0; // per-scenario request log
     dataDir = join(tmp, 'data');
     try {
@@ -1019,5 +1024,5 @@ try {
   if (server) await new Promise((done) => { server.close(done); server.closeAllConnections?.(); });
   if (tmp) await rm(tmp, { recursive: true, force: true });
 }
-console.log(`e2e: ${ok}/${total || 11} ok`);
+console.log(`e2e: ${ok}/${total} ok`);
 process.exit(total > 0 && ok === total ? 0 : 1);

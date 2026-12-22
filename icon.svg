@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bộ lọc">
-  <rect width="512" height="512" rx="96" fill="#1f2a37"/>
-  <path d="M96 140h320L288 290v122l-64-36V290z" fill="#2dd4bf"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bộ lọc cổ phiếu">
+  <rect width="512" height="512" fill="#0a7468"/>
+  <path d="M112 132h288L292 268v116l-72-40v-76z" fill="none" stroke="#fff" stroke-width="30" stroke-linejoin="round"/>
+  <path d="M112 132h288l-48 60H160z" fill="#9df0e2"/>
+  <path d="M112 132h288L292 268v116l-72-40v-76z" fill="none" stroke="#fff" stroke-width="30" stroke-linejoin="round"/>
 </svg>

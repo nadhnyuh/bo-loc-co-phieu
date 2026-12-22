@@ -2,224 +2,41 @@
 <html lang="vi" data-theme="light">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bộ lọc cổ phiếu</title>
-<meta name="theme-color" content="#1f2a37">
+<meta name="theme-color" content="#f3f7f6">
+<meta name="apple-mobile-web-app-title" content="Bộ lọc">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
 <meta name="description" content="Bộ lọc cổ phiếu Việt Nam chạy trên điện thoại: tải gói dữ liệu đã mã hoá do GitHub Actions quét mỗi ngày, giải mã và lọc ngay trong trình duyệt.">
-<style>
-:root{
-  --bg:#f1f3f2;--panel:#fff;--ink:#16211f;--muted:#566360;--line:#d3dad8;--accent:#0f766e;
-  --band:#1f2a37;--band-ink:#fff;--band-good:#7ee2a8;--band-warn:#ffd166;--band-bad:#ff9aa8;--warn-bg:#ffd166;--warn-ink:#3b2f00;--on-accent:#fff;--ctl:#6b7a77;--err:#b00020;--field:#fff;--hover:#f1f5f4;--ok:#0a7a43;
-  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--zebra:#f7f9f8;--radius:12px;--radius-sm:8px;--shadow:0 1px 2px rgba(22,33,31,.06),0 1px 3px rgba(22,33,31,.04);
-  --fs-xs:12px;--fs-sm:13px;--fs-md:15px;--fs-lg:20px;--fs-xl:24px;--tap:44px;--up:var(--ok);--down:var(--err);--sheet-shadow:0 -6px 24px rgba(0,0,0,.25);
-  --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --display:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-}
-:root{color-scheme:light}
-:root[data-theme="dark"]{color-scheme:dark;
-  --bg:#0e1514;--panel:#16211f;--ink:#e6ecea;--muted:#9fb0ac;--line:#2a3a37;--accent:#2dd4bf;
-  --band:#1f2a37;--band-ink:#fff;--on-accent:#04201c;--ctl:#7a8f8a;--err:#ff8a98;--field:#0f1917;--hover:#1d2c29;--ok:#4cd694;--zebra:#1a2623;--shadow:0 1px 2px rgba(0,0,0,.35);--sheet-shadow:0 -6px 24px rgba(0,0,0,.6);
-}
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 var(--fs-md)/1.45 var(--font);overflow-x:hidden}
-button,input,select{font:inherit;color:inherit}
-::placeholder{color:var(--muted);opacity:1}
-.band{background:var(--band);color:var(--band-ink);padding:var(--s4) var(--s4) var(--s3);border-bottom:3px solid var(--accent)}
-.band-in{max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
-.band h1{margin:0;font:700 var(--fs-xl)/1.2 var(--display);letter-spacing:-.01em;flex:1 1 220px}
-#freshness{flex:1 1 100%;margin:0;font-size:var(--fs-sm);opacity:.88;font-variant-numeric:tabular-nums}
-#freshness.stale{color:var(--band-warn);opacity:1;font-weight:700}
-#market{flex:1 1 100%;margin:0;font-size:13px;font-weight:700}
-#foreign{flex:1 1 100%;font-size:var(--fs-sm)}
-#foreign summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
-#foreign .fscroll{overflow-x:auto;border:1px solid rgba(255,255,255,.3);border-radius:var(--radius-sm)}
-#foreign table{min-width:300px;color:var(--ink);background:var(--panel)}
-#foreign td{font-size:13px}
-#foreign .fn{display:flex;align-items:center;gap:var(--s2);min-height:44px}
-#foreign #foreign-n{width:5em}
-#foreign td.good{color:var(--ok)}#foreign td.bad{color:var(--err)}
-#market.good{color:var(--band-good)}#market.warn{color:var(--band-warn)}#market.bad{color:var(--band-bad)}
-#detail:focus{outline:none}
-#cache-note{flex:1 1 100%;margin:0;font-size:12px;opacity:.8}
-.actions{display:flex;gap:8px;flex-wrap:wrap}
-main{max-width:1100px;margin:0 auto;padding:var(--s3) var(--s3) 120px;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s3)}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:var(--s4);box-shadow:var(--shadow);min-width:0}
-.row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s4)}
-.btn{min-height:var(--tap);padding:0 var(--s4);border-radius:var(--radius-sm);border:1px solid var(--ctl);background:var(--panel);color:var(--ink);cursor:pointer;font-weight:500;transition:background .12s,border-color .12s}
-.btn:focus-visible,input:focus-visible,select:focus-visible,th button:focus-visible,td.tk button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.btn:hover:not(:disabled){background:var(--hover)}
-.btn:disabled{opacity:.5;cursor:default}
-.band .btn{background:transparent;color:var(--band-ink);border-color:rgba(255,255,255,.45)}
-.band .btn:hover:not(:disabled){background:rgba(255,255,255,.14)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
-.btn.primary:hover:not(:disabled){background:var(--accent);filter:brightness(1.08)}
-.btn.preset{font-weight:600;background:var(--hover)}
-.btn.preset:hover:not(:disabled){border-color:var(--accent)}
-.btn.preset.edited::after{content:" •";color:var(--accent)}
-label.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
-#ind-pick summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
-#ind-list{display:flex;flex-direction:column}
-#ind-list[inert]{opacity:.5}
-input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);margin:0}
-input[type=text],input[type=number],select{text-overflow:ellipsis;min-height:var(--tap);padding:0 10px;font-size:16px;border:1px solid var(--ctl);border-radius:var(--radius-sm);background:var(--field);color:var(--ink)}
-input[type=text],input[type=number]{width:6.5em;text-align:right;font-variant-numeric:tabular-nums}
-#pass{text-align:left}
-input.bad{border-color:var(--err);box-shadow:0 0 0 1px var(--err)}
-.sec-title{margin:0 0 var(--s3);font:700 var(--fs-xs)/1 var(--display);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
-#conds{display:grid;gap:var(--s4);min-width:0}
-.alerts{display:contents}
-.cond-group{display:grid;gap:var(--s2);min-width:0}
-.cond-group-top{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s2);padding-bottom:var(--s1);border-bottom:1px solid var(--line)}
-.cond-group-top .btn{min-height:36px;padding:0 10px;font-size:var(--fs-xs)}
-.cond-tools{margin:0 0 var(--s3)}
-.cond-group-h{margin:0;font:700 var(--fs-xs)/1.3 var(--display);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
-.cond{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);padding:var(--s3);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--radius-sm);background:var(--bg);min-width:0}
-.cond.off{border-left-color:var(--line)}
-.cond.off .fields{opacity:.45}
-.cond .name{font-weight:700;flex:0 0 250px;min-width:0;overflow-wrap:anywhere}
-.cond .name label{overflow-wrap:anywhere}
-.cond .del{margin-left:auto}
-.fields{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);flex:1 1 300px}
-.fields label{display:inline-flex;align-items:center;gap:var(--s2);color:var(--muted);font-size:14px}
-.cond>*{min-width:0}
-.fields{min-width:0}
-.fields select,.fields input{min-width:0}
-.fields select{max-width:100%}
-.fields>span{color:var(--muted);font-size:14px}
-.cond .err,.field-err{color:var(--err);font-size:14px;flex:1 1 100%;margin:0}
-.add{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s3)}
-.add select{min-width:0;max-width:100%}
-.pbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:8px}
-.pbar>i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
-#progress-text{margin:0;font-weight:500}
-.banner{border:1px solid var(--accent);border-left-width:4px;border-radius:var(--radius-sm);padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--panel)}
-.banner p{margin:0;flex:1 1 220px}
-#error{border:1px solid var(--err);border-left-width:4px;color:var(--err);border-radius:var(--radius-sm);padding:10px 12px;background:var(--panel);font-weight:500;margin:0}
-#error::before{content:"⚠ "}
-.notes p{margin:2px 0;color:var(--muted);font-size:14px}
-.lookup{margin-bottom:var(--s3)}
-.lookup input[type=text]{flex:1 1 8em;max-width:14em;text-align:left;text-transform:uppercase}
-.res-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--s1) var(--s3);margin-bottom:var(--s3)}
-#count{font:700 var(--fs-xl)/1 var(--display);color:var(--accent);font-variant-numeric:tabular-nums}
-#res-asof{color:var(--muted);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
-#invalid-msg{color:var(--err);font-weight:700;margin:0}
-.scroll{container-type:inline-size;overflow:auto;-webkit-overflow-scrolling:touch;max-height:min(72vh,720px);border:1px solid var(--line);border-radius:var(--radius-sm)}
-table{border-collapse:collapse;width:100%;min-width:640px;font-variant-numeric:tabular-nums}
-th,td{padding:var(--s2) 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
-th:first-child,td:first-child,th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){text-align:left}
-td.ind{max-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-th{font:700 var(--fs-xs)/1.2 var(--display);letter-spacing:.02em;color:var(--muted);background:var(--hover);padding:0}
-#tbl th{position:sticky;top:0;z-index:2;box-shadow:0 1px 0 var(--line)}
-th button{width:100%;min-height:44px;padding:0 10px;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;text-align:inherit}
-th[aria-sort="ascending"] button::after{content:" ▲";color:var(--accent)}
-th[aria-sort="descending"] button::after{content:" ▼";color:var(--accent)}
-tbody tr:nth-child(even) td{background:var(--zebra)}
-tbody tr:hover td,#tbl tbody tr:hover td:first-child{background:var(--hover)}
-tbody tr.empty td{padding:0;white-space:normal;color:var(--muted);font-size:var(--fs-md)}
-.empty-in{position:sticky;left:0;box-sizing:border-box;width:100cqw;padding:var(--s5) var(--s4);text-align:center}
-.empty-in::before{content:"∅";display:block;font-size:28px;line-height:1;margin-bottom:var(--s2);opacity:.6}
-tbody tr.empty:hover td{background:transparent}
-td.tk button{border:0;background:transparent;padding:0 4px;min-height:32px;font-weight:700;color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
-@media (pointer:coarse){td.tk button{min-height:44px}}
-.up{color:var(--up);font-weight:600}.down{color:var(--down);font-weight:600}
-/* The ticker column stays put while the table scrolls sideways (phone). */
-#tbl th:first-child,#tbl td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:1px 0 0 var(--line)}
-#tbl td:first-child{box-shadow:1px 0 0 var(--line),4px 0 6px -4px rgba(0,0,0,.18)}
-#tbl tbody tr:nth-child(even) td:first-child{background:var(--zebra)}
-#tbl th:first-child{background:var(--hover);z-index:3;box-shadow:1px 0 0 var(--line),0 1px 0 var(--line)}
-.btn.sign{min-height:36px;min-width:36px;padding:0 8px;font-weight:700}
-@media (pointer:coarse){.btn.sign{min-height:44px;min-width:44px}}
-.cond .note{color:var(--muted);font-size:13px;flex:1 1 100%;margin:0}
-.fund-h.first{margin-top:var(--s3);padding-top:0;border-top:0}
-.fund-h{font:700 var(--fs-xs)/1 var(--display);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:var(--s4) 0 var(--s1);padding-top:var(--s3);border-top:1px solid var(--line)}
-.foot{margin:8px 0 0;color:var(--muted);font-size:13px}
-#detail{position:fixed;left:0;right:0;bottom:0;max-height:78vh;overflow:auto;background:var(--panel);border-top:3px solid var(--accent);box-shadow:var(--sheet-shadow);padding:0 var(--s4) var(--s4);z-index:5;border-radius:14px 14px 0 0;overscroll-behavior:contain}
-#detail .in{max-width:760px;margin:0 auto}
-#detail h2{margin:0;font:700 var(--fs-lg)/1.25 var(--display);overflow-wrap:anywhere;min-width:0}
-.dhead{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);position:sticky;top:0;z-index:2;background:var(--panel);padding:var(--s3) 0 var(--s2);border-bottom:1px solid var(--line)}
-.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr));gap:var(--s2);margin:var(--s2) 0 var(--s3)}
-.kv div{border:1px solid var(--line);border-radius:var(--radius-sm);padding:var(--s2) var(--s3);font-variant-numeric:tabular-nums;font-weight:600;min-width:0;overflow-wrap:anywhere}
-.kv b{display:block;font-size:var(--fs-xs);color:var(--muted);font-weight:500}
-.checks{list-style:none;margin:0;padding:0}
-.checks li{padding:4px 0;border-top:1px solid var(--line)}
-.pass{color:var(--accent);font-weight:700}.fail{color:var(--err);font-weight:700}.miss{color:var(--muted);font-weight:700}
-[hidden]{display:none!important}
-@media (max-width:520px){
-  .band h1{font-size:21px}
-  .btn{padding:0 12px}
-  .cond .name{flex:1 1 0;order:1}
-  .cond .del{order:2;margin-left:0;min-width:var(--tap)}
-  .fields{order:3;flex:1 1 100%}
-  .cond .err{order:4}
-  .cond{padding:var(--s3) var(--s2) var(--s3) var(--s3)}
-  #detail{padding:0 var(--s3) var(--s4)}
-  th,td{padding-left:6px;padding-right:6px}
-  th{font-size:11px;letter-spacing:0}
-  th button{width:max-content;max-width:10em;padding:0 6px;line-height:1.25;white-space:normal}
-  td{font-size:14px}
-  td.ind{max-width:6.5em}
-  table{min-width:600px}
-  .panel{padding:var(--s3)}
-  main{padding-left:var(--s2);padding-right:var(--s2)}
-  .actions .btn{flex:1 1 auto}
-  input[type=text],input[type=number]{width:5.5em}
-  .tools .btn,.add .btn{flex:1 1 auto}
-  .add select{flex:1 1 100%}
-}
-
-.warnbar{background:var(--warn-bg);color:var(--warn-ink);border-radius:8px;padding:10px 12px;font-weight:500;margin:0}
-.warnbar a{color:var(--warn-ink);font-weight:700}
-.msg{margin:0;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--radius-sm);background:var(--panel)}
-.lock{display:flex;flex-direction:column;gap:8px}
-.lock p{margin:0}
-.lock .row input{flex:1 1 220px;width:auto}
-.fund-note{color:var(--muted);font-size:13px;margin:0}
-footer{max-width:1100px;margin:0 auto;padding:0 12px 24px;color:var(--muted);font-size:13px}
-.tag{display:inline-block;margin:0 6px 4px 0;padding:2px 8px;border-radius:10px;background:var(--warn-bg);color:var(--warn-ink);font-size:12px;font-weight:700}
-.divy{min-width:0;width:100%;max-width:420px;margin:var(--s2) 0 0}
-.divy{font-variant-numeric:tabular-nums}
-.divy th,.divy td{padding:6px 10px;text-align:right}
-.divy th:first-child,.divy td:first-child{text-align:left}
-.divy tbody tr:first-child td{font-weight:700}
-.own{margin:4px 0 0;padding-left:18px;font-size:13px;overflow-wrap:anywhere}
-.foot-list{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
-.auto-notes{color:var(--text,inherit);font-size:14px}
-.userpresets{display:flex;flex-direction:column;gap:6px;margin-top:8px}
-.userpreset{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.userpreset .btn.preset{flex:1 1 140px;text-align:left;min-width:0;overflow-wrap:anywhere}
-.btn.preset{min-width:0;overflow-wrap:anywhere}
-a.btn{display:inline-flex;align-items:center;text-decoration:none}
-.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--ctl);border-radius:6px;background:var(--field);color:var(--ink);padding:8px}
-.tgl label{display:flex;align-items:center;gap:8px;min-height:44px}
-.hint{color:var(--muted);font-size:13px;margin:4px 0}
-.hint,.msg,.warnbar,.fund-note,.field-err,.userpreset,.tgl label{overflow-wrap:anywhere;min-width:0}
-.tgl label span{min-width:0;overflow-wrap:anywhere}
-</style>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="band"><div class="band-in">
-  <h1>Bộ lọc cổ phiếu</h1>
-  <div class="actions">
-    <button class="btn" id="btn-reload" type="button">Tải dữ liệu mới</button>
-    <button class="btn" id="btn-forget" type="button" hidden>Quên mật khẩu trên máy này</button>
-    <button class="btn" id="btn-theme" type="button" aria-label="Đổi giao diện sáng hoặc tối">Sáng/Tối</button>
+<header class="top"><div class="top-in">
+  <div class="brand">
+    <h1>Bộ lọc cổ phiếu</h1>
+    <p id="freshness"></p>
   </div>
-  <p id="freshness"></p>
-  <p id="market" hidden></p>
-  <div id="foreign" hidden></div>
+  <nav class="tabs" id="tabs" aria-label="Các trang">
+    <a href="#loc" data-tab="loc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.4V19l-3.6-2v-4.6z"/></svg><span>Lọc</span></a>
+    <a href="#ma" data-tab="ma"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M7.5 14.5l3.5-4 3 2.5 5-6"/></svg><span>Mã</span></a>
+    <a href="#theo-doi" data-tab="theo-doi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 2.5 5.1 5.6.8-4.1 4 1 5.6-5-2.7-5 2.7 1-5.6-4.1-4 5.6-.8z"/></svg><span>Theo dõi</span></a>
+    <a href="#danh-muc" data-tab="danh-muc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h16V19H4zM9 8.5V6h6v2.5M4 13h16"/></svg><span>Danh mục</span></a>
+    <a href="#nganh" data-tab="nganh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5h7v7H4zM13.5 4.5H20v4h-6.5zM13.5 11.5H20v8h-6.5zM4 14.5h7v5H4z"/></svg><span>Ngành</span></a>
+  </nav>
+  <div class="actions">
+    <button class="icon-btn" id="btn-reload" type="button" aria-label="Tải dữ liệu mới" title="Tải dữ liệu mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.4M20 4.5v4.9h-4.9"/></svg></button>
+    <button class="icon-btn" id="btn-theme" type="button" aria-label="Đổi giao diện sáng hoặc tối" title="Sáng/Tối"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2z"/></svg></button>
+  </div>
 </div></header>
-<main id="tab-filter">
+<main>
   <div class="alerts" id="alerts" aria-live="polite">
     <p id="error" role="alert" hidden></p>
     <p class="msg" id="msg" hidden></p>
   </div>
-  <section class="panel lock" id="lock" aria-label="Mật khẩu dữ liệu" hidden>
-    <h2 class="sec-title">Mật khẩu dữ liệu</h2>
+  <section class="card lock" id="lock" aria-label="Mật khẩu dữ liệu" hidden>
+    <h2 class="card-h">Mật khẩu dữ liệu</h2>
     <p id="lock-text">Nhập mật khẩu dữ liệu một lần; máy này sẽ nhớ khoá giải mã (không lưu mật khẩu).</p>
     <form class="row" id="lock-form">
       <input type="password" id="pass" autocomplete="current-password" aria-label="Mật khẩu dữ liệu" placeholder="Mật khẩu">
@@ -228,75 +45,96 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,Consolas,m
     <p class="field-err" id="lock-err" hidden></p>
   </section>
   <p class="warnbar" id="stale" hidden>Dữ liệu chưa được cập nhật — có thể GitHub đã dừng lịch chạy hoặc mất kết nối TCBS. <a href="https://github.com/nadhnyuh/bo-loc-co-phieu/actions" target="_blank" rel="noopener">Xem các lượt chạy trên GitHub Actions</a>.</p>
-  <section class="panel" aria-label="Phạm vi lọc">
-    <h2 class="sec-title">Phạm vi</h2>
-    <div class="row" id="base-row">
-      <label class="chk"><input type="checkbox" data-ex="HOSE"> HOSE</label>
-      <label class="chk"><input type="checkbox" data-ex="HNX"> HNX</label>
-      <label class="chk"><input type="checkbox" data-ex="UPCOM"> UPCOM</label>
-      <label class="chk">GTGD TB20 ≥ <input type="text" inputmode="decimal" id="min-value" aria-label="GTGD TB20 tối thiểu (tỷ đồng)"> tỷ</label>
-    </div>
-    <details id="ind-pick"><summary id="ind-sum"></summary><div id="ind-list"></div></details>
-    <p class="field-err" id="base-err" hidden></p>
+  <section class="card market-card" id="market-card" aria-label="Thị trường" hidden>
+    <p id="market" hidden></p>
+    <div id="foreign" hidden></div>
   </section>
-  <section class="panel" aria-label="Điều kiện lọc">
-    <div class="row" id="open-bar" hidden></div>
-    <h2 class="sec-title">Mẫu có sẵn</h2>
-    <div class="row" id="presets"></div>
-    <div class="userpresets" id="userpresets"></div>
-    <div class="tools">
-      <button class="btn" id="btn-save" type="button">Lưu bộ lọc hiện tại</button>
-      <button class="btn" id="btn-export" type="button">Xuất bộ lọc</button>
-      <button class="btn" id="btn-import" type="button">Nhập bộ lọc</button>
-      <button class="btn" id="btn-sync" type="button">Đồng bộ thiết bị</button>
-      <button class="btn" id="btn-telegram" type="button">Cấu hình Telegram</button>
-      <input type="file" id="import-file" accept="application/json,.json" hidden>
+
+  <div class="tab" id="tab-loc">
+    <div class="col">
+      <section class="card" aria-label="Bộ lọc">
+        <h2 class="card-h">Bộ lọc mẫu</h2>
+        <div class="presets" id="presets"></div>
+        <div class="userpresets" id="userpresets"></div>
+        <div class="open-bar" id="open-bar" hidden></div>
+        <button class="btn" id="btn-save" type="button">Lưu bộ lọc hiện tại</button>
+        <p class="hint" id="preset-msg" role="status" hidden></p>
+        <p class="hint" id="sync-status" role="status" hidden></p>
+        <details class="fold" id="tools-box"><summary>Công cụ: xuất, nhập, đồng bộ, Telegram</summary>
+          <div class="tools">
+            <button class="btn" id="btn-export" type="button">Xuất bộ lọc</button>
+            <button class="btn" id="btn-import" type="button">Nhập bộ lọc</button>
+            <button class="btn" id="btn-sync" type="button">Đồng bộ thiết bị</button>
+            <button class="btn" id="btn-telegram" type="button">Cấu hình Telegram</button>
+            <input type="file" id="import-file" accept="application/json,.json" hidden>
+          </div>
+          <div id="sync-panel" hidden></div>
+          <div id="tg-panel" hidden>
+            <h3 class="sec-title">Bộ lọc gửi Telegram</h3>
+            <p class="hint">Chọn các bộ lọc, chép văn bản bên dưới, rồi mở GitHub và dán vào config/telegram.json. Lượt quét sau sẽ dùng cấu hình mới.</p>
+            <div class="tgl" id="tg-list"></div>
+            <textarea id="tg-text" readonly aria-label="Nội dung config/telegram.json"></textarea>
+            <div class="tools"><button class="btn primary" id="btn-tg-copy" type="button">Chép</button><a class="btn" id="tg-link" target="_blank" rel="noopener">Mở GitHub để dán</a></div>
+          </div>
+        </details>
+      </section>
+      <details class="card filter-box" id="filter-box">
+        <summary><span class="card-h">Điều kiện lọc</span><span class="sub" id="filter-sum"></span></summary>
+        <div class="base" role="group" aria-label="Phạm vi lọc">
+          <h3 class="sec-title">Phạm vi</h3>
+          <div class="row" id="base-row">
+            <label class="chk"><input type="checkbox" data-ex="HOSE"> HOSE</label>
+            <label class="chk"><input type="checkbox" data-ex="HNX"> HNX</label>
+            <label class="chk"><input type="checkbox" data-ex="UPCOM"> UPCOM</label>
+            <label class="chk">GTGD TB20 ≥ <input type="text" inputmode="decimal" id="min-value" aria-label="GTGD TB20 tối thiểu (tỷ đồng)"> tỷ</label>
+          </div>
+          <details id="ind-pick"><summary id="ind-sum"></summary><div id="ind-list"></div></details>
+          <p class="field-err" id="base-err" hidden></p>
+        </div>
+        <h3 class="sec-title">Điều kiện (tất cả phải đúng)</h3>
+        <div class="tools cond-tools" id="cond-tools" hidden>
+          <button class="btn" id="btn-clear-off" type="button" title="Bỏ tick các điều kiện muốn xoá, rồi bấm nút này" hidden>Xoá đang tắt</button>
+          <button class="btn" id="btn-clear-all" type="button">Xoá tất cả</button>
+        </div>
+        <div id="conds"></div>
+        <div class="add">
+          <select id="add-type" aria-label="Loại điều kiện"></select>
+          <button class="btn primary" id="btn-add" type="button">+ Thêm điều kiện</button>
+        </div>
+      </details>
     </div>
-    <p class="hint" id="preset-msg" hidden></p>
-    <p class="hint" id="sync-status" role="status" hidden></p>
-    <div id="sync-panel" hidden></div>
-    <div id="tg-panel" hidden>
-      <h2 class="sec-title" style="margin-top:14px">Bộ lọc gửi Telegram</h2>
-      <p class="hint">Chọn các bộ lọc, chép văn bản bên dưới, rồi mở GitHub và dán vào config/telegram.json. Lượt quét sau sẽ dùng cấu hình mới.</p>
-      <div class="tgl" id="tg-list"></div>
-      <textarea id="tg-text" readonly aria-label="Nội dung config/telegram.json"></textarea>
-      <div class="tools"><button class="btn primary" id="btn-tg-copy" type="button">Chép</button><a class="btn" id="tg-link" target="_blank" rel="noopener">Mở GitHub để dán</a></div>
+    <div class="col">
+      <section class="card" aria-label="Kết quả">
+        <div class="res-head">
+          <span id="count"></span>
+          <p id="invalid-msg" hidden>Sửa điều kiện lỗi để xem kết quả</p>
+        </div>
+        <form class="row lookup" id="lookup-form" role="search" aria-label="Tra mã">
+          <input type="text" id="lookup" list="lookup-list" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="Tra mã, vd FPT" aria-label="Mã cổ phiếu cần tra">
+          <button class="btn" type="submit">Xem chi tiết</button>
+          <p class="field-err" id="lookup-err" role="alert" hidden></p>
+        </form>
+        <div class="scroll"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+        <div id="status" aria-live="polite">
+          <p class="fund-note" id="key-note" hidden>Trình duyệt này không nhớ được khoá — lần sau cần nhập lại mật khẩu</p>
+          <p class="fund-note" id="fund-note" hidden></p>
+          <div class="notes" id="notes"></div>
+        </div>
+        <p class="foot">RS = chỉ số sức mạnh giá (0–98) lấy từ dữ liệu thị trường công khai</p>
+      </section>
     </div>
-    <h2 class="sec-title" style="margin-top:14px">Điều kiện (tất cả phải đúng)</h2>
-    <div class="tools cond-tools" id="cond-tools" hidden>
-      <button class="btn" id="btn-clear-off" type="button" title="Bỏ tick các điều kiện muốn xoá, rồi bấm nút này" hidden>Xoá đang tắt</button>
-      <button class="btn" id="btn-clear-all" type="button">Xoá tất cả</button>
-    </div>
-    <div id="conds"></div>
-    <div class="add">
-      <select id="add-type" aria-label="Loại điều kiện"></select>
-      <button class="btn" id="btn-add" type="button">+ Thêm điều kiện</button>
-    </div>
-  </section>
-  <section id="status" aria-live="polite">
-    <p class="fund-note" id="key-note" hidden>Trình duyệt này không nhớ được khoá — lần sau cần nhập lại mật khẩu</p>
-    <p class="fund-note" id="fund-note" hidden></p>
-    <div class="notes" id="notes"></div>
-  </section>
-  <section class="panel" aria-label="Kết quả">
-    <form class="row lookup" id="lookup-form" role="search" aria-label="Tra mã">
-      <input type="text" id="lookup" list="lookup-list" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="Tra mã, vd FPT" aria-label="Mã cổ phiếu cần tra">
-      <datalist id="lookup-list"></datalist>
-      <button class="btn" type="submit">Xem chi tiết</button>
-      <p class="field-err" id="lookup-err" role="alert" hidden></p>
-    </form>
-    <div class="res-head">
-      <span id="count"></span>
-      <span id="res-asof"></span>
-      <p id="invalid-msg" hidden>Sửa điều kiện lỗi để xem kết quả</p>
-    </div>
-    <div class="scroll"><table id="tbl"><thead></thead><tbody></tbody></table></div>
-    <p class="foot">RS = chỉ số sức mạnh giá (0–98) lấy từ dữ liệu thị trường công khai</p>
-  </section>
+  </div>
+  <div class="tab dash" id="tab-ma" hidden></div>
+  <div class="tab dash" id="tab-theo-doi" hidden></div>
+  <div class="tab dash" id="tab-danh-muc" hidden></div>
+  <div class="tab dash" id="tab-nganh" hidden></div>
+  <datalist id="lookup-list"></datalist>
 </main>
+<p class="toast" id="toast" role="status" hidden></p>
 <aside id="detail" role="dialog" aria-modal="true" aria-label="Chi tiết mã" tabindex="-1" hidden></aside>
 <footer>
   <p>Đây là công cụ cá nhân, không phải sản phẩm của TCBS và không liên kết với TCBS. Dữ liệu lấy từ nguồn công khai, có thể chậm hoặc sai; không phải khuyến nghị đầu tư.</p>
+  <button class="btn ghost" id="btn-forget" type="button" hidden>Quên mật khẩu trên máy này</button>
 </footer>
 <script type="module" src="./src/ui/main.js"></script>
 </body>

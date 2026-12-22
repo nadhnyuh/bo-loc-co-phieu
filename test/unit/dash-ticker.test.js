@@ -1,0 +1,166 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { peerMedians, peerGap, returnsVsIndex, cumulative, quarterLabels, growthBars, hasQuarters } from '../../src/dash/ticker.js';
+import { mount, tone, gapText, peerRows, findStock } from '../../src/ui/dash-ticker.js';
+import { quotesOf } from '../../src/dash/stats.js';
+import { emptyPersonal, toggleWatch, hasWatch } from '../../src/ui/personal.js';
+
+class N {
+  constructor(tag = '') { this.tag = tag; this.kids = []; this.attrs = {}; this.on = {}; this.className = ''; this.value = ''; }
+  append(...k) { this.kids.push(...k); }
+  replaceChildren(...k) { this.kids = [...k]; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k] ?? null; }
+  addEventListener(k, f) { this.on[k] = f; }
+  querySelector() { return null; }
+  get textContent() { return this.kids.map((k) => k.textContent).join(''); }
+  set textContent(t) { this.kids = [new T(t)]; }
+  all(f, out = []) { if (f(this)) out.push(this); for (const k of this.kids) if (k.all) k.all(f, out); return out; }
+}
+class T extends N { constructor(t) { super('#text'); this.t = String(t); } get textContent() { return this.t; } set textContent(t) { this.t = t; } }
+before(() => {
+  globalThis.Node = N;
+  globalThis.document = { createElement: (t) => new N(t), createElementNS: (_, t) => new N(t), createTextNode: (t) => new T(t) };
+});
+after(() => { delete globalThis.Node; delete globalThis.document; });
+
+const SESSION = '2026-09-07';
+const days = (n) => Array.from({ length: n }, (_, i) => new Date(Date.parse(SESSION) - (n - 1 - i) * 86400000).toISOString().slice(0, 10));
+const candles = (n, step = 10) => { const close = Array.from({ length: n }, (_, i) => 10000 + i * step); return { date: days(n), open: close, high: close, low: close, close, volume: close.map(() => 200000) }; };
+const fund = (o = {}) => ({ name: 'Công ty', ind: 'Công nghệ', indId: '9500', pe: 10, pb: 2, evEbitda: 8, roe: 20,
+  gq: { profit: [1, 2, null, 4, 5, 6, 7, 8], revenue: Array(8).fill(3), eps: Array(8).fill(null) }, ...o });
+const stock = (t, o = {}) => ({ t, ex: 'HOSE', mc: 1e12, fgn: [], d: candles(250), f: fund(), ...o });
+const data = (stocks) => ({ session: { date: SESSION, closed: true }, market: { vnindex: candles(250, 5) }, stocks });
+
+test('peerMedians needs 3 usable values and drops non-positive multiples', () => {
+  const ds = data([
+    stock('AAA', { f: fund({ pe: 10, pb: 1, roe: 10 }) }), stock('BBB', { f: fund({ pe: 20, pb: -1, roe: -5 }) }),
+    stock('CCC', { f: fund({ pe: 12, pb: 3, roe: 30 }) }), stock('DDD', { f: fund({ pe: -4, pb: 0, roe: null }) }),
+    stock('EEE', { f: fund({ indId: '8300', pe: 99 }) }), stock('FFF', { f: undefined }),
+  ]);
+  assert.deepEqual(peerMedians(ds, '9500', ['pe', 'pb', 'roe']), { count: 4, medians: { pe: 12, pb: null, roe: 10 } });
+  assert.deepEqual(peerMedians(ds, '9500', ['pe'], 'AAA'), { count: 3, medians: { pe: null } });
+  assert.deepEqual(peerMedians(ds, null, ['pe']), { count: 0, medians: { pe: null } });
+  assert.deepEqual(peerMedians(null, '9500', ['pe']), { count: 0, medians: { pe: null } });
+});
+
+test('the gap to the industry: % for multiples, points for ROE, nothing for losses', () => {
+  assert.equal(gapText(peerGap('pe', 8, 10)), 'thấp hơn ngành 20%');
+  assert.equal(gapText(peerGap('pb', 3, 2)), 'cao hơn ngành 50%');
+  assert.equal(gapText(peerGap('pe', 10.01, 10)), 'ngang ngành');
+  assert.equal(gapText(peerGap('pe', -5, 10)), '—');
+  assert.equal(gapText(peerGap('pe', 5, null)), '—');
+  assert.equal(gapText(peerGap('roe', 20, 15)), 'cao hơn ngành 5,0 điểm %');
+  assert.equal(gapText(peerGap('roe', -5, 2.5)), 'thấp hơn ngành 7,5 điểm %');
+  const rows = peerRows({ pe: 8, pb: 2, evEbitda: null, roe: 9 }, { pe: 10, pb: null, evEbitda: null, roe: 9 });
+  assert.deepEqual(rows.map((r) => r.label), ['P/E', 'P/B', 'ROE %']); // a bank has no EV/EBITDA row
+  assert.equal(rows[1].med, '—');
+});
+
+test('returnsVsIndex reads the index on the same dates and is null-safe', () => {
+  const close = (n, f) => ({ date: days(n), close: Array.from({ length: n }, (_, i) => f(i)) });
+  const s = { d: close(21, (i) => (i === 20 ? 110 : 100)) };
+  const r = returnsVsIndex(s, { vnindex: close(40, (i) => (i === 39 ? 105 : 100)) });
+  assert.deepEqual(r.map((x) => x.n), [5, 20, 60]);
+  assert.ok(Math.abs(r[0].ret - 10) < 1e-9 && Math.abs(r[0].rel - 5) < 1e-9);
+  assert.deepEqual(r[2], { n: 60, ret: null, rel: null });
+  assert.equal(returnsVsIndex(s, null)[0].rel, null);
+  assert.equal(returnsVsIndex(s, { vnindex: { date: days(40).map((x) => x.replace('2026', '2020')), close: Array(40).fill(1) } })[0].rel, null);
+  assert.equal(returnsVsIndex(undefined, null)[0].ret, null);
+});
+
+test('cumulative, quarter labels and growth bars', () => {
+  assert.deepEqual(cumulative([[20260101, 1.1], [20260102, -3], [20260103, null], [20260104, 2]]), [[20260101, 1.1], [20260102, -1.9], [20260104, 0.1]]);
+  assert.deepEqual(cumulative(undefined), []);
+  assert.deepEqual(quarterLabels(3), ['Mới nhất', '−1 quý', '−2 quý']);
+  const bars = growthBars({ profit: [5, null, -2] }, 'profit');
+  assert.deepEqual(bars, [{ label: '−2 quý', value: -2 }, { label: '−1 quý', value: null }, { label: 'Mới nhất', value: 5 }]);
+  assert.deepEqual(growthBars({ eps: [null, null] }, 'eps'), []);
+  assert.equal(hasQuarters(undefined, 'eps'), false);
+});
+
+test('tone follows the rounded number; findStock explains a failure', () => {
+  assert.deepEqual([tone(0.04), tone(0.06), tone(-1), tone(null)], [null, 'up', 'down', null]);
+  const ds = data([stock('FPT'), stock('XXX', { d: null })]);
+  assert.equal(findStock(ds, ' fpt ').stock.t, 'FPT');
+  assert.match(findStock(ds, 'xxx').error, /Không có mã XXX/);
+  assert.match(findStock(null, 'FPT').error, /Mở khoá/);
+});
+
+// ---- drawing ----
+function tab(ds, personal = emptyPersonal()) {
+  const el = new N('div');
+  const opened = [];
+  let mine = personal;
+  const ctx = { dataset: () => ds, quotes: () => quotesOf(ds), personal: () => mine, savePersonal: (d) => { mine = d; return true; }, toggleWatch: (t) => { mine = toggleWatch(mine, t); return true; }, openTicker: (t) => opened.push(t), filterIndustry() {}, message() {} };
+  return { el, opened, mine: () => mine, view: mount(el, ctx) };
+}
+const button = (el, name) => el.all((n) => n.tag === 'button' && n.textContent === name)[0];
+const titles = (el) => el.all((n) => n.tag === 'h3').map((n) => n.textContent);
+const sound = (el) => {
+  assert.doesNotMatch(el.textContent, /NaN|undefined|null|Infinity/);
+  for (const n of el.all(() => true)) for (const v of Object.values(n.attrs)) assert.doesNotMatch(v, /NaN|undefined|Infinity/);
+};
+
+test('without a ticker: chips of the watched and held tickers that are in the data', () => {
+  let p = toggleWatch(emptyPersonal(), 'FPT');
+  p = { ...p, positions: [{ t: 'VCB' }, { t: 'VCB' }, { t: 'ZZZ' }] };
+  const { el, view, opened } = tab(data([stock('FPT'), stock('VCB')]), p);
+  view.render(null);
+  assert.deepEqual(titles(el), ['Chọn một mã', 'Đang theo dõi', 'Đang giữ']);
+  assert.equal(button(el, 'ZZZ'), undefined);
+  button(el, 'VCB').on.click();
+  assert.deepEqual(opened, ['VCB']);
+  view.render('NOPE');
+  assert.match(el.textContent, /Không có mã NOPE/);
+  const none = tab(null);
+  none.view.render('FPT');
+  assert.deepEqual(titles(none.el), ['Chưa có dữ liệu']);
+});
+
+test('the search form opens a known ticker and explains an unknown one', () => {
+  const { el, view, opened } = tab(data([stock('FPT')]));
+  view.render(null);
+  const form = el.all((n) => n.tag === 'form')[0];
+  const input = el.all((n) => n.tag === 'input')[0];
+  assert.equal(input.attrs.list, 'lookup-list');
+  input.value = 'abc';
+  form.on.submit({ preventDefault() {} });
+  assert.match(el.textContent, /Không có mã ABC trong dữ liệu/);
+  input.value = 'fpt';
+  form.on.submit({ preventDefault() {} });
+  assert.deepEqual(opened, ['FPT']);
+});
+
+test('one ticker: sections in order, data stays text, follow, growth choice is kept', () => {
+  const fgn = days(60).map((d, i) => [Number(d.replaceAll('-', '')), i % 2 ? -1 : 2]);
+  const ds = data([stock('FPT', { fgn, f: fund({ name: '<b>x</b>', divByYear: { 2026: { cash: 10, stock: 0 } } }) }), stock('AAA'), stock('BBB'), stock('CCC')]);
+  const { el, view, mine } = tab(ds);
+  view.render('fpt');
+  sound(el);
+  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Tăng trưởng theo quý', 'Định giá so với ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức', 'Nhận xét']);
+  assert.match(el.textContent, /<b>x<\/b>/);
+  assert.match(el.textContent, /So với 3 mã khác/);
+  assert.doesNotMatch(el.textContent, /Chưa có giá phiên mới/);
+  const follow = button(el, 'Theo dõi');
+  assert.equal(follow.attrs['aria-pressed'], 'false');
+  follow.on.click();
+  assert.ok(hasWatch(mine(), 'FPT'));
+  assert.equal(follow.attrs['aria-pressed'], 'true');
+  assert.equal(button(el, 'LNST').attrs['aria-pressed'], 'true');
+  button(el, 'Doanh thu').on.click();
+  view.render('AAA');
+  assert.equal(button(el, 'Doanh thu').attrs['aria-pressed'], 'true');
+});
+
+test('a stale stock, a new listing and a stock without fundamentals still draw', () => {
+  const old = candles(250); old.date = old.date.map((d) => d.replace('2026', '2025'));
+  const one = candles(1);
+  const { el, view } = tab(data([stock('OLD', { d: old }), stock('NEW', { d: one, f: undefined, fgn: undefined }), stock('BNK', { f: { indId: null, npl: 1 }, fgn: null })]));
+  view.render('OLD'); sound(el);
+  assert.match(el.textContent, /Chưa có giá phiên mới/);
+  view.render('NEW'); sound(el);
+  assert.match(el.textContent, /Chưa có số liệu cơ bản/);
+  view.render('BNK'); sound(el);
+  assert.match(el.textContent, /Chưa rõ ngành|Chưa có số liệu/);
+});

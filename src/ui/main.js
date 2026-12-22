@@ -9,17 +9,20 @@ import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
 import { createLoader, resolveDataBase } from './loader.js';
 import { tickerNotes } from '../screener/comment.js';
+import { createShell } from './shell.js';
+import { hasWatch } from './personal.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './persist.js';
 import {
   h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket, renderForeign, foreignRows, industryNames,
   condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
-  removeConds, tickerForeignRows,
+  removeConds, tickerForeignRows, describeCondition,
 } from './view.js';
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
 const FOREIGN_N_KEY = 'tcbs-screener:foreign-n';
 const THEME_KEY = 'tcbs-screener:theme';
+const FOLDS_KEY = 'tcbs-screener:folds'; // which foldable blocks are open: { 'filter-box': bool, 'tools-box': bool }
 const FRESHNESS_TICK_MS = 60000;
 const DEBOUNCE_MS = 150;
 const $ = (id) => document.getElementById(id);
@@ -35,6 +38,8 @@ let loading = false;
 let sort = { key: 'rs', dir: 'desc' };
 let selected = null;
 let lastRows = [];
+let shell = null; // tab frame and the four dashboard tabs (shell.js)
+const openConds = new Set(); // phone: condition cards unfolded for editing
 
 const store = (() => { try { return localStorage; } catch { return null; } })();
 const memory = new Map();
@@ -161,6 +166,7 @@ const needsLoad = () => Boolean(dataset) && baseValid() && needWM() && !haveWM &
 function afterEdit() {
   saveState();
   renderOpenBar();
+  markOpenPreset();
   if (needsLoad()) doLoad(); else render();
 }
 let timer = null; // condition inputs
@@ -196,16 +202,21 @@ function renderForeignBlock() {
   });
 }
 
+// The market block belongs to the filter and industry tabs.
+function renderMarketCard() {
+  $('market-card').hidden = !['loc', 'nganh'].includes(shell?.tab() ?? 'loc') || ($('market').hidden && $('foreign').hidden);
+}
+
 function renderFreshness() {
   const now = Date.now();
   const el = $('freshness');
   el.textContent = freshnessLabel(manifest);
-  $('res-asof').textContent = el.textContent;
   const stale = isStale(manifest, now);
   el.classList.toggle('stale', stale);
   $('stale').hidden = !stale;
   renderMarket($('market'), dataset?.market?.close != null ? dataset.market : null);
   renderForeignBlock();
+  renderMarketCard();
   const note = unitsNeeded(state.conditions).includes('F') || !dataset ? fundNote(manifest, now) : null;
   $('fund-note').hidden = !note;
   $('fund-note').textContent = note ?? '';
@@ -264,7 +275,15 @@ function render() {
     render();
   }, pick, condCols, dataset ? EMPTY_ROWS_TEXT : null);
   renderNotes(res);
+  renderFilterSummary();
   renderSelected();
+  shell?.refresh();
+}
+// One line that says what the folded filter does.
+function renderFilterSummary() {
+  const on = state.conditions.filter((c) => c.on).length;
+  const min = Number.isFinite(state.base.minValueBn) ? ` · GTGD ≥ ${String(state.base.minValueBn).replace('.', ',')} tỷ` : '';
+  $('filter-sum').textContent = `${on} điều kiện · ${state.base.exchanges.join(', ') || 'chưa chọn sàn'}${min}${state.base.industries?.length ? ` · ${state.base.industries.length} ngành` : ''}`;
 }
 
 // ---------- industry picker ----------
@@ -350,6 +369,11 @@ function renderSelected() {
     notes: tickerNotes({ stock, preset: state }),
     ...(stock.m && stock.m.high.length > 0
       ? { allHi: highest(stock.m.high, stock.m.high.length), allLo: lowest(stock.m.low, stock.m.low.length) } : {}),
+    actions: [
+      ['Mở trang phân tích', () => { const t = stock.t; closeDetail(); shell.go('ma', t); }],
+      [hasWatch(shell.ctx.personal(), stock.t) ? '★ Đang theo dõi' : '☆ Theo dõi',
+        () => { if (shell.ctx.toggleWatch(stock.t)) renderSelected(); }],
+    ],
   }, closeDetail);
 }
 
@@ -364,14 +388,32 @@ const handlers = {
         const card = document.querySelector(`.cond[data-id="${CSS.escape(c.id)}"]`);
         if (card) { card.tabIndex = -1; card.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest' }); }
       }
-      else old?.replaceWith(condRow(c, handlers));
+      else old?.replaceWith(condCard(c));
       render(); // re-applies inline errors to the new row
     }
+    const brief = document.querySelector(`.cond[data-id="${CSS.escape(c.id)}"] .brief`);
+    if (brief) brief.textContent = describeCondition(c);
     afterTyping();
   },
   toggle() { renderCondTools(); afterEdit(); },
   remove(c) { state.conditions = state.conditions.filter((x) => x !== c); renderConds(); afterEdit(); },
 };
+// On a phone a card is one line of plain words until "Sửa" unfolds its fields (CSS decides; on a wide screen all are open).
+function condCard(c) {
+  const el = condRow(c, handlers);
+  const edit = h('button', { class: 'btn edit', type: 'button' });
+  const paint = () => {
+    const open = openConds.has(c.id);
+    el.classList.toggle('open', open);
+    edit.setAttribute('aria-expanded', String(open));
+    edit.textContent = open ? 'Xong' : 'Sửa';
+  };
+  edit.addEventListener('click', () => { if (!openConds.delete(c.id)) openConds.add(c.id); paint(); });
+  el.querySelector('.name').append(h('span', { class: 'brief' }, describeCondition(c)));
+  el.append(edit);
+  paint();
+  return el;
+}
 // Cards are shown under a heading per group; the saved list (state.conditions) keeps its own order.
 function renderConds() {
   const groups = groupConds(state.conditions);
@@ -379,7 +421,7 @@ function renderConds() {
     h('div', { class: 'cond-group-top' }, h('h3', { class: 'cond-group-h' }, g.label),
       groups.length > 1 ? h('button', { class: 'btn clear-group', type: 'button', 'aria-label': `Xoá nhóm ${g.label}`,
         onclick: () => clearConds({ mode: 'group', group: g.label }, `Xoá ${g.conds.length} điều kiện trong nhóm «${g.label}»?`) }, 'Xoá nhóm') : null),
-    ...g.conds.map((c) => condRow(c, handlers)))));
+    ...g.conds.map(condCard))));
   renderCondTools();
 }
 // "Xoá đang tắt" doubles as multi-select: untick the cards to drop, then press it.
@@ -396,7 +438,27 @@ function clearConds(how, question) {
   renderConds(); afterEdit();
 }
 
+// The browser's own bar takes the page background of the current theme.
+function paintChrome() {
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+}
+
+// Foldable blocks remember their state; first visit: the filter is open on a wide screen only, the tools are closed.
+function buildFolds() {
+  let saved = {};
+  try { saved = JSON.parse(safeStore.getItem(FOLDS_KEY)) ?? {}; } catch { /* unreadable: defaults */ }
+  const wide = globalThis.matchMedia?.('(min-width: 1000px)').matches ?? true;
+  for (const [id, def] of [['filter-box', wide], ['tools-box', false]]) {
+    $(id).open = typeof saved[id] === 'boolean' ? saved[id] : def;
+    $(id).querySelector('summary').addEventListener('click', () => {
+      saved[id] = !$(id).open; // the click is about to flip it
+      try { safeStore.setItem(FOLDS_KEY, JSON.stringify(saved)); } catch { /* private mode */ }
+    });
+  }
+}
+
 function buildStaticUi() {
+  buildFolds();
   for (const g of addTypeGroups()) {
     $('add-type').append(h('optgroup', { label: g.label }, ...g.items.map(([v, t]) => h('option', { value: v }, t))));
   }
@@ -404,7 +466,9 @@ function buildStaticUi() {
   $('btn-clear-off').addEventListener('click', () => clearConds({ mode: 'off' }, `Xoá ${state.conditions.filter((c) => !c.on).length} điều kiện đang tắt?`));
   $('btn-add').addEventListener('click', () => {
     const { type, overrides } = parseAddValue($('add-type').value);
-    state.conditions.push(newCondition(type, overrides));
+    const added = newCondition(type, overrides);
+    state.conditions.push(added);
+    openConds.add(added.id);
     renderConds(); afterEdit();
   });
   document.querySelectorAll('[data-ex]').forEach((cb) => {
@@ -428,13 +492,14 @@ function buildStaticUi() {
   buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);
   $('lookup-form').addEventListener('submit', lookup);
-  const setTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ } };
+  const setTheme = (t) => { document.documentElement.dataset.theme = t; paintChrome(); try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ } };
   // First visit (nothing saved): follow the system colour scheme.
   try {
     const t = localStorage.getItem(THEME_KEY);
     if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
     else if (globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
   } catch { /* ignore */ }
+  paintChrome();
   $('btn-theme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 }
 
@@ -537,15 +602,18 @@ function syncBaseInputs() {
   document.querySelectorAll('[data-ex]').forEach((cb) => { cb.checked = state.base.exchanges.includes(cb.dataset.ex); });
   $('min-value').value = String(state.base.minValueBn).replace('.', ',');
 }
+function markOpenPreset() {
+  document.querySelectorAll('#presets [data-preset], #userpresets [data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(state.open?.id === b.dataset.preset)));
+}
 function renderUserPresets() {
   const all = listPresets(safeStore);
   // Opening one applies its conditions and its own base (exchanges, GTGD).
   $('presets').replaceChildren(...all.filter((p) => p.builtIn).map((p) => h('button', {
-    class: `btn preset${p.edited ? ' edited' : ''}`, type: 'button', 'data-preset': p.id, title: p.edited ? 'Bạn đã sửa bộ lọc này' : null, onclick: () => openPreset(p),
+    class: `btn preset${p.edited ? ' edited' : ''}`, type: 'button', 'data-preset': p.id, title: p.edited ? 'Bạn đã sửa bộ lọc này' : null, 'aria-pressed': String(state.open?.id === p.id), onclick: () => openPreset(p),
   }, p.name)));
   const mine = all.filter((p) => !p.builtIn);
   $('userpresets').replaceChildren(...mine.map((p) => h('div', { class: 'userpreset' },
-    h('button', { class: 'btn preset', type: 'button', onclick: () => openPreset(p) }, p.name),
+    h('button', { class: 'btn preset', type: 'button', 'data-preset': p.id, 'aria-pressed': String(state.open?.id === p.id), onclick: () => openPreset(p) }, p.name),
     h('button', { class: 'btn', type: 'button', 'aria-label': `Đổi tên ${p.name}`, onclick: () => {
       const name = window.prompt('Tên mới cho bộ lọc', p.name);
       if (name === null) return;
@@ -617,6 +685,8 @@ function buildPresetTools() {
 async function main() {
   loadState();
   buildStaticUi();
+  shell = createShell({ getDataset: () => dataset, store: safeStore, filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); renderMarketCard(); } });
+  shell.start();
   renderOpenBar();
   renderConds();
   render();

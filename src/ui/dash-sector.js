@@ -1,0 +1,129 @@
+// "Ngành" tab: draws sectorRows(). Text from data reaches the DOM only through h() children.
+import { h } from './view.js';
+import { sectorRows, sortSectors, unknownCount, GROUPS } from '../dash/sector.js';
+import { fin, pctChange } from '../dash/stats.js';
+import { fmtNum, fmtPct } from '../shared/format.js';
+
+const HORIZONS = [1, 5, 20, 60];
+const FIRST_TICKERS = 15;
+const CHIP = { lead: 'chip good', improve: 'chip', weaken: 'chip warn', lag: 'chip bad' };
+const LABEL = Object.fromEntries(GROUPS);
+
+// Colour follows the printed sign, so a value that rounds to 0 stays neutral.
+const tone = (text) => (text.startsWith('+') ? 'up' : text.startsWith('−') ? 'down' : null);
+const signed = (x) => {
+  if (!fin(x)) return '—';
+  const body = fmtNum(Math.abs(x), 1);
+  const sign = body === fmtNum(0, 1) ? '' : x > 0 ? '+' : '−';
+  return `${sign}${body} tỉ`;
+};
+const kpi = (label, text, cls) => h('div', { class: 'kpi' },
+  h('div', { class: 'k' }, label), h('div', { class: cls ? `v ${cls}` : 'v' }, text));
+const empty = (title, text) => h('div', { class: 'empty' }, h('h3', null, title), h('p', null, text));
+
+export function mount(el, ctx) {
+  let horizon = 20;
+  let openId = null;
+  let showAll = false;
+
+  const summaryCard = (rows) => {
+    const unranked = rows.filter((r) => !r.group).length;
+    return h('div', { class: 'card' },
+      h('div', { class: 'card-h' }, 'Sức mạnh so VN-Index'),
+      GROUPS.map(([key, label]) => {
+        const names = rows.filter((r) => r.group === key);
+        return h('div', { class: 'sec-group' },
+          h('span', { class: 'sec-glabel' }, label),
+          h('span', { class: 'sec-chips' }, names.length ? names.map((r) => h('span', { class: CHIP[key] }, r.name)) : '—'));
+      }),
+      h('p', { class: 'foot' }, 'Xét 20 và 60 phiên. Dẫn dắt: hơn cả hai. Đang lên: chỉ hơn 20. Suy yếu: chỉ hơn 60. Tụt lại: thua cả hai.'),
+      unranked ? h('p', { class: 'foot' }, `${fmtNum(unranked)} ngành chưa đủ số để xếp nhóm.`) : null);
+  };
+
+  const horizonBar = () => h('div', { class: 'seg', role: 'group', 'aria-label': 'Khoảng thời gian' },
+    HORIZONS.map((n) => h('button', {
+      type: 'button', 'aria-pressed': String(n === horizon),
+      onclick: () => { horizon = n; draw(`h${n}`); },
+    }, `${n} phiên`)));
+
+  const tickerList = (r, refs) => {
+    const stocks = new Map(ctx.dataset().stocks.map((s) => [s.t, s]));
+    const list = sortSectors(r.tickers.map((t) => ({ name: t, v: pctChange(stocks.get(t)?.d?.close, horizon) })), 'v');
+    const shown = showAll ? list : list.slice(0, FIRST_TICKERS);
+    return h('div', { class: 'sec-tickers' },
+      shown.map(({ name, v }) => {
+        const text = fmtPct(v);
+        return h('button', { type: 'button', class: 'btn sec-tkr', onclick: () => ctx.openTicker(name) },
+          h('span', { class: 'tkr' }, name), h('span', { class: tone(text) }, text));
+      }),
+      list.length > shown.length
+        ? (refs.more = h('button', { type: 'button', class: 'btn ghost', onclick: () => { showAll = true; draw(`r${r.id}`); } },
+          `Xem thêm ${fmtNum(list.length - shown.length)} mã`))
+        : null);
+  };
+
+  const detail = (r, refs) => {
+    const pct = (label, x) => { const text = fmtPct(x); return kpi(label, text, tone(text)); };
+    const money = (label, x) => { const text = signed(x); return kpi(label, text, tone(text)); };
+    return h('div', { class: 'sec-detail' },
+      h('div', { class: 'kpis' },
+        HORIZONS.map((n) => pct(`${n} phiên`, r[`c${n}`])),
+        pct('So VN-Index 20 phiên', r.rel20),
+        pct('So VN-Index 60 phiên', r.rel60),
+        kpi('Mã trên MA50', fin(r.breadth) ? `${fmtNum(r.breadth)}%` : '—'),
+        kpi('GTGD 5 phiên / 20 phiên', fin(r.flow) ? `${fmtNum(r.flow, 2)} lần` : '—'),
+        money('Khối ngoại 5 phiên', r.f5),
+        money('Khối ngoại 20 phiên', r.f20)),
+      tickerList(r, refs),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => ctx.filterIndustry(r.id) }, 'Lọc trong ngành này'));
+  };
+
+  const item = (r, max, refs) => {
+    const value = r[`c${horizon}`];
+    const text = fmtPct(value);
+    const open = r.id === openId;
+    const width = fin(value) && max > 0 ? Math.round((Math.abs(value) / max) * 1000) / 10 : 0;
+    const button = h('button', {
+      type: 'button', class: 'rowi sec-row', 'aria-expanded': String(open),
+      onclick: () => { openId = open ? null : r.id; showAll = false; draw(`r${r.id}`); },
+    },
+    h('span', { class: 'main' },
+      h('span', { class: 'sec-name' }, r.name),
+      h('span', { class: 'sub' }, `${fmtNum(r.count)} mã `, r.group ? h('span', { class: CHIP[r.group] }, LABEL[r.group]) : null)),
+    h('span', { class: 'end' }, h('span', { class: tone(text) ? `num ${tone(text)}` : 'num' }, text)),
+    h('span', { class: 'dbar', 'aria-hidden': 'true' },
+      h('span', { class: value < 0 ? 'dbar-fill down' : 'dbar-fill up', style: `--x:${width}%` })));
+    refs[`r${r.id}`] = button;
+    return h('div', { class: 'sec-item' }, button, open ? detail(r, refs) : null);
+  };
+
+  // `focus`: key of the control to give the keyboard focus back to after redrawing.
+  function draw(focus) {
+    const dataset = ctx.dataset();
+    if (!dataset) {
+      el.replaceChildren(empty('Chưa có dữ liệu', 'Tải gói dữ liệu rồi mở lại mục này.'));
+      return;
+    }
+    const rows = sectorRows(dataset);
+    if (!rows.length) {
+      el.replaceChildren(empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
+      return;
+    }
+    const refs = {};
+    const sorted = sortSectors(rows, `c${horizon}`);
+    const max = Math.max(0, ...sorted.map((r) => r[`c${horizon}`]).filter(fin).map(Math.abs));
+    const unknown = unknownCount(dataset);
+    const bar = horizonBar();
+    HORIZONS.forEach((n, i) => { refs[`h${n}`] = bar.children[i]; });
+    el.replaceChildren(
+      summaryCard(sorted),
+      bar,
+      h('div', { class: 'card' }, h('div', { class: 'rows' }, sorted.map((r) => item(r, max, refs)))),
+      h('p', { class: 'foot' },
+        'Phần trăm giá là trung vị của các mã đang quét (khoảng 400), không phải toàn thị trường.',
+        unknown ? ` ${fmtNum(unknown)} mã chưa rõ ngành, không tính.` : null));
+    if (focus) refs[focus]?.focus?.();
+  }
+
+  return { render: () => draw() };
+}

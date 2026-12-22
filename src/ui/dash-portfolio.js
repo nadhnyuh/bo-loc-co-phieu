@@ -1,0 +1,470 @@
+// "Danh mục" tab: drawing and forms only. Money maths and parsing are in ../dash/portfolio.js, saving in ./personal.js.
+import { h } from './view.js';
+import { newPid, exportPersonal, importPersonal, MAX_NOTE } from './personal.js';
+import {
+  valuePosition, summarize, sellPosition, tradeResult, tradeStats, readPositionForm, readSellForm, parseVnNumber, parseFeePct,
+  formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT,
+} from '../dash/portfolio.js';
+import { fin } from '../dash/stats.js';
+import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
+
+const FIRST_TRADES = 20;
+const UNIT_ERROR = 'Nhập theo đồng, ví dụ 48350.';
+const PRICE_NAMES = { cost: 'Giá vốn', stop: 'Cắt lỗ', target: 'Chốt lời', price: 'Giá bán' };
+
+const today = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10); // Indochina time
+const money = (x) => fmtNum(x, Number.isInteger(x) ? 0 : 2);
+const price = (x) => (fin(x) ? formatVnInput(Math.round(x * 100) / 100) : '—');
+// Big amounts shortened for the headline numbers; the full figure is always printed next to them.
+const short = (x) => {
+  if (!fin(x)) return '—';
+  const abs = Math.abs(x);
+  if (abs >= 1e9) return `${fmtNum(abs / 1e9, 2)} tỉ`;
+  return abs >= 1e6 ? `${fmtNum(abs / 1e6, 1)} tr` : fmtNum(abs);
+};
+const signOf = (x) => (Math.round(x) > 0 ? '+' : Math.round(x) < 0 ? '−' : '');
+const signed = (x, body = fmtNum) => (fin(x) ? `${signOf(x)}${body(Math.abs(x))}` : '—');
+// Colour follows the printed sign, so a value that rounds to 0 stays neutral.
+const tone = (text) => (text.startsWith('+') ? 'up' : text.startsWith('−') ? 'down' : '');
+const cls = (...names) => names.filter(Boolean).join(' ');
+const chip = (kind, text) => h('span', { class: `chip ${kind}` }, text);
+const title = (text) => h('div', { class: 'card-h', role: 'heading', 'aria-level': '2' }, text);
+const kpi = (label, text, sub, plain = false) => h('div', { class: 'kpi' },
+  h('div', { class: 'k' }, label), h('div', { class: cls('v', !plain && tone(text)) }, text),
+  sub ? h('div', { class: 's' }, sub) : null);
+const button = (text, onclick, kind = '', attrs = {}) => h('button', { type: 'button', class: cls('btn', kind), onclick, ...attrs }, text);
+
+let formCount = 0;
+// A form whose DOM node lives across redraws, so typed text and errors stay. `sync` refreshes only untouched fields.
+function makeForm({ fields, submitText, onSubmit, onInput, extra = [] }) {
+  const id = `pf${formCount += 1}`;
+  const parts = {};
+  const dirty = new Set();
+  const setError = (key, text) => {
+    const { input, error } = parts[key];
+    error.textContent = text ?? '';
+    input.classList.toggle('bad', Boolean(text));
+    if (text) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+  };
+  const nodes = fields.map(({ key, label, ...attrs }) => {
+    const error = h('span', { class: 'err', role: 'alert', id: `${id}-${key}` });
+    const input = h('input', {
+      type: 'text', autocomplete: 'off', name: key, 'aria-describedby': `${id}-${key}`, ...attrs,
+      oninput: () => { dirty.add(key); setError(key, null); onInput?.(form); },
+    });
+    parts[key] = { input, error };
+    return h('label', { class: 'fld' }, label, input, error);
+  });
+  const node = h('form', { class: 'form', novalidate: true, onsubmit: (e) => { e.preventDefault(); onSubmit(form); } },
+    nodes, extra, h('button', { class: 'btn primary', type: 'submit' }, submitText));
+  const form = {
+    node, dirty,
+    read: () => Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, p.input.value])),
+    sync(values) {
+      for (const [k, v] of Object.entries(values)) if (!dirty.has(k) && parts[k].input.value !== v) parts[k].input.value = v;
+    },
+    reset(values) {
+      dirty.clear();
+      for (const k of Object.keys(parts)) { parts[k].input.value = values[k] ?? ''; setError(k, null); }
+    },
+    // -> true when there was an error; the first wrong field gets the focus.
+    fail(errors) {
+      const keys = Object.keys(parts).filter((k) => errors[k]);
+      for (const k of Object.keys(parts)) setError(k, errors[k]);
+      if (keys.length) parts[keys[0]].input.focus();
+      return keys.length > 0;
+    },
+    focus: (key) => parts[key].input.focus(),
+  };
+  return form;
+}
+
+const lotFields = (withTicker) => [
+  withTicker && { key: 't', label: 'Mã', list: 'lookup-list', maxlength: '10', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'FPT' },
+  { key: 'qty', label: 'Số lượng (cp)', inputmode: 'decimal', placeholder: '1.000' },
+  { key: 'cost', label: 'Giá vốn (đồng/cp)', inputmode: 'decimal', placeholder: '48.350' },
+  { key: 'date', label: 'Ngày mua', type: 'date' },
+  { key: 'stop', label: 'Cắt lỗ (đồng/cp)', inputmode: 'decimal', placeholder: 'Có thể bỏ trống' },
+  { key: 'target', label: 'Chốt lời (đồng/cp)', inputmode: 'decimal', placeholder: 'Có thể bỏ trống' },
+  { key: 'note', label: 'Ghi chú', maxlength: String(MAX_NOTE) },
+].filter(Boolean);
+const lotText = (p) => ({
+  qty: formatVnInput(p.qty), cost: formatVnInput(p.cost), date: p.date, stop: formatVnInput(p.stop), target: formatVnInput(p.target), note: p.note,
+});
+
+export function mount(el, ctx) {
+  const open = new Map(); // lot id -> 'info' | 'edit' | 'sell'
+  const forms = new Map(); // `edit:id` / `sell:id` -> form
+  let allTrades = false;
+
+  const quotes = () => ctx.quotes() ?? new Map();
+  const quoteFor = (t) => quotes().get(t) ?? null;
+  const feePct = () => ctx.personal().settings.feePct;
+  const lotOf = (id) => ctx.personal().positions.find((p) => p.id === id);
+
+  // Prices typed in thousands: ask once, and mark the field when the answer is no.
+  function unitsOk(form, values, reference) {
+    for (const [key, name] of Object.entries(PRICE_NAMES)) {
+      if (!looksLikeThousands(values[key], reference)) continue;
+      const question = `${name} ${money(values[key])} đồng, trong khi giá tham chiếu là ${price(reference)} đồng. Đơn vị có đúng là đồng không?`;
+      if (!window.confirm(question)) { form.fail({ [key]: UNIT_ERROR }); return false; }
+    }
+    return true;
+  }
+
+  // ---- (1) totals ----
+  const totals = h('div', { class: 'card' });
+  function drawTotals(sum) {
+    const dataset = ctx.dataset();
+    totals.hidden = Boolean(dataset) && sum.count === 0;
+    if (totals.hidden) return;
+    if (!dataset) {
+      totals.replaceChildren(h('div', { class: 'empty' }, h('h3', null, 'Chưa có dữ liệu giá'),
+        h('p', null, 'Tải dữ liệu quét để tính lãi/lỗ. Vẫn thêm, sửa và sao lưu được.')));
+      return;
+    }
+    const session = dataset.session?.date;
+    const dayNotes = [
+      fin(sum.dayPnl) ? `${signed(sum.dayPnl)} đ` : null,
+      fin(sum.dayPct) ? fmtPct(sum.dayPct, 2) : null,
+      sum.boughtInSession ? `gồm ${fmtNum(sum.boughtInSession)} lô mới mua` : null,
+      sum.dayUnknown ? `chưa tính ${fmtNum(sum.dayUnknown)} lô` : null,
+    ];
+    const line = (parts) => parts.filter(Boolean).join(' · ');
+    const notes = [
+      sum.missing.length ? `Không có giá: ${sum.missing.join(', ')}. Chưa tính vào các con số trên.` : null,
+      sum.stale ? `${fmtNum(sum.stale)} lô đang dùng giá phiên cũ.` : null,
+      sum.noStop ? `${fmtNum(sum.noStop)} lô chưa đặt cắt lỗ nên không nằm trong số "Nếu chạm mọi cắt lỗ". Rủi ro thật lớn hơn.` : null,
+      sum.stopsHit ? `${fmtNum(sum.stopsHit)} lô đã ở mức cắt lỗ hoặc thấp hơn. Bán lúc này có thể lỗ nhiều hơn số ước tính.` : null,
+      sum.stopsMissing ? `${fmtNum(sum.stopsMissing)} lô có cắt lỗ nhưng không có giá, chưa tính.` : null,
+    ].filter(Boolean);
+    totals.replaceChildren(...[
+      h('div', { class: 'kpis' },
+        kpi('Tổng giá trị', short(sum.value), fin(sum.value) ? `${fmtNum(sum.value)} đ` : null, true),
+        kpi('Lãi/lỗ sau phí', signed(sum.pnl, short), line([fin(sum.pnl) ? `${signed(sum.pnl)} đ` : null, fin(sum.pnlPct) ? fmtPct(sum.pnlPct, 2) : null])),
+        kpi(session ? `Lãi/lỗ phiên ${fmtDate(session).slice(0, 5)}` : 'Lãi/lỗ trong phiên', signed(sum.dayPnl, short), line(dayNotes)),
+        kpi('Nếu chạm mọi cắt lỗ', signed(sum.atStops, short), line([
+          fin(sum.atStops) ? `${signed(sum.atStops)} đ so với vốn` : null,
+          sum.noStop ? `thiếu ${fmtNum(sum.noStop)} lô chưa đặt` : null,
+        ]))),
+      notes.length ? h('div', { class: 'pf-warn' }, notes.map((x) => h('p', null, x))) : null,
+    ].filter(Boolean));
+  }
+
+  // ---- (2) holdings ----
+  const holdings = h('div', { class: 'card' });
+  function editForm(id) {
+    return makeForm({
+      fields: lotFields(false), submitText: 'Lưu',
+      onSubmit(form) {
+        const lot = lotOf(id);
+        if (!lot) return;
+        const read = readPositionForm({ ...form.read(), t: lot.t }, { today: today() });
+        const typed = (obj) => Object.fromEntries(Object.entries(obj).filter(([k]) => form.dirty.has(k)));
+        const patch = typed(read.value);
+        if (form.fail(typed(read.errors))) return;
+        const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== lot[k]));
+        if (!unitsOk(form, changed, quoteFor(lot.t)?.price ?? patch.cost ?? lot.cost)) return;
+        const data = ctx.personal();
+        if (!ctx.savePersonal({ ...data, positions: data.positions.map((p) => (p.id === id ? { ...p, ...patch } : p)) })) return;
+        close(id, 'edit');
+        ctx.message(`Đã lưu ${lot.t}.`);
+      },
+    });
+  }
+  function sellForm(id) {
+    const preview = h('p', { class: 'foot' });
+    const show = (form) => {
+      const lot = lotOf(id);
+      const typed = form.read();
+      const qty = parseVnNumber(typed.qty).value;
+      const { pnl, pnlPct } = tradeResult({ qty, cost: lot?.cost, sell: parseVnNumber(typed.price).value, feePct: feePct() });
+      preview.textContent = fin(pnl) && qty <= lot.qty ? `Ước tính sau phí: ${signed(pnl)} đ (${fmtPct(pnlPct, 2)}).` : 'Ước tính sau phí: —';
+    };
+    const form = makeForm({
+      fields: [
+        { key: 'qty', label: 'Số lượng bán (cp)', inputmode: 'decimal' },
+        { key: 'price', label: 'Giá bán (đồng/cp)', inputmode: 'decimal' },
+        { key: 'date', label: 'Ngày bán', type: 'date' },
+      ],
+      submitText: 'Ghi lệnh bán', extra: [preview], onInput: show,
+      onSubmit() {
+        const lot = lotOf(id);
+        if (!lot) return;
+        const { value, errors } = readSellForm(form.read(), { lot, today: today() });
+        if (form.fail(errors) || !unitsOk(form, { price: value.price }, quoteFor(lot.t)?.price ?? lot.cost)) return;
+        let next = null;
+        try { next = sellPosition(ctx.personal(), id, { ...value, feePct: feePct() }); } catch (err) {
+          form.fail({ [['qty', 'price', 'date'].includes(err.code) ? err.code : 'qty']: err.message });
+          return;
+        }
+        if (!ctx.savePersonal(next)) return;
+        const { pnl, pnlPct } = tradeResult(next.trades[next.trades.length - 1]);
+        close(id, 'sell');
+        ctx.message(`Đã ghi bán ${money(value.qty)} ${lot.t}: ${signed(pnl)} đ (${fmtPct(pnlPct, 2)}).`);
+      },
+    });
+    form.show = () => show(form);
+    return form;
+  }
+  function close(id, mode) {
+    forms.delete(`${mode}:${id}`);
+    if (lotOf(id)) open.set(id, 'info'); else open.delete(id);
+    draw(`row:${id}`);
+  }
+  function formFor(mode, p) {
+    const key = `${mode}:${p.id}`;
+    if (!forms.has(key)) forms.set(key, mode === 'edit' ? editForm(p.id) : sellForm(p.id));
+    const form = forms.get(key);
+    form.sync(mode === 'edit' ? lotText(p) : { qty: formatVnInput(p.qty), price: formatVnInput(quoteFor(p.t)?.price), date: today() });
+    form.show?.();
+    return form;
+  }
+  function removeLot(p) {
+    if (!window.confirm(`Xoá lô ${money(p.qty)} ${p.t}? Lô này sẽ mất, không ghi vào lệnh đã bán.`)) return;
+    const data = ctx.personal();
+    if (ctx.savePersonal({ ...data, positions: data.positions.filter((x) => x.id !== p.id) })) draw();
+  }
+  const distances = (p, v) => {
+    const gap = (pct, near, past) => (pct >= 0 ? `${near} ${fmtNum(pct, 1)}%` : `${past} ${fmtNum(-pct, 1)}%`);
+    return [
+      fin(v.toStopPct) ? gap(v.toStopPct, 'Cách cắt lỗ', 'Dưới cắt lỗ') : null,
+      fin(v.toTargetPct) ? gap(v.toTargetPct, 'cách chốt lời', 'vượt chốt lời') : null,
+    ].filter(Boolean).join(' · ');
+  };
+  function lotInfo(p, v) {
+    const mode = open.get(p.id);
+    const toggle = (name, text) => button(text, () => {
+      open.set(p.id, mode === name ? 'info' : name);
+      draw(`${name}:${p.id}`);
+      if (mode !== name) forms.get(`${name}:${p.id}`)?.focus('qty');
+    }, '', { 'aria-expanded': String(mode === name), 'data-key': `${name}:${p.id}` });
+    return h('div', { class: 'pf-more' },
+      h('div', { class: 'kpis' },
+        kpi('Lãi/lỗ trong phiên', signed(v.dayPnl), v.boughtInSession ? 'tính từ giá vốn' : null),
+        kpi('Giá trị', fmtNum(v.value), null, true),
+        kpi('Cắt lỗ', price(p.stop), fin(v.pnlAtStop) ? `nếu chạm: ${signed(v.pnlAtStop)} đ` : 'chưa tính được', true),
+        kpi('Chốt lời', price(p.target), null, true)),
+      h('p', { class: 'foot' }, `Mua ${fmtDate(p.date)}.${p.note ? ` ${p.note}` : ''}`),
+      h('div', { class: 'pf-actions' },
+        toggle('edit', 'Sửa'), toggle('sell', 'Bán'),
+        button('Mở trang phân tích', () => ctx.openTicker(p.t), 'ghost', { 'data-key': `go:${p.id}` }),
+        button('Xoá', () => removeLot(p), 'ghost', { 'data-key': `del:${p.id}` })),
+      mode === 'info' ? null : formFor(mode, p).node);
+  }
+  function lotRow(p, total) {
+    const quote = quoteFor(p.t);
+    const v = valuePosition(p, quote, feePct());
+    const pct = fmtPct(v.pnlPct, 1);
+    const amount = signed(v.pnl);
+    const chips = [
+      v.stopHit ? chip('bad', 'Chạm cắt lỗ') : null,
+      v.targetHit ? chip('good', 'Chạm chốt lời') : null,
+      p.stop === null ? chip('warn', 'Chưa đặt cắt lỗ') : null,
+      v.missing ? chip('warn', 'Không có giá') : null,
+      v.stale ? chip('warn', 'Chưa có giá phiên mới') : null,
+    ].filter(Boolean);
+    const weight = fin(v.value) && total > 0 ? `Tỉ trọng ${fmtNum((v.value / total) * 100, 1)}%` : null;
+    const isOpen = open.has(p.id);
+    return h('div', { class: 'pf-item' },
+      h('button', {
+        type: 'button', class: 'rowi', 'aria-expanded': String(isOpen), 'data-key': `row:${p.id}`,
+        onclick: () => { if (isOpen) open.delete(p.id); else open.set(p.id, 'info'); draw(`row:${p.id}`); },
+      },
+      h('span', { class: 'main' },
+        h('b', { class: 'tkr' }, p.t),
+        h('span', { class: 'sub' }, `${money(p.qty)} cp · vốn ${price(p.cost)} → giá ${price(v.price)}`),
+        weight ? h('span', { class: 'sub' }, weight) : null,
+        distances(p, v) ? h('span', { class: 'sub' }, distances(p, v)) : null,
+        chips.length ? h('span', { class: 'pf-chips' }, chips) : null),
+      h('span', { class: 'end' },
+        h('span', { class: cls('num', tone(pct)) }, pct),
+        h('span', { class: cls('sub', tone(amount)) }, amount))),
+      isOpen ? lotInfo(p, v) : null);
+  }
+  function drawHoldings(sum) {
+    const { positions } = ctx.personal();
+    const ids = new Set(positions.map((p) => p.id));
+    for (const id of [...open.keys()]) if (!ids.has(id)) open.delete(id);
+    for (const key of [...forms.keys()]) if (!ids.has(key.slice(5))) forms.delete(key); // both prefixes have 5 characters
+    const goAdd = () => { addCard.scrollIntoView({ block: 'start' }); addForm.focus('t'); };
+    if (!positions.length) {
+      holdings.replaceChildren(h('div', { class: 'empty' }, h('h3', null, 'Danh mục đang trống'),
+        h('p', null, 'Thêm cổ phiếu đang giữ, hoặc nhập file sao lưu.'), button('Thêm cổ phiếu', goAdd, 'primary', { 'data-key': 'add' })));
+      return;
+    }
+    const value = (p) => valuePosition(p, quoteFor(p.t), feePct()).value ?? -1;
+    const sorted = [...positions].sort((a, b) => value(b) - value(a) || a.t.localeCompare(b.t));
+    holdings.replaceChildren(title(`Đang giữ (${fmtNum(positions.length)} lô)`),
+      h('div', { class: 'rows' }, sorted.map((p) => lotRow(p, sum.value))),
+      h('div', { class: 'pf-actions' }, button('Thêm cổ phiếu', goAdd, '', { 'data-key': 'add' })));
+  }
+
+  // ---- (3) weights ----
+  const weights = h('div', { class: 'card' });
+  const bar = (name, pct, heavy, sub) => h('div', { class: 'pf-weight' },
+    h('div', { class: 'pf-wline' }, h('span', null, name, heavy ? ' ' : null, heavy ? chip('warn', 'Tập trung') : null), h('span', { class: 'num' }, `${fmtNum(pct, 1)}%`)),
+    h('div', { class: 'wbar', 'aria-hidden': 'true', style: `--x:${Math.min(100, Math.max(0, pct)).toFixed(1)}%` }, h('span', { class: 'wbar-fill' })),
+    sub ? h('div', { class: 'sub' }, sub) : null);
+  function drawWeights(sum) {
+    weights.hidden = sum.byIndustry.length === 0;
+    if (weights.hidden) return;
+    const heavy = sum.byTicker.filter((x) => x.heavy);
+    weights.replaceChildren(...[
+      title('Tỉ trọng theo ngành'),
+      ...sum.byIndustry.map((g) => bar(g.name, g.pct, g.heavy, g.tickers.join(', '))),
+      heavy.length ? title(`Mã trên ${TICKER_LIMIT_PCT}%`) : null,
+      ...heavy.map((x) => bar(x.t, x.pct, true, null)),
+      h('p', { class: 'foot' }, `"Tập trung": một mã trên ${TICKER_LIMIT_PCT}% hoặc một ngành trên ${INDUSTRY_LIMIT_PCT}% giá trị danh mục.`),
+    ].filter(Boolean));
+  }
+
+  // ---- (4) sold trades ----
+  const sold = h('div', { class: 'card' });
+  function removeTrade(x) {
+    if (!window.confirm(`Xoá lệnh bán ${money(x.qty)} ${x.t} ngày ${fmtDate(x.sellDate)}? Cổ phiếu không quay lại danh mục.`)) return;
+    const data = ctx.personal();
+    if (ctx.savePersonal({ ...data, trades: data.trades.filter((y) => y.id !== x.id) })) draw();
+  }
+  function tradeRow(x) {
+    const r = tradeResult(x);
+    const pct = fmtPct(r.pnlPct, 1);
+    const amount = signed(r.pnl);
+    return h('div', { class: 'rowi' },
+      h('span', { class: 'main' }, h('b', { class: 'tkr' }, x.t),
+        h('span', { class: 'sub' }, `${money(x.qty)} cp · ${price(x.cost)} → ${price(x.sell)}`),
+        h('span', { class: 'sub' }, `${fmtDate(x.date)} → ${fmtDate(x.sellDate)}`),
+        x.note ? h('span', { class: 'sub' }, x.note) : null),
+      h('span', { class: 'end' }, h('span', { class: cls('num', tone(pct)) }, pct), h('span', { class: cls('sub', tone(amount)) }, amount),
+        button('Xoá', () => removeTrade(x), 'ghost', { 'aria-label': `Xoá lệnh bán ${x.t} ngày ${fmtDate(x.sellDate)}`, 'data-key': `trade:${x.id}` })));
+  }
+  function drawSold() {
+    const { trades } = ctx.personal();
+    const stats = tradeStats(trades);
+    sold.hidden = trades.length === 0;
+    if (sold.hidden) return;
+    const list = trades.map((x, i) => [x, i]).sort(([a, i], [b, j]) => b.sellDate.localeCompare(a.sellDate) || j - i).map(([x]) => x);
+    const shown = allTrades ? list : list.slice(0, FIRST_TRADES);
+    sold.replaceChildren(...[
+      title('Đã bán'),
+      stats ? h('div', { class: 'kpis' },
+        kpi('Số lệnh', fmtNum(stats.count), `${fmtNum(stats.wins)} thắng · ${fmtNum(stats.losses)} thua${stats.even ? ` · ${fmtNum(stats.even)} hoà` : ''}`, true),
+        kpi('Tỉ lệ thắng', `${fmtNum(stats.winRate)}%`, null, true),
+        kpi('Lãi TB lệnh thắng', fmtPct(stats.avgWinPct)),
+        kpi('Lỗ TB lệnh thua', fmtPct(stats.avgLossPct)),
+        kpi('Kỳ vọng mỗi lệnh', fmtPct(stats.expectancyPct, 2), 'trung bình % lãi/lỗ'),
+        kpi('Tổng lãi/lỗ', signed(stats.total, short), `${signed(stats.total)} đ sau phí`)) : null,
+      stats && stats.count < MIN_TRADES ? h('p', { class: 'foot' }, `Mới có ${fmtNum(stats.count)} lệnh. Mẫu còn nhỏ, dưới ${MIN_TRADES} lệnh chưa kết luận được.`) : null,
+      h('div', { class: 'rows' }, shown.map(tradeRow)),
+      list.length > shown.length ? button(`Xem thêm ${fmtNum(list.length - shown.length)} lệnh`, () => { allTrades = true; draw(); }, 'ghost') : null,
+    ].filter(Boolean));
+  }
+
+  // ---- (5) add ---- built once, so it is never redrawn under the keyboard.
+  const addForm = makeForm({
+    fields: lotFields(true), submitText: 'Thêm vào danh mục',
+    onSubmit(form) {
+      const { value, errors } = readPositionForm(form.read(), { today: today() });
+      if (form.fail(errors)) return;
+      const quote = quoteFor(value.t);
+      if (!unitsOk(form, value, quote?.price ?? value.cost)) return;
+      const data = ctx.personal();
+      if (!ctx.savePersonal({ ...data, positions: [...data.positions, { id: newPid(), ...value }] })) return;
+      form.reset({ date: today() });
+      draw();
+      ctx.message(quote || !ctx.dataset() ? `Đã thêm ${value.t}.` : `Đã thêm ${value.t}. Mã này không có trong dữ liệu quét, nên chưa tính được lãi/lỗ.`);
+    },
+  });
+  const addCard = h('div', { class: 'card' }, title('Thêm cổ phiếu'), addForm.node,
+    h('p', { class: 'foot' }, 'Giá nhập theo đồng. Mua nhiều lần thì thêm nhiều lô.'));
+
+  // ---- (6) fee and backup ----
+  const feeForm = makeForm({
+    fields: [{ key: 'fee', label: 'Phí mỗi chiều (%)', inputmode: 'decimal' }], submitText: 'Lưu phí',
+    onSubmit(form) {
+      const { value, error } = parseFeePct(form.read().fee);
+      if (form.fail(error ? { fee: `Nhập số từ 0 đến ${MAX_FEE_PCT}. Ví dụ: 0,5.` } : {})) return;
+      const data = ctx.personal();
+      if (!ctx.savePersonal({ ...data, settings: { ...data.settings, feePct: value } })) return;
+      form.reset({ fee: formatVnInput(value) });
+      draw();
+      ctx.message('Đã lưu phí. Lệnh đã bán giữ phí cũ.');
+    },
+  });
+  function exportFile() {
+    const url = URL.createObjectURL(new Blob([exportPersonal(ctx.personal())], { type: 'application/json' }));
+    const a = h('a', { href: url, download: `danh-muc-${today()}.json` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    ctx.message('Đã xuất file sao lưu. File chứa danh mục, cất nơi riêng tư.');
+  }
+  async function importFile(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    let result = null;
+    try {
+      const text = await file.text();
+      result = importPersonal(text);
+    } catch (err) {
+      ctx.message(err?.code === 'bad_format' ? err.message : 'Không đọc được file.');
+      return;
+    } finally { e.target.value = ''; }
+    const { data, dropped } = result;
+    const now = ctx.personal();
+    const count = (d) => `${fmtNum(d.positions.length)} lô đang giữ, ${fmtNum(d.trades.length)} lệnh đã bán, ${fmtNum(d.watch.length)} mã theo dõi`;
+    const lost = dropped ? ` Bỏ ${fmtNum(dropped)} mục bị lỗi.` : '';
+    if (!window.confirm(`File có ${count(data)}.${lost} Máy này đang có ${count(now)}. Thay toàn bộ Theo dõi và Danh mục trên máy này?`)) return;
+    if (!ctx.savePersonal(data)) return;
+    open.clear();
+    forms.clear();
+    feeForm.reset({ fee: formatVnInput(data.settings.feePct) });
+    draw();
+    ctx.message(`Đã nhập ${count(data)}.${lost}`);
+  }
+  const fileInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: importFile });
+  const setCard = h('div', { class: 'card' }, title('Phí và sao lưu'), feeForm.node,
+    h('div', { class: 'pf-actions' }, button('Xuất file sao lưu', exportFile), button('Nhập file sao lưu', () => fileInput.click()), fileInput));
+
+  const foot = h('div', { class: 'foot' });
+  function drawFoot() {
+    const session = ctx.dataset()?.session;
+    foot.replaceChildren(...[
+      !session?.date ? 'Giá là giá đóng cửa phiên gần nhất, không phải trực tiếp.'
+        : session.closed === false ? `Giá phiên ${fmtDate(session.date)} còn tạm tính vì phiên chưa đóng cửa, không phải trực tiếp.`
+          : `Giá đóng cửa phiên ${fmtDate(session.date)}, không phải trực tiếp.`,
+      'Lãi/lỗ trong phiên chỉ tính lô đang giữ, chưa trừ phí. Lô mua đúng phiên đó tính từ giá vốn.',
+      'Sau ngày chia cổ tức hoặc tách cổ phiếu, cần tự chỉnh giá vốn và số lượng.',
+      `Phí ${formatVnInput(feePct())}% mỗi chiều là ước tính, sửa được ở trên.`,
+      'Danh mục chỉ lưu trên máy này. Nên xuất file sao lưu.',
+    ].map((x) => h('p', null, x)));
+  }
+
+  // `focus`: data-key of the control to focus after redrawing; by default the focused control keeps the focus.
+  function draw(focus = null) {
+    const cards = [totals, holdings, weights, sold, addCard, setCard, foot];
+    if (cards.some((c) => c.parentNode !== el)) el.replaceChildren(...cards);
+    const active = el.contains(document.activeElement) ? document.activeElement : null;
+    const key = focus ?? active?.getAttribute('data-key') ?? null;
+    const caret = active?.selectionStart ?? null; // null for date inputs and buttons
+    const { positions } = ctx.personal();
+    const sum = summarize(positions, quotes(), feePct());
+    drawTotals(sum);
+    drawHoldings(sum);
+    drawWeights(sum);
+    drawSold();
+    drawFoot();
+    addForm.sync({ date: today() });
+    feeForm.sync({ fee: formatVnInput(feePct()) });
+    if (focus === null && active?.isConnected) {
+      // An input kept across the redraw: moving its node dropped the focus.
+      if (document.activeElement !== active) {
+        active.focus({ preventScroll: true });
+        if (caret !== null) active.setSelectionRange?.(caret, caret);
+      }
+    } else if (key !== null) {
+      [...el.querySelectorAll('[data-key]')].find((n) => n.getAttribute('data-key') === key)?.focus({ preventScroll: true });
+    }
+  }
+
+  return { render: () => draw() };
+}
