@@ -290,6 +290,30 @@ export function formatVnInput(n) {
   return /^\d{1,3},\d{3}$/.test(s) ? `${s}0` : s;
 }
 
+// Puts the thousands dots in while the user types. `prev` = the text before this edit, `text` and `caret` = right after it.
+// Only plain "digits, maybe one decimal comma" is touched. A dot the user puts in stays theirs until the number is whole again,
+// so "48.35" never turns into 4.835 behind their back.
+const groupDots = (s) => {
+  const m = /^([\d.]*)(,\d*)?$/.exec(s);
+  const digits = m?.[1].replace(/\./g, '');
+  if (!digits) return s;
+  return (digits[0] === '0' ? digits : digits.replace(/\B(?=(\d{3})+$)/g, '.')) + (m[2] ?? '');
+};
+export function groupTyped(prev, text, caret) {
+  const out = groupDots(text);
+  if (out === text) return { text, caret };
+  let a = 0;
+  while (a < prev.length && a < text.length && prev[a] === text[a]) a += 1;
+  let b = 0;
+  while (b < prev.length - a && b < text.length - a && prev.at(-1 - b) === text.at(-1 - b)) b += 1;
+  const ownDot = text.slice(a, text.length - b).includes('.') || (text.includes('.') && groupDots(prev) !== prev);
+  if (ownDot) return { text, caret };
+  const left = text.slice(0, caret).replace(/\./g, '').length; // the caret keeps the same digits on its left
+  let at = 0;
+  for (let seen = 0; seen < left; at += 1) if (out[at] !== '.') seen += 1;
+  return { text: out, caret: at };
+}
+
 // 48,35 typed for a 48.350 đồng stock.
 export const looksLikeThousands = (typed, reference) => fin(typed) && fin(reference) && typed < 1000 && reference > 1000;
 

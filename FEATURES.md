@@ -71,7 +71,7 @@ minervini (Xu hướng mạnh), cross50 (Vừa cắt MA50), rsiOversold (RSI qu�
 
 ## 5. Giao diện (`index.html`, `styles.css`, `src/ui/`)
 
-Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab ở đáy (bù phần lệch sau khi đóng bàn phím trên iOS 26, `src/ui/viewport-shift.js`); máy tính: ở đầu trang, tab Lọc chia 2 cột. Giá trong mọi tab là giá đóng cửa phiên gần nhất, không phải trực tiếp.
+Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu trang và thanh tab ở đáy đứng yên, chỉ nội dung giữa cuộn (`#page`, `src/ui/scroller.js`; bù phần lệch sau khi đóng bàn phím: `src/ui/viewport-shift.js`); bấm lại tab đang mở để về đầu; máy tính: ở đầu trang, tab Lọc chia 2 cột. Giá trong mọi tab là giá đóng cửa phiên gần nhất, không phải trực tiếp.
 
 ### Tab Lọc
 
@@ -105,6 +105,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 - Xếp theo mã, % ngày, % 20 phiên hoặc RSI; mỗi dòng hiện đúng số đang xếp, bấm lại thì đảo chiều.
 
 ### Tab Danh mục (`src/dash/portfolio.js`, `src/ui/dash-portfolio.js`)
+- Ô số tiền, giá, số lượng tự thêm dấu chấm khi gõ (1000 → 1.000); mức báo giá ở Theo dõi cũng vậy. Ô % không đổi.
 - Mở mã → "Các lần mua": xoá từng dòng nhập sai; khối lượng, giá vốn, ngày mua đầu tính lại, lệnh đã bán giữ nguyên. Không xoá được nếu số còn lại ≤ 0. Có lần bán xen giữa, hoặc danh sách đã bị cắt ở 50 dòng, thì giá vốn là ước tính. "Xoá cả mã" xoá toàn bộ vị thế.
 - "Lãi/lỗ tạm tính" = SL × giá − SL × vốn × (1 + phí mua), cùng cách tính với TCBS. "Bán hết lúc này" trừ thêm phí và thuế bán. Mặc định mua 0,03%, bán 0,13% (gồm thuế 0,1%), sửa được từng chiều; mức đã lưu từ trước giữ nguyên tới khi đổi. % trong phiên so với giá trị hôm trước cộng vốn mua trong phiên.
 - "Bán hết trong N phiên": giá trị đang giữ / (20% giá trị khớp trung bình 20 phiên), làm tròn lên; quá 1 phiên thì có nhãn cảnh báo. 20% là quy ước.

@@ -38,7 +38,8 @@ Không có bước build. Node ES modules thuần, không framework.
 | `src/shared/` | crypto, fund (chỉ số cơ bản), foreign (khối ngoại), state-own (sở hữu nhà nước ước tính), format, pack, passgen |
 | `src/ui/` | `main.js`, `view.js` (giao diện, nhãn, ghi chú), `persist.js` (lưu bộ lọc), presets, merge/sync/sync-ui (đồng bộ Gist), copy, loader |
 | `src/dash/` | hàm tính thuần: stats, ticker, watch, portfolio, sector, `score.js` (chấm 3 điểm), `score-filter.js` (lọc theo điểm), `market.js` (P/E thị trường, độ rộng), `journal.js` (đọc nhật ký) |
-| `src/ui/journal-ui.js`, `viewport-shift.js` | mục Nhật ký tín hiệu trong tab Lọc; bù thanh tab bị lệch trên iOS 26 |
+| `src/ui/journal-ui.js`, `viewport-shift.js` | mục Nhật ký tín hiệu trong tab Lọc; bù khung trang bị lệch khi đóng bàn phím iPhone |
+| `src/ui/scroller.js`, `number-input.js` | chỗ cuộn của trang (điện thoại là `#page`, máy tính là cả trang); tự chấm hàng nghìn khi gõ số (`groupTyped` trong `portfolio.js`) |
 | `src/ui/shell.js`, `tabs.js` | khung 5 tab, địa chỉ `#loc #ma/FPT #theo-doi #danh-muc #nganh`, `ctx` dùng chung cho các tab |
 | `src/ui/dash-*.js`, `charts.js`, `personal.js`, `personal-sync.js` | vẽ từng tab, biểu đồ SVG, dữ liệu riêng trên máy và đồng bộ mã hoá của nó |
 | `styles.css`, `fonts/` | toàn bộ CSS (biến màu ở đầu file), font Be Vietnam Pro (giấy phép OFL) |
@@ -78,10 +79,12 @@ Chỉ số cơ bản mới (dạng `fund`): tính ở `src/shared/fund.js` (máy
 
 ## 7. Trạng thái và việc tiếp theo
 
+**Khung điện thoại (dưới 1000 px):** `body` đứng yên, chỉ `#page` cuộn, hai thanh nằm ngoài vùng cuộn. Lý do: video của chủ dự án (Chrome trên iPhone) cho thấy hai thanh trôi mỗi khi Chrome thu/mở thanh của nó lúc cuộn cả trang. Đừng quay lại `position:sticky/fixed` trên trang cuộn, đừng dùng `window.scrollTo`/`scrollY` để đọc hay đặt vị trí; dùng `scroller()`. Máy ảo ở đây không có Safari/WebKit nên chỉ iPhone thật mới xác nhận được.
+
 Đã xong: xem `FEATURES.md`. Kế hoạch và đặc tả dashboard: `docs/ke-hoach-dashboard.md`.
 
 Chưa kiểm / còn mở:
-- Chủ dự án đã dùng tab Mã và Danh mục trên iPhone; giá trị thị trường trong Danh mục khớp app TCBS (22/12). Chưa thử trên máy thật: phần bù thanh tab iOS 26, lọc theo điểm, hai bộ mẫu mới.
+- Chủ dự án đã dùng tab Mã và Danh mục trên iPhone; giá trị thị trường trong Danh mục khớp app TCBS (22/12). Chưa thử trên máy thật: khung cuộn mới (23/12), lọc theo điểm, hai bộ mẫu mới.
 - Chuyển sàn HNX → HOSE: phải xem lại sau phiên 24/12 và 28/12/2026 (`docs/van-hanh.md` mục 14).
 - Chưa có bằng chứng bộ lọc chọn mã tốt hơn ngẫu nhiên. Nhật ký tín hiệu đã ghi và xem được trong tab Lọc, nhưng chỉ ghi **bộ mẫu** (`PRESETS`), không ghi bộ người dùng tự tạo vì các bộ đó nằm trên máy họ. Đừng chỉnh ngưỡng hay chọn "bộ tốt nhất" theo nhật ký khi chưa có ít nhất 6–12 tháng: 40 phiên chỉ tương đương 2–3 mẫu độc lập cho khung 20 phiên.
 - Cảnh báo Telegram cho mã đang giữ/theo dõi: chủ dự án đã quyết không làm; chỉ giữ tin vận hành máy quét.
@@ -96,6 +99,7 @@ Không làm: tổng điểm, xếp "Top mã", giá mục tiêu, xác suất th�
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **23/12/2026** (nhánh `sua-luot-23-12`, chờ duyệt gộp) — Điện thoại: đổi sang khung đứng yên, chỉ nội dung cuộn, để hai thanh không trôi. Bấm lại tab đang mở thì về đầu. Nền tối có ngay khi mở, không chớp trắng. Danh mục, Theo dõi: số tự có dấu chấm khi gõ. Sửa ô ngày mua tràn khung, tab Lọc quên vị trí cuộn lần đầu. Không đổi máy quét, dữ liệu, điều kiện bộ mẫu.
 - **23/12/2026** (nhánh `nang-cap-23-12`, chủ dự án duyệt gộp `main` 23/12) — Lọc: mục "Mã chỉ trượt 1 điều kiện" (`near.js`, `near-ui.js`). Theo dõi: mã đang lọt bộ nào. Danh mục: máy tính số cổ phiếu theo mức lỗ (`positionSize`). Sửa báo nhầm giá trần ở mã giá rất thấp và giá vốn lẻ nửa đồng. Không đổi máy quét, dữ liệu hay điều kiện bộ mẫu.
 - **23/12/2026** (nhánh `bo-mau-23-12`, chủ dự án duyệt gộp `main` 23/12) — Bộ mẫu: ẩn nút "Vừa cắt MA50" và "RSI quá bán trên MA200"; "Breakout T+ A+" thành ô "Chặt hơn" trong Breakout T+; "Cổ tức tiền mặt bền" đổi tên thành "Cổ tức tiền mặt cao"; thêm "Khoẻ khi thị trường yếu" (`weakMarket`). Điều kiện của 15 bộ cũ không đổi, nhật ký vẫn ghi đủ 16 bộ.
 - **22/12/2026** (nhánh `cai-tien-ban-giao`, chủ dự án duyệt gộp `main` 22/12) — Phí mua/bán tách riêng, lãi/lỗ tính như TCBS; siết quy tắc chấm điểm; lọc theo điểm (`score-filter.js`); 2 bộ mẫu mới và ghi chú điểm yếu cho cả 15 bộ; năm cổ tức chốt từ 1/7; "số phiên để bán hết" trong Danh mục; bù thanh tab lệch trên iOS 26 (chưa thử máy thật); `docs/cuu-ho.md`; viết lại `docs/ban-giao.md` làm file bắt đầu cho Antigravity và Sonnet chat.

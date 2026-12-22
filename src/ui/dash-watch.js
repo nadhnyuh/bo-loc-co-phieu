@@ -3,6 +3,7 @@ import { h } from './view.js';
 import { sparkline } from './charts.js';
 import { hasWatch, toggleWatch, updateWatch, MAX_NOTE } from './personal.js';
 import { looksLikeThousands } from '../dash/portfolio.js';
+import { groupWhileTyping } from './number-input.js';
 import { watchRows, parseTicker, parsePrice, WATCH_SORTS } from '../dash/watch.js';
 import { fmtNum, fmtPct } from '../shared/format.js';
 
@@ -79,6 +80,7 @@ export function mount(el, ctx) {
       onchange: (e) => commit(e.target),
       onblur: (e) => commit(e.target),
     });
+    if (name !== 'note') groupWhileTyping(input);
     input.value = drafts.get(key) ?? stored;
     return h('label', { class: 'fld' }, label, input, error);
   }

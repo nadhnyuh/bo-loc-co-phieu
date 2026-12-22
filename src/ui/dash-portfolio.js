@@ -1,4 +1,5 @@
 // "Danh mục" tab: drawing and forms only. Money maths and parsing are in ../dash/portfolio.js, saving in ./personal.js.
+import { groupWhileTyping } from './number-input.js';
 import { h } from './view.js';
 import { newPid, exportPersonal, importPersonal, MAX_NOTE, DEFAULT_FEE, DEFAULT_SELL } from './personal.js';
 import {
@@ -46,12 +47,13 @@ function makeForm({ fields, submitText, onSubmit, onInput, extra = [] }) {
     input.classList.toggle('bad', Boolean(text));
     if (text) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
   };
-  const nodes = fields.map(({ key, label, ...attrs }) => {
+  const nodes = fields.map(({ key, label, group, ...attrs }) => {
     const error = h('span', { class: 'err', role: 'alert', id: `${id}-${key}` });
     const input = h('input', {
       type: 'text', autocomplete: 'off', name: key, 'aria-describedby': `${id}-${key}`, ...attrs,
       oninput: () => { dirty.add(key); setError(key, null); onInput?.(form); },
     });
+    if (group) groupWhileTyping(input);
     parts[key] = { input, error };
     return h('label', { class: 'fld' }, label, input, error);
   });
@@ -81,11 +83,11 @@ function makeForm({ fields, submitText, onSubmit, onInput, extra = [] }) {
 
 const lotFields = (withTicker) => [
   withTicker && { key: 't', label: 'Mã', list: 'lookup-list', maxlength: '10', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'FPT' },
-  { key: 'qty', label: 'Số lượng (cp)', inputmode: 'decimal', placeholder: '1.000' },
-  { key: 'cost', label: 'Giá vốn (đồng/cp)', inputmode: 'decimal', placeholder: '48.350' },
+  { key: 'qty', label: 'Số lượng (cp)', inputmode: 'decimal', group: true, placeholder: '1.000' },
+  { key: 'cost', label: 'Giá vốn (đồng/cp)', inputmode: 'decimal', group: true, placeholder: '48.350' },
   { key: 'date', label: 'Ngày mua', type: 'date' },
-  { key: 'stop', label: 'Cắt lỗ (đồng/cp)', inputmode: 'decimal', placeholder: 'Có thể bỏ trống' },
-  { key: 'target', label: 'Chốt lời (đồng/cp)', inputmode: 'decimal', placeholder: 'Có thể bỏ trống' },
+  { key: 'stop', label: 'Cắt lỗ (đồng/cp)', inputmode: 'decimal', group: true, placeholder: 'Có thể bỏ trống' },
+  { key: 'target', label: 'Chốt lời (đồng/cp)', inputmode: 'decimal', group: true, placeholder: 'Có thể bỏ trống' },
   { key: 'note', label: 'Ghi chú', maxlength: String(MAX_NOTE) },
 ].filter(Boolean);
 const lotText = (p) => ({
@@ -190,8 +192,8 @@ export function mount(el, ctx) {
     };
     const form = makeForm({
       fields: [
-        { key: 'qty', label: 'Số lượng bán (cp)', inputmode: 'decimal' },
-        { key: 'price', label: 'Giá bán (đồng/cp)', inputmode: 'decimal' },
+        { key: 'qty', label: 'Số lượng bán (cp)', inputmode: 'decimal', group: true },
+        { key: 'price', label: 'Giá bán (đồng/cp)', inputmode: 'decimal', group: true },
         { key: 'date', label: 'Ngày bán', type: 'date' },
       ],
       submitText: 'Ghi lệnh bán', extra: [preview], onInput: show,
@@ -417,11 +419,11 @@ export function mount(el, ctx) {
   let sizeCode = '';
   const sizeForm = makeForm({
     fields: [
-      { key: 'capital', label: 'Tổng vốn (đồng)', inputmode: 'decimal', placeholder: '100.000.000' },
+      { key: 'capital', label: 'Tổng vốn (đồng)', inputmode: 'decimal', group: true, placeholder: '100.000.000' },
       { key: 'risk', label: 'Chịu lỗ tối đa (% vốn)', inputmode: 'decimal' },
       { key: 'code', label: 'Mã (có thể bỏ trống)', list: 'lookup-list', maxlength: '10', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'FPT' },
-      { key: 'entry', label: 'Giá mua (đồng/cp)', inputmode: 'decimal', placeholder: '48.350' },
-      { key: 'stop', label: 'Cắt lỗ (đồng/cp)', inputmode: 'decimal', placeholder: '45.000' },
+      { key: 'entry', label: 'Giá mua (đồng/cp)', inputmode: 'decimal', group: true, placeholder: '48.350' },
+      { key: 'stop', label: 'Cắt lỗ (đồng/cp)', inputmode: 'decimal', group: true, placeholder: '45.000' },
     ],
     submitText: 'Tính',
     onInput(form) {

@@ -18,6 +18,7 @@ import { mountNear } from './near-ui.js';
 import { hasWatch } from './personal.js';
 import { watchViewportShift } from './viewport-shift.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
+import { scroller } from './scroller.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty, canonical } from './persist.js';
 import {
   h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket, renderForeign, foreignRows, industryNames,
@@ -27,7 +28,7 @@ import {
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
 const FOREIGN_N_KEY = 'tcbs-screener:foreign-n';
-const THEME_KEY = 'tcbs-screener:theme';
+const THEME_KEY = 'tcbs-screener:theme'; // read back by the small script in index.html, before the first paint
 const FOLDS_KEY = 'tcbs-screener:folds'; // which foldable blocks are open: { 'filter-box': bool, 'tools-box': bool }
 const FRESHNESS_TICK_MS = 60000;
 const DEBOUNCE_MS = 150;
@@ -557,7 +558,7 @@ function buildStaticUi() {
   mv.addEventListener('input', () => { state.base.minValueBn = parseCapBn(mv.value); clearTimeout(minValueTimer); minValueTimer = setTimeout(() => { saveState(); renderOpenBar(); render(); }, DEBOUNCE_MS); });
   mv.addEventListener('change', () => { state.base.minValueBn = parseCapBn(mv.value); clearTimeout(minValueTimer); afterEdit(); });
   $('btn-reload').addEventListener('click', async () => {
-    if (!(await loader.hasKey())) { showLock(); scrollTo(0, 0); $('pass').focus(); return; }
+    if (!(await loader.hasKey())) { showLock(); scroller().scrollTop = 0; $('pass').focus(); return; }
     wmUnavailable = false;
     doLoad();
   });
@@ -569,12 +570,6 @@ function buildStaticUi() {
   $('lookup-form').addEventListener('submit', lookup);
   watchViewportShift();
   const setTheme = (t) => { document.documentElement.dataset.theme = t; paintChrome(); try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ } };
-  // First visit (nothing saved): follow the system colour scheme.
-  try {
-    const t = localStorage.getItem(THEME_KEY);
-    if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
-    else if (globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
-  } catch { /* ignore */ }
   paintChrome();
   $('btn-theme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 }

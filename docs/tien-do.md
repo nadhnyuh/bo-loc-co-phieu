@@ -212,3 +212,11 @@ Việc tiếp theo:
 - [x] Sửa: báo nhầm giá trần ở mã giá rất thấp; giá vốn lẻ nửa đồng.
 - [x] Chủ dự án duyệt gộp `main` 23/12.
 - Chưa kiểm: số TCBS thật, iPhone thật. Để sau: nhãn "Mới lọt" (cần ít nhất hai phiên nhật ký), nhãn hàng về T+ (phải kiểm quy định trước).
+
+## Cập nhật 23/12 — Đợt `sua-luot-23-12` (theo video quay màn hình)
+
+- [x] Điện thoại: hai thanh đứng yên, chỉ nội dung giữa cuộn. Đánh đổi: thanh địa chỉ của Chrome luôn hiện; kéo xuống để tải lại có thể không còn, dùng nút tải lại trên trang.
+- [x] Số tiền, giá, số lượng tự có dấu chấm khi gõ (Danh mục, mức báo giá ở Theo dõi).
+- [x] Ô ngày mua không tràn khung; mở trang ở nền tối không chớp trắng; tab Lọc nhớ vị trí cuộn từ lần đầu.
+- [ ] Chủ dự án duyệt gộp `main`.
+- [ ] Thử trên iPhone thật: chỉ có thể xác nhận sau khi lên trang thật.

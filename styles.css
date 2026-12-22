@@ -33,6 +33,17 @@ h1,h2,h3{text-wrap:balance}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
+/* ---- phone frame ----
+   The document itself never scrolls: only #page does, between the two bars. Chrome and Safari on iPhone shrink their own bars
+   while a document scrolls and leave everything `fixed` or `sticky` misplaced meanwhile; here there is nothing to misplace. */
+@media (max-width:999px){
+  :root{--bar:calc(57px + env(safe-area-inset-bottom))}
+  html{overscroll-behavior:none}
+  body{position:fixed;inset:var(--vv-shift,0px) 0 calc(-1*var(--vv-shift,0px));overflow:hidden;display:flex;flex-direction:column;padding-bottom:var(--bar)}
+  body .top{position:static;flex:none}
+  #page{flex:1 1 0;min-height:0;overflow:hidden auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+}
+
 /* ---- header and tabs ---- */
 .top{position:sticky;top:var(--vv-shift,0px);z-index:4;background:var(--bg);padding-top:env(safe-area-inset-top)}
 .top-in{max-width:1320px;margin:0 auto;padding:10px var(--s4);display:flex;align-items:center;gap:var(--s4)}
@@ -51,7 +62,7 @@ h1,h2,h3{text-wrap:balance}
 .tabs a{display:flex;align-items:center;justify-content:center;gap:var(--s2);color:var(--muted);text-decoration:none;font-weight:600;min-height:var(--tap)}
 .tabs a[aria-current]{color:var(--accent)}
 @media (max-width:999px){
-  .tabs{position:fixed;left:0;right:0;bottom:calc(-1*var(--vv-shift,0px));z-index:4;background:var(--panel);border-top:1px solid var(--line);padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+  .tabs{position:absolute;left:0;right:0;bottom:0;z-index:4;height:var(--bar);background:var(--panel);border-top:1px solid var(--line);padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
   .tabs a{flex:1 1 0;min-width:0;flex-direction:column;gap:2px;font-size:11px;line-height:1.2;white-space:nowrap}
   .tabs svg{padding:3px 0;width:52px;height:28px;border-radius:14px;transition:background .15s}
   .tabs a[aria-current] svg{background:var(--accent-soft)}
@@ -73,7 +84,6 @@ main{max-width:1320px;margin:0 auto;padding:var(--s1) var(--s4) var(--s5);displa
 .tab.dash{max-width:1040px;width:100%;margin:0 auto}
 .col{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s3);min-width:0}
 footer{max-width:1320px;margin:0 auto;padding:0 var(--s4) var(--s5);color:var(--muted);font-size:var(--fs-xs)}
-@media (max-width:999px){footer{padding-bottom:calc(96px + env(safe-area-inset-bottom))}}
 @media (min-width:1000px){
   main{gap:var(--s4)}
   #tab-loc{grid-template-columns:minmax(360px,420px) minmax(0,1fr);gap:var(--s4)}
@@ -122,7 +132,10 @@ button.chip:hover{background:var(--accent-soft);color:var(--accent)}
 .form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:var(--s3);align-items:end;margin:0}
 #tab-danh-muc .form,.watch-more .form{align-items:start}
 .fld{display:grid;gap:6px;color:var(--muted);font-size:var(--fs-sm);font-weight:600;min-width:0;align-content:start}
-.fld input,.fld select{width:100%;color:var(--ink);font-weight:400}
+.fld input,.fld select{width:100%;min-width:0;color:var(--ink);font-weight:400}
+/* iPhone gives a date field its own width and centres the text: it stuck out of the card. */
+input[type=date]{-webkit-appearance:none;appearance:none}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
 .empty{text-align:center;padding:40px var(--s4);color:var(--muted);background:var(--panel);border-radius:var(--radius);box-shadow:var(--shadow)}
 .empty h3{margin:0 0 var(--s1);font-size:var(--fs-lg);font-weight:600;color:var(--ink)}
 .empty p{margin:0 auto;max-width:44ch}
@@ -456,7 +469,8 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
   .scores{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s5)}
 }
 .tab:focus{outline:none}
-.card,.warnbar{scroll-margin-top:84px}
+.card,.warnbar{scroll-margin-top:12px}
+@media (min-width:1000px){.card,.warnbar{scroll-margin-top:84px}}
 .ind-note{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin:var(--s2) 0;padding:var(--s1) var(--s1) var(--s1) var(--s3);border-radius:var(--radius-sm);background:var(--accent-soft);font-size:14px}
 .ind-note[hidden]{display:none}
 .seg-label{margin:0 0 6px;color:var(--muted);font-size:13px}

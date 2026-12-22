@@ -142,7 +142,8 @@ Test unit nằm ở `test/unit/`. Cột cuối là file test cần gửi kèm ho
 | Danh mục: lưu trên máy, đồng bộ riêng | `src/ui/personal.js`, `src/ui/personal-sync.js` | cùng file | `personal`, `personal-sync` |
 | **Ngành**: bảng ngành | `src/ui/dash-sector.js` | `src/dash/sector.js` | `dash-sector` |
 | Ngành: P/E thị trường, tỷ lệ mã trên MA | `src/ui/dash-sector.js` | `src/dash/market.js` | `market` |
-| Thanh tab, đầu trang | `src/ui/shell.js`, `src/ui/tabs.js`, `src/ui/viewport-shift.js` | | `tabs`, `viewport-shift` |
+| Thanh tab, đầu trang, cuộn trang | `src/ui/shell.js`, `src/ui/tabs.js`, `src/ui/scroller.js`, `src/ui/viewport-shift.js`, mục "phone frame" trong `styles.css` | | `tabs`, `viewport-shift` |
+| Tự chấm hàng nghìn khi gõ | `src/ui/number-input.js` | `groupTyped` trong `src/dash/portfolio.js` | `group-typed` |
 | Màu, cỡ chữ, khoảng cách | `styles.css` (màu ở đầu file) | | `contrast4d` |
 | Mật khẩu, tải dữ liệu, băng vàng | `src/ui/loader.js` | `src/data/session.js` | `loader`, `session` |
 | Cách viết số, ngày | | `src/shared/format.js` | `format` |
@@ -188,7 +189,7 @@ Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt 
 
 ### E5. Chưa kiểm được
 
-Thanh tab lệch trên iPhone thật (iOS 26); số TCBS thật trong "Lọc theo điểm" và hai bộ mẫu mới; đồng bộ Gist với GitHub thật; điều khoản dữ liệu TCBS.
+Khung cuộn mới trên iPhone thật (nếu hai thanh vẫn trôi: xin video, đọc `HANDOVER.md` mục 7 "Khung điện thoại" trước khi sửa); số TCBS thật trong "Lọc theo điểm" và hai bộ mẫu mới; đồng bộ Gist với GitHub thật; điều khoản dữ liệu TCBS.
 
 ### E6. Đừng làm, kể cả khi thấy hay
 

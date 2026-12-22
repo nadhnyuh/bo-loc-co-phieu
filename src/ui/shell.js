@@ -4,6 +4,7 @@ import { TABS, parseRoute, routeHash } from './tabs.js';
 import { quotesOf } from '../dash/stats.js';
 import { passingSets } from '../screener/near.js';
 import { h } from './view.js';
+import { scroller } from './scroller.js';
 import { PERSONAL_KEY, loadPersonal, writePersonal, toggleWatch, badCopies, dropBadCopies } from './personal.js';
 import { mount as mountTicker } from './dash-ticker.js';
 import { mount as mountWatch } from './dash-watch.js';
@@ -150,16 +151,24 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
   }
 
   history.scrollRestoration = 'manual';
-  let at = location.hash;
+  const here = () => location.hash || '#loc'; // the page opens without a hash
+  let at = here();
   addEventListener('hashchange', () => {
-    scrolls.set(at, scrollY);
-    at = location.hash;
+    scrolls.set(at, scroller().scrollTop);
+    at = here();
     route = parseRoute(at);
     open();
-    scrollTo(0, scrolls.get(at) ?? 0);
+    scroller().scrollTop = scrolls.get(at) ?? 0;
     const run = after;
     after = null;
     run?.();
+  });
+  // The tab that is already open: back to its top, as phone apps do.
+  $('tabs').addEventListener('click', (e) => {
+    const hash = e.target.closest('a')?.hash;
+    if (!hash || hash !== here()) return;
+    e.preventDefault();
+    scroller().scrollTo({ top: 0, behavior: 'smooth' });
   });
   function reloadPersonal() {
     ({ data: personal, unsaved } = load());

@@ -1632,7 +1632,7 @@ try {
       // switching apps in the middle of a price keeps the field as typed and saves nothing
       const hide = () => page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; });
       await above.fill('4835'); await hide();
-      assert.equal(await above.inputValue(), '4835');
+      assert.equal(await above.inputValue(), '4.835');
       assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('bo-loc:personal:v1'))).watch[0].above, 900000);
       await above.fill('900.000'); await above.press('Tab');
       // the message of a failed search does not follow to the next ticker
@@ -1814,14 +1814,17 @@ try {
       const slide = (y) => page.evaluate((v) => {
         Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, get: () => v });
         visualViewport.dispatchEvent(new Event('resize'));
-        return { bar: document.getElementById('tabs').getBoundingClientRect().bottom, screen: innerHeight, top: getComputedStyle(document.querySelector('.top')).top };
+        return new Promise((ok) => setTimeout(() => ok({ // measured once it settles
+          bar: document.getElementById('tabs').getBoundingClientRect().bottom, screen: innerHeight,
+          top: document.querySelector('.top').getBoundingClientRect().top,
+        }), 400));
       }, y);
       let r = await slide(0);
       assert.equal(r.bar, r.screen);
-      assert.equal(r.top, '0px');
+      assert.equal(r.top, 0);
       r = await slide(45);
       assert.equal(r.bar, r.screen + 45);
-      assert.equal(r.top, '45px');
+      assert.equal(r.top, 45);
       await page.evaluate(() => { location.hash = '#ma'; });
       await page.locator('#tab-ma input').first().focus(); // keyboard open again: hands off
       r = await slide(45);
@@ -1829,6 +1832,65 @@ try {
       await page.evaluate(() => document.activeElement.blur());
       r = await slide(0);
       assert.equal(r.bar, r.screen);
+      await done();
+    }],
+
+    ['phone frame: only the page between the two bars scrolls, each tab keeps its place, and a wide screen scrolls as before', async () => {
+      const { page, done } = await newPage({ viewport: { width: 390, height: 780 } });
+      await unlockOk(page);
+      const at = () => page.evaluate(() => {
+        const box = (s) => document.querySelector(s).getBoundingClientRect();
+        const el = document.getElementById('page');
+        return { doc: scrollY, docRoom: document.scrollingElement.scrollHeight - innerHeight, y: el.scrollTop, room: el.scrollHeight - el.clientHeight,
+          top: box('.top').top, gap: box('#page').top - box('.top').bottom, bar: box('#tabs').bottom - innerHeight, seam: box('#page').bottom - box('#tabs').top,
+          foot: box('footer').bottom - box('#tabs').top };
+      });
+      const still = (r, why) => assert.deepEqual([r.doc, r.docRoom, r.top, r.gap, r.bar, r.seam], [0, 0, 0, 0, 0, 0], why);
+      still(await at(), 'at rest');
+      await page.mouse.move(195, 400);
+      await page.mouse.wheel(0, 500);
+      await page.waitForFunction(() => document.getElementById('page').scrollTop > 0);
+      still(await at(), 'after a scroll');
+      await page.evaluate(() => { document.getElementById('page').scrollTop = 1e6; });
+      const end = await at();
+      assert.ok(end.y > 0 && Math.abs(end.y - end.room) <= 1 && Math.abs(end.foot) <= 1, 'the last line ends right above the tab bar');
+      await page.evaluate(() => { document.getElementById('page').scrollTop = 120; });
+      await page.locator('#tabs a[href="#nganh"]').click();
+      await page.waitForFunction(() => document.getElementById('page').scrollTop === 0);
+      await page.locator('#tabs a[href="#loc"]').click();
+      await page.waitForFunction(() => document.getElementById('page').scrollTop === 120);
+      await page.locator('#tabs a[href="#loc"]').click(); // the open tab again: back to the top
+      await page.waitForFunction(() => document.getElementById('page').scrollTop === 0);
+      await page.setViewportSize({ width: 1280, height: 700 });
+      await page.evaluate(() => scrollTo(0, 200));
+      assert.deepEqual(await page.evaluate(() => [scrollY, document.getElementById('page').scrollTop, document.querySelector('.top').getBoundingClientRect().top]), [200, 0, 0]);
+      await done();
+    }],
+    ['dark mode is on before the page draws (no white flash on a reload)', async () => {
+      const { page, done } = await newPage({ viewport: { width: 390, height: 780 }, allow: [/main\.js|ERR_FAILED/] });
+      await page.evaluate(() => localStorage.setItem('tcbs-screener:theme', 'dark'));
+      await page.route('**/src/ui/main.js', (r) => r.abort()); // only the small script in <head> is left
+      await page.reload();
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+      await done();
+    }],
+    ['Danh muc: money, prices and quantities get their thousands dots while typed; percentages do not', async () => {
+      const { page, done } = await newPage({ viewport: { width: 390, height: 780 } });
+      await unlockOk(page);
+      await page.evaluate(() => { location.hash = '#danh-muc'; });
+      await page.locator('.pf-size summary').click();
+      const box = (name) => page.locator(`.pf-size input[name="${name}"]`);
+      await box('capital').pressSequentially('100000000');
+      assert.equal(await box('capital').inputValue(), '100.000.000');
+      await box('capital').press('Backspace');
+      assert.equal(await box('capital').inputValue(), '10.000.000');
+      await box('capital').evaluate((el) => el.setSelectionRange(2, 2));
+      await box('capital').pressSequentially('5');
+      assert.equal(await box('capital').inputValue(), '105.000.000');
+      assert.equal(await box('capital').evaluate((el) => el.selectionStart), 3, 'the caret stays where the user types');
+      await box('risk').fill('');
+      await box('risk').pressSequentially('0,5');
+      assert.equal(await box('risk').inputValue(), '0,5');
       await done();
     }],
 
