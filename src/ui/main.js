@@ -15,6 +15,7 @@ import { isStaleSeries } from '../dash/stats.js';
 import { createShell } from './shell.js';
 import { mountJournal } from './journal-ui.js';
 import { hasWatch } from './personal.js';
+import { watchViewportShift } from './viewport-shift.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty, canonical } from './persist.js';
 import {
@@ -563,6 +564,7 @@ function buildStaticUi() {
   buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);
   $('lookup-form').addEventListener('submit', lookup);
+  watchViewportShift();
   const setTheme = (t) => { document.documentElement.dataset.theme = t; paintChrome(); try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ } };
   // First visit (nothing saved): follow the system colour scheme.
   try {

@@ -1763,6 +1763,29 @@ try {
       assert.ok(!(await heads()).some((x) => /^Điểm/.test(x)));
       await done();
     }],
+    ['screen slid down after the keyboard closed (iOS 26): header and tab bar follow, and go back', async () => {
+      const { page, done } = await newPage({ viewport: { width: 390, height: 780 } });
+      await unlockOk(page);
+      const slide = (y) => page.evaluate((v) => {
+        Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, get: () => v });
+        visualViewport.dispatchEvent(new Event('resize'));
+        return { bar: document.getElementById('tabs').getBoundingClientRect().bottom, screen: innerHeight, top: getComputedStyle(document.querySelector('.top')).top };
+      }, y);
+      let r = await slide(0);
+      assert.equal(r.bar, r.screen);
+      assert.equal(r.top, '0px');
+      r = await slide(45);
+      assert.equal(r.bar, r.screen + 45);
+      assert.equal(r.top, '45px');
+      await page.evaluate(() => { location.hash = '#ma'; });
+      await page.locator('#tab-ma input').first().focus(); // keyboard open again: hands off
+      r = await slide(45);
+      assert.equal(r.bar, r.screen);
+      await page.evaluate(() => document.activeElement.blur());
+      r = await slide(0);
+      assert.equal(r.bar, r.screen);
+      await done();
+    }],
   ];
 
   // E2E_SHARD=2/4 runs every 4th scenario starting with the 2nd, so several processes can share the suite.
