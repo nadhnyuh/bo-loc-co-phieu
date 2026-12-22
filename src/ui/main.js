@@ -3,7 +3,7 @@ import { clampSessions, FOREIGN_DEFAULT_N } from '../shared/foreign.js';
 import { PRESETS, DEFAULT_BASE, normBase, newCondition, validateCondition, unitsNeeded } from '../screener/model.js';
 import { screen, evalCondition, inScope, rsnContext } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
-import { divYield, shareDiv, listedSince } from '../shared/fund.js';
+import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
 import { listPresets, builtinName, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, validPreset, INVALID_MSG, PRESETS_KEY } from './presets.js';
 import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
@@ -403,7 +403,7 @@ function renderSelected() {
   const fund = stock.f
     ? { f: { ...stock.f, divYield: divYield(stock.f.div, last(d.close), ctx.session, listedSince(d)),
       stockDiv3y: shareDiv(stock.f.divShare, ctx.session, listedSince(d)) }, mc: stock.mc,
-      year: /^\d{4}/.test(ctx.session ?? '') ? Number(ctx.session.slice(0, 4)) : null } : null;
+      year: /^\d{4}/.test(ctx.session ?? '') ? Number(ctx.session.slice(0, 4)) : null, closedYear: closedDivYear(ctx.session) ?? undefined } : null;
   const fnRows = tickerForeignRows(stock.fgn);
   renderDetail(el, {
     ...(fund ? { fund } : {}),

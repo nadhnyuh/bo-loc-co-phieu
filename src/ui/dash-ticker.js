@@ -5,7 +5,7 @@ import { hasWatch } from './personal.js';
 import { fin, last, quoteOf } from '../dash/stats.js';
 import { peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
 import { scoreTicker } from '../dash/score.js';
-import { divYield, shareDiv, listedSince } from '../shared/fund.js';
+import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
 import { tickerNotes, FOOTNOTE } from '../screener/comment.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
@@ -207,7 +207,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const listed = listedSince(d);
     const f = { ...stock.f, divYield: divYield(stock.f.div, last(d.close), session, listed), stockDiv3y: shareDiv(stock.f.divShare, session, listed) };
     const own = ownershipRows(f);
-    const years = f.divByYear && /^\d{4}/.test(session ?? '') ? divYearRows(f, Number(session.slice(0, 4))) : null;
+    const years = f.divByYear && /^\d{4}/.test(session ?? '') ? divYearRows(f, Number(session.slice(0, 4)), closedDivYear(session) ?? undefined) : null;
     return [
       card('Chỉ số cơ bản', h('div', { class: 'kv fund' }, fundRows({ f, mc: stock.mc }).filter(([l]) => !(isBank(f) && BANK_METRICS.some(([, label]) => label === l))).map(([l, v]) => kv(l, v))),
         foot(f.at != null && fin(f.at) ? `Cập nhật ${ictDate(f.at)}. ` : null, 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm. TT EPS % = EPS quý mới nhất so cùng kỳ.')),

@@ -62,7 +62,7 @@ Công thức đáng nhớ:
 - **LN cốt lõi** (phi ngân hàng) = tổng 4 quý (LN từ HĐKD − |chi phí lãi vay|); `coreShare` = core / LN trước thuế × 100; `corePe` = P/E × LN trước thuế / core.
 - **profitYears**: LNST công ty mẹ mỗi cửa sổ 4 quý trong n năm đều ≥ ngưỡng (mặc định 0).
 - **Quý liên tiếp**: đạt khi cả n quý gần nhất trong [min, max]; cột kết quả hiện giá trị thấp nhất.
-- **cashDivYears/stockDivYears**: mọi năm Y−1…Y−n trong [min, max]; năm không chia tính 0; năm hiện tại không tính.
+- **cashDivYears/stockDivYears**: n năm tài chính gần nhất đã chốt cổ tức, mỗi năm trong [min, max]; năm không chia tính 0; năm hiện tại không tính. Trước 1/7 năm ngoái cũng chưa tính (đại hội mùa xuân mới chốt cổ tức năm trước), nên tháng 1/2027 lọc từ năm 2025 trở về; mốc 1/7 là quy ước (`closedDivYear`).
 - Thiếu số liệu → "thiếu dữ liệu", không tính là đạt.
 
 ## 4. Bộ lọc mẫu (`PRESETS`, không sửa nếu chưa được duyệt)

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { toSeries } from '../../src/data/parse.js';
-import { computeFund } from '../../src/shared/fund.js';
+import { computeFund, closedDivYear } from '../../src/shared/fund.js';
 import {
   PRESETS, FUND_METRICS, FUND_GROUPS, FUND_HIDDEN, FUND_N, fundDefaults, clampN, validateCondition, withDefaults, newCondition,
 } from '../../src/screener/model.js';
@@ -41,10 +41,10 @@ test('divByYear: dong thieu/sai cashYear bi bo; stock va share deu la co phieu; 
   assert.deepEqual(f.divByYear, { 2024: { cash: 7, stock: 15 } });
 });
 
-test('divByYear: chi 6 nam gan nhat; nam truoc khi niem yet giu nguyen; null khi khong co du lieu, {} khi danh sach rong', () => {
-  const list = [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025].map((y) => row(y, 'cash', 0.1, '31/12/18'));
+test('divByYear: chi 7 nam gan nhat; nam truoc khi niem yet giu nguyen; null khi khong co du lieu, {} khi danh sach rong', () => {
+  const list = [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025].map((y) => row(y, 'cash', 0.1, '31/12/18'));
   const f = computeFund({ ratio: {}, div: { listDividendPaymentHis: list } }, 1);
-  assert.deepEqual(Object.keys(f.divByYear).map(Number), [2020, 2021, 2022, 2023, 2024, 2025]);
+  assert.deepEqual(Object.keys(f.divByYear).map(Number), [2019, 2020, 2021, 2022, 2023, 2024, 2025]);
   for (const d of [undefined, null, 'x']) assert.equal(computeFund({ ratio: {}, div: d }, 1).divByYear, null);
   assert.deepEqual(computeFund({ ratio: {}, div: { listDividendPaymentHis: [] } }, 1).divByYear, {});
   assert.deepEqual(computeFund({ ratio: {}, div: [] }, 1).divByYear, {});
@@ -97,6 +97,19 @@ test('evaluate cashDivYears: nam khong chia = 0 -> khong dat voi min 10; min 0 t
   for (const f of [{ divByYear: null }, {}, undefined]) assert.equal(ev(fc('cashDivYears'), f).missing, true);
   assert.equal(ev(fc('cashDivYears'), { divByYear: DBY }, {}).missing, true); // khong biet phien -> khong biet nam
   assert.equal(ev(fc('cashDivYears'), { divByYear: DBY }, { session: 'x' }).missing, true);
+});
+
+test('closedDivYear: tu 1/7 tinh nam ngoai, truoc 1/7 lui them mot nam', () => {
+  assert.deepEqual(['2026-12-31', '2027-01-04', '2027-06-30', '2027-07-01'].map(closedDivYear), [2025, 2025, 2025, 2026]);
+  for (const s of [null, undefined, '', 'x', '2027']) assert.equal(closedDivYear(s), null);
+});
+
+test('cashDivYears: sang nam moi khong rot het ma vi nam ngoai chua chia', () => {
+  const by = { 2025: { cash: 20, stock: 0 }, 2024: { cash: 10, stock: 0 }, 2023: { cash: 12, stock: 0 } }; // chua co dong nao cho 2026
+  const at = (session) => ev(fc('cashDivYears', { n: 3, min: 10 }), { divByYear: by }, { session });
+  assert.equal(at('2026-12-31').pass, true);
+  assert.deepEqual([at('2027-01-04').pass, at('2027-01-04').value], [true, 10]);
+  assert.deepEqual([at('2027-07-01').pass, at('2027-07-01').value], [false, 0]); // het thoi gian cho: 2026 khong chia
 });
 
 test('evaluate stockDivYears: n=3 min 5', () => {
@@ -178,6 +191,7 @@ test('divYearRows: 5 nam gan nhat tinh ca nam hien tai (dang chia), 0 khi khong 
   const rows = divYearRows({ divByYear: DBY }, 2026);
   assert.deepEqual(rows.map((r) => r.label), ['2026 (đang chia)', '2025', '2024', '2023', '2022']);
   assert.deepEqual(rows.map((r) => [r.cash, r.stock]), [['50', '50'], ['20', '0'], ['10', '5'], ['12', '0'], ['20', '20']]);
+  assert.deepEqual(divYearRows({ divByYear: DBY }, 2027, 2025).map((r) => r.label), ['2027 (đang chia)', '2026 (đang chia)', '2025', '2024', '2023']);
   assert.deepEqual(divYearRows({ divByYear: {} }, 2026).map((r) => [r.cash, r.stock]), Array(5).fill(['0', '0']));
   for (const f of [{ divByYear: null }, {}, undefined]) assert.deepEqual(divYearRows(f, 2026).map((r) => [r.cash, r.stock]), Array(5).fill(['—', '—']));
   assert.equal(divYearRows({ divByYear: DBY }, null), null);

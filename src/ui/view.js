@@ -163,7 +163,7 @@ const BANK_NOTE = 'Ngân hàng không có số liệu này — sẽ tính là th
 const BANK_ONLY_NOTE = 'Chỉ có ở ngân hàng — mã khác sẽ tính là thiếu dữ liệu';
 const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ', 'coreProfit', 'coreShare', 'corePe']);
 const LOWEST_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n quý';
-const LOWEST_YEARS_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n năm; tính n năm tài chính đã chốt (không tính năm hiện tại), năm không chia = 0';
+const LOWEST_YEARS_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n năm; chỉ tính năm tài chính đã chốt cổ tức (không tính năm hiện tại; trước 1/7 cũng chưa tính năm ngoái vì nhiều công ty chưa chia xong), năm không chia = 0';
 const YEARS_NOTE = 'Mỗi năm = 4 quý liền nhau tính lùi từ quý mới nhất; để ≥ 0 là không lỗ năm nào. Cột kết quả hiện năm thấp nhất';
 const CORE_NOTE = 'LN cốt lõi = LN gộp − chi phí bán hàng, quản lý − lãi vay (trước thuế, không tính thu nhập tài chính, công ty liên kết, thu nhập khác)';
 const PEG_NOTE = 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (%/năm). Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ), nên hai số có thể lệch nhau';
@@ -625,15 +625,16 @@ export function ownershipRows(f) {
   return { total: own === null ? '—' : `${pct2.format(own)}%`, foreign, holders: holders.map((x) => `${x.name} — ${pct2.format(x.pct)}%`), note: 'Ước tính theo tên cổ đông lớn TCBS công bố (nhà nước); nước ngoài là tỉ lệ TCBS công bố.' };
 }
 // Dividend table of the detail panel: the 5 newest financial years from the session year, as text. null without a session year.
+// closed: the newest settled year (closedDivYear); the years after it are still being paid.
 const pct1 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
-export function divYearRows(f, year) {
+export function divYearRows(f, year, closed = year - 1) {
   if (!Number.isInteger(year)) return null;
   const by = f?.divByYear && typeof f.divByYear === 'object' ? f.divByYear : null;
   const cell = (y, k) => (by ? pct1.format(fin(by[y]?.[k]) ? by[y][k] : 0) : '—');
-  return [0, 1, 2, 3, 4].map((i) => ({ label: i === 0 ? `${year - i} (đang chia)` : String(year - i), cash: cell(year - i, 'cash'), stock: cell(year - i, 'stock') }));
+  return [0, 1, 2, 3, 4].map((i) => ({ label: year - i > closed ? `${year - i} (đang chia)` : String(year - i), cash: cell(year - i, 'cash'), stock: cell(year - i, 'stock') }));
 }
-function divBlock(f, year) {
-  const rows = divYearRows(f, year);
+function divBlock(f, year, closed) {
+  const rows = divYearRows(f, year, closed);
   if (!rows) return [];
   return [h('h3', { class: 'fund-h' }, 'Cổ tức theo năm'),
     h('table', { class: 'divy' },
@@ -678,7 +679,7 @@ export function renderDetail(el, d, onClose) {
     ...(d.fund ? [h('h3', { class: 'fund-h' }, `Chỉ số cơ bản${d.fund.f?.at != null ? ` · cập nhật ${ictDate(d.fund.f.at)}` : ''}`),
       h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v))),
       h('p', { class: 'foot' }, 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm; TT EPS % = EPS quý mới nhất so cùng kỳ.'),
-      ...ownBlock(d.fund.f, kv), ...divBlock(d.fund.f, d.fund.year)] : [])));
+      ...ownBlock(d.fund.f, kv), ...divBlock(d.fund.f, d.fund.year, d.fund.closedYear)] : [])));
   el.hidden = false;
 }
 

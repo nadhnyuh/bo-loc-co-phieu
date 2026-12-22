@@ -172,9 +172,16 @@ export function overviewFields(ov) {
 }
 
 // Dividends by financial year (cashYear = the year the dividend is for, not the payment date), in % of the 10,000 VND par value:
-// { [year]: { cash, stock } }, the newest DIV_YEARS years that have any row. Several payments of one year add up.
+// { [year]: { cash, stock } }, the newest DIV_YEARS years that have any row (the running year, a year not closed yet, and the 5 a filter can ask for). Several payments of one year add up.
 // Rows without a usable cashYear or rate are dropped. null when there is no dividend list at all.
-export const DIV_YEARS = 6;
+export const DIV_YEARS = 7;
+// The newest financial year whose dividends count as settled at `session` (YYYY-MM-DD). Companies vote the dividend of year Y at the
+// spring meeting of Y + 1, so before 1 July last year is still open: counting it would read "not paid yet" as "paid nothing".
+// The 1 July cut is a convention, not a TCBS field. null without a usable session.
+export function closedDivYear(session) {
+  const m = /^(\d{4})-(\d{2})/.exec(String(session ?? ''));
+  return m ? Number(m[1]) - (Number(m[2]) >= 7 ? 1 : 2) : null;
+}
 function divByYearOf(divRaw) {
   if (!Array.isArray(divRaw)) return null;
   const by = new Map();

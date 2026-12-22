@@ -52,7 +52,7 @@ export const FUND_N = {
   epsCagr: { kind: 'y', field: 'eps', noun: 'năm', min: 1, max: 5, def: 3 },
   profitCagr: { kind: 'y', field: 'profit', noun: 'năm', min: 1, max: 5, def: 3 },
   revenueCagr: { kind: 'y', field: 'revenue', noun: 'năm', min: 1, max: 5, def: 3 },
-  // Dividends by financial year: the n years before the session year (Y-1 .. Y-n), each in range; a year without a row counts as 0.
+  // Dividends by financial year: the n newest settled years (closedDivYear: up to Y-1 from July, up to Y-2 before), each in range; a year without a row counts as 0.
   cashDivYears: { kind: 'd', field: 'cash', noun: 'năm', min: 1, max: 5, def: 3 },
   stockDivYears: { kind: 'd', field: 'stock', noun: 'năm', min: 1, max: 5, def: 3 },
   profitYears: { kind: 'a', field: 'profit', noun: 'năm', min: 1, max: 5, def: 5 },

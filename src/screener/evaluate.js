@@ -7,7 +7,7 @@ import {
 } from '../indicators/indicators.js';
 import { rankReturns } from './rank.js';
 import { sumLast } from '../shared/foreign.js';
-import { divYield, shareDiv, listedSince } from '../shared/fund.js';
+import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
 import { barsNeeded, validateCondition, withDefaults, unitsNeeded, UNITS_BY_TYPE, maNeed, maLabel, maLines, FUND_N } from './model.js';
 
 // One scope rule for the screen, the page and the journal: exchange, then industry.
@@ -167,12 +167,12 @@ function evalOnSeries(c, s, wv) {
 function growthValues(f, c, ctx) {
   const sp = FUND_N[c.metric];
   if (sp.kind === 'd') {
-    // Dividends by year: the n years before the session year. No list -> no data; a year without a row paid nothing (0).
+    // Dividends by year: the n newest settled years (closedDivYear). No list -> no data; a year without a row paid nothing (0).
     const by = f?.divByYear;
-    const y = /^\d{4}/.test(String(ctx?.session ?? '')) ? Number(String(ctx.session).slice(0, 4)) : null;
+    const y = closedDivYear(ctx?.session);
     if (!by || typeof by !== 'object' || y === null) return null;
     const vals = [];
-    for (let i = 1; i <= c.n; i++) { const v = by[y - i]?.[sp.field]; vals.push(fin(v) ? v : 0); }
+    for (let i = 0; i < c.n; i++) { const v = by[y - i]?.[sp.field]; vals.push(fin(v) ? v : 0); }
     return vals;
   }
   if (sp.kind === 'a') {
