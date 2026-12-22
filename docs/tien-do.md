@@ -141,3 +141,11 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 - Bảng màu, font và lớp CSS dùng chung ở `styles.css`. Font tự chứa trong repo, trang không gọi ra ngoài.
 - Khối ngoại theo ngành lấy từ chuỗi ngành của TCBS (giống bảng khối ngoại), không cộng từng mã.
 - Đã gộp vào `main` 22/12 (chủ dự án duyệt). Kiểm trước khi gộp: `npm test` 849/0, e2e 42/42. Chưa kiểm: iPhone thật, số liệu TCBS thật trong 4 tab mới, đồng bộ Gist thật.
+
+## Cập nhật 22/12 — Góp ý sau khi dùng thật (nhánh `cai-tien-22-12`, chưa gộp `main`)
+
+- Ngành: trước đây nhóm cố định theo 20/60 phiên và chỉ dùng trung vị nên bấm khung khác không đổi. Giờ nhóm theo khung đang chọn, có thêm cách tính theo vốn hoá vì VN-Index cũng tính theo vốn hoá. Hai cách có thể trái dấu khi vài mã lớn kéo cả ngành.
+- Bộ mẫu mới: `profitAccel`, `garp`, `foreignBuy`, `tightBase`. **Chưa có bằng chứng hiệu quả hơn chọn ngẫu nhiên**, giao diện có ghi điểm yếu từng bộ. Nhánh `data` chỉ giữ 1 commit nên chưa đo được; cần nhật ký tín hiệu.
+- Đồng bộ dữ liệu riêng: quy tắc gộp ở `src/ui/personal-sync.js` (`mergePersonal`), cách dùng ở `docs/van-hanh.md` mục 11.
+- Việc nên làm tiếp: (1) nhật ký tín hiệu; (2) nêu tên các mã bị loại vì thiếu dữ liệu.
+- Chưa kiểm: iPhone thật, Gist thật, số liệu TCBS thật trong các phần mới.

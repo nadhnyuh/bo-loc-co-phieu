@@ -61,7 +61,7 @@ Không có bước build. Node ES modules thuần, không framework.
 4. **Tương thích bộ lọc đã lưu:** loại điều kiện mới và chỉ số mới (`FUND_METRICS`) chỉ **thêm vào cuối**, không đổi thứ tự, không đổi tên. Không sửa `PRESETS` (bộ lọc mẫu) nếu chủ dự án chưa duyệt (người dùng sửa bộ mẫu trên trang thì lưu riêng, không đụng `PRESETS`). Bộ lọc cũ phải cho kết quả y như trước.
 5. **Chỉ dùng nguồn TCBS.** Trang ghi rõ không phải sản phẩm TCBS; không bắt chước thương hiệu TCBS. Không nêu tên nhà đầu tư huyền thoại có thật.
 6. **Quy trình:** làm trên nhánh mới → `npm test` + e2e đạt → đẩy nhánh → **hỏi chủ dự án trước khi gộp/đẩy vào `main`** hay chạy workflow.
-7. **Danh mục và danh sách theo dõi là dữ liệu riêng**, chỉ nằm trong `localStorage` khoá `bo-loc:personal:v1` và file sao lưu do người dùng tự xuất. Không đưa vào repo, Gist, file bộ lọc, cấu hình Telegram hay `console`.
+7. **Danh mục và danh sách theo dõi là dữ liệu riêng**, nằm trong `localStorage` khoá `bo-loc:personal:v1` và file sao lưu do người dùng tự xuất. Ngoại lệ duy nhất: người dùng tự bật đồng bộ thì bản **đã mã hoá trên máy** nằm ở tệp `bo-loc-rieng.enc` trong Gist của họ (`src/ui/personal-sync.js`). Không bao giờ gửi bản chưa mã hoá đi đâu; không đưa vào repo, file bộ lọc, cấu hình Telegram hay `console`.
 8. Màu chỉ khai ở biến CSS đầu `styles.css`; `contrast4d.test.js` kiểm độ tương phản, thêm cặp màu mới thì thêm vào `PAIRS`.
 9. Sau mỗi thay đổi: thêm một dòng vào mục 8 "Nhật ký bàn giao" bên dưới, cập nhật `FEATURES.md` nếu thêm/đổi tính năng.
 
@@ -93,6 +93,7 @@ Lỗi nhỏ đã biết (không chặn): trang lọc có thể chớp hàng cũ 
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **22/12/2026** (nhánh `cai-tien-22-12`, **chưa gộp `main`**) — Theo góp ý của chủ dự án: Ngành xếp nhóm theo khung phiên đang chọn, thêm cách tính theo vốn hoá; bộ mẫu đổi tên được, thêm 4 bộ; thẻ chỉ số ngân hàng; ROE theo quý, PEG so ngành; Theo dõi hiện số đang xếp; Danh mục gộp một dòng mỗi mã; đồng bộ Theo dõi/Danh mục có mã hoá. Máy quét và Telegram không đổi. Chi tiết: `docs/tien-do.md`.
 - **22/12/2026** — Chủ dự án duyệt gộp nhánh `dashboard` (gồm cả `sua-bo-mau`) vào `main`, trang thật dùng bản 5 tab. Chưa kiểm: iPhone thật, số liệu TCBS thật trong 4 tab mới, đồng bộ Gist thật.
 - **22/12/2026** (nhánh `dashboard`) — Sửa sau 2 lượt soát độc lập: tab Ngành bỏ mã ngừng giao dịch và tính theo lịch VN-Index (`changeSince`); bộ lọc sửa ở tab/máy khác thì trang lấy bản mới hoặc cảnh báo; dữ liệu riêng bị hỏng luôn được cất hoặc bắt tải về trước khi lưu (`loadPersonal`); Back đóng bảng chi tiết; tên "Minervini" bị giữ chỗ. 849/0, e2e 42/42.
 - **22/12/2026** (nhánh `dashboard`) — Khung 5 tab, giao diện mới, 4 dashboard: Mã, Theo dõi, Danh mục, Ngành. Không gọi thêm TCBS, máy quét không đổi. CSS tách ra `styles.css`. Danh mục/theo dõi chỉ lưu trên máy. 845/0, e2e 36/36.

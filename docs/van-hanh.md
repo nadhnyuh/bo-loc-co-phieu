@@ -105,6 +105,12 @@ Khi nào đồng bộ: lúc mở trang, ~2 giây sau mỗi lần lưu/sửa/đ�
 
 Quy tắc gộp: xoá và sửa — bên nào mới hơn thắng; hai bên cùng sửa — bản mới hơn thắng; lần đầu hai bộ cũ trùng id mà khác nội dung — giữ cả hai; trùng tên thì thêm " (2)". Dấu "đã xoá" giữ 90 ngày. Hai máy sửa cùng một bộ trong vài giây thì lần đẩy sau có thể đè lần trước (không có khoá).
 
+**Theo dõi và Danh mục** (tắt sẵn, tự bật nếu muốn): sau khi kết nối token, trong cùng bảng đó đặt một **mật khẩu đồng bộ** từ 8 ký tự. Mỗi máy nhập đúng mật khẩu này một lần.
+- Dữ liệu được mã hoá ngay trên máy rồi mới gửi lên, nằm ở tệp `bo-loc-rieng.enc` trong cùng Gist. Ai có địa chỉ Gist chỉ thấy chuỗi mã hoá. Đừng dùng lại mật khẩu dữ liệu đã chia cho bạn bè.
+- Hai máy sửa hai mã khác nhau: giữ cả hai. Cùng sửa một mục: bản mới hơn thắng và có ghi chú để kiểm lại. Một máy xoá, máy kia sửa: giữ lại và ghi chú.
+- **Tắt trên máy này**: máy ngừng đồng bộ, dữ liệu vẫn còn. **Quên mật khẩu**: xoá bản mã hoá trên Gist rồi đặt mật khẩu mới từ máy còn dữ liệu; không có cách lấy lại mật khẩu cũ.
+- Không đồng bộ: giao diện sáng/tối, bộ lọc đang mở dở, mật khẩu, cấu hình Telegram. Vẫn nên xuất file sao lưu định kỳ.
+
 Lỗi thường gặp:
 - "Token hết hạn hoặc thiếu quyền Gist": tạo token mới đúng quyền, bấm **Ngắt đồng bộ** rồi kết nối lại. Trang dừng tự đồng bộ cho đến khi bạn bấm **Đồng bộ ngay**.
 - "Không thấy Gist đã lưu" (bạn xoá gist): bấm **Tìm lại** (tìm gist khác có tệp đó) hoặc **Tạo mới**.

@@ -88,21 +88,24 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 ### Tab Mã (`src/dash/ticker.js`, `src/ui/dash-ticker.js`)
 - Giá, % 5/20/60 phiên và chênh so với VN-Index (điểm %, tính trên đúng các ngày của mã).
 - Biểu đồ 250 phiên + MA20/50/200 + khối lượng, chạm hoặc rê để xem từng phiên. Gói chỉ có 250 nến nên MA200 chỉ vẽ được khoảng 51 phiên cuối.
-- Tăng trưởng LNST/doanh thu/EPS 8 quý; P/E, P/B, EV/EBITDA, ROE so với trung vị các mã khác cùng ngành (cần ≥ 3 mã có số; bỏ hệ số không dương); khối ngoại cộng dồn; cơ bản, sở hữu, cổ tức, nhận xét.
+- Ngân hàng có thẻ riêng: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng, so với trung vị ngành. TCBS không cung cấp CASA, CAR; vốn chủ/tổng tài sản không phải CAR.
+- Tăng trưởng LNST/doanh thu/EPS và mức ROE 8 quý; P/E, P/B, EV/EBITDA, PEG, ROE so với trung vị các mã khác cùng ngành (cần ≥ 3 mã có số; bỏ hệ số không dương); khối ngoại cộng dồn; cơ bản, sở hữu, cổ tức, nhận xét.
 
 ### Tab Theo dõi (`src/dash/watch.js`, `src/ui/dash-watch.js`)
 - Giá, % ngày, sparkline 30 phiên; mở ra thấy % 5/20 phiên, RSI, so MA20/MA50, khối ngoại 5 phiên, ghi chú.
 - Mức báo trên/dưới so với giá đóng cửa; mã chạm mức lên đầu. Chỉ báo trong trang.
+- Xếp theo mã, % ngày, % 20 phiên hoặc RSI; mỗi dòng hiện đúng số đang xếp, bấm lại thì đảo chiều.
 
 ### Tab Danh mục (`src/dash/portfolio.js`, `src/ui/dash-portfolio.js`)
 - Lãi/lỗ = SL × giá × (1 − phí) − SL × vốn × (1 + phí), phí mặc định 0,5% mỗi chiều, sửa được. % trong phiên so với giá trị hôm trước cộng vốn mua trong phiên.
 - Tỉ trọng theo mã/ngành, nhãn "Tập trung" khi một mã > 30% hoặc một ngành > 50%; tổng lãi/lỗ nếu mọi cắt lỗ bị chạm (báo rõ số lô chưa đặt).
+- Mỗi mã một dòng: "Mua thêm" tính giá vốn bình quân theo số lượng, "Các lần mua" giữ lịch sử. Lô cùng mã lưu từ bản cũ tự gộp khi đọc; cắt lỗ/chốt lời khác nhau thì lấy của lô mới nhất.
 - Bán hết/một phần, thống kê lệnh đã bán (tỉ lệ thắng, lãi/lỗ trung bình, kỳ vọng). Dưới 30 lệnh thì ghi mẫu còn nhỏ.
-- Xuất/nhập file sao lưu (gồm cả Theo dõi). Dữ liệu chỉ nằm trên máy (`src/ui/personal.js`); mục bị hỏng được cất riêng ở `bo-loc:personal:bad…` và có nút tải về.
+- Xuất/nhập file sao lưu (gồm cả Theo dõi). Dữ liệu nằm trên máy (`src/ui/personal.js`), muốn thì bật đồng bộ có mã hoá (`src/ui/personal-sync.js`, `docs/van-hanh.md` mục 11); mục bị hỏng được cất riêng ở `bo-loc:personal:bad…` và có nút tải về.
 
 ### Tab Ngành (`src/dash/sector.js`, `src/ui/dash-sector.js`)
-- Mỗi ngành: trung vị % 1/5/20/60 phiên, chênh VN-Index, % mã trên MA50, GTGD 5 phiên / 20 phiên, khối ngoại.
-- Nhóm theo chênh VN-Index 60 và 20 phiên: Dẫn dắt (≥0, ≥0), Đang lên (<0, ≥0), Suy yếu (≥0, <0), Tụt lại. Dưới 3 mã thì không xếp. Tính trên ~400 mã đang quét.
+- Mỗi ngành: % 1/5/20/60 phiên, chọn cách tính "Mã điển hình" (trung vị) hoặc "Theo vốn hoá"; chênh VN-Index, % mã trên MA50, GTGD 5 phiên / 20 phiên, khối ngoại.
+- Nhóm theo chênh VN-Index ở khung đang chọn và khung dài hơn (1→5, 5→20, 20→60, 60→120 phiên): Dẫn dắt (hơn cả hai), Đang lên (chỉ hơn khung ngắn), Suy yếu (chỉ hơn khung dài), Tụt lại (thua cả hai). Dưới 3 mã thì không xếp. Tính trên ~400 mã đang quét.
 - % tính từ cùng một ngày theo lịch VN-Index; mã không có giá phiên này không tính vào số của ngành và được báo số lượng.
 
 ## 6. Telegram (`scanner/telegram.mjs`)
