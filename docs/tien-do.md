@@ -204,11 +204,11 @@ Việc tiếp theo:
 - [x] Bộ mới "Khoẻ khi thị trường yếu". Chưa kiểm chứng bằng dữ liệu quá khứ, chưa xem số mã lọt trên dữ liệu thật.
 - [x] Chủ dự án duyệt gộp `main` 23/12.
 
-## Cập nhật 23/12 — Đợt `nang-cap-23-12` (chưa gộp `main`)
+## Cập nhật 23/12 — Đợt `nang-cap-23-12`
 
 - [x] Lọc: "Mã chỉ trượt 1 điều kiện", tự mở khi 0 mã.
 - [x] Theo dõi: nhãn "Lọt N bộ lọc" và tên bộ.
 - [x] Danh mục: tính số cổ phiếu mua theo mức lỗ chịu được.
 - [x] Sửa: báo nhầm giá trần ở mã giá rất thấp; giá vốn lẻ nửa đồng.
-- [ ] Chủ dự án duyệt gộp `main`.
+- [x] Chủ dự án duyệt gộp `main` 23/12.
 - Chưa kiểm: số TCBS thật, iPhone thật. Để sau: nhãn "Mới lọt" (cần ít nhất hai phiên nhật ký), nhãn hàng về T+ (phải kiểm quy định trước).

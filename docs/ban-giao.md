@@ -174,7 +174,7 @@ Con số hay muốn đổi (đều là **quy ước tự đặt**, chưa kiểm 
 
 ### E2. Chờ chủ dự án quyết
 
-Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt hơn", đổi tên bộ cổ tức, bộ "Khoẻ khi thị trường yếu") đã làm ngày 23/12 trên nhánh `bo-mau-23-12`; tình trạng gộp xem `HANDOVER.md` mục 8. Bộ "Khoẻ khi thị trường yếu" trống khi VN-Index nằm trên MA50 là đúng thiết kế, không phải lỗi.
+Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt hơn", đổi tên bộ cổ tức, bộ "Khoẻ khi thị trường yếu") đã làm ngày 23/12 và đã gộp `main`. Bộ "Khoẻ khi thị trường yếu" trống khi VN-Index nằm trên MA50 là đúng thiết kế, không phải lỗi.
 
 ### E3. Đề xuất, làm được khi chủ dự án gật
 
