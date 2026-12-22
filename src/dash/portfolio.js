@@ -233,6 +233,28 @@ export function tradeStats(trades) {
   };
 }
 
+// ---- how many shares ---- arithmetic on the user's own loss limit, not advice.
+export const LOT = 100;
+export const MAX_RISK_PCT = 10;
+// The most shares, in whole lots, that lose at most riskPct % of the capital when sold at the stop (fees and tax included)
+// and that the capital can pay for. -> null when it cannot be computed. qty 0: not even one lot; needCapital is what one lot takes.
+export function positionSize({ capital, riskPct, entry, stop, fees }) {
+  const fee = feeRates(fees);
+  if (!positive(capital) || !positive(riskPct) || !positive(entry) || !positive(stop) || stop >= entry || fee === null) return null;
+  const costEach = entry * (1 + fee.buy);
+  const lossEach = costEach - stop * (1 - fee.sell);
+  const budget = capital * (riskPct / 100);
+  const lots = (amount, each) => Math.floor(amount / (each * LOT) + 1e-9);
+  const [byRisk, byCash] = [lots(budget, lossEach), lots(capital, costEach)];
+  const qty = Math.min(byRisk, byCash) * LOT;
+  const sharePct = (qty * entry / capital) * 100;
+  return {
+    qty, budget, value: qty * entry, cost: qty * costEach, loss: qty * lossEach, sharePct,
+    limitedBy: byCash < byRisk ? 'cash' : 'risk', overLimit: sharePct > TICKER_LIMIT_PCT,
+    needCapital: Math.max(costEach * LOT, (lossEach * LOT) / (riskPct / 100)),
+  };
+}
+
 // ---- typed numbers ----
 // Vietnamese typing: "." groups thousands, "," is the decimal mark. -> { value, error }, error: 'blank' | 'bad' | 'ambiguous' | null.
 // Ambiguous: "48.35" and "0.500" (thousands or decimals?), "48,350" (48350 or 48.35?). Never guessed.
@@ -253,11 +275,11 @@ export function parseVnNumber(text) {
 }
 
 // A fee is a small percentage, so "0.5" and "0,5" both mean one half.
-export function parseFeePct(text) {
+export function parseFeePct(text, max = MAX_FEE_PCT) {
   const s = String(text ?? '').trim().replace(/\s*%$/, '');
   if (s === '') return { value: null, error: 'blank' };
   const value = /^\d+([.,]\d+)?$/.test(s) ? Number(s.replace(',', '.')) : NaN;
-  return value <= MAX_FEE_PCT ? { value, error: null } : { value: null, error: 'bad' };
+  return value <= max ? { value, error: null } : { value: null, error: 'bad' };
 }
 
 // Text for an input that parseVnNumber reads back as the same number.
@@ -297,10 +319,27 @@ function collect(results) {
   return { value, errors };
 }
 
-export function readPositionForm(f, { today }) {
-  const t = String(f.t ?? '').trim().toUpperCase();
+function readTicker(text) {
+  const t = String(text ?? '').trim().toUpperCase();
+  return /^[A-Z0-9]{2,10}$/.test(t) ? { value: t } : { error: 'Mã gồm 2–10 chữ hoặc số.' };
+}
+
+export function readSizeForm(f) {
+  const risk = parseFeePct(f.risk, MAX_RISK_PCT); // a small percentage: "0.5" and "0,5" are both one half
+  const entry = readNumber(f.entry, { required: true });
+  const stop = readNumber(f.stop, { required: true });
   return collect({
-    t: /^[A-Z0-9]{2,10}$/.test(t) ? { value: t } : { error: 'Mã gồm 2–10 chữ hoặc số.' },
+    capital: readNumber(f.capital, { required: true }),
+    risk: risk.error || risk.value <= 0 ? { error: `Nhập số trên 0, tối đa ${MAX_RISK_PCT}. Ví dụ: 1.` } : risk,
+    code: String(f.code ?? '').trim() === '' ? { value: null } : readTicker(f.code),
+    entry,
+    stop: stop.value >= entry.value ? { error: 'Phải thấp hơn giá mua.' } : stop,
+  });
+}
+
+export function readPositionForm(f, { today }) {
+  return collect({
+    t: readTicker(f.t),
     qty: readNumber(f.qty, { required: true, whole: true }),
     cost: readNumber(f.cost, { required: true }),
     date: readDay(f.date, today),

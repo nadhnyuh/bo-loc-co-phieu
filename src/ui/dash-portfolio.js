@@ -2,19 +2,19 @@
 import { h } from './view.js';
 import { newPid, exportPersonal, importPersonal, MAX_NOTE, DEFAULT_FEE, DEFAULT_SELL } from './personal.js';
 import {
-  valuePosition, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, parseVnNumber, parseFeePct,
-  formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT, EXIT_SHARE_PCT,
+  valuePosition, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, readSizeForm, positionSize, parseVnNumber, parseFeePct,
+  formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT, EXIT_SHARE_PCT, LOT,
 } from '../dash/portfolio.js';
 import { fin } from '../dash/stats.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
 const FIRST_TRADES = 20;
 const UNIT_ERROR = 'Nhập theo đồng, ví dụ 48350.';
-const PRICE_NAMES = { cost: 'Giá vốn', stop: 'Cắt lỗ', target: 'Chốt lời', price: 'Giá bán' };
+const PRICE_NAMES = { entry: 'Giá mua', cost: 'Giá vốn', stop: 'Cắt lỗ', target: 'Chốt lời', price: 'Giá bán' };
 
 const today = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10); // Indochina time
 const money = (x) => fmtNum(x, Number.isInteger(x) ? 0 : 2);
-const price = (x) => (fin(x) ? formatVnInput(Math.round(x * 100) / 100) : '—');
+const price = (x) => (fin(x) ? fmtNum(Math.round(x)) : '—'); // whole đồng: an average cost can carry a fraction, nobody trades one
 // Big amounts shortened for the headline numbers; the full figure is always printed next to them.
 const short = (x) => {
   if (!fin(x)) return '—';
@@ -412,7 +412,58 @@ export function mount(el, ctx) {
     ].filter(Boolean));
   }
 
-  // ---- (5) add ---- built once, so it is never redrawn under the keyboard.
+  // ---- (5) how many shares ---- a calculator: nothing typed here is saved.
+  const sizeOut = h('div', { role: 'status' });
+  let sizeCode = '';
+  const sizeForm = makeForm({
+    fields: [
+      { key: 'capital', label: 'Tổng vốn (đồng)', inputmode: 'decimal', placeholder: '100.000.000' },
+      { key: 'risk', label: 'Chịu lỗ tối đa (% vốn)', inputmode: 'decimal' },
+      { key: 'code', label: 'Mã (có thể bỏ trống)', list: 'lookup-list', maxlength: '10', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'FPT' },
+      { key: 'entry', label: 'Giá mua (đồng/cp)', inputmode: 'decimal', placeholder: '48.350' },
+      { key: 'stop', label: 'Cắt lỗ (đồng/cp)', inputmode: 'decimal', placeholder: '45.000' },
+    ],
+    submitText: 'Tính',
+    onInput(form) {
+      sizeOut.replaceChildren(); // the old answer no longer belongs to what is typed
+      const code = form.read().code.trim().toUpperCase();
+      const quote = quoteFor(code);
+      if (code !== sizeCode && quote) form.dirty.delete('entry'); // another stock: the price typed for the last one is wrong
+      sizeCode = code;
+      form.sync({ entry: quote && !quote.stale ? formatVnInput(quote.price) : '' });
+    },
+    onSubmit(form) {
+      sizeOut.replaceChildren();
+      const { value, errors } = readSizeForm(form.read());
+      if (form.fail(errors) || !unitsOk(form, value.code, value, quoteFor(value.code)?.price ?? value.entry)) return;
+      const r = positionSize({ capital: value.capital, riskPct: value.risk, entry: value.entry, stop: value.stop, fees: fees() });
+      if (r) sizeOut.replaceChildren(...sizeAnswer(r, value));
+    },
+  });
+  sizeForm.reset({ risk: '1' });
+  function sizeAnswer(r, { code: t, capital, risk }) {
+    if (!r.qty) return [h('p', { class: 'foot' }, `Chưa đủ 1 lô ${LOT} cp với mức lỗ này. Cần tổng vốn khoảng ${money(Math.ceil(r.needCapital))} đ, hoặc chịu lỗ nhiều hơn ${fmtNum(risk, 2)}% vốn.`)];
+    const quote = quoteFor(t);
+    const thick = quote?.tb20Bn > 0 ? (r.value / (quote.tb20Bn * 1e9)) * 100 : null; // against one usual day of trading
+    const held = t ? ctx.personal().positions.find((p) => p.t === t) : null;
+    const warn = [
+      r.overLimit ? `Chiếm ${fmtNum(r.sharePct)}% vốn, quá mức ${TICKER_LIMIT_PCT}% một mã mà trang vẫn nhắc.` : null,
+      thick > EXIT_SHARE_PCT ? `Bằng ${fmtNum(thick)}% giá trị giao dịch một ngày thường của ${t}: khó bán hết trong một phiên.` : null,
+      held ? `Bạn đang giữ sẵn ${money(held.qty)} cp ${t}, phần đó chưa tính ở đây.` : null,
+    ].filter(Boolean);
+    return [
+      h('div', { class: 'kpis' },
+        kpi('Mua tối đa', `${money(r.qty)} cp`, r.limitedBy === 'cash' ? 'hết tiền trước khi chạm mức lỗ' : `để lỗ không quá ${fmtNum(risk, 2)}% vốn`, true),
+        kpi('Tiền cần', short(r.cost), `${fmtNum(r.cost)} đ gồm phí mua`, true),
+        kpi('Lỗ nếu bán ở giá cắt lỗ', short(r.loss), `${r.loss >= 1e6 ? `${fmtNum(r.loss)} đ, ` : ''}bằng ${fmtNum((r.loss / capital) * 100, 2)}% vốn`, true),
+        kpi('Tỉ trọng', `${fmtNum(r.sharePct)}%`, 'trên tổng vốn', true)),
+      warn.length ? h('div', { class: 'pf-warn' }, warn.map((x) => h('p', null, x))) : null,
+    ].filter(Boolean);
+  }
+  const sizeCard = h('div', { class: 'card' }, h('details', { class: 'fold pf-size' }, h('summary', null, 'Mua bao nhiêu thì vừa mức lỗ chịu được?'), sizeForm.node, sizeOut,
+    h('p', { class: 'foot' }, `Phép tính theo số bạn nhập, không phải khuyến nghị. Đã gồm phí và thuế ở mục Phí, làm tròn xuống lô ${LOT} cp, không lưu lại. Lỗ thật có thể lớn hơn: giá mở cửa có thể thấp hơn hẳn giá cắt lỗ, mất thanh khoản khi giảm sàn, và cổ phiếu mới mua phải chờ về tài khoản mới bán được.`)));
+
+  // ---- (6) add ---- built once, so it is never redrawn under the keyboard.
   const addForm = makeForm({
     fields: lotFields(true), submitText: 'Thêm vào danh mục',
     onSubmit(form) {
@@ -436,7 +487,7 @@ export function mount(el, ctx) {
   const addCard = h('div', { class: 'card' }, title('Thêm cổ phiếu'), addForm.node,
     h('p', { class: 'foot' }, 'Giá nhập theo đồng. Mua thêm mã đang giữ thì tự cộng số lượng và tính giá vốn trung bình.'));
 
-  // ---- (6) fee and backup ----
+  // ---- (7) fee and backup ----
   const feeForm = makeForm({
     fields: [{ key: 'fee', label: 'Phí mua (%)', inputmode: 'decimal' }, { key: 'sell', label: 'Phí và thuế bán (%)', inputmode: 'decimal' }],
     submitText: 'Lưu phí',
@@ -508,7 +559,7 @@ export function mount(el, ctx) {
 
   // `focus`: data-key of the control to focus after redrawing; by default the focused control keeps the focus.
   function draw(focus = null) {
-    const cards = [totals, holdings, weights, sold, addCard, setCard, foot];
+    const cards = [totals, holdings, weights, sold, sizeCard, addCard, setCard, foot];
     if (cards.some((c) => c.parentNode !== el)) el.replaceChildren(...cards);
     const active = el.contains(document.activeElement) ? document.activeElement : null;
     const key = focus ?? active?.getAttribute('data-key') ?? null;

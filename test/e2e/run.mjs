@@ -17,7 +17,10 @@ import { sectorRows } from '../../src/dash/sector.js';
 import { marketPe, breadthMa } from '../../src/dash/market.js';
 import { scoreTicker } from '../../src/dash/score.js';
 import { filterByScore, normScoreFilter, createScorer } from '../../src/dash/score-filter.js';
-import { summarize } from '../../src/dash/portfolio.js';
+import { summarize, positionSize } from '../../src/dash/portfolio.js';
+import { emptyPersonal } from '../../src/ui/personal.js';
+import { nearMiss, passingSets } from '../../src/screener/near.js';
+import { shownBuiltins, listPresets } from '../../src/ui/presets.js';
 import { HORIZONS, sessionList, sessionView, journalStats } from '../../src/dash/journal.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -1424,7 +1427,7 @@ try {
       await tab.locator('input[name="t"]').fill('aaa');
       await tab.locator('input[name="qty"]').fill('1.000');
       await tab.locator('input[name="cost"]').fill('20.150');
-      await tab.locator('input[name="stop"]').fill('19.000');
+      await tab.locator('form:has(input[name="t"]) input[name="stop"]').fill('19.000');
       await tab.locator('input[name="date"]').fill(day);
       await tab.locator('input[name="note"]').fill('GHI-CHU-RIENG');
       await tab.getByRole('button', { name: 'Thêm vào danh mục' }).click();
@@ -1826,6 +1829,93 @@ try {
       await page.evaluate(() => document.activeElement.blur());
       r = await slide(0);
       assert.equal(r.bar, r.screen);
+      await done();
+    }],
+
+    ['Loc: the "one condition short" fold opens by itself at 0 rows, opens a stock, and keeps the choice of the user', async () => {
+      const { page, done } = await newPage({ viewport: { width: 360, height: 780 } });
+      await unlock(page);
+      await preset(page, 'Breakout T+').click();
+      await rowsRendered(page);
+      const box = page.locator('#near-box');
+      assert.equal(await box.evaluate((el) => el.open), false, 'closed while there are results');
+      // The numbers on screen are the ones the pure function gives.
+      await box.locator('summary').first().click();
+      const set = PRESETS.find((p) => p.name === 'Breakout T+');
+      const near = nearMiss(fx.dataset, set.conditions, set.base);
+      assert.ok(near.total > 0, 'the fixture has near misses');
+      await page.waitForFunction((want) => document.querySelector('#near-sum').textContent === want, `${near.total} mã`); // `toggle` fires a moment after the click
+      assert.deepEqual(await box.locator('.near-group > summary b').allTextContents(), near.groups.map((g) => `+${g.stocks.length} mã`));
+      const first = near.groups[0].stocks[0].t;
+      await box.locator(`[data-near="${first}"]`).click();
+      await page.locator('#detail').waitFor();
+      assert.match(await page.locator('#detail').textContent(), new RegExp(first));
+      await page.goBack();
+      await page.locator('#detail').waitFor({ state: 'hidden' });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
+      await done();
+      // A set nothing matches: open without a click; closed by hand it stays closed.
+      const two = await newPage({ viewport: { width: 360, height: 780 } });
+      await unlock(two.page);
+      const none = shownBuiltins(listPresets(null)).find((p) => screen(fx.dataset, p.conditions, p.base).rows.length === 0 && p.conditions.filter((c) => c.on).length > 1);
+      assert.ok(none, 'one built-in set matches nothing in the fixture');
+      await preset(two.page, none.name).click();
+      await two.page.waitForFunction(() => document.querySelector('#near-box').open);
+      await two.page.locator('#near-box > summary').click();
+      await preset(two.page, 'Breakout T+').click();
+      await rowsRendered(two.page);
+      await preset(two.page, none.name).click();
+      await two.page.waitForFunction((s) => document.querySelectorAll(s).length === 0, rowsSel);
+      assert.equal(await two.page.locator('#near-box').evaluate((el) => el.open), false);
+      await two.done();
+    }],
+
+    ['Theo doi: each watched stock says which sets it passes now', async () => {
+      const { page, done } = await newPage({ hash: '#theo-doi', viewport: { width: 390, height: 844 } });
+      await unlock(page);
+      for (const t of ['AAA', 'FFF']) { await page.locator('#tab-theo-doi [data-key="add"]').fill(t); await page.locator('#tab-theo-doi [data-key="add-btn"]').click(); await page.locator(`[data-key="row:${t}"]`).waitFor(); }
+      const { names } = passingSets(fx.dataset, shownBuiltins(listPresets(null)), ['AAA', 'FFF']);
+      assert.ok(names.get('AAA')?.includes('Breakout T+'));
+      assert.match(await page.locator('#tab-theo-doi').textContent(), new RegExp(`Lọt ${names.get('AAA').length} bộ lọc`));
+      for (const t of ['AAA', 'FFF']) {
+        await page.locator(`[data-key="row:${t}"]`).click();
+        const want = `Bộ lọc đang lọt: ${names.get(t)?.join(', ') || 'không bộ nào'}`;
+        await page.locator('.watch-sets', { hasText: want }).first().waitFor();
+      }
+      await done();
+    }],
+
+    ['Danh muc: the share calculator answers from typed numbers, warns, clears a stale answer and saves nothing', async () => {
+      const { page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 360, height: 780 } });
+      await unlock(page);
+      const box = page.locator('.pf-size');
+      await box.locator('summary').click();
+      const put = (k, v) => box.locator(`input[name="${k}"]`).fill(v);
+      const go = () => box.getByRole('button', { name: 'Tính', exact: true }).click();
+      const before = await page.evaluate(() => JSON.stringify(localStorage));
+      await go();
+      await box.getByText('Cần nhập ô này.').first().waitFor();
+      await put('capital', '100.000.000'); await put('entry', '50.000'); await put('stop', '47.000');
+      await go();
+      const r = positionSize({ capital: 1e8, riskPct: 1, entry: 50000, stop: 47000, fees: emptyPersonal().settings });
+      await box.getByText(`${r.qty} cp`, { exact: true }).waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
+      await put('stop', '49.500');
+      assert.equal(await box.locator('[role="status"]').textContent(), '', 'a changed number clears the old answer');
+      await go();
+      await box.getByText(/quá mức 30% một mã/).waitFor();
+      await put('capital', '1.000.000');
+      await go();
+      await box.getByText(/Chưa đủ 1 lô 100 cp/).waitFor();
+      await put('stop', '51.000');
+      await go();
+      await box.getByText('Phải thấp hơn giá mua.').waitFor();
+      // a ticker fills in its last close, over a price typed for something else; a price typed after that stays
+      await put('code', 'aaa');
+      assert.equal(await box.locator('input[name="entry"]').inputValue(), fmtNum(quotesOf(fx.dataset).get('AAA').price));
+      await put('entry', '20.000'); await put('stop', '19.000');
+      assert.equal(await box.locator('input[name="entry"]').inputValue(), '20.000');
+      assert.equal(await page.evaluate(() => JSON.stringify(localStorage)), before, 'nothing typed here is stored');
       await done();
     }],
   ];

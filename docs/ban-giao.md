@@ -178,15 +178,12 @@ Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt 
 
 ### E3. Đề xuất, làm được khi chủ dự án gật
 
-1. **Theo dõi: cho biết mã đang lọt bộ mẫu nào.** Dùng lại `screen()`; file `dash-watch.js`, `watch.js`. Xong khi: có unit test cho mã lọt 0, 1, nhiều bộ; tải trang không chậm thấy rõ.
+1. **Theo dõi, Lọc: nhãn "Mới lọt"** cho mã phiên trước chưa lọt. Lấy từ `journal.bin`, cần ít nhất hai phiên nhật ký (từ 24/12). Xong khi: có unit test cho mã mới lọt, lọt lại, và phiên trước thiếu dữ liệu.
 2. **Danh mục: nhãn "hàng về" T+2,5** cho lần mua mới. Phải kiểm lại quy định thanh toán hiện hành ở nguồn chính thức trước, và tính theo ngày giao dịch chứ không theo ngày lịch.
 
 ### E4. Lỗi nhỏ đã biết, không gấp
 
-- Mã HNX/UPCoM giá dưới 1.000đ có thể bị báo nhầm là đóng cửa giá trần (`ceilingOf`, `comment.js`).
-- Giá vốn trung bình có thể hiện lẻ nửa đồng (`dash-portfolio.js`).
-- Nút "Quên mật khẩu" vẫn hiện khi đồng bộ riêng đang tắt (`sync-ui.js`).
-- Link cuối trang cao 32 px, hơi nhỏ để bấm (`styles.css`).
+- Nút "Quên mật khẩu" hiện cả khi đồng bộ riêng đang tắt là **cố ý** (máy mới quên mật khẩu vẫn xoá được bản mã hoá trên Gist), đừng sửa.
 - Các mục khác: `HANDOVER.md` mục 7.
 
 ### E5. Chưa kiểm được

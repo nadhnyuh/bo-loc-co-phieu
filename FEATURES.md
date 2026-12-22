@@ -79,6 +79,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 - "Nhật ký tín hiệu" (mục gập, chỉ tải `journal.bin` khi mở): mã lọt từng bộ theo phiên; trung bình sau 5/10/20 phiên so với nhóm đối chứng và VN-Index, giá đã điều chỉnh, chưa trừ phí thuế. Dưới 40 phiên đo được thì ghi "còn quá ít để kết luận" (`src/dash/journal.js`).
 - "Lọc theo điểm" (`src/dash/score-filter.js`): mỗi điểm định giá/chất lượng/kỹ thuật chọn từ 6, từ 7,5, không có tiêu chí yếu, hoặc đạt mọi tiêu chí. Số tiêu chí khác nhau theo ngành nên không lọc theo "8/8" cố định; mã chấm được dưới 75% số tiêu chí thì không lọt.
 - Lọc theo sàn, GTGD tối thiểu, ngành (tối đa 30); thêm điều kiện chia nhóm Kỹ thuật / Cơ bản / Thị trường.
+- "Mã chỉ trượt 1 điều kiện" (`src/screener/near.js`, `src/ui/near-ui.js`): bỏ điều kiện nào thì thêm những mã nào, kèm giá trị hiện tại; tự mở khi kết quả là 0 mã, nhớ lựa chọn đóng/mở trong lần xem. Chỉ để hiểu vì sao ít mã, không phải gợi ý nới ngưỡng.
 - Bảng kết quả: cột giá trị từng điều kiện, cột Mã cố định khi kéo ngang, ghi chú dòng (PEG, khối ngoại…).
 - Bộ lọc đã lưu: chưa lưu / Cập nhật / Lưu mới / Hoàn tác; sửa được cả bộ mẫu (có dấu •, "Khôi phục bản gốc"); điều kiện hỏng chỉ bỏ riêng nó; xoá nhanh (tất cả / đang tắt / theo nhóm).
 - Nút ± đổi dấu cho ô % (bàn phím iPhone không có dấu trừ); ô tiền hiểu kiểu vi-VN "1.500".
@@ -99,6 +100,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 
 ### Tab Theo dõi (`src/dash/watch.js`, `src/ui/dash-watch.js`)
 - Giá, % ngày, sparkline 30 phiên; mở ra thấy % 5/20 phiên, RSI, so MA20/MA50, khối ngoại 5 phiên, ghi chú.
+- Nhãn "Lọt N bộ lọc" và tên các bộ đang lọt (bộ mẫu đang hiện + bộ tự lưu); bộ cần nến tuần/tháng mà chưa tải thì ghi "Chưa xét".
 - Mức báo trên/dưới so với giá đóng cửa; mã chạm mức lên đầu. Chỉ báo trong trang.
 - Xếp theo mã, % ngày, % 20 phiên hoặc RSI; mỗi dòng hiện đúng số đang xếp, bấm lại thì đảo chiều.
 
@@ -106,6 +108,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 - Mở mã → "Các lần mua": xoá từng dòng nhập sai; khối lượng, giá vốn, ngày mua đầu tính lại, lệnh đã bán giữ nguyên. Không xoá được nếu số còn lại ≤ 0. Có lần bán xen giữa, hoặc danh sách đã bị cắt ở 50 dòng, thì giá vốn là ước tính. "Xoá cả mã" xoá toàn bộ vị thế.
 - "Lãi/lỗ tạm tính" = SL × giá − SL × vốn × (1 + phí mua), cùng cách tính với TCBS. "Bán hết lúc này" trừ thêm phí và thuế bán. Mặc định mua 0,03%, bán 0,13% (gồm thuế 0,1%), sửa được từng chiều; mức đã lưu từ trước giữ nguyên tới khi đổi. % trong phiên so với giá trị hôm trước cộng vốn mua trong phiên.
 - "Bán hết trong N phiên": giá trị đang giữ / (20% giá trị khớp trung bình 20 phiên), làm tròn lên; quá 1 phiên thì có nhãn cảnh báo. 20% là quy ước.
+- "Mua bao nhiêu thì vừa mức lỗ chịu được?" (`positionSize`): từ tổng vốn, % chịu lỗ (tối đa 10%), giá mua, giá cắt lỗ → số cp tròn lô 100, tiền cần, lỗ, tỉ trọng, đã gồm phí thuế. Phép tính, không phải khuyến nghị; không lưu số đã nhập.
 - Tỉ trọng theo mã/ngành, nhãn "Tập trung" khi một mã > 30% hoặc một ngành > 50%; tổng lãi/lỗ nếu mọi cắt lỗ bị chạm (báo rõ số lô chưa đặt).
 - Mỗi mã một dòng: "Mua thêm" tính giá vốn bình quân theo số lượng, "Các lần mua" giữ lịch sử. Lô cùng mã lưu từ bản cũ tự gộp khi đọc; cắt lỗ/chốt lời khác nhau thì lấy của lô mới nhất.
 - Bán hết/một phần, thống kê lệnh đã bán (tỉ lệ thắng, lãi/lỗ trung bình, kỳ vọng). Dưới 30 lệnh thì ghi mẫu còn nhỏ.

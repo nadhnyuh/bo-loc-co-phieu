@@ -349,6 +349,9 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
 .reasons li{display:flex;gap:var(--s2);padding:3px 0;overflow-wrap:anywhere}
 .reasons li>:first-child{flex:0 0 1em;text-align:center}
 .reasons li>:last-child{position:relative;min-width:0;text-wrap:pretty}
+.pf-size{margin:0}
+.pf-size[open]>.form{margin-top:var(--s2)}
+.pf-size .kpis,.pf-size .foot{margin-top:var(--s4)}
 .scores-card .fold{margin:var(--s2) 0}
 .scores-card .fold h4{margin-top:var(--s3);font-size:14px}
 .scores-card .fold h4:first-of-type{margin-top:0}
@@ -459,6 +462,6 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
 .seg-label{margin:0 0 6px;color:var(--muted);font-size:13px}
 .rowi .end .sub{white-space:nowrap}
 /* text buttons and the sync notes */
-.link{background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer;min-height:32px}
+.link{background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer;min-height:44px}
 #personal-note ul{margin:var(--s1) 0 0;padding-left:1.2em}#personal-note li{margin-top:var(--s1);overflow-wrap:anywhere}
 #sync-panel h4{margin:var(--s4) 0 0;font-size:var(--fs-md)}#sync-panel .row{margin-top:var(--s2)}
