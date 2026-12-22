@@ -413,6 +413,14 @@ function pick(t) {
   detailEntry = true;
   $('detail').focus();
 }
+// The previous / next ticker of the results, in the open sheet. The keyboard stays on the button it pressed.
+function stepDetail(t) {
+  const el = $('detail');
+  const key = document.activeElement?.dataset.key;
+  pick(t);
+  el.scrollTop = 0;
+  if (key) el.querySelector(`.steps [data-key="${CSS.escape(key)}"]:enabled`)?.focus({ preventScroll: true });
+}
 function dismissDetail() {
   closeDetail();
   if (detailEntry) { detailEntry = false; history.back(); }
@@ -474,7 +482,7 @@ function renderSelected() {
       [hasWatch(shell.ctx.personal(), stock.t) ? '★ Đang theo dõi' : '☆ Theo dõi',
         () => { if (shell.ctx.toggleWatch(stock.t)) { renderSelected(); el.querySelector('.dacts .btn:last-child')?.focus(); } }],
     ],
-    step: steps && { ...steps, name: RESULTS().name, go: (t) => { pick(t); el.scrollTop = 0; } },
+    step: steps && { ...steps, name: RESULTS().name, go: stepDetail },
   }, dismissDetail);
 }
 

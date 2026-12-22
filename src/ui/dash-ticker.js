@@ -287,8 +287,8 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     else kids = [empty(message ? 'Không tìm thấy mã' : 'Chọn một mã', message ?? 'Gõ mã vào ô trên, hoặc chọn mã bên dưới nếu có.'), ...pickers()];
     drawRecent(stock?.t, dataset);
     body.replaceChildren(...kids.filter(Boolean));
-    // Saving redraws the open tab: keep the keyboard focus on the follow button.
-    if (focusKey === 'follow') body.querySelector('[data-key="follow"]')?.focus({ preventScroll: true });
+    // Saving or stepping redraws the open tab: keep the keyboard focus on the button that was pressed.
+    if (['follow', 'prev', 'next'].includes(focusKey)) body.querySelector(`[data-key="${focusKey}"]:enabled`)?.focus({ preventScroll: true });
   }
 
   return { render };

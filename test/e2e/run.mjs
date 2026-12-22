@@ -2069,6 +2069,74 @@ try {
       assert.equal(await page.evaluate(() => JSON.stringify(localStorage)), before, 'nothing typed here is stored');
       await done();
     }],
+    ['Loc: set counts match the results, the jump button leads to them, the whole row opens the sheet, the sheet steps through the list', async () => {
+      const { ctx, page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
+      await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await unlockOk(page);
+      const btns = page.locator('[data-preset]:visible');
+      const uncounted = () => page.evaluate(() => [...document.querySelectorAll('[data-preset]')].filter((x) => x.checkVisibility() && x.dataset.n === undefined).map((x) => x.dataset.preset).sort().join());
+      const until = async (want) => { const end = Date.now() + 15000; while (await uncounted() !== want) { assert.ok(Date.now() < end, `uncounted: ${await uncounted()}, not ${want}`); await page.waitForTimeout(50); } };
+      // Sets on weekly or monthly bars stay without a number until such a set is opened: the bars are a separate download.
+      await until('cycleTurn,tightBase');
+      await page.locator('[data-preset="tightBase"]').click();
+      await until('');
+      let best = null;
+      for (let i = 0; i < await btns.count(); i++) {
+        await btns.nth(i).click();
+        const n = Number(await btns.nth(i).getAttribute('data-n'));
+        await page.waitForFunction((x) => parseInt(document.querySelector('#count').textContent, 10) === x, n);
+        if (!best || n > best.n) best = { i, n };
+      }
+      assert.ok(best.n >= 2, 'the fixture needs a set with at least two results');
+      await btns.nth(best.i).click();
+      await page.setViewportSize({ width: 390, height: 600 });
+      await page.locator('#page').evaluate((el) => { el.scrollTop = 0; });
+      const jump = page.locator('#jump');
+      await jump.waitFor();
+      assert.equal(await jump.textContent(), `Xem ${best.n} mã ↓`);
+      await page.evaluate(() => { location.hash = '#danh-muc'; });
+      await jump.waitFor({ state: 'hidden' });
+      await page.evaluate(() => { location.hash = '#loc'; });
+      await jump.waitFor();
+      await jump.click();
+      await jump.waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'results');
+      const order = await page.locator('#tbl tbody tr[data-t]').evaluateAll((l) => l.map((r) => r.dataset.t));
+      await page.locator('#btn-copy').click();
+      await page.getByText(`Đã chép ${order.length} mã.`).waitFor();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), order.join(', '));
+      await page.locator('#tbl tbody tr[data-t]').first().locator('td').nth(2).click();
+      const sheet = page.locator('#detail');
+      await sheet.waitFor();
+      assert.match(await sheet.locator('.steps-at').textContent(), new RegExp(`1/${order.length}`));
+      await sheet.locator('[data-key="next"]').click();
+      await page.waitForFunction((n) => document.querySelector('#detail .steps-at').textContent.includes(`2/${n}`), order.length);
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.key), 'next', 'the focus stays on the button');
+      await sheet.getByRole('button', { name: 'Mở trang phân tích' }).click();
+      await page.waitForFunction((t) => location.hash === `#ma/${t}`, order[1]);
+      assert.match(await page.locator('#tab-ma .steps-at').first().textContent(), new RegExp(`2/${order.length}`));
+      await done();
+    }],
+    ['Ma: recently opened tickers come back with one tap, survive a reload and can be forgotten', async () => {
+      const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      const names = await page.locator('#tbl tbody tr[data-t]').evaluateAll((l) => l.slice(0, 2).map((r) => r.dataset.t));
+      for (const t of names) {
+        await page.evaluate((x) => { location.hash = `#ma/${x}`; }, t);
+        await page.locator('#tab-ma').getByText(t, { exact: true }).first().waitFor();
+      }
+      const chip = page.locator('.recent-list button', { hasText: names[0] });
+      await chip.waitFor();
+      await page.reload();
+      await chip.waitFor();
+      await chip.click();
+      await page.waitForFunction((t) => location.hash === `#ma/${t}`, names[0]);
+      await page.locator('.recent-list button', { hasText: names[1] }).waitFor();
+      await page.getByRole('button', { name: 'Xoá danh sách vừa xem' }).click();
+      await page.locator('.recent').waitFor({ state: 'hidden' });
+      assert.equal(await page.locator('.recent-list button').isVisible().catch(() => false), false);
+      await done();
+    }],
   ];
 
   // E2E_SHARD=2/4 runs every 4th scenario starting with the 2nd, so several processes can share the suite.

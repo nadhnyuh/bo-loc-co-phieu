@@ -372,7 +372,7 @@ export function mount(el, ctx) {
     return [
       fin(v.toStopPct) ? gap(v.toStopPct, 'Cách cắt lỗ', 'Dưới cắt lỗ') : null,
       fin(v.toTargetPct) ? gap(v.toTargetPct, 'cách chốt lời', 'vượt chốt lời') : null,
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).flatMap((x, i) => (i ? [' · ', whole(x)] : [whole(x)]));
   };
   // Rounded up: 1.2 sessions of selling takes 2 sessions.
   const exitText = (v) => (!fin(v.exitDays) ? null
@@ -433,7 +433,7 @@ export function mount(el, ctx) {
         h('b', { class: 'tkr' }, p.t),
         h('span', { class: 'sub' }, whole(`${money(p.qty)} cp`), ' · ', whole(`vốn ${price(p.cost)}`), ' ', whole(`→ giá ${price(v.price)}`)),
         weight ? h('span', { class: 'sub' }, weight) : null,
-        distances(p, v) ? h('span', { class: 'sub' }, distances(p, v)) : null,
+        distances(p, v).length ? h('span', { class: 'sub' }, distances(p, v)) : null,
         chips.length ? h('span', { class: 'pf-chips' }, chips) : null),
       h('span', { class: 'end' },
         h('span', { class: cls('num', tone(pct)) }, pct),

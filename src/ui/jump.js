@@ -4,11 +4,14 @@ export function mountJump({ btn, target, root }) {
   let below = false;
   let text = '';
   const paint = () => { btn.textContent = text; btn.hidden = !below || !text; };
-  new IntersectionObserver(([e]) => {
-    // On another tab the target has no box at all: its top is then 0, never below.
-    below = !e.isIntersecting && e.rootBounds !== null && e.boundingClientRect.top >= e.rootBounds.bottom;
+  const check = () => {
+    // On another tab the target has no box at all: never below.
+    below = target.getClientRects().length > 0 && target.getBoundingClientRect().top >= root.getBoundingClientRect().bottom;
     paint();
-  }, { root }).observe(target);
+  };
+  new IntersectionObserver(check, { root }).observe(target);
+  // The first observer says nothing when the target goes from "below" to "on a hidden tab": both are out of sight.
+  new ResizeObserver(check).observe(target);
   btn.addEventListener('click', () => {
     target.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
     target.focus({ preventScroll: true });
