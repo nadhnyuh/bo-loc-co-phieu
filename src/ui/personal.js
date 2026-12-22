@@ -76,27 +76,38 @@ export function cleanPersonal(raw) {
   return { data, dropped };
 }
 
-// Keep the first unreadable copy so nothing is lost when the next save overwrites the main key.
+// Raw copies of stored data that had broken entries, so the next save cannot lose them: the main bad key, then ":2"…
+const MAX_BAD = 5;
+const badKeys = Array.from({ length: MAX_BAD }, (_, i) => (i === 0 ? PERSONAL_BAD_KEY : `${PERSONAL_BAD_KEY}:${i + 1}`));
+export function badCopies(store) {
+  try { return badKeys.map((k) => store.getItem(k)).filter((x) => x != null); } catch { return []; }
+}
+export function dropBadCopies(store) {
+  try { for (const k of badKeys) store.removeItem(k); } catch { /* blocked: nothing there */ }
+}
+// -> whether a copy is safely stored
 function backup(store, text) {
   try {
-    if (store.getItem(PERSONAL_BAD_KEY) == null) store.setItem(PERSONAL_BAD_KEY, text);
-  } catch { /* storage full or blocked */ }
+    if (badCopies(store).includes(text)) return true;
+    const free = badKeys.find((k) => store.getItem(k) == null);
+    if (!free) return false;
+    store.setItem(free, text);
+    return store.getItem(free) === text;
+  } catch { return false; }
 }
 
-export function readPersonal(store) {
+// -> { data, unsaved }: `unsaved` is the raw text when it holds broken entries and no copy could be put aside;
+// saving now would destroy it, so the page must hand it to the user first.
+export function loadPersonal(store) {
   let text = null;
-  try { text = store.getItem(PERSONAL_KEY); } catch { return emptyPersonal(); }
-  if (text == null) return emptyPersonal();
+  try { text = store.getItem(PERSONAL_KEY); } catch { /* blocked */ }
+  if (text == null) return { data: emptyPersonal(), unsaved: null };
   let raw = null;
   try { raw = JSON.parse(text); } catch { /* handled below */ }
-  if (!isObj(raw) || raw.v !== 1) {
-    backup(store, text);
-    return emptyPersonal();
-  }
-  const { data, dropped } = cleanPersonal(raw);
-  if (dropped > 0) backup(store, text);
-  return data;
+  const { data, dropped } = isObj(raw) && raw.v === 1 ? cleanPersonal(raw) : { data: emptyPersonal(), dropped: 1 };
+  return { data, unsaved: dropped > 0 && !backup(store, text) ? text : null };
 }
+export const readPersonal = (store) => loadPersonal(store).data;
 
 export function writePersonal(store, data) {
   try {

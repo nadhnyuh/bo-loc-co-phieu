@@ -1,7 +1,7 @@
 // "Ngành" tab: draws sectorRows(). Text from data reaches the DOM only through h() children.
 import { h } from './view.js';
 import { sectorRows, sortSectors, unknownCount, GROUPS } from '../dash/sector.js';
-import { fin, pctChange } from '../dash/stats.js';
+import { fin, changeSince, isStaleSeries } from '../dash/stats.js';
 import { fmtNum, fmtPct } from '../shared/format.js';
 
 const HORIZONS = [1, 5, 20, 60];
@@ -47,8 +47,10 @@ export function mount(el, ctx) {
     }, `${n} phiên`)));
 
   const tickerList = (r, refs) => {
-    const stocks = new Map(ctx.dataset().stocks.map((s) => [s.t, s]));
-    const list = sortSectors(r.tickers.map((t) => ({ name: t, v: pctChange(stocks.get(t)?.d?.close, horizon) })), 'v');
+    const { stocks, market, session } = ctx.dataset();
+    const byTicker = new Map(stocks.map((s) => [s.t, s.d]));
+    const change = (d) => (isStaleSeries(d, session?.date) ? null : changeSince(d, market?.vnindex, horizon));
+    const list = sortSectors(r.tickers.map((t) => ({ name: t, v: change(byTicker.get(t)) })), 'v');
     const shown = showAll ? list : list.slice(0, FIRST_TICKERS);
     return h('div', { class: 'sec-tickers' },
       shown.map(({ name, v }) => {
@@ -74,8 +76,9 @@ export function mount(el, ctx) {
         kpi('GTGD 5 phiên / 20 phiên', fin(r.flow) ? `${fmtNum(r.flow, 2)} lần` : '—'),
         money('Khối ngoại 5 phiên', r.f5),
         money('Khối ngoại 20 phiên', r.f20)),
+      r.stale ? h('p', { class: 'foot' }, `${fmtNum(r.stale)} mã không có giá phiên này (ngừng giao dịch hoặc không khớp lệnh), không tính vào các số trên.`) : null,
       tickerList(r, refs),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => ctx.filterIndustry(r.id) }, 'Lọc trong ngành này'));
+      h('button', { type: 'button', class: 'btn primary', onclick: () => ctx.filterIndustry(r.id, r.name) }, 'Lọc trong ngành này'));
   };
 
   const item = (r, max, refs) => {
@@ -101,7 +104,7 @@ export function mount(el, ctx) {
   function draw(focus) {
     const dataset = ctx.dataset();
     if (!dataset) {
-      el.replaceChildren(empty('Chưa có dữ liệu', 'Tải gói dữ liệu rồi mở lại mục này.'));
+      el.replaceChildren(empty('Chưa có dữ liệu', 'Mở khoá dữ liệu bằng mật khẩu để xem các ngành.'));
       return;
     }
     const rows = sectorRows(dataset);
@@ -120,7 +123,7 @@ export function mount(el, ctx) {
       bar,
       h('div', { class: 'card' }, h('div', { class: 'rows' }, sorted.map((r) => item(r, max, refs)))),
       h('p', { class: 'foot' },
-        'Phần trăm giá là trung vị của các mã đang quét (khoảng 400), không phải toàn thị trường.',
+        `Phần trăm giá là trung vị của ${fmtNum(dataset.stocks.length)} mã đang quét, chia theo ngành, không phải toàn thị trường.`,
         unknown ? ` ${fmtNum(unknown)} mã chưa rõ ngành, không tính.` : null));
     if (focus) refs[focus]?.focus?.();
   }

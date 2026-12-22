@@ -1,7 +1,7 @@
 // Pure merge of two lists of saved filters (this device and the Gist). No storage, no network.
 // A list is { presets: [{ id, name, base, conditions, updatedAt? }], deleted: [{ id, deletedAt }] }.
 import { PRESETS, validPreset, stripRemoved } from '../screener/model.js';
-import { cleanPreset, newId, isBuiltinId, builtinName, MAX_NAME, TOMBSTONE_MS } from './presets.js';
+import { cleanPreset, newId, isBuiltinId, builtinName, MAX_NAME, TOMBSTONE_MS, RESERVED_NAMES } from './presets.js';
 
 export { TOMBSTONE_MS };
 
@@ -88,7 +88,7 @@ export function mergeData(local, remote, { now = Date.now() } = {}) {
   }
 
   // Same name twice: the one that won later (newer, then by id) gets " (2)", " (3)"…
-  const taken = new Set(PRESETS.map((p) => p.name));
+  const taken = new Set(RESERVED_NAMES);
   const rename = new Map();
   for (const p of [...out].sort((a, b) => stamp(a) - stamp(b) || (a.id < b.id ? -1 : 1))) {
     if (isBuiltinId(p.id)) continue; // its name is meant to equal the built-in's

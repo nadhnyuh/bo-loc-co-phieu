@@ -2,7 +2,8 @@
 // Only the open tab is drawn. The filter tab is static markup and belongs to main.js.
 import { TABS, parseRoute, routeHash } from './tabs.js';
 import { quotesOf } from '../dash/stats.js';
-import { PERSONAL_KEY, readPersonal, writePersonal, toggleWatch } from './personal.js';
+import { h } from './view.js';
+import { PERSONAL_KEY, loadPersonal, writePersonal, toggleWatch, badCopies, dropBadCopies } from './personal.js';
 import { mount as mountTicker } from './dash-ticker.js';
 import { mount as mountWatch } from './dash-watch.js';
 import { mount as mountPortfolio } from './dash-portfolio.js';
@@ -12,18 +13,21 @@ const TOAST_MS = 4000;
 const $ = (id) => document.getElementById(id);
 
 // getDataset() -> dataset | null; filterIndustry(id) narrows the filter tab; onTab(tab) runs after every tab change.
-export function createShell({ getDataset, store, filterIndustry, onTab }) {
+// `persistent` false: the browser blocks storage, so nothing survives a reload.
+export function createShell({ getDataset, store, persistent = true, filterIndustry, onTab }) {
   let route = parseRoute(location.hash);
-  let personal = readPersonal(store);
+  let { data: personal, unsaved } = loadPersonal(store); // unsaved: see loadPersonal
   let quotes = new Map();
   let quotesFor = null; // the dataset `quotes` was computed from
   let drawnFor; // the dataset the open tab shows
   let toastTimer = null;
   const scrolls = new Map(); // address -> scroll position
+  let after = null; // runs once after the next tab change
 
-  const go = (tab, arg = null) => {
+  // replace: takes the place of the current history entry
+  const go = (tab, arg = null, { replace = false } = {}) => {
     const hash = routeHash(tab, arg);
-    if (location.hash === hash) open(); else location.hash = hash;
+    if (location.hash === hash) open(); else if (replace) location.replace(hash); else location.hash = hash;
   };
   function message(text) {
     const el = $('toast');
@@ -41,6 +45,7 @@ export function createShell({ getDataset, store, filterIndustry, onTab }) {
     },
     personal: () => personal,
     savePersonal(data) {
+      if (unsaved !== null) { message('Chưa lưu được: hãy tải bản gốc ở khung vàng phía trên trước.'); return false; }
       try { writePersonal(store, data); } catch (e) { message(e.message); return false; }
       personal = data;
       draw();
@@ -53,7 +58,11 @@ export function createShell({ getDataset, store, filterIndustry, onTab }) {
       return ctx.savePersonal(toggleWatch(personal, t));
     },
     openTicker: (t) => go('ma', t),
-    filterIndustry(id) { filterIndustry(id); go('loc'); },
+    filterIndustry(id, name) {
+      filterIndustry(id);
+      after = () => { $('results').scrollIntoView({ block: 'start' }); message(`Đang lọc trong ngành ${name}.`); };
+      go('loc');
+    },
     message,
   };
   const views = {
@@ -62,6 +71,31 @@ export function createShell({ getDataset, store, filterIndustry, onTab }) {
     'danh-muc': mountPortfolio($('tab-danh-muc'), ctx),
     nganh: mountSector($('tab-nganh'), ctx),
   };
+
+  // Watchlist and portfolio tabs: warn when private data was, or will be, lost.
+  function download(text) {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = h('a', { href: url, download: 'danh-muc-ban-goc-bi-loi.json' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function drawNote() {
+    const box = $('personal-note');
+    const copies = badCopies(store);
+    const button = (text, run) => h('button', { class: 'btn', type: 'button', onclick: run }, text);
+    const kids = [];
+    if (unsaved !== null || copies.length) {
+      kids.push(h('p', null, unsaved !== null
+        ? 'Theo dõi và Danh mục có mục bị hỏng, và máy không đủ chỗ cất bản gốc. Tải bản gốc về trước khi sửa, nếu không các mục đó sẽ mất.'
+        : 'Theo dõi và Danh mục từng có mục bị hỏng nên không hiện. Bản gốc vẫn được cất trên máy này.'),
+      h('div', { class: 'tools' },
+        button('Tải bản gốc', () => { for (const x of new Set([...copies, unsaved].filter((x) => x !== null))) download(x); unsaved = null; drawNote(); }),
+        unsaved === null ? button('Xoá bản cất', () => { if (window.confirm('Xoá bản gốc đang cất trên máy này?')) { dropBadCopies(store); drawNote(); } }) : null));
+    }
+    if (!persistent) kids.push(h('p', null, 'Trình duyệt đang chặn lưu trữ: tải lại trang là mất Theo dõi và Danh mục. Hãy xuất file sao lưu trước khi đóng.'));
+    box.replaceChildren(...kids);
+    box.hidden = kids.length === 0 || !['theo-doi', 'danh-muc'].includes(route.tab);
+  }
 
   function draw() {
     drawnFor = getDataset();
@@ -74,7 +108,10 @@ export function createShell({ getDataset, store, filterIndustry, onTab }) {
       if (a.dataset.tab === 'ma' && route.tab === 'ma') a.setAttribute('href', routeHash('ma', route.arg)); // come back to the same ticker
     }
     onTab(route.tab);
+    drawNote();
     draw();
+    // The control that led here is gone: hand the keyboard to the new tab instead of the top of the page.
+    if (!document.activeElement || document.activeElement === document.body) $(`tab-${route.tab}`).focus({ preventScroll: true });
   }
 
   history.scrollRestoration = 'manual';
@@ -85,11 +122,15 @@ export function createShell({ getDataset, store, filterIndustry, onTab }) {
     route = parseRoute(at);
     open();
     scrollTo(0, scrolls.get(at) ?? 0);
+    const run = after;
+    after = null;
+    run?.();
   });
   // Another browser tab of this page changed the private data: show that, so neither overwrites the other with old data.
   addEventListener('storage', (e) => {
     if (e.key !== null && e.key !== PERSONAL_KEY) return;
-    personal = readPersonal(store);
+    ({ data: personal, unsaved } = loadPersonal(store));
+    drawNote();
     draw();
   });
 

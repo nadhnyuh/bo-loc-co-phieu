@@ -157,3 +157,29 @@ test('render: empty states, data stays text, open row and horizon survive render
   find(el, 'primary')[0].on.click();
   assert.deepEqual(calls, ['M1', '8300']);
 });
+
+// ---- halted stocks and skipped sessions ----
+const days = Array.from({ length: 81 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+const path = days.map((_, i) => 1000 + i * 7 + (i % 9) * 11); // a moving market
+const like = (t, keep) => { // a stock that moves exactly like VN-Index, with candles only on the days `keep` accepts
+  const at = days.map((_, i) => i).filter(keep);
+  return { t, f: { indId: 'H', ind: 'Ngành H' }, d: { date: at.map((i) => days[i]), close: at.map((i) => path[i]), volume: at.map(() => 1000) } };
+};
+const market = { vnindex: { date: days, close: path } };
+
+test('halted stocks are left out and counted, so an industry that moves like the index is level with it', () => {
+  const live = [1, 2, 3].map((i) => like(`L${i}`, () => true));
+  const halted = [1, 2, 3, 4].map((i) => like(`H${i}`, (k) => k < 72));
+  const [r] = sectorRows({ stocks: [...live, ...halted], session: { date: days.at(-1) }, market });
+  assert.deepEqual([r.count, r.stale], [7, 4]);
+  near(r.rel20, 0); near(r.rel60, 0);
+  near(r.c1, (path.at(-1) / path.at(-2) - 1) * 100);
+  const [few] = sectorRows({ stocks: [live[0], ...halted], session: { date: days.at(-1) }, market });
+  assert.deepEqual([few.c20, few.group, few.breadth], [null, null, null], 'one stock left is not a median');
+});
+
+test('a stock that skipped sessions is measured over the calendar of VN-Index, not over its own candles', () => {
+  const gaps = [1, 2, 3].map((i) => like(`G${i}`, (k) => k < 62 || k === 80 || k === 60)); // 18 sessions without a trade, then back
+  const [r] = sectorRows({ stocks: gaps, session: { date: days.at(-1) }, market });
+  near(r.rel20, 0); // candle 60 is the reference day
+});

@@ -4,7 +4,7 @@ import { PRESETS, DEFAULT_BASE, TELEGRAM_DEFAULTS, normBase, newCondition, valid
 import { screen, evalCondition, inScope, rsnContext } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield, shareDiv, listedSince } from '../shared/fund.js';
-import { listPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG } from './presets.js';
+import { listPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, telegramConfig, validPreset, GITHUB_EDIT_URL, INVALID_MSG, PRESETS_KEY } from './presets.js';
 import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
 import { createLoader, resolveDataBase } from './loader.js';
@@ -12,7 +12,7 @@ import { tickerNotes } from '../screener/comment.js';
 import { createShell } from './shell.js';
 import { hasWatch } from './personal.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
-import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty } from './persist.js';
+import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty, canonical } from './persist.js';
 import {
   h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket, renderForeign, foreignRows, industryNames,
   condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
@@ -59,6 +59,17 @@ function loadState() {
   Object.assign(state, rest);
   // An open filter that no longer exists (deleted in another tab) counts as none.
   state.open = resolveOpen(open ?? null, listPresets(safeStore));
+  followStored();
+}
+// The open filter was saved, restored or synced elsewhere (another tab or device) since it was opened here:
+// an unedited page takes the stored version, an edited one keeps its edits and renderOpenBar says so.
+const storedOpen = () => (state.open ? listPresets(safeStore).find((p) => p.id === state.open.id) ?? null : null);
+const changedElsewhere = (cur) => canonical(cur) !== canonical(state.open.snapshot);
+function followStored() {
+  const cur = storedOpen();
+  if (!cur || isDirty(state) || !changedElsewhere(cur)) return false;
+  adoptPreset(cur);
+  return true;
 }
 function saveState() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(serializeState(state))); } catch { /* private mode */ }
@@ -67,7 +78,7 @@ function saveState() {
 // ---------- messages ----------
 function showError(text) { const e = $('error'); e.textContent = text; e.hidden = false; }
 function hideError() { $('error').hidden = true; $('error').textContent = ''; }
-function showMsg(text) { const m = $('msg'); m.textContent = text ?? ''; m.hidden = !text; }
+function showMsg(text, warn = false) { const m = $('msg'); m.textContent = text ?? ''; m.hidden = !text; m.classList.toggle('warn', warn); }
 
 // ---------- lock ----------
 function showLock(text) {
@@ -109,7 +120,7 @@ async function doLoad() {
       $('btn-forget').hidden = !(await loader.hasKey());
       showLock(statusCopy('locked'));
     } else {
-      showMsg(statusCopy(r.status, Boolean(dataset)));
+      showMsg(statusCopy(r.status, Boolean(dataset)), true);
       hideLock();
       $('btn-forget').hidden = false;
     }
@@ -262,7 +273,7 @@ function render() {
   if (dataset) {
     res = screen(dataset, state.conditions, state.base);
     lastRows = res.rows;
-    $('count').textContent = `${res.rows.length} mã`;
+    $('count').textContent = invalid.length || baseMsg ? '' : `${res.rows.length} mã`; // "0 mã" would read as a result
   } else {
     lastRows = [];
     $('count').textContent = '';
@@ -297,6 +308,8 @@ function renderIndustryPicker() {
   const list = $('ind-list');
   const det = $('ind-pick');
   $('ind-sum').textContent = industrySummary(opts, state.base);
+  $('ind-note').hidden = !state.base.industries?.length;
+  $('ind-note').firstElementChild.textContent = $('ind-sum').textContent;
   list.inert = !opts.hasData;
   if (!opts.hasData) { det.open = false; list.replaceChildren(); return; }
   const focusId = document.activeElement?.dataset?.ind ?? (document.activeElement?.id === 'ind-all' ? 'all' : null);
@@ -317,7 +330,19 @@ function renderIndustryPicker() {
 
 // ---------- detail ----------
 const last = (a) => a[a.length - 1];
-function pick(t) { selected = t; renderSelected(); if (!$('detail').hidden) $('detail').focus(); }
+// The open panel has its own history entry, so the phone's Back button closes it instead of leaving the tab.
+let detailEntry = false;
+function pick(t) {
+  selected = t;
+  renderSelected();
+  if ($('detail').hidden) return;
+  if (!detailEntry) { history.pushState({ detail: true }, ''); detailEntry = true; }
+  $('detail').focus();
+}
+function dismissDetail() {
+  closeDetail();
+  if (detailEntry) { detailEntry = false; history.back(); }
+}
 // "Tra mã": open any scanned ticker's detail, whether or not it passes the current filter.
 function fillLookup() {
   $('lookup-list').replaceChildren(...(dataset?.stocks ?? []).filter((s) => s.d).map((s) => h('option', { value: s.t })));
@@ -370,11 +395,11 @@ function renderSelected() {
     ...(stock.m && stock.m.high.length > 0
       ? { allHi: highest(stock.m.high, stock.m.high.length), allLo: lowest(stock.m.low, stock.m.low.length) } : {}),
     actions: [
-      ['Mở trang phân tích', () => { const t = stock.t; closeDetail(); shell.go('ma', t); }],
+      ['Mở trang phân tích', () => { const t = stock.t; const replace = detailEntry; closeDetail(); detailEntry = false; shell.go('ma', t, { replace }); }],
       [hasWatch(shell.ctx.personal(), stock.t) ? '★ Đang theo dõi' : '☆ Theo dõi',
-        () => { if (shell.ctx.toggleWatch(stock.t)) renderSelected(); }],
+        () => { if (shell.ctx.toggleWatch(stock.t)) { renderSelected(); el.querySelector('.dacts .btn:last-child')?.focus(); } }],
     ],
-  }, closeDetail);
+  }, dismissDetail);
 }
 
 // ---------- conditions editor ----------
@@ -483,11 +508,12 @@ function buildStaticUi() {
   mv.addEventListener('input', () => { state.base.minValueBn = parseCapBn(mv.value); clearTimeout(minValueTimer); minValueTimer = setTimeout(() => { saveState(); renderOpenBar(); render(); }, DEBOUNCE_MS); });
   mv.addEventListener('change', () => { state.base.minValueBn = parseCapBn(mv.value); clearTimeout(minValueTimer); afterEdit(); });
   $('btn-reload').addEventListener('click', async () => {
-    if (!(await loader.hasKey())) { showLock(); return; }
+    if (!(await loader.hasKey())) { showLock(); scrollTo(0, 0); $('pass').focus(); return; }
     wmUnavailable = false;
     doLoad();
   });
   $('btn-forget').addEventListener('click', forget);
+  $('btn-ind-off').addEventListener('click', () => setIndustries([]));
   $('tg-link').href = GITHUB_EDIT_URL;
   buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);
@@ -507,10 +533,16 @@ function buildStaticUi() {
 // ---------- saved filters, export/import, Telegram ----------
 function presetMsg(text) { const m = $('preset-msg'); m.textContent = text ?? ''; m.hidden = !text; }
 // Opens a saved or built-in filter: its base and conditions become the page state and its snapshot the clean reference.
-function openPreset(p) {
+function adoptPreset(p) {
   state.base = structuredClone(p.base);
   state.conditions = structuredClone(p.conditions);
   state.open = { id: p.id, builtIn: p.builtIn, snapshot: structuredClone({ base: state.base, conditions: state.conditions }) };
+}
+function openPreset(p) {
+  adoptPreset(p);
+  showOpened();
+}
+function showOpened() {
   syncBaseInputs();
   renderConds();
   afterEdit();
@@ -536,17 +568,19 @@ function renderOpenBar() {
   const dirty = isDirty(state);
   // Nothing visible changed: keep the buttons. Rebuilding them while one is being pressed (leaving the GTGD box fires
   // `change` between press and release) would lose the click.
-  const shown = JSON.stringify([cur.id, cur.name, Boolean(cur.edited), dirty, dirty && saveProblem()]);
+  const elsewhere = changedElsewhere(cur); // only possible together with `dirty`, see followStored
+  const shown = JSON.stringify([cur.id, cur.name, Boolean(cur.edited), dirty, dirty && saveProblem(), elsewhere]);
   if (bar.dataset.shown === shown && bar.childElementCount > 0) return;
   bar.dataset.shown = shown;
   const kind = !state.open.builtIn ? '' : cur.edited ? ' (có sẵn, đã sửa)' : ' (có sẵn)';
   const kids = [h('span', { class: 'open-name' }, `Bộ lọc: ${cur.name}${kind}${dirty ? ' • chưa lưu' : ''}`)];
+  if (elsewhere) kids.push(h('span', { class: 'hint' }, 'Bộ lọc này vừa được sửa ở tab hoặc máy khác. "Cập nhật" sẽ ghi đè bản mới đó, "Hoàn tác" sẽ lấy bản mới về.'));
   if (dirty) {
     const problem = saveProblem();
     kids.push(h('button', {
       class: 'btn', type: 'button', id: 'btn-update', ...(problem ? { disabled: true, title: problem } : {}),
       onclick: () => {
-        if (!window.confirm(`Ghi đè bộ lọc «${cur.name}»?${cur.builtIn ? ' Bấm «Khôi phục bản gốc» để lấy lại bản có sẵn.' : ''}`)) return;
+        if (!window.confirm(`Ghi đè bộ lọc «${cur.name}»?${changedElsewhere(storedOpen() ?? cur) ? ' Bản vừa sửa ở tab hoặc máy khác sẽ mất.' : ''}${cur.builtIn ? ' Bấm «Khôi phục bản gốc» để lấy lại bản có sẵn.' : ''}`)) return;
         try { updatePreset(safeStore, cur.id, state); presetMsg(cur.builtIn && TELEGRAM_DEFAULTS.includes(cur.id) ? TELEGRAM_KEEPS_OLD : null); } catch (e) { presetMsg(e.message); return; }
         setOpenClean(cur.id, cur.builtIn);
         afterPresetChange();
@@ -577,7 +611,9 @@ function saveAsNew(defaultName) {
     if (name === null) return;
     try {
       const id = savePreset(safeStore, name, state);
-      presetMsg(`Đã lưu bộ lọc "${name.trim()}".`);
+      const full = name.trim();
+      const saved = listPresets(safeStore).find((p) => p.id === id)?.name ?? full;
+      presetMsg(`Đã lưu bộ lọc "${saved}".${saved === full ? '' : ' Tên quá dài nên đã được cắt bớt.'}`);
       setOpenClean(id, false);
       break;
     } catch (e) {
@@ -591,6 +627,8 @@ function saveAsNew(defaultName) {
   afterPresetChange();
 }
 function revert() {
+  const cur = storedOpen();
+  if (cur && changedElsewhere(cur)) { openPreset(cur); return; }
   const sn = structuredClone(state.open.snapshot);
   state.base = sn.base;
   state.conditions = sn.conditions;
@@ -643,7 +681,7 @@ function updateTelegramText() {
 }
 // After the user changed the saved filters: redraw, then push to the Gist a moment later.
 function afterPresetChange() { refreshPresetUi(); syncer.schedule(); }
-function refreshPresetUi() { renderUserPresets(); renderOpenBar(); if (!$('tg-panel').hidden) renderTelegramPanel(); }
+function refreshPresetUi() { if (followStored()) { showOpened(); presetMsg('Bộ lọc đang mở vừa được sửa ở tab hoặc máy khác, trang đã lấy bản mới.'); } renderUserPresets(); renderOpenBar(); if (!$('tg-panel').hidden) renderTelegramPanel(); }
 
 function buildPresetTools() {
   $('btn-save').addEventListener('click', () => {
@@ -685,13 +723,15 @@ function buildPresetTools() {
 async function main() {
   loadState();
   buildStaticUi();
-  shell = createShell({ getDataset: () => dataset, store: safeStore, filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); renderMarketCard(); } });
+  shell = createShell({ getDataset: () => dataset, store: safeStore, persistent: store !== null, filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); } });
+  addEventListener('popstate', () => { if (detailEntry && !history.state?.detail) { detailEntry = false; closeDetail(); } });
+  addEventListener('storage', (e) => { if (e.key === null || e.key === PRESETS_KEY) refreshPresetUi(); }); // another browser tab saved a filter
   shell.start();
   renderOpenBar();
   renderConds();
   render();
   syncer.start(); // pull, merge and push in the background; needs no password
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('detail').hidden) closeDetail(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('detail').hidden) dismissDetail(); });
   // The label compares the loaded session with the clock; it never loads anything.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { renderFreshness(); syncer.onVisible(); } });
   setInterval(renderFreshness, FRESHNESS_TICK_MS);

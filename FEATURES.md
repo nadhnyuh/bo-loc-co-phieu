@@ -98,11 +98,12 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 - Lãi/lỗ = SL × giá × (1 − phí) − SL × vốn × (1 + phí), phí mặc định 0,5% mỗi chiều, sửa được. % trong phiên so với giá trị hôm trước cộng vốn mua trong phiên.
 - Tỉ trọng theo mã/ngành, nhãn "Tập trung" khi một mã > 30% hoặc một ngành > 50%; tổng lãi/lỗ nếu mọi cắt lỗ bị chạm (báo rõ số lô chưa đặt).
 - Bán hết/một phần, thống kê lệnh đã bán (tỉ lệ thắng, lãi/lỗ trung bình, kỳ vọng). Dưới 30 lệnh thì ghi mẫu còn nhỏ.
-- Xuất/nhập file sao lưu (gồm cả Theo dõi). Dữ liệu chỉ nằm trên máy (`src/ui/personal.js`).
+- Xuất/nhập file sao lưu (gồm cả Theo dõi). Dữ liệu chỉ nằm trên máy (`src/ui/personal.js`); mục bị hỏng được cất riêng ở `bo-loc:personal:bad…` và có nút tải về.
 
 ### Tab Ngành (`src/dash/sector.js`, `src/ui/dash-sector.js`)
 - Mỗi ngành: trung vị % 1/5/20/60 phiên, chênh VN-Index, % mã trên MA50, GTGD 5 phiên / 20 phiên, khối ngoại.
 - Nhóm theo chênh VN-Index 60 và 20 phiên: Dẫn dắt (≥0, ≥0), Đang lên (<0, ≥0), Suy yếu (≥0, <0), Tụt lại. Dưới 3 mã thì không xếp. Tính trên ~400 mã đang quét.
+- % tính từ cùng một ngày theo lịch VN-Index; mã không có giá phiên này không tính vào số của ngành và được báo số lượng.
 
 ## 6. Telegram (`scanner/telegram.mjs`)
 

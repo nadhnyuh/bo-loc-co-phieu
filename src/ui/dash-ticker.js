@@ -46,6 +46,7 @@ const ictDate = (ms) => fmtDate(new Date(ms + 7 * 3600 * 1000).toISOString().sli
 
 export function mount(el, ctx) {
   let growth = 'profit'; // kept when another ticker is opened
+  let shownArg; // address the page was last drawn for
 
   const error = h('p', { class: 'err', role: 'alert', id: 'ticker-err' });
   error.hidden = true;
@@ -198,6 +199,7 @@ export function mount(el, ctx) {
 
   function render(arg) {
     const dataset = ctx.dataset();
+    if (arg !== shownArg) { shownArg = arg; error.hidden = true; error.textContent = ''; } // the message was about another search
     const focusKey = document.activeElement?.getAttribute?.('data-key');
     const { stock, error: message } = arg ? findStock(dataset, arg) : {};
     let kids;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PERSONAL_KEY, PERSONAL_BAD_KEY, emptyPersonal, cleanPersonal, newPid, readPersonal, writePersonal,
-  hasWatch, toggleWatch, updateWatch, exportPersonal, importPersonal,
+  hasWatch, toggleWatch, updateWatch, exportPersonal, importPersonal, loadPersonal, badCopies, dropBadCopies,
 } from '../../src/ui/personal.js';
 
 const memStore = (init = {}) => {
@@ -101,4 +101,24 @@ test('a corrupt import throws bad_format and leaves stored data alone', () => {
     assert.throws(() => importPersonal(text), { code: 'bad_format' });
   }
   assert.deepEqual([...store.m], before);
+});
+
+test('every different broken text is put aside, and a store that cannot hold it says so', () => {
+  const broken = (n) => JSON.stringify({ v: 1, watch: [], positions: [pos({ qty: -n })], trades: [] });
+  const store = memStore();
+  for (let n = 1; n <= 5; n++) {
+    store.setItem(PERSONAL_KEY, broken(n));
+    assert.equal(loadPersonal(store).unsaved, null);
+    assert.equal(loadPersonal(store).unsaved, null, 'the same text is not stored twice');
+    assert.equal(badCopies(store).length, n);
+  }
+  store.setItem(PERSONAL_KEY, broken(6));
+  assert.equal(loadPersonal(store).unsaved, broken(6), 'no room left: the page has to hand it over');
+  dropBadCopies(store);
+  assert.deepEqual(badCopies(store), []);
+
+  const full = memStore({ [PERSONAL_KEY]: broken(1) });
+  full.setItem = () => { throw new Error('quota'); };
+  assert.equal(loadPersonal(full).unsaved, broken(1));
+  assert.equal(loadPersonal(memStore()).unsaved, null);
 });

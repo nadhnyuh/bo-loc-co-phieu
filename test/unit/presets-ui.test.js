@@ -280,3 +280,9 @@ test('PRESETS trong code không bị đổi khi sửa bộ có sẵn', () => {
   listPresets(s)[0].conditions[0].on = false;
   assert.equal(JSON.stringify(PRESETS), before);
 });
+
+test('the former display name of a built-in set stays reserved', () => {
+  const store = memStore();
+  assert.throws(() => savePreset(store, 'Minervini', { base: { exchanges: ['HOSE'], minValueBn: 1 }, conditions: PRESETS[0].conditions }), { code: 'exists' });
+  assert.equal(suggestName(store, 'Minervini'), 'Minervini (2)');
+});

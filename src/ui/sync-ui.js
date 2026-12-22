@@ -14,7 +14,7 @@ export function mountSync({ panel, statusEl, button, syncer }) {
     shownKey = `${connected}|${missing}`;
     const kids = [];
     if (!connected) {
-      const input = h('input', { type: 'password', id: 'sync-token', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Token GitHub (chỉ quyền Gist)', 'aria-label': 'Token GitHub' });
+      const input = h('input', { type: 'password', id: 'sync-token', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Token GitHub', 'aria-label': 'Token GitHub' });
       const go = h('button', { class: 'btn', type: 'button', id: 'btn-sync-connect' }, 'Kết nối');
       const connect = async () => {
         go.disabled = true;

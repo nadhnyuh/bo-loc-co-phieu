@@ -2,6 +2,7 @@
 import { h } from './view.js';
 import { sparkline } from './charts.js';
 import { hasWatch, toggleWatch, updateWatch, MAX_NOTE } from './personal.js';
+import { looksLikeThousands } from '../dash/portfolio.js';
 import { watchRows, parseTicker, parsePrice, WATCH_SORTS } from '../dash/watch.js';
 import { fmtNum, fmtPct } from '../shared/format.js';
 
@@ -36,9 +37,14 @@ export function mount(el, ctx) {
     const commit = (input) => {
       if (rendering || !drafts.has(key)) return;
       const value = name === 'note' ? input.value : parsePrice(input.value);
-      if (Number.isNaN(value)) {
-        errors.set(key, PRICE_ERROR);
-        error.textContent = PRICE_ERROR;
+      const now = rowOf(t)?.price;
+      const wrong = Number.isNaN(value) ? PRICE_ERROR
+        : name !== 'note' && looksLikeThousands(value, now) ? `Thấp quá so với giá ${fmtNum(now)}. Gõ đủ đồng, ví dụ 48.350.` : null;
+      if (wrong) {
+        const kept = ctx.personal().watch.find((w) => w.t === t)?.[name];
+        const text = kept ? `${wrong} Vẫn đang báo ở mức cũ ${fmtNum(kept)}.` : wrong;
+        errors.set(key, text);
+        error.textContent = text;
         return;
       }
       quiet = true;
@@ -82,15 +88,13 @@ export function mount(el, ctx) {
   }
 
   function remove(t) {
-    if (!window.confirm(`Bỏ theo dõi ${t}? Ghi chú và mức báo sẽ mất.`)) return;
-    const data = ctx.personal();
-    if (!hasWatch(data, t)) return;
-    open.delete(t);
+    if (!hasWatch(ctx.personal(), t)) return;
+    const wasOpen = open.delete(t);
+    if (!ctx.toggleWatch(t)) { if (wasOpen) open.add(t); return; }
     for (const name of ['note', 'above', 'below']) {
       drafts.delete(`${name}:${t}`);
       errors.delete(`${name}:${t}`);
     }
-    ctx.savePersonal(toggleWatch(data, t));
   }
 
   function item(r) {
@@ -160,7 +164,7 @@ export function mount(el, ctx) {
 
   function body() {
     if (!ctx.dataset()) {
-      return [h('div', { class: 'empty' }, h('h3', null, 'Chưa có dữ liệu'), h('p', null, 'Tải dữ liệu quét để xem danh sách theo dõi.'))];
+      return [h('div', { class: 'empty' }, h('h3', null, 'Chưa có dữ liệu'), h('p', null, 'Mở khoá dữ liệu bằng mật khẩu để xem danh sách theo dõi.'))];
     }
     const rows = watchRows(ctx.personal().watch, ctx.quotes(), { sort });
     return [
@@ -194,6 +198,14 @@ export function mount(el, ctx) {
       rendering = false;
     }
   }
+
+  // Leaving or reloading the page with the cursor still in a field: save what was typed.
+  const flush = () => {
+    const input = document.activeElement;
+    if (el.contains(input) && drafts.has(input.getAttribute('data-key'))) input.dispatchEvent(new Event('change'));
+  };
+  globalThis.addEventListener?.('pagehide', flush);
+  globalThis.document?.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 
   return { render };
 }

@@ -103,10 +103,12 @@ export function mount(el, ctx) {
   const lotOf = (id) => ctx.personal().positions.find((p) => p.id === id);
 
   // Prices typed in thousands: ask once, and mark the field when the answer is no.
-  function unitsOk(form, values, reference) {
+  function unitsOk(form, ticker, values, reference) {
     for (const [key, name] of Object.entries(PRICE_NAMES)) {
-      if (!looksLikeThousands(values[key], reference)) continue;
-      const question = `${name} ${money(values[key])} đồng, trong khi giá tham chiếu là ${price(reference)} đồng. Đơn vị có đúng là đồng không?`;
+      const v = values[key];
+      const noPrice = !quoteFor(ticker) && v < 1000 && v > 0; // nothing to compare with: hardly any stock trades under 1.000 đồng
+      if (!looksLikeThousands(v, reference) && !noPrice) continue;
+      const question = `${name} ${money(v)} đồng${noPrice ? '' : `, trong khi giá tham chiếu là ${price(reference)} đồng`}. Đơn vị có đúng là đồng không?`;
       if (!window.confirm(question)) { form.fail({ [key]: UNIT_ERROR }); return false; }
     }
     return true;
@@ -120,7 +122,7 @@ export function mount(el, ctx) {
     if (totals.hidden) return;
     if (!dataset) {
       totals.replaceChildren(h('div', { class: 'empty' }, h('h3', null, 'Chưa có dữ liệu giá'),
-        h('p', null, 'Tải dữ liệu quét để tính lãi/lỗ. Vẫn thêm, sửa và sao lưu được.')));
+        h('p', null, 'Mở khoá dữ liệu bằng mật khẩu để tính lãi/lỗ. Vẫn thêm, sửa và sao lưu được.')));
       return;
     }
     const session = dataset.session?.date;
@@ -145,7 +147,7 @@ export function mount(el, ctx) {
         kpi(session ? `Lãi/lỗ phiên ${fmtDate(session).slice(0, 5)}` : 'Lãi/lỗ trong phiên', signed(sum.dayPnl, short), line(dayNotes)),
         kpi('Nếu chạm mọi cắt lỗ', signed(sum.atStops, short), line([
           fin(sum.atStops) ? `${signed(sum.atStops)} đ so với vốn` : null,
-          sum.noStop ? `thiếu ${fmtNum(sum.noStop)} lô chưa đặt` : null,
+          sum.noStop ? `chưa tính ${fmtNum(sum.noStop)} lô chưa đặt cắt lỗ` : null,
         ]))),
       notes.length ? h('div', { class: 'pf-warn' }, notes.map((x) => h('p', null, x))) : null,
     ].filter(Boolean));
@@ -164,7 +166,7 @@ export function mount(el, ctx) {
         const patch = typed(read.value);
         if (form.fail(typed(read.errors))) return;
         const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== lot[k]));
-        if (!unitsOk(form, changed, quoteFor(lot.t)?.price ?? patch.cost ?? lot.cost)) return;
+        if (!unitsOk(form, lot.t, changed, quoteFor(lot.t)?.price ?? patch.cost ?? lot.cost)) return;
         const data = ctx.personal();
         if (!ctx.savePersonal({ ...data, positions: data.positions.map((p) => (p.id === id ? { ...p, ...patch } : p)) })) return;
         close(id, 'edit');
@@ -192,7 +194,7 @@ export function mount(el, ctx) {
         const lot = lotOf(id);
         if (!lot) return;
         const { value, errors } = readSellForm(form.read(), { lot, today: today() });
-        if (form.fail(errors) || !unitsOk(form, { price: value.price }, quoteFor(lot.t)?.price ?? lot.cost)) return;
+        if (form.fail(errors) || !unitsOk(form, lot.t, { price: value.price }, quoteFor(lot.t)?.price ?? lot.cost)) return;
         let next = null;
         try { next = sellPosition(ctx.personal(), id, { ...value, feePct: feePct() }); } catch (err) {
           form.fail({ [['qty', 'price', 'date'].includes(err.code) ? err.code : 'qty']: err.message });
@@ -367,7 +369,7 @@ export function mount(el, ctx) {
       const { value, errors } = readPositionForm(form.read(), { today: today() });
       if (form.fail(errors)) return;
       const quote = quoteFor(value.t);
-      if (!unitsOk(form, value, quote?.price ?? value.cost)) return;
+      if (!unitsOk(form, value.t, value, quote?.price ?? value.cost)) return;
       const data = ctx.personal();
       if (!ctx.savePersonal({ ...data, positions: [...data.positions, { id: newPid(), ...value }] })) return;
       form.reset({ date: today() });

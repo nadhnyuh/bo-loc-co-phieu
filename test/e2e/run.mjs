@@ -85,9 +85,10 @@ try {
   // Every scenario watches page errors, console errors, failed requests and any request leaving loopback.
   // `allow` lists the problems a scenario expects on purpose (regexes over the recorded text).
   // `folds: true` opens the foldable blocks, so a scenario can reach every control without unfolding first.
-  async function newPage({ allow = [], folds = true, hash = '', ...opts } = {}) {
+  async function newPage({ allow = [], folds = true, hash = '', init = null, ...opts } = {}) {
     const ctx = await browser.newContext({ acceptDownloads: true, ...opts });
     if (folds) await ctx.addInitScript(() => { localStorage.setItem('tcbs-screener:folds', '{"filter-box":true,"tools-box":true}'); });
+    if (init) await ctx.addInitScript(init);
     const issues = []; const external = [];
     await ctx.route((u) => !LOOPBACK.includes(u.hostname), (route) => { external.push(route.request().url()); route.abort(); });
     const page = await ctx.newPage();
@@ -1107,7 +1108,7 @@ try {
       const path = await file.path();
       await page.evaluate(() => localStorage.removeItem('bo-loc:personal:v1'));
       await page.reload();
-      await tab.locator('.empty').first().waitFor();
+      await tab.getByText('Danh mục đang trống').waitFor();
       await tab.locator('input[type="file"]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"v":1}') });
       await page.locator('#toast').waitFor();
       assert.equal(await saved(), null, 'a broken file changes nothing');
@@ -1144,6 +1145,128 @@ try {
       await page.reload();
       await rowsRendered(page);
       assert.equal(await page.locator('#btn-add').isVisible(), true);
+      await done();
+    }],
+
+    ['detail panel: the Back button closes it and stays on the tab; its actions keep the history clean', async () => {
+      const { page, done } = await newPage({ hash: '#theo-doi', viewport: { width: 390, height: 844 } });
+      await unlock(page);
+      await page.locator('#tabs [data-tab="loc"]').click();
+      await page.locator('#lookup').fill('BBB');
+      await page.locator('#lookup-form button').click();
+      const panel = page.locator('#detail');
+      await panel.waitFor();
+      await page.goBack();
+      await panel.waitFor({ state: 'hidden' });
+      assert.equal(await page.locator('#tab-loc').isVisible(), true);
+      // closing by hand uses up the same history entry
+      await page.locator('#lookup-form button').click();
+      await panel.getByRole('button', { name: 'Theo dõi' }).click();
+      assert.match(await page.evaluate(() => document.activeElement.textContent), /Đang theo dõi/, 'focus stays on the button');
+      await panel.getByRole('button', { name: 'Đóng' }).click();
+      await page.waitForFunction(() => !history.state?.detail);
+      await page.locator('#lookup-form button').click();
+      await panel.getByRole('button', { name: 'Mở trang phân tích' }).click();
+      await page.locator('#tab-ma h2').waitFor();
+      await page.goBack();
+      await page.locator('#tab-loc').waitFor();
+      await page.goBack();
+      await page.locator('#tab-theo-doi').waitFor();
+      await done();
+    }],
+
+    ['industry filter: a note with an off switch sits above the results', async () => {
+      const { page, done } = await newPage({ folds: false, hash: '#nganh', viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      await page.locator('#tab-nganh .sec-row', { hasText: 'Công nghệ Thông tin' }).click();
+      await page.getByRole('button', { name: 'Lọc trong ngành này' }).click();
+      const note = page.locator('#ind-note');
+      await note.waitFor();
+      assert.match(await note.textContent(), /Công nghệ/);
+      await page.waitForFunction(() => { const y = document.getElementById('results').getBoundingClientRect().top; return y >= 0 && y < 400; });
+      await note.getByRole('button').click();
+      await note.waitFor({ state: 'hidden' });
+      assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('tcbs-screener:v1'))).base.industries, undefined);
+      await done();
+    }],
+
+    ['a filter edited in another tab: an unedited page takes it over, an edited one is warned before overwriting', async () => {
+      const { ctx, page: a, done } = await newPage();
+      await unlock(a);
+      const b = await ctx.newPage();
+      await b.goto(a.url());
+      await rowsRendered(b);
+      const gtgd = (p) => p.locator('#min-value');
+      const edit = async (p, v) => { await gtgd(p).fill(v); await gtgd(p).press('Tab'); await p.locator('#btn-update').waitFor(); };
+      for (const p of [a, b]) await preset(p, 'Breakout T+').click();
+      a.on('dialog', (d) => d.accept());
+      const asked = [];
+      b.on('dialog', (d) => { asked.push(d.message()); d.dismiss(); });
+      await edit(a, '1');
+      await a.locator('#btn-update').click();
+      await b.waitForFunction(() => document.getElementById('min-value').value === '1'); // clean page: follows
+      await edit(b, '7');
+      await edit(a, '2');
+      await a.locator('#btn-update').click();
+      await b.getByText('vừa được sửa ở tab hoặc máy khác').first().waitFor();
+      assert.equal(await gtgd(b).inputValue(), '7', 'unsaved edits are kept');
+      await b.locator('#btn-update').click();
+      assert.match(asked.at(-1), /Bản vừa sửa ở tab hoặc máy khác sẽ mất/);
+      await b.locator('#btn-revert').click();
+      assert.equal(await gtgd(b).inputValue(), '2');
+      await done();
+    }],
+
+    ['prices typed in thousands, old error messages, typed notes on reload, broken private data', async () => {
+      const { page, done } = await newPage({ hash: '#theo-doi' });
+      await unlock(page);
+      const w = page.locator('#tab-theo-doi');
+      await w.locator('[data-key="add"]').fill('AAA');
+      await w.locator('[data-key="add-btn"]').click();
+      await w.locator('[data-key="row:AAA"]').click();
+      const above = w.locator('[data-key="above:AAA"]');
+      await above.fill('900.000'); await above.press('Tab');
+      await above.fill('48'); await above.press('Tab');
+      assert.match(await w.locator('.err').allTextContents().then((x) => x.join()), /Thấp quá.*mức cũ 900\.000/);
+      assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('bo-loc:personal:v1'))).watch[0].above, 900000);
+      await w.locator('[data-key="note:AAA"]').fill('đang gõ dở');
+      await page.reload();
+      await w.locator('[data-key="row:AAA"]').click();
+      assert.equal(await w.locator('[data-key="note:AAA"]').inputValue(), 'đang gõ dở');
+      // the message of a failed search does not follow to the next ticker
+      await page.locator('#tabs [data-tab="ma"]').click();
+      await page.locator('#ticker-q').fill('ZZZ'); await page.locator('#ticker-q').press('Enter');
+      await page.locator('#ticker-err').waitFor();
+      await page.evaluate(() => { location.hash = '#ma/BBB'; });
+      await page.locator('#tab-ma h2').waitFor();
+      assert.equal(await page.locator('#ticker-err').isVisible(), false);
+      // a sale typed in thousands is asked about
+      await page.evaluate(() => {
+        const o = JSON.parse(localStorage.getItem('bo-loc:personal:v1'));
+        o.positions = [{ id: 'p1', t: 'AAA', qty: 100, cost: 20000, date: '2026-01-05' }, { id: 'p2', t: 'BBB', qty: -5, cost: 1, date: 'x' }];
+        localStorage.setItem('bo-loc:personal:v1', JSON.stringify(o)); location.hash = '#danh-muc';
+      });
+      await page.reload();
+      const d = page.locator('#tab-danh-muc');
+      await page.locator('#personal-note', { hasText: 'mục bị hỏng' }).waitFor();
+      const [raw] = await Promise.all([page.waitForEvent('download'), page.locator('#personal-note').getByRole('button', { name: 'Tải bản gốc' }).click()]);
+      assert.match(await readFile(await raw.path(), 'utf8'), /"qty":-5/);
+      await d.locator('.pf-item .rowi').click();
+      await d.getByRole('button', { name: 'Bán', exact: true }).click();
+      await d.locator('.pf-item input[name="price"]').fill('25');
+      const asked = [];
+      page.once('dialog', (x) => { asked.push(x.message()); x.dismiss(); });
+      await d.getByRole('button', { name: 'Ghi lệnh bán' }).click();
+      assert.match(asked[0] ?? '', /Đơn vị có đúng là đồng không/);
+      assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('bo-loc:personal:v1'))).trades.length, 0);
+      await done();
+    }],
+
+    ['storage blocked by the browser: the page says that nothing survives a reload', async () => {
+      const { page, done } = await newPage({ folds: false, hash: '#danh-muc', init: () => Object.defineProperty(window, 'localStorage', { get() { throw new Error('denied'); } }) });
+      await page.locator('#personal-note', { hasText: 'chặn lưu trữ' }).waitFor();
+      await page.locator('#tabs [data-tab="nganh"]').click();
+      await page.locator('#personal-note').waitFor({ state: 'hidden' });
       await done();
     }],
   ];

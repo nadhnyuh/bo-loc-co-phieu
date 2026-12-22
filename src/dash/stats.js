@@ -14,6 +14,22 @@ export function pctChange(close, n) {
   return fin(now) && fin(then) && then > 0 ? (now / then - 1) * 100 : null;
 }
 
+// % change of a stock since the session that lies n sessions back on VN-Index's calendar, so every stock and the index
+// are measured over the same days even when a stock skipped some. Null for a stock without a candle that old.
+// Series without dates are taken as aligned.
+export function changeSince(d, index, n) {
+  if (!Array.isArray(d?.date) || !Array.isArray(index?.date)) return pctChange(d?.close, n);
+  const ref = index.date[index.date.length - 1 - n];
+  if (ref === undefined || !Array.isArray(d.close)) return null;
+  let i = d.date.length - 1;
+  while (i >= 0 && d.date[i] > ref) i -= 1;
+  const now = d.close[d.close.length - 1];
+  const then = d.close[i];
+  return i >= 0 && fin(now) && fin(then) && then > 0 ? (now / then - 1) * 100 : null;
+}
+// The newest candle is not the package session's: halted, or not traded that day.
+export const isStaleSeries = (d, session) => Boolean(session) && Array.isArray(d?.date) && d.date[d.date.length - 1] !== session;
+
 // Median of the finite values; null when there is none.
 export function median(values) {
   const v = values.filter(fin).sort((a, b) => a - b);
@@ -54,7 +70,7 @@ export function quoteOf(stock, session = null) {
     rsi: last(rsiWilder(close, 14)), ma20Pct: overMa(close, 20), ma50Pct: overMa(close, 50), ma200Pct: overMa(close, 200),
     tb20Bn: fin(tb20) ? tb20 / 1e9 : null, f5: sumLast(stock.fgn, 5), f20: sumLast(stock.fgn, 20),
     spark: close.slice(-SPARK_BARS), date: d.date[d.date.length - 1] ?? null,
-    stale: Boolean(session) && d.date[d.date.length - 1] !== session,
+    stale: isStaleSeries(d, session),
   };
 }
 

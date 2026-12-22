@@ -61,7 +61,10 @@ export function newId(used = []) {
     if (!taken.has(id)) return id;
   }
 }
-const nameTaken = (list, name, exceptId = null) => PRESETS.some((p) => p.name === name) || list.some((p) => p.name === name && p.id !== exceptId);
+// A built-in's former display name stays reserved: pages of an older version still have a built-in of that name and would
+// rename a user's set on every sync.
+export const RESERVED_NAMES = [...PRESETS.map((p) => p.name), 'Minervini'];
+const nameTaken = (list, name, exceptId = null) => RESERVED_NAMES.includes(name) || list.some((p) => p.name === name && p.id !== exceptId);
 const uniqueName = (list, name) => {
   if (!nameTaken(list, name)) return name;
   for (let n = 2; ; n++) if (!nameTaken(list, `${name} (${n})`)) return `${name} (${n})`;

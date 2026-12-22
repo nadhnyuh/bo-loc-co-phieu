@@ -45,12 +45,13 @@
     <p class="field-err" id="lock-err" hidden></p>
   </section>
   <p class="warnbar" id="stale" hidden>Dữ liệu chưa được cập nhật — có thể GitHub đã dừng lịch chạy hoặc mất kết nối TCBS. <a href="https://github.com/nadhnyuh/bo-loc-co-phieu/actions" target="_blank" rel="noopener">Xem các lượt chạy trên GitHub Actions</a>.</p>
+  <div class="warnbar" id="personal-note" role="status" hidden></div>
   <section class="card market-card" id="market-card" aria-label="Thị trường" hidden>
     <p id="market" hidden></p>
     <div id="foreign" hidden></div>
   </section>
 
-  <div class="tab" id="tab-loc">
+  <div class="tab" id="tab-loc" tabindex="-1">
     <div class="col">
       <section class="card" aria-label="Bộ lọc">
         <h2 class="card-h">Bộ lọc mẫu</h2>
@@ -104,11 +105,12 @@
       </details>
     </div>
     <div class="col">
-      <section class="card" aria-label="Kết quả">
+      <section class="card" id="results" aria-label="Kết quả">
         <div class="res-head">
           <span id="count"></span>
           <p id="invalid-msg" hidden>Sửa điều kiện lỗi để xem kết quả</p>
         </div>
+        <p class="ind-note" id="ind-note" hidden><span></span><button class="btn" id="btn-ind-off" type="button">Bỏ lọc ngành</button></p>
         <form class="row lookup" id="lookup-form" role="search" aria-label="Tra mã">
           <input type="text" id="lookup" list="lookup-list" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="Tra mã, vd FPT" aria-label="Mã cổ phiếu cần tra">
           <button class="btn" type="submit">Xem chi tiết</button>
@@ -124,10 +126,10 @@
       </section>
     </div>
   </div>
-  <div class="tab dash" id="tab-ma" hidden></div>
-  <div class="tab dash" id="tab-theo-doi" hidden></div>
-  <div class="tab dash" id="tab-danh-muc" hidden></div>
-  <div class="tab dash" id="tab-nganh" hidden></div>
+  <div class="tab dash" id="tab-ma" tabindex="-1" hidden></div>
+  <div class="tab dash" id="tab-theo-doi" tabindex="-1" hidden></div>
+  <div class="tab dash" id="tab-danh-muc" tabindex="-1" hidden></div>
+  <div class="tab dash" id="tab-nganh" tabindex="-1" hidden></div>
   <datalist id="lookup-list"></datalist>
 </main>
 <p class="toast" id="toast" role="status" hidden></p>
