@@ -37,11 +37,13 @@ const essence = (preset) => ({
 });
 export const presetKey = (preset) => digest(essence(preset));
 
-// Tra nhat ky moi (khong sua dau vao). Phien da ghi thi giu ban dau tien, tru khi lan nay tai duoc nhieu ma hon.
-export function recordSession(journal, { dataset, presets, loaded, universe, nowMs }) {
+// Tra nhat ky moi (khong sua dau vao). Phien da ghi thi giu ban dau tien, tru khi lan nay tai duoc nhieu ma hon,
+// hoac cung so ma nhung nhieu ma co nen cua phien nay hon (fresh, khi nen ve tre).
+export function recordSession(journal, { dataset, presets, loaded, universe, fresh = null, nowMs }) {
   const s = dataset.session.date;
   const old = journal.days.find((d) => d.s === s);
-  if (old && !(loaded > old.n[0])) return journal;
+  const better = (n) => loaded > n[0] || (loaded === n[0] && Number.isFinite(n[2]) && fresh > n[2]);
+  if (old && !better(old.n)) return journal;
 
   const sets = { ...journal.sets };
   const hits = {};
@@ -72,7 +74,7 @@ export function recordSession(journal, { dataset, presets, loaded, universe, now
     const c = inGroups.has(stock.t) ? closeOn(stock.d) : null;
     if (Number.isFinite(c)) px[stock.t] = c;
   }
-  const day = { s, at: nowMs, n: [loaded, universe], vni: closeOn(dataset.market?.vnindex), hits, groups, px };
+  const day = { s, at: nowMs, n: Number.isFinite(fresh) ? [loaded, universe, fresh] : [loaded, universe], vni: closeOn(dataset.market?.vnindex), hits, groups, px };
   const pe = marketPe(dataset.stocks);
   if (pe.v !== null) day.pe = { v: pe.v, n: pe.n };
   const days = [...journal.days.filter((d) => d !== old), day].sort((a, b) => (a.s < b.s ? -1 : 1));

@@ -130,7 +130,7 @@ test('danh sach bi cat 50 dong: tinh nguoc tu gia von hien tai, giu ngay mua dau
   for (let i = 0; i < MAX_BUYS; i += 1) p = addBuy(p, pos({ qty: 10, cost: 20000, date: '2026-12-01' }));
   assert.equal(p.buys.length, MAX_BUYS);
   const { position, estimated } = removeBuy(freeze(p), p.buys[3]);
-  assert.equal(estimated, false);
+  assert.equal(estimated, true); // dong bi cat thi khong biet da ban xen giua hay chua
   assert.equal(position.qty, 1490);
   near(position.cost, (1500 * p.cost - 200000) / 1490, 0.01);
   assert.equal(position.date, '2026-01-02');

@@ -245,7 +245,7 @@ export function mount(el, ctx) {
     const ask = without();
     if (!ask) return;
     const next = ask.position;
-    const note = ask.estimated ? ' Vì có bán xen giữa các lần mua, giá vốn này chỉ là ước tính. Sai thì chỉnh bằng nút Sửa.' : '';
+    const note = ask.estimated ? ' Các lần mua không khớp hẳn giá vốn hiện tại (có thể đã bán xen giữa), nên giá vốn này chỉ là ước tính. Sai thì chỉnh bằng nút Sửa.' : '';
     if (!window.confirm(`Xoá ${what}?\n${next.t} còn ${money(next.qty)} cp, giá vốn ${price(next.cost)}.${note}`)) return;
     const now = without();
     if (!now) return;

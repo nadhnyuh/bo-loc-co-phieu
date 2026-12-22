@@ -53,8 +53,8 @@ export function mergeLots(positions) {
 
 // Takes one mistyped purchase back out (average cost). The line is found by content, so a list that changed since it was
 // drawn never loses another line; of two identical lines one goes. Sales stay as recorded, stop, target and note stay.
-// -> { position, estimated }: `estimated` when the lines do not explain the current cost because shares were sold between
-// purchases; the order of sales and purchases is not stored. Error codes: 'gone', 'qty' (nothing would be left), 'cost'.
+// -> { position, estimated }: `estimated` when the lines do not explain the current cost: shares were sold between purchases
+// (the order of sales and purchases is not stored), or older lines were cut off, where such a sale cannot be ruled out. Error codes: 'gone', 'qty' (nothing would be left), 'cost'.
 export function removeBuy(p, line) {
   const lines = p.buys ?? [];
   const i = lines.findIndex((b) => b.date === line.date && b.qty === line.qty && b.cost === line.cost);
@@ -77,7 +77,7 @@ export function removeBuy(p, line) {
   if (!positive(cost)) throw fail('cost', 'Không tính được giá vốn từ danh sách này. Dùng nút Sửa để nhập lại.');
   const position = { ...p, qty, cost, date: cut ? p.date : first(rest) };
   if (rest.length > 1) position.buys = rest; else delete position.buys; // as for a single purchase
-  return { position, estimated: !cut && !explained };
+  return { position, estimated: !explained };
 }
 
 // A corrected quantity, cost or date no longer matches the purchase history, so the history goes.

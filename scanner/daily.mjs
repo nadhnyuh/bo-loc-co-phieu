@@ -1,5 +1,5 @@
 // Quet nen D/W/M hang ngay (spec 7.4). Tra du lieu trong bo nho; viec dong goi va day len la cua noi goi.
-import { runQueue, FATAL_CODES } from '../src/data/queue.js';
+import { runQueue, FATAL_CODES, TOO_MANY_ERRORS } from '../src/data/queue.js';
 import { parseForeign, parseTickerForeign } from '../src/shared/foreign.js';
 import { ictToday, resolveSession } from '../src/data/session.js';
 import { avgTradedValue } from '../src/indicators/indicators.js';
@@ -86,7 +86,8 @@ async function fetchTickerForeign({ client, tickers, dOf, reuse, sleep, clock, d
 
 // prev: { session: key | {date, closed}, stocks: [{ t, ex, avgrs, mc, d, w, m }] } hoac null. Cung phien: chay tiep, chi tai phan thieu.
 // Khac phien: chi de khong mat ma khi danh sach san cua TCBS thieu (kept = so ma giu lai nhu vay, oldBars = so ma phai dung nen cu).
-// Tra { session, stocks (moi ma co the co fgn: [[ymd, ti]]), market: { vnindex, foreign? }, foreignOk, foreignTotal, tickerForeignOk, tickerForeignTotal, universe, loaded, kept, oldBars, failed: [{t, code}], complete, snapshotErrors, fatal, aborted }.
+// fresh = so ma co nen ngay cua dung phien nay (nho hon loaded khi co ma ngung giao dich hoac nen ve tre).
+// Tra { session, stocks (moi ma co the co fgn: [[ymd, ti]]), market: { vnindex, foreign? }, foreignOk, foreignTotal, tickerForeignOk, tickerForeignTotal, universe, loaded, fresh, kept, oldBars, failed: [{t, code}], complete, snapshotErrors, fatal, aborted }.
 export async function runDaily({
   client, prev = null, session: sessionIn = null, nowMs, deadlineMs = Infinity, concurrency = 4,
   sleep = defaultSleep, clock = Date.now,
@@ -137,6 +138,9 @@ export async function runDaily({
     const p = moving.has(r.t) && isStaleSeries(prevAll.get(r.t).d, session.date) ? {} : prevBy.get(r.t) || {};
     return [r.t, { d: hasBars(p.d) ? p.d : null, w: hasBars(p.w) ? p.w : null, m: hasBars(p.m) ? p.m : null }];
   }));
+  // Ma de hong hang loat ngoai y muon (dang doi san, hoac con mang nhan HNX nen co the ngung giao dich bat cu luc nao): hoi sau cung,
+  // o hang doi rieng, de loi lien tiep cua nhom nay khong lam bo ca goi cua HOSE va UPCOM.
+  const side = new Set(universeRows.filter((r) => moving.has(r.t) || (r.ex === 'HNX' && recent(r.t))).map((r) => r.t));
   const pending = universeRows.map((r) => r.t).filter((t) => UNITS.some(([u]) => !have.get(t)[u]));
   const oldBars = new Set();
 
@@ -150,7 +154,7 @@ export async function runDaily({
         if (!hasBars(series)) throw emptyError(`${t} ${res}`);
         h[u] = series;
       } catch (e) {
-        const old = moving.has(t) ? prevAll.get(t)[u] : null;
+        const old = side.has(t) ? prevAll.get(t)[u] : null;
         if (e?.retryable === true || FATAL_CODES.includes(e?.code) || !hasBars(old)) throw e;
         h[u] = old;
         oldBars.add(t);
@@ -158,18 +162,22 @@ export async function runDaily({
     }
   };
 
-  let failed = [];
+  const failed = [];
   let aborted = false;
   const ctl = new AbortController();
   const remaining = deadlineMs - clock();
   const timer = Number.isFinite(remaining) ? setTimeout(() => ctl.abort(), Math.max(0, remaining)) : null;
   try {
-    if (fatal === null && pending.length > 0) {
-      if (remaining <= 0) ctl.abort();
-      const q = await runQueue(pending, worker, { concurrency, sleep, signal: ctl.signal });
-      failed = q.failed.map((f) => ({ t: f.item, code: f.code }));
-      if (q.fatal) fatal = { code: q.fatal.code };
-      aborted = q.aborted;
+    if (remaining <= 0) ctl.abort();
+    const main = pending.filter((t) => !side.has(t));
+    for (const items of [main, pending.filter((t) => side.has(t))]) {
+      const isSide = items !== main;
+      if (fatal !== null || aborted || items.length === 0) continue;
+      const q = await runQueue(items, worker, { concurrency, sleep, signal: ctl.signal });
+      failed.push(...q.failed.map((f) => ({ t: f.item, code: f.code })));
+      if (q.fatal && !(isSide && q.fatal.code === TOO_MANY_ERRORS.code)) fatal = { code: q.fatal.code };
+      // Phan chinh da tai xong ma nhom rieng do dang: goi van dung duoc, chi la chua du (loaded < universe).
+      if (!isSide || main.length === 0) aborted = q.aborted;
     }
   } finally { if (timer) clearTimeout(timer); }
   if (fatal) aborted = true;
@@ -190,14 +198,16 @@ export async function runDaily({
   const isFull = (s) => Boolean(s.d && s.w && s.m);
   const loaded = universeRows.filter((r) => isFull(have.get(r.t))).length;
   const stocks = universeRows.map((r) => {
-    // Ma dang doi san ma chua hoi duoc (loi mang, het gio): van dong goi nen cu de khong mat ma, nhung khong tinh la da tai.
-    const h = moving.has(r.t) && !isFull(have.get(r.t)) ? prevAll.get(r.t) : have.get(r.t);
+    // Ma chua hoi duoc (loi mang, het gio): van dong goi nen cu de khong mat ma, nhung khong tinh la da tai.
+    const got = have.get(r.t);
+    const h = !isFull(got) && recent(r.t) && (moving.has(r.t) || !got.d) ? prevAll.get(r.t) : got;
     const f = tf.map.get(r.t);
     return { t: r.t, ex: r.ex, avgrs: r.avgrs ?? null, mc: Number.isFinite(r.mc) ? r.mc : null, d: h.d ?? null, w: h.w ?? null, m: h.m ?? null, ...(f ? { fgn: f } : {}) };
   });
   const universe = stocks.length;
+  const fresh = stocks.filter((s) => s.d && !isStaleSeries(s.d, session.date)).length;
   // San khong tra danh sach chi la thieu khi goi truoc cung khong biet gi ve san do; HNX rong han sau khi don sang HOSE la binh thuong.
   const gaps = snapshotErrors.filter((e) => !prev || (e.code !== 'empty' && ![...prevAll.values()].some((p) => p.ex === e.ex)));
   const complete = universe > 0 && loaded === universe && failed.length === 0 && gaps.length === 0 && !aborted;
-  return { session, stocks, market: fv.foreign ? { vnindex: vn, foreign: fv.foreign } : { vnindex: vn }, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignTotal: tf.total, universe, loaded, kept: keptRows.length, oldBars: oldBars.size, failed, complete, snapshotErrors, fatal, aborted };
+  return { session, stocks, market: fv.foreign ? { vnindex: vn, foreign: fv.foreign } : { vnindex: vn }, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignTotal: tf.total, universe, loaded, fresh, kept: keptRows.length, oldBars: oldBars.size, failed, complete, snapshotErrors, fatal, aborted };
 }

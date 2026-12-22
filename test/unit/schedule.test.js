@@ -50,6 +50,13 @@ test('bu: loaded/universe < 0.98 -> doDaily + catchUp; dung 0.98 thi coi la du',
   assert.equal(edge.renewOnly, true);
 });
 
+test('bu: du ma nhung nhieu ma chua co nen cua phien nay (fresh) -> quet bu; goi cu khong co fresh thi nhu truoc', () => {
+  const base = { event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), sessionIso: TODAY, today: TODAY };
+  assert.equal(planRun({ ...base, manifest: { ...full, fresh: 440 } }).catchUp, true);
+  assert.equal(planRun({ ...base, manifest: { ...full, fresh: 441 } }).renewOnly, true);
+  assert.equal(planRun({ ...base, manifest: full }).renewOnly, true);
+});
+
 test('bu: manifest cua phien cu hoac thieu -> quet bu', () => {
   const base = { event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), sessionIso: TODAY, today: TODAY };
   assert.equal(planRun({ ...base, manifest: { ...full, session: '2026-12-15' } }).catchUp, true);

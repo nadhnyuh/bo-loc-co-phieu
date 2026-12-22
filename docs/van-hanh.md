@@ -146,6 +146,8 @@ Giới hạn cần nhớ:
 Lịch công bố: 299 mã HNX giao dịch phiên cuối 23/12, nghỉ 24 và 25/12, sang HOSE từ 28/12. **Chưa biết** TCBS trả gì cho các mã này trong những ngày nghỉ và khi nào đổi tên sàn.
 - Mã tạm biến mất khỏi mọi danh sách sàn được giữ tối đa 30 ngày kể từ phiên cuối, máy quét vẫn hỏi giá mới mỗi lượt. Trang ghi "Chưa có giá phiên mới". Mã bị huỷ niêm yết cũng ở lại tới 30 ngày.
 - Mã đang giữ như vậy không được ghi vào nhật ký tín hiệu.
+- Mã HNX được hỏi sau cùng, ở hàng đợi riêng: chúng lỗi hàng loạt thì HOSE và UPCOM vẫn có giá mới, gói vẫn được ghi.
+- `fresh` trong manifest và nhật ký Actions là số mã có nến của đúng phiên. Dưới 98% thì lượt bù 19:07 hỏi lại riêng các mã thiếu. Vì vậy ngày 24 và 25/12 lượt bù chạy (`plan: backup_catch_up`) là bình thường.
 - Nhận xét "đóng cửa giá trần" tạm tắt cho mọi mã HOSE ở các phiên tới hết 23/12, vì biên độ HNX là 10% còn HOSE 7%. Lịch dời thì sửa `HNX_LAST_SESSION` trong `src/screener/comment.js`.
 - Sau khi chuyển, bộ lọc chỉ chọn HNX sẽ rỗng: đổi sang HOSE.
 - Kiểm: nhật ký Actions có dòng `kept=… old-bars=…`. Nếu TCBS gỡ các mã này trong lúc chuyển thì `kept` sẽ tăng vọt rồi về gần 0 khi chúng xuất hiện ở HOSE; nếu không gỡ thì `kept` gần 0 suốt.

@@ -71,6 +71,17 @@ test('mot phien ghi mot lan: quet lai khong sua, tru khi tai duoc nhieu ma hon; 
   assert.deepEqual(j1, snap);
 });
 
+test('nen ve tre: cung so ma tai duoc nhung nhieu ma co nen cua phien hon thi ghi lai', () => {
+  const j1 = rec(emptyJournal(), { fresh: 2 });
+  assert.deepEqual(j1.days[0].n, [4, 4, 2]);
+  assert.equal(rec(j1, { fresh: 2, nowMs: 2 }), j1);
+  const later = rec(j1, { fresh: 4, nowMs: 2 });
+  assert.deepEqual([later.days.length, later.days[0].at, later.days[0].n], [1, 2, [4, 4, 4]]);
+  const old = rec(emptyJournal());
+  assert.equal(rec(old, { fresh: 4, nowMs: 2 }), old, 'ban ghi cu khong co fresh: giu nguyen');
+  assert.equal(rec(later, { loaded: 3, fresh: 5, nowMs: 3 }), later, 'tai duoc it ma hon thi khong thay');
+});
+
 test('ghi bu phien cu: van xep theo ngay', () => {
   const j = rec(rec(emptyJournal()), { dataset: { ...DS, session: { date: '2026-12-21' } } });
   assert.deepEqual(j.days.map((d) => d.s), ['2026-12-21', S]);

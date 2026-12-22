@@ -142,9 +142,12 @@ test('vua doi nhan ma TCBS chua co nen cho nhan moi: dung nen cu, khong keo ca l
 
 test('TCBS hong that thi khong giau: nen rong o ma binh thuong van la loi; loi mang o ma vang tinh la chua tai', async () => {
   const prev = asPrev(await last());
-  const outage = await scan('2026-12-24', OLD, { prev, lastBar: () => err('empty') });
+  // ca nguon hong (ma HOSE cung khong co nen): dung som, khong lay nen cu cua ma HNX de bao la quet duoc
+  const many = { ...OLD, HOSE: rows(Array.from({ length: 30 }, (_, i) => `H${i}`), 'HOSE') };
+  const outage = await scan('2026-12-24', many, { prev: asPrev(await scan('2026-12-23', many)), lastBar: () => err('empty') });
   assert.equal(outage.loaded, 0);
   assert.equal(outage.fatal.code, 'too_many_errors');
+  assert.equal(outage.aborted, true);
   const net = await scan('2026-12-24', GONE, { prev, lastBar: (t) => (isHnx(t) ? err('http_5xx', true) : '2026-12-24') });
   assert.equal(net.stocks.length, 44, 'khong mat ma');
   assert.equal(net.loaded, 4);
@@ -155,6 +158,53 @@ test('TCBS hong that thi khong giau: nen rong o ma binh thuong van la loi; loi m
   full(again);
   assert.ok(again.calls.every(isHnx));
   assert.equal(again.calls.length, 40 * 3);
+});
+
+test('ma HNX con trong danh sach nhung khong con nen (24/12): dung nen cu, HOSE va UPCOM van co phien moi', async () => {
+  const r = await scan('2026-12-24', OLD, { prev: asPrev(await last()), lastBar: (t) => (isHnx(t) ? err('empty') : '2026-12-24') });
+  full(r);
+  assert.equal(r.aborted, false);
+  assert.equal(r.fresh, 4, 'chi 4 ma co nen cua phien nay');
+  assert.equal(lastBarOf(r, 'HA'), '2026-12-24');
+  assert.equal(lastBarOf(r, 'N00'), '2026-12-23');
+});
+
+test('loi mang lien tiep o ma HNX khong lam hong phan con lai cua goi', async () => {
+  const lastBar = (t) => (isHnx(t) ? err('http_5xx', true) : '2026-12-24');
+  for (const lists of [OLD, GONE]) {
+    const r = await scan('2026-12-24', lists, { prev: asPrev(await last()), lastBar });
+    assert.deepEqual([r.fatal, r.aborted, r.complete], [null, false, false]);
+    assert.deepEqual([r.stocks.length, r.loaded, r.fresh], [44, 4, 4]);
+    assert.equal(lastBarOf(r, 'UA'), '2026-12-24');
+    assert.equal(lastBarOf(r, 'N39'), '2026-12-23', 'van con nen cu');
+  }
+  const auth = await scan('2026-12-24', OLD, { prev: asPrev(await last()), lastBar: (t) => (isHnx(t) ? err('needs_reauth') : '2026-12-24') });
+  assert.equal(auth.fatal.code, 'needs_reauth', 'loi dang nhap van dung ca luot');
+  assert.equal(auth.aborted, true);
+});
+
+test('mot loi le ngay 24 roi HNX rong ngay 25: khong mat ma; luot bu cung phien hoi lai dung ma do', async () => {
+  for (const bad of ['N07', 'HB']) {
+    const d24 = await scan('2026-12-24', OLD, { prev: asPrev(await last()), lastBar: (t) => (t === bad ? err('timeout', true) : pause('2026-12-24')(t)) });
+    assert.deepEqual([d24.loaded, d24.complete, d24.failed.length], [43, false, 1]);
+    assert.equal(lastBarOf(d24, bad), '2026-12-23');
+    const again = await scan('2026-12-24', OLD, { prev: asPrev(d24), lastBar: pause('2026-12-24') });
+    full(again);
+    assert.equal(again.calls.filter((t) => t === bad).length, 3);
+    full(await scan('2026-12-25', GONE, { prev: asPrev(d24), lastBar: pause('2026-12-25') }));
+  }
+});
+
+test('28/12 nen ve tre: fresh cho biet con thieu, luot bu lay duoc nen moi', async () => {
+  let r = await last();
+  assert.equal(r.fresh, 44);
+  r = await scan('2026-12-28', MOVED, { prev: asPrev(r), lastBar: pause('2026-12-28') });
+  full(r);
+  assert.equal(r.fresh, 4);
+  const again = await scan('2026-12-28', MOVED, { prev: asPrev(r) });
+  full(again);
+  assert.equal(again.fresh, 44);
+  assert.ok(again.calls.every(isHnx));
 });
 
 test('het gio giua chung: ma vang chua kip hoi thi khong tinh la da tai', async () => {

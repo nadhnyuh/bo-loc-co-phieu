@@ -520,7 +520,10 @@ test('HNX rong han: ma va co ban o lai goi, quet tinh la du, khong bao dong moi 
       assert.ok(r.lines.includes('kept=2 old-bars=2'));
       assert.ok(!r.lines.some((l) => TICKERS.some((x) => l.includes(x))), 'log chi co so dem');
       const again = await t.run({ env: { GITHUB_EVENT_NAME: 'schedule', SCAN_CRON: CRON_BACKUP }, nowMs: Date.parse(`${day}T12:10:00Z`) });
-      assert.ok(again.lines.includes('plan: backup_already_done'));
+      // 2/6 ma chua co nen phien nay: luot bu hoi lai dung 2 ma do (nen co the ve tre), khong bao dong, khong ghi lai nhat ky.
+      assert.equal(t.manifest().fresh, 4);
+      assert.ok(again.lines.includes('plan: backup_catch_up'));
+      assert.ok(!again.lines.some((l) => /plan: backup_already_done/.test(l)));
     }
     // Quet tuan: ma dang vang chua co so moi khong lam ket fundAt (ma con giao dich thi van phai du 98%).
     const sat = Date.parse('2026-12-26T02:23:00Z');

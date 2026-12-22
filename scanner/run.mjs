@@ -277,7 +277,7 @@ export async function main({
         daily = await runDaily({ client, prev, session, nowMs, deadlineMs, sleep, clock });
       } catch (e) { log(`::error::daily_failed code=${errCode(e)}`); fail(); }
       if (daily) {
-        log(`daily: universe=${daily.universe} loaded=${daily.loaded} failed=${daily.failed.length} aborted=${daily.aborted}`);
+        log(`daily: universe=${daily.universe} loaded=${daily.loaded} fresh=${daily.fresh} failed=${daily.failed.length} aborted=${daily.aborted}`);
         if (daily.snapshotErrors.length > 0) log(`snapshot missing: ${daily.snapshotErrors.map((e) => `${e.ex}=${e.code}`).join(' ')}`);
         if (daily.kept > 0 || daily.oldBars > 0) {
           log(`kept=${daily.kept} old-bars=${daily.oldBars}`);
@@ -299,7 +299,7 @@ export async function main({
         } else if (daily.universe > 0) {
           changed.d = packStocks(daily.stocks, ['d'], daily.market);
           changed.wm = packStocks(daily.stocks, ['w', 'm']);
-          Object.assign(mf, { session: daily.session.date, closed: daily.session.closed, scannedAt: nowMs, universe: daily.universe, loaded: daily.loaded });
+          Object.assign(mf, { session: daily.session.date, closed: daily.session.closed, scannedAt: nowMs, universe: daily.universe, loaded: daily.loaded, fresh: daily.fresh });
           note(`Nến ngày: ${daily.loaded}/${daily.universe} mã đủ D/W/M (phiên ${fmtDate(daily.session.date)}${daily.session.closed ? '' : ', chưa đóng'})`);
         } else { log('::error::daily_empty_universe'); fail(); daily = null; }
       }
@@ -348,7 +348,7 @@ export async function main({
           log('::warning::journal_set_aside');
           note('Nhật ký tín hiệu cũ không mở được: cất riêng, bắt đầu nhật ký mới');
         }
-        const next = recordSession(journal, { dataset, presets: PRESETS, loaded: daily.loaded, universe: daily.universe, nowMs });
+        const next = recordSession(journal, { dataset, presets: PRESETS, loaded: daily.loaded, universe: daily.universe, fresh: daily.fresh, nowMs });
         if (next !== journal) await saveJournal({ dir: dataDir, key: pkg.key, salt: pkg.salt, iter: pkg.manifest.kdf.iter ?? DEFAULT_ITER, journal: next });
         log(`journal: sessions=${next.days.length} sets=${Object.keys(next.sets).length}`);
       } catch (e) {
