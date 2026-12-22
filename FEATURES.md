@@ -106,6 +106,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 
 ### Tab Danh mục (`src/dash/portfolio.js`, `src/ui/dash-portfolio.js`)
 - Ô số tiền, giá, số lượng tự thêm dấu chấm khi gõ (1000 → 1.000); mức báo giá ở Theo dõi cũng vậy. Ô % không đổi.
+- Mở mã → "Cổ tức" (`applyDividend`): tiền mặt (đồng/cp, trừ thuế mặc định 5%) làm giảm giá vốn, cổ phiếu (%) làm tăng số lượng và giảm giá vốn; chỉ tính cp mua trước ngày không hưởng quyền, cp lẻ bỏ. Có thể chỉnh luôn cắt lỗ, chốt lời, mức báo. Xem trước rồi mới lưu, có xác nhận khi trùng ngày hoặc số tiền quá nhỏ, "Hoàn tác" tới khi tải lại trang. Lịch sử giữ 40 lần (`divs`).
 - Mở mã → "Các lần mua": xoá từng dòng nhập sai; khối lượng, giá vốn, ngày mua đầu tính lại, lệnh đã bán giữ nguyên. Không xoá được nếu số còn lại ≤ 0. Có lần bán xen giữa, hoặc danh sách đã bị cắt ở 50 dòng, thì giá vốn là ước tính. "Xoá cả mã" xoá toàn bộ vị thế.
 - "Lãi/lỗ tạm tính" = SL × giá − SL × vốn × (1 + phí mua), cùng cách tính với TCBS. "Bán hết lúc này" trừ thêm phí và thuế bán. Mặc định mua 0,03%, bán 0,13% (gồm thuế 0,1%), sửa được từng chiều; mức đã lưu từ trước giữ nguyên tới khi đổi. % trong phiên so với giá trị hôm trước cộng vốn mua trong phiên.
 - "Bán hết trong N phiên": giá trị đang giữ / (20% giá trị khớp trung bình 20 phiên), làm tròn lên; quá 1 phiên thì có nhãn cảnh báo. 20% là quy ước.

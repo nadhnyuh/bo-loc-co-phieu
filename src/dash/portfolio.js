@@ -95,6 +95,50 @@ export function editPosition(p, patch) {
   return next;
 }
 
+// ---- dividends ---- cash and / or bonus shares, for the shares bought before the ex-date.
+export const MAX_DIVS = 40;
+export const MAX_SHARE_PCT = 1000; // 100% = one new share per share held, also a 1:2 split
+export const DIVIDEND_TAX_PCT = 5; // withheld by the payer on cash dividends
+const cents = (x) => Math.round(x * 100) / 100;
+const newShares = (qty, pct) => Math.floor((qty * pct) / 100 + 1e-6); // 100 x 0.29 is 28.999... in floating point; fractions are not issued
+
+// The market drops the price by the gross cash and the dilution, so a stop, target or alert set before the ex-date moves the same way.
+export function dividendLevel(level, { cash, pct }) {
+  if (!positive(level)) return null;
+  const moved = Math.round((level - (cash ?? 0)) / (1 + (pct ?? 0) / 100));
+  return moved > 0 ? moved : null;
+}
+
+// `div`: { date: the ex-date, cash: đồng per share before tax, pct: new shares per 100 held, tax: % withheld from the cash }.
+// The cash received after tax lowers the cost, new shares spread it over more shares; money put in minus cash received is unchanged.
+// -> { position, eligible, added, received }. After a partial sale the oldest shares count as sold, as in valuePosition.
+// Error codes: 'none' (nothing held before the ex-date), 'cost' (the cash is worth more than the shares cost).
+export function applyDividend(p, { date, cash = null, pct = null, tax = DIVIDEND_TAX_PCT }, { levels = true } = {}) {
+  const lines = buysOf(p);
+  const late = (b) => b.date >= date;
+  const eligible = p.date >= date ? 0 : Math.max(0, p.qty - sum(lines.filter(late), (b) => b.qty));
+  if (!(eligible > 0)) throw fail('none', 'Số cổ phiếu đang giữ đều mua từ ngày này trở đi, nên không được nhận đợt cổ tức này.');
+  const net = (cash ?? 0) * (1 - tax / 100);
+  const added = newShares(eligible, pct ?? 0);
+  const qty = p.qty + added;
+  const cost = cents((p.qty * p.cost - eligible * net) / qty);
+  let [before, after] = [0, 0];
+  const buys = lines.map((b) => {
+    if (late(b)) return b;
+    before += b.qty;
+    const grown = before + newShares(before, pct ?? 0) - after; // rounded on the running total, so the lines add up to the whole
+    after += grown;
+    return { date: b.date, qty: grown, cost: cents(((b.cost - net) * b.qty) / grown) };
+  });
+  if (!positive(cost) || !buys.every((b) => positive(b.cost))) {
+    throw fail('cost', 'Tiền cổ tức lớn hơn giá vốn nên không tính tiếp được. Xem lại số tiền mỗi cổ phiếu.');
+  }
+  const position = { ...p, qty, cost, divs: [...(p.divs ?? []), { date, cash, pct, tax: cash === null ? null : tax }].slice(-MAX_DIVS) };
+  if (p.buys?.length) position.buys = buys;
+  if (levels) for (const k of ['stop', 'target']) position[k] = dividendLevel(p[k], { cash, pct });
+  return { position, eligible, added, received: eligible * net };
+}
+
 // `dayBase`: what the day's result is measured against: yesterday's market value, or the cost of what was bought on the session date.
 // `gain`: market value minus cost with the buying fee, as brokers show it. `pnl`: what is left after also paying to sell.
 // Day numbers stay null when the last candle is not the session's; shares bought after that candle are left out.
@@ -370,6 +414,23 @@ export function readPositionForm(f, { today }) {
     stop: readNumber(f.stop),
     target: readNumber(f.target),
     note: { value: String(f.note ?? '').trim() },
+  });
+}
+
+// Cash or shares, at least one. The tax only matters with cash.
+export function readDividendForm(f, { lot, today }) {
+  const date = readDay(f.date, today);
+  const pct = parseFeePct(f.pct, MAX_SHARE_PCT);
+  const tax = parseFeePct(f.tax, 100);
+  const cash = readNumber(f.cash);
+  const noShares = pct.error === 'blank';
+  return collect({
+    date: date.value <= lot.date ? { error: 'Phải sau ngày mua đầu tiên.' } : date,
+    cash: cash.value === null && noShares ? { error: 'Nhập tiền mặt hoặc % cổ phiếu.' } : cash,
+    pct: noShares ? { value: null }
+      : pct.error || pct.value <= 0 ? { error: `Nhập số trên 0, tối đa ${MAX_SHARE_PCT}. Ví dụ: 10.` } : { value: pct.value },
+    tax: cash.value == null ? { value: DIVIDEND_TAX_PCT }
+      : tax.error || tax.value >= 100 ? { error: 'Nhập số từ 0 đến dưới 100. Ví dụ: 5.' } : { value: tax.value },
   });
 }
 

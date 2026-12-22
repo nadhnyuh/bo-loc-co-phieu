@@ -189,7 +189,9 @@ Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt 
 
 ### E5. Chưa kiểm được
 
-Khung cuộn mới trên iPhone thật (nếu hai thanh vẫn trôi: xin video, đọc `HANDOVER.md` mục 7 "Khung điện thoại" trước khi sửa); số TCBS thật trong "Lọc theo điểm" và hai bộ mẫu mới; đồng bộ Gist với GitHub thật; điều khoản dữ liệu TCBS.
+Số TCBS thật trong "Lọc theo điểm" và hai bộ mẫu mới; đồng bộ Gist với GitHub thật; điều khoản dữ liệu TCBS.
+
+Khung cuộn trên iPhone đã được chủ dự án xác nhận ổn (23/12). Nếu sau này hai thanh lại trôi: xin video, đọc `HANDOVER.md` mục 7 "Khung điện thoại" trước khi sửa.
 
 ### E6. Đừng làm, kể cả khi thấy hay
 

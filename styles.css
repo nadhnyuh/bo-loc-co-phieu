@@ -403,6 +403,12 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
 /* ---- portfolio ---- */
 .pf-warn{display:grid;gap:var(--s1);margin-top:var(--s4);padding:var(--s3);border-radius:var(--radius-sm);background:var(--warn-soft);color:var(--ink);font-size:var(--fs-sm)}
 .pf-warn p{margin:0}
+.form>.chk,.form>.pf-preview{grid-column:1/-1}
+.pf-preview{display:grid;gap:var(--s1);padding:var(--s3);border-radius:var(--radius-sm);background:var(--hover);font-size:var(--fs-sm)}
+.pf-preview p{margin:0}
+.pf-divi>.foot,.pf-divi>:first-child{grid-column:1/-1}
+@media (min-width:1000px){.pf-divi>:first-child{grid-column:auto}}
+.pf-more>.foot+.foot{margin-top:calc(var(--s1) - var(--s4))}
 .rows+.pf-actions{margin-top:var(--s3)}
 .pf-weight{padding:var(--s2) 0}
 .pf-weight+.card-h{margin-top:var(--s4)}

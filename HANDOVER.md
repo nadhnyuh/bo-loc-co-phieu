@@ -84,7 +84,7 @@ Chỉ số cơ bản mới (dạng `fund`): tính ở `src/shared/fund.js` (máy
 Đã xong: xem `FEATURES.md`. Kế hoạch và đặc tả dashboard: `docs/ke-hoach-dashboard.md`.
 
 Chưa kiểm / còn mở:
-- Chủ dự án đã dùng tab Mã và Danh mục trên iPhone; giá trị thị trường trong Danh mục khớp app TCBS (22/12). Chưa thử trên máy thật: khung cuộn mới (23/12), lọc theo điểm, hai bộ mẫu mới.
+- Chủ dự án đã dùng tab Mã và Danh mục trên iPhone; giá trị thị trường trong Danh mục khớp app TCBS (22/12). Khung cuộn mới đã được chủ dự án thử trên iPhone, ổn (23/12). Chưa thử với dữ liệu thật: lọc theo điểm, hai bộ mẫu mới, ghi cổ tức.
 - Chuyển sàn HNX → HOSE: phải xem lại sau phiên 24/12 và 28/12/2026 (`docs/van-hanh.md` mục 14).
 - Chưa có bằng chứng bộ lọc chọn mã tốt hơn ngẫu nhiên. Nhật ký tín hiệu đã ghi và xem được trong tab Lọc, nhưng chỉ ghi **bộ mẫu** (`PRESETS`), không ghi bộ người dùng tự tạo vì các bộ đó nằm trên máy họ. Đừng chỉnh ngưỡng hay chọn "bộ tốt nhất" theo nhật ký khi chưa có ít nhất 6–12 tháng: 40 phiên chỉ tương đương 2–3 mẫu độc lập cho khung 20 phiên.
 - Cảnh báo Telegram cho mã đang giữ/theo dõi: chủ dự án đã quyết không làm; chỉ giữ tin vận hành máy quét.
@@ -99,6 +99,7 @@ Không làm: tổng điểm, xếp "Top mã", giá mục tiêu, xác suất th�
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **23/12/2026** (nhánh `co-tuc-23-12`, chủ dự án duyệt gộp `main` 23/12) — Danh mục: nút "Cổ tức" ghi tiền mặt/cổ phiếu, xem trước rồi mới lưu, chỉnh số lượng, giá vốn, cắt lỗ, chốt lời, mức báo; hoàn tác được. Dữ liệu lô có thêm `divs`, đồng bộ cùng nhóm với `buys`. Thuế tiền mặt mặc định 5%, sửa được (tra ở trang tư vấn, chưa đối chiếu văn bản luật). Không đổi máy quét.
 - **23/12/2026** (nhánh `sua-luot-23-12`, chủ dự án duyệt gộp `main` 23/12) — Điện thoại: đổi sang khung đứng yên, chỉ nội dung cuộn, để hai thanh không trôi. Bấm lại tab đang mở thì về đầu. Nền tối có ngay khi mở, không chớp trắng. Danh mục, Theo dõi: số tự có dấu chấm khi gõ. Sửa ô ngày mua tràn khung, tab Lọc quên vị trí cuộn lần đầu. Không đổi máy quét, dữ liệu, điều kiện bộ mẫu.
 - **23/12/2026** (nhánh `nang-cap-23-12`, chủ dự án duyệt gộp `main` 23/12) — Lọc: mục "Mã chỉ trượt 1 điều kiện" (`near.js`, `near-ui.js`). Theo dõi: mã đang lọt bộ nào. Danh mục: máy tính số cổ phiếu theo mức lỗ (`positionSize`). Sửa báo nhầm giá trần ở mã giá rất thấp và giá vốn lẻ nửa đồng. Không đổi máy quét, dữ liệu hay điều kiện bộ mẫu.
 - **23/12/2026** (nhánh `bo-mau-23-12`, chủ dự án duyệt gộp `main` 23/12) — Bộ mẫu: ẩn nút "Vừa cắt MA50" và "RSI quá bán trên MA200"; "Breakout T+ A+" thành ô "Chặt hơn" trong Breakout T+; "Cổ tức tiền mặt bền" đổi tên thành "Cổ tức tiền mặt cao"; thêm "Khoẻ khi thị trường yếu" (`weakMarket`). Điều kiện của 15 bộ cũ không đổi, nhật ký vẫn ghi đủ 16 bộ.

@@ -1,9 +1,9 @@
 // "Danh mục" tab: drawing and forms only. Money maths and parsing are in ../dash/portfolio.js, saving in ./personal.js.
 import { groupWhileTyping } from './number-input.js';
 import { h } from './view.js';
-import { newPid, exportPersonal, importPersonal, MAX_NOTE, DEFAULT_FEE, DEFAULT_SELL } from './personal.js';
+import { newPid, exportPersonal, importPersonal, updateWatch, MAX_NOTE, DEFAULT_FEE, DEFAULT_SELL } from './personal.js';
 import {
-  valuePosition, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, readSizeForm, positionSize, parseVnNumber, parseFeePct,
+  valuePosition, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, readSizeForm, applyDividend, dividendLevel, readDividendForm, DIVIDEND_TAX_PCT, positionSize, parseVnNumber, parseFeePct,
   formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT, EXIT_SHARE_PCT, LOT,
 } from '../dash/portfolio.js';
 import { fin } from '../dash/stats.js';
@@ -95,9 +95,10 @@ const lotText = (p) => ({
 });
 
 export function mount(el, ctx) {
-  const open = new Map(); // lot id -> 'info' | 'edit' | 'sell'
-  const forms = new Map(); // `edit:id` / `sell:id` -> form
+  const open = new Map(); // lot id -> 'info' | 'edit' | 'sell' | 'divi'
+  const forms = new Map(); // `edit:id` / `sell:id` / `divi:id` -> form
   const openBuys = new Set(); // lot ids whose purchase list is unfolded
+  const undoable = new Map(); // lot id -> the last dividend applied on this page, to take it back
   let allTrades = false;
 
   const quotes = () => ctx.quotes() ?? new Map();
@@ -216,6 +217,105 @@ export function mount(el, ctx) {
     form.show = () => show(form);
     return form;
   }
+  const watchOf = (t) => ctx.personal().watch.find((w) => w.t === t);
+  const divText = (d) => [d.cash ? `${money(d.cash)} đ/cp` : null, d.pct ? `${money(d.pct)}% cổ phiếu` : null].filter(Boolean).join(' + ');
+  function dividendForm(id) {
+    const preview = h('div', { class: 'pf-preview', role: 'status' });
+    const box = h('input', { type: 'checkbox', checked: true, onchange: () => show(form) });
+    const adjust = h('label', { class: 'chk' }, box, ' Chỉnh cả cắt lỗ, chốt lời và mức báo Theo dõi');
+    const hasLevels = (lot) => { const w = watchOf(lot.t); return [lot.stop, lot.target, w?.above, w?.below].some(fin); };
+    const apply = (lot, value) => {
+      const levels = box.checked;
+      const w = levels ? watchOf(lot.t) : null;
+      const watch = w && (fin(w.above) || fin(w.below)) ? { above: dividendLevel(w.above, value), below: dividendLevel(w.below, value) } : null;
+      return { ...applyDividend(lot, value, { levels }), watch };
+    };
+    const change = (name, from, to, unit = '') => (from === to ? null : h('p', null, `${name}: ${from} → `, h('b', null, to), unit));
+    function show() {
+      const lot = lotOf(id);
+      if (!lot) return;
+      adjust.hidden = !hasLevels(lot);
+      const { value, errors } = readDividendForm(form.read(), { lot, today: today() });
+      if (Object.keys(errors).length) {
+        preview.replaceChildren(h('p', null, 'Nhập ngày và số tiền hoặc % để xem trước kết quả.'));
+        return;
+      }
+      let next = null;
+      try { next = apply(lot, value); } catch (err) { preview.replaceChildren(h('p', null, err.message)); return; }
+      const { position, eligible, added, received, watch } = next;
+      const w = watchOf(lot.t);
+      const session = ctx.dataset()?.session?.date;
+      const soldLater = ctx.personal().trades.some((x) => x.t === lot.t && x.sellDate >= value.date && x.date < value.date);
+      preview.replaceChildren(...[
+        change('Số lượng', money(lot.qty), money(position.qty), ' cp'),
+        change('Giá vốn', price(lot.cost), price(position.cost), ' đ'),
+        change('Cắt lỗ', price(lot.stop), price(position.stop), ' đ'),
+        change('Chốt lời', price(lot.target), price(position.target), ' đ'),
+        watch ? change('Báo khi vượt', price(w.above), price(watch.above), ' đ') : null,
+        watch ? change('Báo khi thủng', price(w.below), price(watch.below), ' đ') : null,
+        received > 0 ? h('p', null, `Tiền nhận sau thuế: ${price(received)} đ.`) : null,
+        eligible < lot.qty ? h('p', null, `Chỉ ${money(eligible)} cp mua trước ngày này được nhận.`) : null,
+        value.pct && !added ? h('p', null, 'Số cổ phiếu thưởng chưa đủ 1 cp nên không cộng thêm.') : null,
+        added ? h('p', null, `${money(added)} cp mới thường vài tuần sau mới về tài khoản, chưa về thì chưa bán được.`) : null,
+        soldLater ? h('p', null, 'Bạn đã ghi bán mã này từ ngày đó trở đi. Phần đã bán không được cộng cổ tức ở đây, nên kết quả có thể thiếu so với tài khoản.') : null,
+        session && value.date > session ? h('p', null, `Giá trong app mới tới phiên ${fmtDate(session)}, trước ngày này, nên lãi/lỗ sẽ lệch cho tới lượt quét sau.`) : null,
+      ].filter(Boolean));
+    }
+    const form = makeForm({
+      fields: [
+        { key: 'date', label: 'Ngày không hưởng quyền', type: 'date' },
+        { key: 'cash', label: 'Tiền mặt (đồng/cp)', inputmode: 'decimal', group: true, placeholder: 'Có thể bỏ trống' },
+        { key: 'pct', label: 'Cổ phiếu thưởng (%)', inputmode: 'decimal', placeholder: 'Có thể bỏ trống' },
+        { key: 'tax', label: 'Thuế trên tiền mặt (%)', inputmode: 'decimal' },
+      ],
+      submitText: 'Ghi cổ tức', onInput: show,
+      extra: [h('p', { class: 'foot' }, 'Cổ tức tiền mặt 10% là 1.000 đồng/cp (tính trên mệnh giá 10.000). Cổ phiếu 10% là cứ 100 cp được thêm 10 cp; tách 1 thành 2 thì nhập 100.'), adjust, preview],
+      onSubmit() {
+        const lot = lotOf(id);
+        if (!lot) return;
+        const { value, errors } = readDividendForm(form.read(), { lot, today: today() });
+        if (form.fail(errors)) return;
+        let next = null;
+        try { next = apply(lot, value); } catch (err) { form.fail({ [err.code === 'none' ? 'date' : 'cash']: err.message }); return; }
+        if (value.cash !== null && value.cash < 100
+          && !window.confirm(`Tiền mặt chỉ ${money(value.cash)} đồng mỗi cổ phiếu. Đơn vị có đúng là đồng không? (10% là 1.000 đồng)`)) {
+          form.fail({ cash: 'Nhập theo đồng, ví dụ 1000.' });
+          return;
+        }
+        const twin = lot.divs?.find((d) => d.date === value.date);
+        if (twin && !window.confirm(`${lot.t} đã ghi cổ tức ngày ${fmtDate(twin.date)}: ${divText(twin)}. Vẫn ghi thêm ${divText(value)}?`)) return;
+        const data = ctx.personal();
+        const before = { position: lot, watch: watchOf(lot.t) };
+        let saved = { ...data, positions: data.positions.map((p) => (p.id === id ? next.position : p)) };
+        if (next.watch) saved = updateWatch(saved, lot.t, next.watch);
+        if (!ctx.savePersonal(saved)) return;
+        undoable.set(id, { before, after: JSON.stringify(lotOf(id)), watch: next.watch });
+        close(id, 'divi');
+        ctx.message(`Đã ghi cổ tức ${lot.t}: còn ${money(next.position.qty)} cp, giá vốn ${price(next.position.cost)}.`);
+      },
+    });
+    form.node.classList.add('pf-divi');
+    form.show = show;
+    return form;
+  }
+  // Only while nothing else changed the position; a watch level edited since then is left alone.
+  const canUndo = (p) => undoable.get(p.id)?.after === JSON.stringify(p);
+  function undoDividend(p) {
+    const lot = lotOf(p.id);
+    if (!lot || !canUndo(lot)) { draw(); return; }
+    const { before, watch } = undoable.get(p.id);
+    const data = ctx.personal();
+    let saved = { ...data, positions: data.positions.map((x) => (x.id === p.id ? before.position : x)) };
+    const now = watchOf(lot.t);
+    if (watch && now) {
+      const back = Object.fromEntries(['above', 'below'].filter((k) => now[k] === watch[k]).map((k) => [k, before.watch[k]]));
+      saved = updateWatch(saved, lot.t, back);
+    }
+    if (!ctx.savePersonal(saved)) return;
+    undoable.delete(p.id);
+    draw(`divi:${p.id}`);
+    ctx.message(`Đã hoàn tác cổ tức ${lot.t}: ${money(before.position.qty)} cp, giá vốn ${price(before.position.cost)}.`);
+  }
   function close(id, mode) {
     forms.delete(`${mode}:${id}`);
     if (lotOf(id)) open.set(id, 'info'); else open.delete(id);
@@ -223,9 +323,9 @@ export function mount(el, ctx) {
   }
   function formFor(mode, p) {
     const key = `${mode}:${p.id}`;
-    if (!forms.has(key)) forms.set(key, mode === 'edit' ? editForm(p.id) : sellForm(p.id));
+    if (!forms.has(key)) forms.set(key, { edit: editForm, sell: sellForm, divi: dividendForm }[mode](p.id));
     const form = forms.get(key);
-    form.sync(mode === 'edit' ? lotText(p) : { qty: formatVnInput(p.qty), price: formatVnInput(quoteFor(p.t)?.price), date: today() });
+    form.sync(mode === 'edit' ? lotText(p) : mode === 'divi' ? { tax: formatVnInput(DIVIDEND_TAX_PCT) } : { qty: formatVnInput(p.qty), price: formatVnInput(quoteFor(p.t)?.price), date: today() });
     form.show?.();
     return form;
   }
@@ -277,10 +377,10 @@ export function mount(el, ctx) {
     : `Bán hết trong ${v.exitDays <= 1 ? '1 phiên' : `khoảng ${fmtNum(Math.ceil(v.exitDays))} phiên`}, nếu mỗi phiên chỉ bán tối đa ${EXIT_SHARE_PCT}% giá trị khớp trung bình 20 phiên.`);
   function lotInfo(p, v) {
     const mode = open.get(p.id);
-    const toggle = (name, text) => button(text, () => {
+    const toggle = (name, text, first = 'qty') => button(text, () => {
       open.set(p.id, mode === name ? 'info' : name);
       draw(`${name}:${p.id}`);
-      if (mode !== name) forms.get(`${name}:${p.id}`)?.focus('qty');
+      if (mode !== name) forms.get(`${name}:${p.id}`)?.focus(first);
     }, '', { 'aria-expanded': String(mode === name), 'data-key': `${name}:${p.id}` });
     return h('div', { class: 'pf-more' },
       h('div', { class: 'kpis' },
@@ -290,6 +390,8 @@ export function mount(el, ctx) {
         kpi('Chốt lời', price(p.target), null, true)),
       h('p', { class: 'foot' }, `${p.buys ? `Mua lần đầu ${fmtDate(p.date)}.` : `Mua ${fmtDate(p.date)}.`}${p.note ? ` ${p.note}` : ''}`),
       exitText(v) ? h('p', { class: 'foot' }, exitText(v)) : null,
+      p.divs?.length ? h('p', { class: 'foot' }, `Cổ tức đã ghi: ${[...p.divs].reverse().map((d) => `${fmtDate(d.date)} ${divText(d)}`).join('; ')}. Số lượng và giá vốn đã tính theo.`) : null,
+      canUndo(p) ? h('div', { class: 'pf-actions' }, button('Hoàn tác cổ tức vừa ghi', () => undoDividend(p), '', { 'data-key': `undo:${p.id}` })) : null,
       p.buys ? h('details', {
         class: 'pf-buys', open: openBuys.has(p.id),
         ontoggle: (e) => { if (e.target.open) openBuys.add(p.id); else openBuys.delete(p.id); },
@@ -300,7 +402,7 @@ export function mount(el, ctx) {
             'aria-label': `Xoá lần mua ngày ${fmtDate(b.date)}: ${money(b.qty)} cp giá ${price(b.cost)}`, 'data-key': `buy:${p.id}:${i}`,
           })))) : null,
       h('div', { class: 'pf-actions' },
-        button('Mua thêm', () => buyMore(p), '', { 'data-key': `more:${p.id}` }), toggle('sell', 'Bán'), toggle('edit', 'Sửa'),
+        button('Mua thêm', () => buyMore(p), '', { 'data-key': `more:${p.id}` }), toggle('sell', 'Bán'), toggle('divi', 'Cổ tức', 'date'), toggle('edit', 'Sửa'),
         button('Mở trang phân tích', () => ctx.openTicker(p.t), 'ghost', { 'data-key': `go:${p.id}` }),
         button('Xoá cả mã', () => removeLot(p), 'ghost', { 'data-key': `del:${p.id}` })),
       mode === 'info' ? null : formFor(mode, p).node);
@@ -340,7 +442,7 @@ export function mount(el, ctx) {
     const { positions } = ctx.personal();
     const ids = new Set(positions.map((p) => p.id));
     for (const id of [...open.keys()]) if (!ids.has(id)) open.delete(id);
-    for (const key of [...forms.keys()]) if (!ids.has(key.slice(5))) forms.delete(key); // both prefixes have 5 characters
+    for (const key of [...forms.keys()]) if (!ids.has(key.slice(key.indexOf(':') + 1))) forms.delete(key);
     const goAdd = () => { addCard.scrollIntoView({ block: 'start' }); addForm.focus('t'); };
     if (!positions.length) {
       holdings.replaceChildren(h('div', { class: 'empty' }, h('h3', null, 'Danh mục đang trống'),
@@ -552,7 +654,7 @@ export function mount(el, ctx) {
         : session.closed === false ? `Giá phiên ${fmtDate(session.date)} còn tạm tính vì phiên chưa đóng cửa, không phải trực tiếp.`
           : `Giá đóng cửa phiên ${fmtDate(session.date)}, không phải trực tiếp.`,
       'Lãi/lỗ trong phiên chỉ tính cổ phiếu đang giữ, chưa trừ phí. Phần mua đúng phiên đó tính từ giá mua, nên có thể khác app chứng khoán nếu app tính cả phiên cho mọi cổ phiếu.',
-      'Sau ngày chia cổ tức hoặc tách cổ phiếu, cần tự chỉnh giá vốn và số lượng.',
+      'Từ ngày không hưởng quyền, bấm Cổ tức ở từng mã để cập nhật số lượng và giá vốn; app không tự làm. Quyền mua thêm cổ phiếu thì ghi bằng Mua thêm khi đã nộp tiền.',
       'Lãi/lỗ tạm tính = giá trị trừ vốn đã gồm phí mua. Số "bán hết lúc này" trừ thêm phí và thuế bán.',
       'Nhập giá mua là giá khớp lệnh, chưa gồm phí. Nếu chép giá vốn đã gồm phí thì phí mua bị tính hai lần.',
       'Nên xuất file sao lưu mỗi khi có thay đổi lớn.',

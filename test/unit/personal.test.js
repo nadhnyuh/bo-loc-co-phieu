@@ -149,3 +149,12 @@ test('every different broken text is put aside, and a store that cannot hold it 
   assert.equal(loadPersonal(full).unsaved, broken(1));
   assert.equal(loadPersonal(memStore()).unsaved, null);
 });
+
+test('co tuc da ghi: giu khi doc lai va sao luu, bo dong hong, khong co thi khong them truong', () => {
+  const good = [{ date: '2026-12-10', cash: 1000, pct: null, tax: 5 }, { date: '2026-12-12', cash: null, pct: 10, tax: null }];
+  const wrap = (divs) => ({ v: 1, watch: [], trades: [], settings: {}, positions: [pos({ divs })] });
+  const { data } = cleanPersonal(wrap([...good, { date: 'x', cash: 1 }, { date: '2026-12-13' }, 5, null]));
+  assert.deepEqual(data.positions[0].divs, good);
+  assert.deepEqual(importPersonal(exportPersonal(data)).data.positions, data.positions);
+  for (const divs of [undefined, [], 'x', [7]]) assert.equal('divs' in cleanPersonal(wrap(divs)).data.positions[0], false);
+});

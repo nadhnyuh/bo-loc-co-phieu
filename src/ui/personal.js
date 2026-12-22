@@ -1,7 +1,7 @@
 // Private data of this device (localStorage): watchlist, positions, closed trades.
 // Pure over a `store` with getItem/setItem/removeItem. Never logged. Leaves the device
 // only encrypted, and only when the owner turns that on (personal-sync.js).
-import { MAX_BUYS, mergeLots } from '../dash/portfolio.js';
+import { MAX_BUYS, MAX_DIVS, mergeLots } from '../dash/portfolio.js';
 
 export const PERSONAL_KEY = 'bo-loc:personal:v1';
 export const PERSONAL_BAD_KEY = 'bo-loc:personal:bad';
@@ -38,14 +38,19 @@ function cleanWatch(w) {
   if (!t || !optional(w.above) || !optional(w.below)) return null;
   return { t, note: note(w.note), above: w.above ?? null, below: w.below ?? null, addedAt: Number.isFinite(w.addedAt) ? w.addedAt : 0 };
 }
+const amount = (x) => (positive(x) ? x : null);
+const rate = (x) => (Number.isFinite(x) && x >= 0 && x < 100 ? x : null);
 function cleanPosition(p) {
   const t = ticker(p?.t);
   if (!t || !positive(p.qty) || !positive(p.cost) || !isDay(p.date) || !optional(p.stop) || !optional(p.target)) return null;
   const buys = (Array.isArray(p.buys) ? p.buys : []).filter((b) => isDay(b?.date) && positive(b.qty) && positive(b.cost))
     .slice(-MAX_BUYS).map((b) => ({ date: b.date, qty: b.qty, cost: b.cost }));
+  const divs = (Array.isArray(p.divs) ? p.divs : []).filter((d) => isDay(d?.date) && (positive(d.cash) || positive(d.pct)))
+    .slice(-MAX_DIVS).map((d) => ({ date: d.date, cash: amount(d.cash), pct: amount(d.pct), tax: rate(d.tax) }));
   return {
     id: p.id, t, qty: p.qty, cost: p.cost, date: p.date, stop: p.stop ?? null, target: p.target ?? null, note: note(p.note),
     ...(buys.length > 1 ? { buys } : {}),
+    ...(divs.length ? { divs } : {}),
   };
 }
 function cleanTrade(x) {

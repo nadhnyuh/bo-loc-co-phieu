@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   valuePosition, summarize, sellPosition, tradeResult, tradeStats, parseVnNumber, parseFeePct, formatVnInput,
   looksLikeThousands, readPositionForm, readSellForm, isDay, addBuy, editPosition, mergeLots, removeBuy, MAX_BUYS,
+  applyDividend, dividendLevel, readDividendForm, MAX_DIVS,
 } from '../../src/dash/portfolio.js';
 
 const freeze = (x) => { if (x && typeof x === 'object') { Object.values(x).forEach(freeze); Object.freeze(x); } return x; };
@@ -314,4 +315,86 @@ test('số phiên để bán hết: mỗi phiên tối đa 20% giá trị khớp
   near(valuePosition(pos(), quote({ tb20Bn: 100 }), 0).exitDays, 0.00275);
   for (const tb20Bn of [null, undefined, 0, NaN]) assert.equal(valuePosition(pos(), quote({ tb20Bn }), 0).exitDays, null);
   assert.equal(valuePosition(pos(), quote({ price: null, tb20Bn: 1 }), 0).exitDays, null);
+});
+
+// ---- applyDividend ----
+const EX = '2026-12-10';
+const div = (o = {}) => ({ date: EX, cash: null, pct: null, ...o });
+test('co tuc tien mat: gia von giam dung phan tien thuc nhan, cat lo va chot loi giam theo tien truoc thue', () => {
+  const p = freeze(pos({ stop: 46000, target: 60000 }));
+  const r = applyDividend(p, div({ cash: 1000, tax: 5 }));
+  assert.deepEqual([r.position.qty, r.position.cost, r.eligible, r.added], [1000, 49050, 1000, 0]);
+  near(r.received, 950000);
+  assert.deepEqual([r.position.stop, r.position.target], [45000, 59000]);
+  assert.deepEqual(r.position.divs, [{ date: EX, cash: 1000, pct: null, tax: 5 }]);
+  assert.equal('buys' in r.position, false);
+  const keep = applyDividend(p, div({ cash: 1000 }), { levels: false }).position;
+  assert.deepEqual([keep.stop, keep.target], [46000, 60000]);
+});
+test('co phieu thuong 10%: 1.100 cp, von 45.454,55, tong von khong doi', () => {
+  const { position: q, added, received } = applyDividend(pos({ stop: 44000 }), div({ pct: 10 }));
+  assert.deepEqual([q.qty, q.cost, q.stop, added, received], [1100, 45454.55, 40000, 100, 0]);
+  near(q.qty * q.cost, 50000000, 10);
+  assert.deepEqual(q.divs, [{ date: EX, cash: null, pct: 10, tax: null }]);
+});
+test('ca tien va co phieu; tach 1 thanh 2 la 100%; phan le lam tron xuong', () => {
+  const both = applyDividend(pos({ target: 56000 }), div({ cash: 1000, pct: 10, tax: 5 })).position;
+  assert.deepEqual([both.qty, both.cost, both.target], [1100, 44590.91, 50000]); // 49.050.000 / 1.100; (56.000 - 1.000) / 1,1
+  assert.deepEqual([applyDividend(pos(), div({ pct: 100 })).position.qty, applyDividend(pos(), div({ pct: 100 })).position.cost], [2000, 25000]);
+  assert.equal(applyDividend(pos({ qty: 100 }), div({ pct: 29 })).added, 29); // 28,999... in floating point
+  assert.equal(applyDividend(pos({ qty: 105 }), div({ pct: 10 })).added, 10);
+  assert.deepEqual([applyDividend(pos({ qty: 5 }), div({ pct: 10 })).added, applyDividend(pos({ qty: 5 }), div({ pct: 10 })).position.cost], [0, 50000]);
+});
+test('chi phan mua truoc ngay khong huong quyen duoc nhan; cac lan mua cong lai van khop', () => {
+  const p = freeze(addBuy(addBuy(pos({ qty: 105, cost: 20000 }), pos({ qty: 105, cost: 30000, date: '2026-12-05' })), pos({ qty: 90, cost: 25000, date: EX })));
+  const { position: q, eligible, added } = applyDividend(p, div({ cash: 1000, pct: 10, tax: 0 }));
+  assert.deepEqual([eligible, added, q.qty], [210, 21, 321]);
+  assert.deepEqual(q.buys.map((b) => b.qty), [115, 116, 90]); // 10 + 11: the two halves make the 21st share
+  assert.deepEqual(q.buys[2], p.buys[2]);
+  near(q.cost, (105 * 19000 + 105 * 29000 + 90 * 25000) / 321, 0.01);
+  near(q.buys.reduce((s, b) => s + b.qty * b.cost, 0), q.qty * q.cost, 5);
+  const less = removeBuy(q, q.buys[2]);
+  assert.equal(less.estimated, false);
+  assert.equal(less.position.qty, 231);
+  near(less.position.cost, (105 * 19000 + 105 * 29000) / 231, 0.05);
+  assert.deepEqual(less.position.divs, q.divs);
+});
+test('da ban bot: so co phieu ban ra tinh la mua truoc', () => {
+  const two = addBuy(pos({ qty: 100, cost: 20000 }), pos({ qty: 200, cost: 23000, date: EX }));
+  const held = { ...two, qty: 250 };
+  const r = applyDividend(held, div({ pct: 10 }));
+  assert.deepEqual([r.eligible, r.added, r.position.qty], [50, 5, 255]);
+  assert.throws(() => applyDividend({ ...two, qty: 200 }, div({ pct: 10 })), code('none'));
+});
+test('tu choi: mua tu ngay do tro di, tien lon hon gia von', () => {
+  assert.throws(() => applyDividend(pos({ date: EX }), div({ cash: 1000 })), code('none'));
+  assert.throws(() => applyDividend(pos({ cost: 900 }), div({ cash: 1000 })), code('cost'));
+});
+test('ghi nhieu dot: giu lich su, toi da MAX_DIVS; mua them va sua khong lam mat', () => {
+  let p = pos({ cost: 1000000 });
+  for (let i = 0; i < MAX_DIVS + 2; i += 1) p = applyDividend(p, div({ cash: 100 + i })).position;
+  assert.deepEqual([p.divs.length, p.divs[0].cash], [MAX_DIVS, 102]);
+  assert.deepEqual(addBuy(p, pos({ qty: 10, date: S })).divs, p.divs);
+  assert.deepEqual(editPosition(p, { qty: 5 }).divs, p.divs);
+});
+test('dividendLevel: lam tron dong, khong con y nghia thi bo', () => {
+  assert.equal(dividendLevel(48350, { cash: 500, pct: 15 }), 41609); // 47.850 / 1,15 = 41.608,7
+  assert.equal(dividendLevel(null, { cash: 500 }), null);
+  assert.equal(dividendLevel(500, { cash: 1000 }), null);
+});
+test('readDividendForm: can ngay sau lan mua dau va it nhat mot trong hai', () => {
+  const read = (f) => readDividendForm({ date: EX, cash: '', pct: '', tax: '5', ...f }, { lot: pos(), today: S });
+  const bad = (f) => Object.keys(read(f).errors);
+  assert.deepEqual(read({ cash: '1.500' }), { value: { date: EX, cash: 1500, pct: null, tax: 5 }, errors: {} });
+  assert.deepEqual(read({ pct: '12,5', tax: 'x' }), { value: { date: EX, cash: null, pct: 12.5, tax: 5 }, errors: {} });
+  assert.deepEqual(read({ cash: '1000', tax: '0' }).value.tax, 0);
+  assert.deepEqual(bad({}), ['cash']);
+  assert.deepEqual(bad({ date: '2026-12-01', cash: '1000' }), ['date']);
+  assert.deepEqual(bad({ date: '2026-12-23', cash: '1000' }), ['date']);
+  assert.deepEqual(bad({ date: '', cash: '1000' }), ['date']);
+  assert.deepEqual(bad({ cash: 'abc', pct: '10' }), ['cash']);
+  assert.deepEqual(bad({ pct: '0' }), ['pct']);
+  assert.deepEqual(bad({ pct: '1001' }), ['pct']);
+  assert.deepEqual(bad({ cash: '1000', tax: '' }), ['tax']);
+  assert.deepEqual(bad({ cash: '1000', tax: '100' }), ['tax']);
 });

@@ -219,4 +219,11 @@ Việc tiếp theo:
 - [x] Số tiền, giá, số lượng tự có dấu chấm khi gõ (Danh mục, mức báo giá ở Theo dõi).
 - [x] Ô ngày mua không tràn khung; mở trang ở nền tối không chớp trắng; tab Lọc nhớ vị trí cuộn từ lần đầu.
 - [x] Chủ dự án duyệt gộp `main` 23/12.
-- [ ] Thử trên iPhone thật: chỉ có thể xác nhận sau khi lên trang thật.
+- [x] Chủ dự án thử trên iPhone thật: ổn.
+
+## Cập nhật 23/12 — Đợt `co-tuc-23-12`
+
+- [x] Danh mục: nút "Cổ tức" cho cổ tức tiền mặt, cổ phiếu thưởng, tách cổ phiếu. Nhập đồng/cp hoặc %, xem trước, lưu, hoàn tác.
+- [x] Chỉ tính cho số cp mua trước ngày không hưởng quyền; tính lại số lượng, giá vốn, cắt lỗ, chốt lời, mức báo ở Theo dõi.
+- [x] Chủ dự án duyệt gộp `main` 23/12.
+- Không tự phát hiện cổ tức: danh sách cổ tức của TCBS có thể thiếu đợt mới. Quyền mua thêm: nộp tiền xong thì ghi bằng "Mua thêm" (chưa chỉnh giá vốn vào ngày GDKHQ).

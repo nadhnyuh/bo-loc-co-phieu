@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPersonalSync, mergePersonal, PSYNC_KEY, PSYNC_MESSAGES } from '../../src/ui/personal-sync.js';
-import { addBuy, removeBuy } from '../../src/dash/portfolio.js';
+import { addBuy, applyDividend, removeBuy } from '../../src/dash/portfolio.js';
 import { createSyncer, PRIVATE_FILE, API } from '../../src/ui/sync.js';
 import { badCopies, emptyPersonal, loadPersonal, writePersonal, PERSONAL_KEY } from '../../src/ui/personal.js';
 
@@ -422,4 +422,16 @@ test('two lots of one ticker become one: both long notes survive the trip', asyn
     assert.equal(d.get().positions.length, 1);
     for (const n of [n1, n2]) assert.ok(d.get().positions[0].note.includes(n));
   }
+});
+
+test('mergePersonal: co tuc ghi tren mot may di cung so luong va gia von sang may kia', () => {
+  const base = data({ positions: [pos('AAA')] });
+  const done = data({ positions: [applyDividend(base.positions[0], { date: '2026-12-31', cash: null, pct: 10 }).position] });
+  for (const [local, remote] of [[done, base], [base, done]]) {
+    const r = mergePersonal(base, local, clone(remote), { localNewer: local === base });
+    assert.deepEqual([r.data.positions, r.conflicts], [done.positions, []]);
+  }
+  // hoan tac: ca ba muc cung ve nhu cu
+  const back = mergePersonal(done, base, clone(done), { localNewer: false });
+  assert.deepEqual([back.data.positions, back.conflicts], [base.positions, []]);
 });

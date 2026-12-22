@@ -18,7 +18,7 @@ import { marketPe, breadthMa } from '../../src/dash/market.js';
 import { scoreTicker } from '../../src/dash/score.js';
 import { filterByScore, normScoreFilter, createScorer } from '../../src/dash/score-filter.js';
 import { summarize, positionSize } from '../../src/dash/portfolio.js';
-import { emptyPersonal } from '../../src/ui/personal.js';
+import { cleanPersonal, emptyPersonal } from '../../src/ui/personal.js';
 import { nearMiss, passingSets } from '../../src/screener/near.js';
 import { shownBuiltins, listPresets } from '../../src/ui/presets.js';
 import { HORIZONS, sessionList, sessionView, journalStats } from '../../src/dash/journal.js';
@@ -1411,6 +1411,95 @@ try {
       await tab.locator('.pf-buys').waitFor({ state: 'detached' });
       const one = await saved();
       assert.deepEqual([one.qty, one.cost, 'buys' in one], [100, 20000, false]);
+      await done();
+    }],
+
+    ['Danh muc: record a dividend, preview, alerts follow, duplicate and unit warnings, undo, 360px', async () => {
+      const day = (i) => fx.dataset.stocks[0].d.date.at(i);
+      const start = cleanPersonal({ // as the app itself saves it, so the undo can be compared whole
+        v: 1, trades: [], settings: {},
+        watch: [{ t: 'AAA', note: '', above: 61000, below: 45000, addedAt: 1 }],
+        positions: [{ id: 'p1', t: 'AAA', qty: 1000, cost: 50000, date: day(-10), stop: 46000, target: 60000, note: '',
+          buys: [{ date: day(-10), qty: 600, cost: 50000 }, { date: day(-5), qty: 400, cost: 50000 }] }],
+      }).data;
+      const { page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 360, height: 780 } });
+      let accept = false;
+      const asked = [];
+      page.on('dialog', (d) => { asked.push(d.message()); return accept ? d.accept() : d.dismiss(); });
+      await page.evaluate((x) => localStorage.setItem('bo-loc:personal:v1', JSON.stringify(x)), start);
+      await page.reload();
+      await unlock(page);
+      const tab = page.locator('#tab-danh-muc');
+      const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:personal:v1')));
+      const lot = async () => (await saved()).positions[0];
+      await tab.locator('.pf-item .rowi').click();
+      const openForm = tab.getByRole('button', { name: 'Cổ tức', exact: true });
+      await openForm.click();
+      const item = tab.locator('.pf-item');
+      const field = (k) => item.locator(`input[name="${k}"]`);
+      const preview = item.locator('.pf-preview');
+      const submit = item.getByRole('button', { name: 'Ghi cổ tức' });
+      assert.equal(await page.evaluate(() => document.activeElement.name), 'date');
+      assert.equal(await field('tax').inputValue(), '5');
+      await submit.click(); // blank: refused with a reason next to the field
+      assert.match(await item.locator('.err').first().textContent(), /\S/);
+      const before = await saved();
+
+      // shares and cash together, after the first purchase only
+      await field('date').fill(day(-5));
+      await field('cash').pressSequentially('1000');
+      assert.equal(await field('cash').inputValue(), '1.000');
+      await field('pct').fill('10');
+      const text = await preview.textContent();
+      for (const part of ['1.000 → 1.060', '60.000 → 53.636', '46.000 → 40.909', '61.000 → 54.545', '45.000 → 40.000', '570.000 đ', 'Chỉ 600 cp']) assert.ok(text.includes(part), `${part}: ${text}`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
+      for (const b of [openForm, submit, item.locator('label.chk')]) assert.ok((await b.boundingBox()).height >= 44);
+      await item.locator('label.chk').click(); // levels off: only quantity and cost move
+      assert.ok(!(await preview.textContent()).includes('40.909'));
+      await item.locator('label.chk').click();
+      await submit.click();
+      const undo = item.getByRole('button', { name: 'Hoàn tác cổ tức vừa ghi' });
+      await undo.waitFor();
+      const p = await lot();
+      assert.deepEqual([p.qty, p.cost, p.stop, p.target], [1060, 46632.08, 40909, 53636]); // (50.000.000 - 570.000) / 1.060
+      assert.deepEqual(p.buys.map((b) => b.qty), [660, 400]);
+      assert.deepEqual(p.divs, [{ date: day(-5), cash: 1000, pct: 10, tax: 5 }]);
+      assert.deepEqual([(await saved()).watch[0].above, (await saved()).watch[0].below], [54545, 40000]);
+      assert.match(await item.textContent(), /Cổ tức đã ghi: .*1\.000 đ\/cp \+ 10% cổ phiếu/);
+      assert.deepEqual(asked, []);
+
+      // undo puts everything back, and the form can be used again
+      await undo.click();
+      assert.deepEqual(await saved(), before);
+      assert.equal(await undo.count(), 0);
+
+      // a typed "10" is probably a percentage: asked first, and refusing changes nothing
+      await openForm.click();
+      await field('date').fill(day(-5));
+      await field('cash').fill('10');
+      await submit.click();
+      assert.match(asked.at(-1), /chỉ 10 đồng mỗi cổ phiếu/);
+      assert.deepEqual(await saved(), before);
+      await field('cash').fill('1.000');
+      await submit.click();
+      await undo.waitFor();
+      assert.equal((await lot()).cost, 49430); // 1.000 - 5% on 600 of 1.000 shares
+
+      // the same date twice is asked about; after a reload the history stays and undo is gone
+      await openForm.click();
+      await field('date').fill(day(-5));
+      await field('pct').fill('10');
+      await submit.click();
+      assert.match(asked.at(-1), /đã ghi cổ tức ngày/);
+      assert.equal((await lot()).divs.length, 1);
+      accept = true;
+      await submit.click();
+      await item.getByText('+ 10%').or(item.getByText('10% cổ phiếu;')).first().waitFor();
+      assert.deepEqual([(await lot()).qty, (await lot()).divs.length], [1060, 2]);
+      await page.reload();
+      await tab.locator('.pf-item .rowi').click();
+      assert.match(await item.textContent(), /Cổ tức đã ghi/);
+      assert.equal(await undo.count(), 0);
       await done();
     }],
 
