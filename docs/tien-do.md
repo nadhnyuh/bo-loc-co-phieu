@@ -234,5 +234,5 @@ Việc tiếp theo:
 - [x] Lọc: nút nổi "Xem N mã", bấm cả dòng để mở chi tiết, chép danh sách mã.
 - [x] Mã và bảng chi tiết: chuyển mã trước/sau theo danh sách vừa xem; hàng "Vừa xem", xoá được.
 - [x] Chỉnh nhỏ: chữ và số không bị ngắt giữa chừng, chuyển tab êm hơn, giữ tiêu điểm bàn phím khi chuyển mã.
-- [ ] Chủ dự án duyệt gộp `main`.
+- [x] Chủ dự án duyệt gộp `main` 23/12.
 - Chưa kiểm: iPhone thật, số TCBS thật.
