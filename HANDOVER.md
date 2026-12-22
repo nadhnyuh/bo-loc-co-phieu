@@ -96,7 +96,7 @@ Không làm: tổng điểm, xếp "Top mã", giá mục tiêu, xác suất th�
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
-- **23/12/2026** (nhánh `bo-mau-23-12`, chờ chủ dự án duyệt gộp `main`) — Bộ mẫu: ẩn nút "Vừa cắt MA50" và "RSI quá bán trên MA200"; "Breakout T+ A+" thành ô "Chặt hơn" trong Breakout T+; "Cổ tức tiền mặt bền" đổi tên thành "Cổ tức tiền mặt cao"; thêm "Khoẻ khi thị trường yếu" (`weakMarket`). Điều kiện của 15 bộ cũ không đổi, nhật ký vẫn ghi đủ 16 bộ.
+- **23/12/2026** (nhánh `bo-mau-23-12`, chủ dự án duyệt gộp `main` 23/12) — Bộ mẫu: ẩn nút "Vừa cắt MA50" và "RSI quá bán trên MA200"; "Breakout T+ A+" thành ô "Chặt hơn" trong Breakout T+; "Cổ tức tiền mặt bền" đổi tên thành "Cổ tức tiền mặt cao"; thêm "Khoẻ khi thị trường yếu" (`weakMarket`). Điều kiện của 15 bộ cũ không đổi, nhật ký vẫn ghi đủ 16 bộ.
 - **22/12/2026** (nhánh `cai-tien-ban-giao`, chủ dự án duyệt gộp `main` 22/12) — Phí mua/bán tách riêng, lãi/lỗ tính như TCBS; siết quy tắc chấm điểm; lọc theo điểm (`score-filter.js`); 2 bộ mẫu mới và ghi chú điểm yếu cho cả 15 bộ; năm cổ tức chốt từ 1/7; "số phiên để bán hết" trong Danh mục; bù thanh tab lệch trên iOS 26 (chưa thử máy thật); `docs/cuu-ho.md`; viết lại `docs/ban-giao.md` làm file bắt đầu cho Antigravity và Sonnet chat.
 
 - **22/12/2026** (nhánh `cai-tien-23-12`, đã gộp `main` 22/12) — Sửa 4 lỗi kiểm chéo: mã HNX hỏi sau cùng ở hàng đợi riêng nên lỗi hàng loạt của HNX không làm hỏng giá HOSE/UPCOM; mã lỗi lẻ giữ nến cũ, không biến mất; `manifest.fresh` = số mã có nến đúng phiên, dưới 98% thì lượt bù hỏi lại và nhật ký ghi lại; xoá lần mua báo "ước tính" cả khi danh sách bị cắt ở 50 dòng.

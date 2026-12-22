@@ -202,4 +202,4 @@ Việc tiếp theo:
 - [x] "Breakout T+ A+" thành ô "Chặt hơn" trong Breakout T+.
 - [x] Đổi tên "Cổ tức tiền mặt bền" thành "Cổ tức tiền mặt cao"; tên cũ vẫn được giữ chỗ.
 - [x] Bộ mới "Khoẻ khi thị trường yếu". Chưa kiểm chứng bằng dữ liệu quá khứ, chưa xem số mã lọt trên dữ liệu thật.
-- [ ] Gộp `main`: chờ chủ dự án duyệt.
+- [x] Chủ dự án duyệt gộp `main` 23/12.
