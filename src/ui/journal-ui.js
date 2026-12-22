@@ -74,7 +74,7 @@ export function mountJournal({ box, body, load, ctx }) {
   function table(rows) {
     const head = ['Bộ lọc', 'Mã lọt', 'So nhóm chung', 'So VN-Index'].map((t) => h('th', { scope: 'col' }, t));
     return h('div', { class: 'scroll' }, h('table', { class: 'peers' }, h('thead', null, h('tr', null, head)), h('tbody', null, rows.map((r) => h('tr', null,
-      h('th', { scope: 'row' }, nameOf(r), h('div', { class: 'sub' }, `${fmtNum(r.picks)} lượt, ${fmtNum(r.tickers)} mã`)),
+      h('th', { scope: 'row' }, nameOf(r), h('div', { class: 'sub' }, `${fmtNum(r.picks)} lượt, ${fmtNum(r.tickers)} mã, ${fmtNum(r.sessions)} phiên`)),
       h('td', { class: tone(r.mean) }, fmtPct(r.mean)), h('td', { class: tone(r.vsGroup) }, points(r.vsGroup)), h('td', { class: tone(r.vsIndex) }, points(r.vsIndex)))))));
   }
 

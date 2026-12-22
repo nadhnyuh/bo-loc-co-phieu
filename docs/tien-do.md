@@ -181,3 +181,15 @@ Việc tiếp theo:
 2. 24/12 và 28/12: xem dòng `kept=…` và số mã trên trang.
 3. Nêu tên các mã bị loại vì thiếu dữ liệu.
 4. Khoảng tháng 3/2027, khi nhật ký có trên 40 phiên đo được: xem bộ lọc nào hơn nhóm đối chứng.
+
+## Cập nhật 22/12 — Đợt `cai-tien-ban-giao`
+
+- [x] Phí mua 0,03%, bán 0,13% (gồm thuế 0,1%); lãi/lỗ tạm tính cùng cách với TCBS.
+- [x] Siết chấm điểm theo góp ý của lượt soát chuyên môn; lọc theo điểm trong tab Lọc.
+- [x] Hai bộ mẫu mới, ghi chú cách dùng và điểm yếu cho 15 bộ.
+- [x] Nhật ký hiện số phiên riêng của từng bộ; test cho bộ xuất hiện giữa chừng.
+- [x] Số phiên để bán hết trong Danh mục.
+- [x] Bù thanh tab bị lệch trên iOS 26. Chỉ thử bằng độ lệch giả, chưa thử iPhone thật.
+- [x] `docs/cuu-ho.md`; kiểm `npm test` ở ba mốc ngày tương lai.
+
+Chưa làm, chờ quyết: xem `HANDOVER.md` mục 7.

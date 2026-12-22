@@ -307,3 +307,11 @@ test('bieu mau ban: khong vuot lo, khong truoc ngay mua', () => {
   assert.equal(readSellForm({ qty: '10,5', price: '1', date: S }, { lot: pos({ qty: 10.5 }), today: S }).value.qty, 10.5);
   assert.equal(isDay('2026-02-29'), false);
 });
+
+test('số phiên để bán hết: mỗi phiên tối đa 20% giá trị khớp trung bình; thiếu thanh khoản thì không đoán', () => {
+  // 1.000 x 55.000 = 55 triệu; 20% of 0.1 tỷ = 20 triệu a session.
+  near(valuePosition(pos(), quote({ tb20Bn: 0.1 }), 0).exitDays, 2.75);
+  near(valuePosition(pos(), quote({ tb20Bn: 100 }), 0).exitDays, 0.00275);
+  for (const tb20Bn of [null, undefined, 0, NaN]) assert.equal(valuePosition(pos(), quote({ tb20Bn }), 0).exitDays, null);
+  assert.equal(valuePosition(pos(), quote({ price: null, tb20Bn: 1 }), 0).exitDays, null);
+});

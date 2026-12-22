@@ -10,6 +10,7 @@ export const MAX_FEE_PCT = 5; // same limit as cleanPersonal
 const UNKNOWN_INDUSTRY = 'Chưa rõ ngành';
 const EVEN_VND = 0.5; // a result under half a đồng is break-even (floating point dust included)
 const MAX_AMOUNT = 1e12;
+export const EXIT_SHARE_PCT = 20; // share of the usual traded value one seller can take without moving the price much (a convention)
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const positive = (x) => fin(x) && x > 0;
@@ -100,7 +101,7 @@ export function editPosition(p, patch) {
 export function valuePosition(p, quote, fees) {
   const out = {
     missing: true, stale: false, boughtInSession: false, price: null, value: null, costNet: null, exitNet: null, gain: null, gainPct: null, pnl: null, pnlPct: null,
-    dayPnl: null, dayBase: null, toStopPct: null, toTargetPct: null, stopHit: null, targetHit: null, pnlAtStop: null,
+    dayPnl: null, dayBase: null, toStopPct: null, toTargetPct: null, stopHit: null, targetHit: null, pnlAtStop: null, exitDays: null,
   };
   if (!positive(quote?.price)) return out;
   const { price, chg, date } = quote;
@@ -110,6 +111,7 @@ export function valuePosition(p, quote, fees) {
   out.stale = Boolean(quote.stale);
   out.price = price;
   out.value = qty * price;
+  if (positive(quote.tb20Bn)) out.exitDays = out.value / (quote.tb20Bn * 1e9 * (EXIT_SHARE_PCT / 100));
   if (fee !== null) {
     out.costNet = qty * cost * (1 + fee.buy);
     out.exitNet = out.value * (1 - fee.sell);

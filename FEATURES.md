@@ -67,16 +67,17 @@ Công thức đáng nhớ:
 
 ## 4. Bộ lọc mẫu (`PRESETS`, không sửa nếu chưa được duyệt)
 
-minervini (Xu hướng mạnh), cross50 (Vừa cắt MA50), rsiOversold (RSI quá bán trên MA200), breakoutT (Breakout T+), pullbackT (Pullback T+), quality (Tăng trưởng chất lượng), breakoutTA (Breakout T+ A+), bankQuality (Ngân hàng chất lượng), cashDividend (Cổ tức tiền mặt bền), profitAccel (Lợi nhuận tăng tốc), garp (Tăng trưởng giá hợp lý), foreignBuy (Khối ngoại gom), tightBase (Nền chặt gần đỉnh). Bốn bộ cuối chưa kiểm chứng bằng dữ liệu quá khứ, ghi rõ trong mục «Cách dùng và điểm yếu» khi mở bộ. Bộ có sẵn đổi tên được (tên nằm ở `label`, `name` gốc giữ nguyên) và khôi phục được. Telegram mặc định: breakoutT, quality.
+minervini (Xu hướng mạnh), cross50 (Vừa cắt MA50), rsiOversold (RSI quá bán trên MA200), breakoutT (Breakout T+), pullbackT (Pullback T+), quality (Tăng trưởng chất lượng), breakoutTA (Breakout T+ A+), bankQuality (Ngân hàng chất lượng), cashDividend (Cổ tức tiền mặt bền), profitAccel (Lợi nhuận tăng tốc), garp (Tăng trưởng giá hợp lý), foreignBuy (Khối ngoại gom), tightBase (Nền chặt gần đỉnh), assetValue (Rẻ theo tài sản, lãi đều), cycleTurn (Chu kỳ vừa hồi). Sáu bộ cuối chưa kiểm chứng bằng dữ liệu quá khứ, ghi rõ trong mục «Cách dùng và điểm yếu» khi mở bộ. Bộ có sẵn đổi tên được (tên nằm ở `label`, `name` gốc giữ nguyên) và khôi phục được. Telegram mặc định: breakoutT, quality.
 
 ## 5. Giao diện (`index.html`, `styles.css`, `src/ui/`)
 
-Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab ở đáy; máy tính: ở đầu trang, tab Lọc chia 2 cột. Giá trong mọi tab là giá đóng cửa phiên gần nhất, không phải trực tiếp.
+Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab ở đáy (bù phần lệch sau khi đóng bàn phím trên iOS 26, `src/ui/viewport-shift.js`); máy tính: ở đầu trang, tab Lọc chia 2 cột. Giá trong mọi tab là giá đóng cửa phiên gần nhất, không phải trực tiếp.
 
 ### Tab Lọc
 
 - Nhập mật khẩu → tải và giải mã gói; banner "dữ liệu cũ" (biết ngày lễ).
 - "Nhật ký tín hiệu" (mục gập, chỉ tải `journal.bin` khi mở): mã lọt từng bộ theo phiên; trung bình sau 5/10/20 phiên so với nhóm đối chứng và VN-Index, giá đã điều chỉnh, chưa trừ phí thuế. Dưới 40 phiên đo được thì ghi "còn quá ít để kết luận" (`src/dash/journal.js`).
+- "Lọc theo điểm" (`src/dash/score-filter.js`): mỗi điểm định giá/chất lượng/kỹ thuật chọn từ 6, từ 7,5, không có tiêu chí yếu, hoặc đạt mọi tiêu chí. Số tiêu chí khác nhau theo ngành nên không lọc theo "8/8" cố định; mã chấm được dưới 75% số tiêu chí thì không lọt.
 - Lọc theo sàn, GTGD tối thiểu, ngành (tối đa 30); thêm điều kiện chia nhóm Kỹ thuật / Cơ bản / Thị trường.
 - Bảng kết quả: cột giá trị từng điều kiện, cột Mã cố định khi kéo ngang, ghi chú dòng (PEG, khối ngoại…).
 - Bộ lọc đã lưu: chưa lưu / Cập nhật / Lưu mới / Hoàn tác; sửa được cả bộ mẫu (có dấu •, "Khôi phục bản gốc"); điều kiện hỏng chỉ bỏ riêng nó; xoá nhanh (tất cả / đang tắt / theo nhóm).
@@ -89,8 +90,9 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 - Chế độ sáng/tối theo máy; `aria-modal` cho chi tiết mã.
 
 ### Tab Mã (`src/dash/ticker.js`, `src/ui/dash-ticker.js`)
-- Ô Nhận xét: ba điểm 0–10 riêng (định giá, chất lượng, kỹ thuật) kèm lý do, chấm theo quy tắc cố định ở `src/dash/score.js`, không dùng AI. Có dưới 3 tiêu chí hoặc dưới một nửa thì không chấm. Ngưỡng là quy ước, chưa kiểm bằng lịch sử, không phải khuyến nghị.
-- Giá, % 5/20/60 phiên và chênh so với VN-Index (điểm %, tính trên đúng các ngày của mã).
+- Ô Nhận xét: ba điểm 0–10 riêng (định giá, chất lượng, kỹ thuật) kèm lý do, chấm theo quy tắc cố định ở `src/dash/score.js`, không dùng AI. Có dưới 3 tiêu chí hoặc dưới một nửa thì không chấm. Ngưỡng là quy ước, chưa kiểm bằng lịch sử, không phải khuyến nghị. Mỗi điểm kèm số tiêu chí đạt / trung bình / yếu.
+- Trần điểm: giá cao hơn MA20 từ 15% thì kỹ thuật tối đa 6; khớp dưới 1 tỉ/phiên tối đa 4, từ 1 đến 5 tỉ tối đa 6; ROE dưới 8% thì P/B thấp không tính là rẻ; lãi cốt lõi dưới 50% thì chất lượng tối đa 5. Có P/E trên lợi nhuận bình quân nhiều năm để cảnh báo mã đang ở đỉnh lợi nhuận.
+- Giá, % 5/20/60 phiên và "Hơn/Kém VN-Index" bao nhiêu điểm % trong cùng khoảng (tính trên đúng các ngày của mã).
 - Biểu đồ 250 phiên + MA20/50/200 + khối lượng, chạm hoặc rê để xem từng phiên. Gói chỉ có 250 nến nên MA200 chỉ vẽ được khoảng 51 phiên cuối.
 - Ngân hàng có thẻ riêng: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng, so với trung vị ngành. TCBS không cung cấp CASA, CAR; vốn chủ/tổng tài sản không phải CAR.
 - Tăng trưởng LNST/doanh thu/EPS và mức ROE 8 quý; P/E, P/B, EV/EBITDA, PEG, ROE so với trung vị các mã khác cùng ngành (cần ≥ 3 mã có số; bỏ hệ số không dương); khối ngoại cộng dồn; cơ bản, sở hữu, cổ tức, nhận xét.
@@ -103,6 +105,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: thanh tab 
 ### Tab Danh mục (`src/dash/portfolio.js`, `src/ui/dash-portfolio.js`)
 - Mở mã → "Các lần mua": xoá từng dòng nhập sai; khối lượng, giá vốn, ngày mua đầu tính lại, lệnh đã bán giữ nguyên. Không xoá được nếu số còn lại ≤ 0. Có lần bán xen giữa, hoặc danh sách đã bị cắt ở 50 dòng, thì giá vốn là ước tính. "Xoá cả mã" xoá toàn bộ vị thế.
 - "Lãi/lỗ tạm tính" = SL × giá − SL × vốn × (1 + phí mua), cùng cách tính với TCBS. "Bán hết lúc này" trừ thêm phí và thuế bán. Mặc định mua 0,03%, bán 0,13% (gồm thuế 0,1%), sửa được từng chiều; mức đã lưu từ trước giữ nguyên tới khi đổi. % trong phiên so với giá trị hôm trước cộng vốn mua trong phiên.
+- "Bán hết trong N phiên": giá trị đang giữ / (20% giá trị khớp trung bình 20 phiên), làm tròn lên; quá 1 phiên thì có nhãn cảnh báo. 20% là quy ước.
 - Tỉ trọng theo mã/ngành, nhãn "Tập trung" khi một mã > 30% hoặc một ngành > 50%; tổng lãi/lỗ nếu mọi cắt lỗ bị chạm (báo rõ số lô chưa đặt).
 - Mỗi mã một dòng: "Mua thêm" tính giá vốn bình quân theo số lượng, "Các lần mua" giữ lịch sử. Lô cùng mã lưu từ bản cũ tự gộp khi đọc; cắt lỗ/chốt lời khác nhau thì lấy của lô mới nhất.
 - Bán hết/một phần, thống kê lệnh đã bán (tỉ lệ thắng, lãi/lỗ trung bình, kỳ vọng). Dưới 30 lệnh thì ghi mẫu còn nhỏ.

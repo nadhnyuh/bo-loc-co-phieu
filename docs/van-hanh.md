@@ -151,3 +151,7 @@ Lịch công bố: 299 mã HNX giao dịch phiên cuối 23/12, nghỉ 24 và 25
 - Nhận xét "đóng cửa giá trần" tạm tắt cho mọi mã HOSE ở các phiên tới hết 23/12, vì biên độ HNX là 10% còn HOSE 7%. Lịch dời thì sửa `HNX_LAST_SESSION` trong `src/screener/comment.js`.
 - Sau khi chuyển, bộ lọc chỉ chọn HNX sẽ rỗng: đổi sang HOSE.
 - Kiểm: nhật ký Actions có dòng `kept=… old-bars=…`. Nếu TCBS gỡ các mã này trong lúc chuyển thì `kept` sẽ tăng vọt rồi về gần 0 khi chúng xuất hiện ở HOSE; nếu không gỡ thì `kept` gần 0 suốt.
+
+## 15. Khi có gì đó hỏng
+
+Xem `docs/cuu-ho.md`: tra triệu chứng, quay về bản ổn định, sửa nhỏ bằng khung chat.

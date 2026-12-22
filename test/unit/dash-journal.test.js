@@ -132,3 +132,17 @@ test('mốc và ngưỡng nói rõ là còn ít', () => {
   assert.deepEqual(HORIZONS, [5, 10, 20]);
   assert.equal(ENOUGH_SESSIONS, 40);
 });
+
+test('bộ lọc thêm vào giữa chừng: đếm phiên riêng, không phải bộ cũ, không làm đổi phiên trước hay bộ khác', () => {
+  const data = ds({ AAA: ser(step(12, 100, 110)), BBB: ser(flat(50)), CCC: ser(flat(20)) });
+  const sets = { k1: SET('Bộ một'), k2: SET('Bộ mới') };
+  const early = [day(2, { k1: 'BBB' }), day(3, { k1: 'BBB' })];
+  const j = J([...early, day(10, { k1: 'BBB', k2: 'AAA' })], sets);
+  const s = journalStats(j, data, 5);
+  const row = (name) => s.rows.find((r) => r.name === name);
+  assert.deepEqual([row('Bộ mới').old, row('Bộ mới').sessions, row('Bộ mới').picks], [false, 1, 1]);
+  near(row('Bộ mới').mean, 10);
+  assert.deepEqual([row('Bộ một').old, row('Bộ một').sessions, s.sessions], [false, 3, 3]);
+  assert.deepEqual(sessionView(j, data, DAYS[2]).sets.map((x) => x.name), ['Bộ một']);
+  assert.deepEqual(sessionView(j, data, DAYS[10]).sets.map((x) => x.name).sort(), ['Bộ một', 'Bộ mới'].sort());
+});

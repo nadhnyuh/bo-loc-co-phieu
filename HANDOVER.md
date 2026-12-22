@@ -1,6 +1,6 @@
 # HANDOVER — đọc file này trước khi sửa repo
 
-Dành cho bất kỳ trợ lý AI hay người nào tiếp quản. Đọc hết file này, rồi `FEATURES.md`. Lịch sử chi tiết ở `docs/tien-do.md`, vận hành ở `docs/van-hanh.md`.
+Dành cho bất kỳ trợ lý AI hay người nào tiếp quản. Đọc hết file này, rồi `FEATURES.md`. Lịch sử chi tiết ở `docs/tien-do.md`, vận hành ở `docs/van-hanh.md`, **khi có gì hỏng: `docs/cuu-ho.md`**.
 
 Cập nhật lần cuối: 22/12/2026.
 
@@ -20,8 +20,8 @@ TCBS API → scanner (Actions) → nhánh data (*.bin AES-GCM) → index.html (P
 ## 2. Lệnh
 
 ```bash
-npm test                      # node --test test/unit/*.test.js (hiện 849 pass / 0 fail)
-npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (hiện 42/42)
+npm test                      # node --test test/unit/*.test.js (hiện 979 pass / 0 fail)
+npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (hiện 52/52)
 E2E_SHARD=1/4 npm run e2e     # chỉ chạy 1/4 số kịch bản; mở 4 tiến trình 1/4…4/4 cùng lúc cho nhanh
 ```
 
@@ -37,7 +37,8 @@ Không có bước build. Node ES modules thuần, không framework.
 | `src/screener/` | `model.js` (loại điều kiện, mặc định, kiểm hợp lệ, bộ lọc mẫu), `evaluate.js` (chấm từng mã), `rank.js`, `comment.js` (nhận xét) |
 | `src/shared/` | crypto, fund (chỉ số cơ bản), foreign (khối ngoại), state-own (sở hữu nhà nước ước tính), format, pack, passgen |
 | `src/ui/` | `main.js`, `view.js` (giao diện, nhãn, ghi chú), `persist.js` (lưu bộ lọc), presets, merge/sync/sync-ui (đồng bộ Gist), copy, loader |
-| `src/dash/` | hàm tính thuần của 4 dashboard: stats, ticker, watch, portfolio, sector |
+| `src/dash/` | hàm tính thuần: stats, ticker, watch, portfolio, sector, `score.js` (chấm 3 điểm), `score-filter.js` (lọc theo điểm), `market.js` (P/E thị trường, độ rộng), `journal.js` (đọc nhật ký) |
+| `src/ui/journal-ui.js`, `viewport-shift.js` | mục Nhật ký tín hiệu trong tab Lọc; bù thanh tab bị lệch trên iOS 26 |
 | `src/ui/shell.js`, `tabs.js` | khung 5 tab, địa chỉ `#loc #ma/FPT #theo-doi #danh-muc #nganh`, `ctx` dùng chung cho các tab |
 | `src/ui/dash-*.js`, `charts.js`, `personal.js`, `personal-sync.js` | vẽ từng tab, biểu đồ SVG, dữ liệu riêng trên máy và đồng bộ mã hoá của nó |
 | `styles.css`, `fonts/` | toàn bộ CSS (biến màu ở đầu file), font Be Vietnam Pro (giấy phép OFL) |
@@ -80,10 +81,10 @@ Chỉ số cơ bản mới (dạng `fund`): tính ở `src/shared/fund.js` (máy
 Đã xong: xem `FEATURES.md`. Kế hoạch và đặc tả dashboard: `docs/ke-hoach-dashboard.md`.
 
 Chưa kiểm / còn mở:
-- Chưa thử giao diện mới (5 tab, biểu đồ chạm, xuất/nhập file) trên iPhone Safari thật.
-- 4 tab mới mới kiểm bằng dữ liệu giả; chưa đối chiếu với số liệu TCBS thật trên trang.
-- Chưa có bằng chứng bộ lọc chọn mã tốt hơn ngẫu nhiên (backtest cũ: Breakout T+ ngang nhóm đối chứng). **Nhật ký tín hiệu** (`scanner/journal.mjs`, nhánh `nhat-ky-tin-hieu`, chờ duyệt gộp) mới chỉ GHI; phần đọc và so với nhóm đối chứng chưa làm, đợi có vài tháng dữ liệu và chủ dự án đồng ý (hệ thống đo cũ đã bị bỏ vì thấy thừa).
-- Cảnh báo Telegram cho mã đang giữ/theo dõi: chưa làm, cần chủ dự án quyết vì phải đưa dữ liệu riêng ra khỏi máy.
+- Chủ dự án đã dùng tab Mã và Danh mục trên iPhone; giá trị thị trường trong Danh mục khớp app TCBS (22/12). Chưa thử trên máy thật: phần bù thanh tab iOS 26, lọc theo điểm, hai bộ mẫu mới.
+- Chuyển sàn HNX → HOSE: phải xem lại sau phiên 24/12 và 28/12/2026 (`docs/van-hanh.md` mục 14).
+- Chưa có bằng chứng bộ lọc chọn mã tốt hơn ngẫu nhiên. Nhật ký tín hiệu đã ghi và xem được trong tab Lọc, nhưng chỉ ghi **bộ mẫu** (`PRESETS`), không ghi bộ người dùng tự tạo vì các bộ đó nằm trên máy họ. Đừng chỉnh ngưỡng hay chọn "bộ tốt nhất" theo nhật ký khi chưa có ít nhất 6–12 tháng: 40 phiên chỉ tương đương 2–3 mẫu độc lập cho khung 20 phiên.
+- Cảnh báo Telegram cho mã đang giữ/theo dõi: chủ dự án đã quyết không làm; chỉ giữ tin vận hành máy quét.
 - Điều khoản dữ liệu TCBS chưa kiểm; quy định T+2/biên độ chưa kiểm lại.
 - Đồng bộ Gist (3d) chưa thử với GitHub thật.
 
@@ -91,7 +92,11 @@ Hoãn / để sau: 3c (thử bộ lọc trên trình duyệt), nén `d.bin`, ghi
 
 Lỗi nhỏ đã biết (không chặn): trang lọc có thể chớp hàng cũ trước khi hiện dữ liệu mới; manifest chưa có mã kiểm từng file; có thể nhận trùng tin báo gia hạn hỏng; bỏ qua bước quét thì không có cảnh báo Telegram riêng; chưa biết hành vi khi job chạm hạn thời gian.
 
+Chờ chủ dự án quyết (đừng tự làm): ẩn hai bộ mẫu "Vừa cắt MA50" và "RSI quá bán trên MA200"; gộp "Breakout T+ A+" vào Breakout T+; đổi tên "Cổ tức tiền mặt bền" thành "Cổ tức tiền mặt cao"; thêm bộ "Khoẻ khi thị trường yếu". Không làm: tổng điểm, xếp "Top mã", giá mục tiêu, xác suất thắng.
+
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
+
+- **22/12/2026** (nhánh `cai-tien-ban-giao`) — Phí mua/bán tách riêng, lãi/lỗ tính như TCBS; siết quy tắc chấm điểm; lọc theo điểm (`score-filter.js`); 2 bộ mẫu mới và ghi chú điểm yếu cho cả 15 bộ; năm cổ tức chốt từ 1/7; "số phiên để bán hết" trong Danh mục; bù thanh tab lệch trên iOS 26 (chưa thử máy thật); `docs/cuu-ho.md`.
 
 - **22/12/2026** (nhánh `cai-tien-23-12`, đã gộp `main` 22/12) — Sửa 4 lỗi kiểm chéo: mã HNX hỏi sau cùng ở hàng đợi riêng nên lỗi hàng loạt của HNX không làm hỏng giá HOSE/UPCOM; mã lỗi lẻ giữ nến cũ, không biến mất; `manifest.fresh` = số mã có nến đúng phiên, dưới 98% thì lượt bù hỏi lại và nhật ký ghi lại; xoá lần mua báo "ước tính" cả khi danh sách bị cắt ở 50 dòng.
 - **22/12/2026** (nhánh `cai-tien-23-12`, đã gộp `main` 22/12) — Xoá từng lần mua; xem Nhật ký tín hiệu trong tab Lọc; ô Nhận xét chấm 3 điểm (`src/dash/score.js`); P/E thị trường và tỷ lệ mã trên MA (`src/dash/market.js`); bỏ tin kết quả bộ lọc và cấu hình Telegram, giữ cảnh báo sự cố; bảo vệ khi HNX chuyển sang HOSE 28/12 (`scanner/daily.mjs`). Chi tiết, phần chưa kiểm: `docs/tien-do.md` mục cuối.

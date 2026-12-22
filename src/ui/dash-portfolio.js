@@ -3,7 +3,7 @@ import { h } from './view.js';
 import { newPid, exportPersonal, importPersonal, MAX_NOTE, DEFAULT_FEE, DEFAULT_SELL } from './personal.js';
 import {
   valuePosition, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, parseVnNumber, parseFeePct,
-  formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT,
+  formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT, EXIT_SHARE_PCT,
 } from '../dash/portfolio.js';
 import { fin } from '../dash/stats.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
@@ -270,6 +270,9 @@ export function mount(el, ctx) {
       fin(v.toTargetPct) ? gap(v.toTargetPct, 'cách chốt lời', 'vượt chốt lời') : null,
     ].filter(Boolean).join(' · ');
   };
+  // Rounded up: 1.2 sessions of selling takes 2 sessions.
+  const exitText = (v) => (!fin(v.exitDays) ? null
+    : `Bán hết trong ${v.exitDays <= 1 ? '1 phiên' : `khoảng ${fmtNum(Math.ceil(v.exitDays))} phiên`}, nếu mỗi phiên chỉ bán tối đa ${EXIT_SHARE_PCT}% giá trị khớp trung bình 20 phiên.`);
   function lotInfo(p, v) {
     const mode = open.get(p.id);
     const toggle = (name, text) => button(text, () => {
@@ -284,6 +287,7 @@ export function mount(el, ctx) {
         kpi('Cắt lỗ', price(p.stop), fin(v.pnlAtStop) ? `nếu chạm: ${signed(v.pnlAtStop)} đ` : 'chưa tính được', true),
         kpi('Chốt lời', price(p.target), null, true)),
       h('p', { class: 'foot' }, `${p.buys ? `Mua lần đầu ${fmtDate(p.date)}.` : `Mua ${fmtDate(p.date)}.`}${p.note ? ` ${p.note}` : ''}`),
+      exitText(v) ? h('p', { class: 'foot' }, exitText(v)) : null,
       p.buys ? h('details', {
         class: 'pf-buys', open: openBuys.has(p.id),
         ontoggle: (e) => { if (e.target.open) openBuys.add(p.id); else openBuys.delete(p.id); },
@@ -308,6 +312,7 @@ export function mount(el, ctx) {
       v.stopHit ? chip('bad', 'Chạm cắt lỗ') : null,
       v.targetHit ? chip('good', 'Chạm chốt lời') : null,
       p.stop === null ? chip('warn', 'Chưa đặt cắt lỗ') : null,
+      v.exitDays > 1 ? chip('warn', `Cần ${fmtNum(Math.ceil(v.exitDays))} phiên để bán hết`) : null,
       v.missing ? chip('warn', 'Không có giá') : null,
       v.stale ? chip('warn', 'Chưa có giá phiên mới') : null,
     ].filter(Boolean);
