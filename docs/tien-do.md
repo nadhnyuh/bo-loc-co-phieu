@@ -218,5 +218,5 @@ Việc tiếp theo:
 - [x] Điện thoại: hai thanh đứng yên, chỉ nội dung giữa cuộn. Đánh đổi: thanh địa chỉ của Chrome luôn hiện; kéo xuống để tải lại có thể không còn, dùng nút tải lại trên trang.
 - [x] Số tiền, giá, số lượng tự có dấu chấm khi gõ (Danh mục, mức báo giá ở Theo dõi).
 - [x] Ô ngày mua không tràn khung; mở trang ở nền tối không chớp trắng; tab Lọc nhớ vị trí cuộn từ lần đầu.
-- [ ] Chủ dự án duyệt gộp `main`.
+- [x] Chủ dự án duyệt gộp `main` 23/12.
 - [ ] Thử trên iPhone thật: chỉ có thể xác nhận sau khi lên trang thật.
