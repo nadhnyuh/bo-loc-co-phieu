@@ -142,7 +142,7 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 - Khối ngoại theo ngành lấy từ chuỗi ngành của TCBS (giống bảng khối ngoại), không cộng từng mã.
 - Đã gộp vào `main` 22/12 (chủ dự án duyệt). Kiểm trước khi gộp: `npm test` 849/0, e2e 42/42. Chưa kiểm: iPhone thật, số liệu TCBS thật trong 4 tab mới, đồng bộ Gist thật.
 
-## Cập nhật 22/12 — Góp ý sau khi dùng thật (nhánh `cai-tien-22-12`, chưa gộp `main`)
+## Cập nhật 22/12 — Góp ý sau khi dùng thật (nhánh `cai-tien-22-12`, đã gộp `main` 22/12, `11bbd16`)
 
 - Ngành: trước đây nhóm cố định theo 20/60 phiên và chỉ dùng trung vị nên bấm khung khác không đổi. Giờ nhóm theo khung đang chọn, có thêm cách tính theo vốn hoá vì VN-Index cũng tính theo vốn hoá. Hai cách có thể trái dấu khi vài mã lớn kéo cả ngành.
 - Bộ mẫu mới: `profitAccel`, `garp`, `foreignBuy`, `tightBase`. **Chưa có bằng chứng hiệu quả hơn chọn ngẫu nhiên**, giao diện có ghi điểm yếu từng bộ. Nhánh `data` chỉ giữ 1 commit nên chưa đo được; cần nhật ký tín hiệu.

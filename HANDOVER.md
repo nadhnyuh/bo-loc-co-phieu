@@ -93,7 +93,7 @@ Lỗi nhỏ đã biết (không chặn): trang lọc có thể chớp hàng cũ 
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
-- **22/12/2026** (nhánh `cai-tien-22-12`, **chưa gộp `main`**) — Theo góp ý của chủ dự án: Ngành xếp nhóm theo khung phiên đang chọn, thêm cách tính theo vốn hoá; bộ mẫu đổi tên được, thêm 4 bộ; thẻ chỉ số ngân hàng; ROE theo quý, PEG so ngành; Theo dõi hiện số đang xếp; Danh mục gộp một dòng mỗi mã; đồng bộ Theo dõi/Danh mục có mã hoá. Máy quét và Telegram không đổi. Chi tiết: `docs/tien-do.md`.
+- **22/12/2026** (nhánh `cai-tien-22-12`, đã gộp `main` 22/12, `11bbd16`) — Theo góp ý của chủ dự án: Ngành xếp nhóm theo khung phiên đang chọn, thêm cách tính theo vốn hoá; bộ mẫu đổi tên được, thêm 4 bộ; thẻ chỉ số ngân hàng; ROE theo quý, PEG so ngành; Theo dõi hiện số đang xếp; Danh mục gộp một dòng mỗi mã; đồng bộ Theo dõi/Danh mục có mã hoá. Máy quét và Telegram không đổi. Chi tiết: `docs/tien-do.md`.
 - **22/12/2026** — Chủ dự án duyệt gộp nhánh `dashboard` (gồm cả `sua-bo-mau`) vào `main`, trang thật dùng bản 5 tab. Chưa kiểm: iPhone thật, số liệu TCBS thật trong 4 tab mới, đồng bộ Gist thật.
 - **22/12/2026** (nhánh `dashboard`) — Sửa sau 2 lượt soát độc lập: tab Ngành bỏ mã ngừng giao dịch và tính theo lịch VN-Index (`changeSince`); bộ lọc sửa ở tab/máy khác thì trang lấy bản mới hoặc cảnh báo; dữ liệu riêng bị hỏng luôn được cất hoặc bắt tải về trước khi lưu (`loadPersonal`); Back đóng bảng chi tiết; tên "Minervini" bị giữ chỗ. 849/0, e2e 42/42.
 - **22/12/2026** (nhánh `dashboard`) — Khung 5 tab, giao diện mới, 4 dashboard: Mã, Theo dõi, Danh mục, Ngành. Không gọi thêm TCBS, máy quét không đổi. CSS tách ra `styles.css`. Danh mục/theo dõi chỉ lưu trên máy. 845/0, e2e 36/36.
