@@ -5,8 +5,9 @@ export const WATCH_SORTS = [['t', 'Mã'], ['chgPct', '% ngày'], ['c20', '% 20 p
 
 const isHit = (r) => r.hitAbove || r.hitBelow;
 
-// Rows that reached an alert price come first, then the chosen order (numbers descending, no number last).
-export function watchRows(watch, quotes, { sort = 't' } = {}) {
+// Rows that reached an alert price come first, then the chosen order. `flip` turns it round (numbers start descending,
+// tickers A–Z). A row without a number is last either way.
+export function watchRows(watch, quotes, { sort = 't', flip = false } = {}) {
   const rows = (watch ?? []).map((w) => {
     const q = quotes?.get(w.t) ?? null;
     const price = q && fin(q.price) ? q.price : null;
@@ -22,11 +23,11 @@ export function watchRows(watch, quotes, { sort = 't' } = {}) {
   });
   const byTicker = (a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0);
   const byKey = (a, b) => {
-    if (sort === 't' || !WATCH_SORTS.some(([k]) => k === sort)) return 0;
+    if (sort === 't' || !WATCH_SORTS.some(([k]) => k === sort)) return flip ? -byTicker(a, b) : 0;
     const x = fin(a[sort]) ? a[sort] : null;
     const y = fin(b[sort]) ? b[sort] : null;
     if (x === null || y === null) return (x === null) - (y === null);
-    return y - x;
+    return flip ? x - y : y - x;
   };
   return rows.sort((a, b) => isHit(b) - isHit(a) || byKey(a, b) || byTicker(a, b));
 }

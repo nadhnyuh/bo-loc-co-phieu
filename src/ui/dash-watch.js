@@ -8,6 +8,15 @@ import { fmtNum, fmtPct } from '../shared/format.js';
 
 const tone = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : null);
 const signed = (x, digits = 1) => fmtPct(x, digits).replace('%', '');
+// The number under the price follows the chosen order; "Mã" shows the day's change.
+const UNDER = {
+  c20: (r) => ['20 phiên ', r.c20, fmtPct(r.c20)],
+  rsi: (r) => ['RSI ', null, fmtNum(r.rsi, 1)],
+};
+const under = (r, sort) => {
+  const [label, x, text] = (UNDER[sort] ?? ((row) => ['', row.chgPct, fmtPct(row.chgPct)]))(r);
+  return h('span', { class: 'sub' }, label, h('span', { class: tone(x) }, text));
+};
 const PRICE_ERROR = 'Giá chưa đúng. Ví dụ: 48.350.';
 const BAD_TICKER = 'Mã không hợp lệ. Mã gồm 2–10 chữ hoặc số.';
 
@@ -16,6 +25,7 @@ export function mount(el, ctx) {
   const drafts = new Map(); // typed but not saved yet, by field key
   const errors = new Map(); // field key -> message
   let sort = 't';
+  let flip = false; // the active button was pressed again
   let addText = '';
   let addError = '';
   let rendering = false; // removing a focused input fires blur/change: ignore those
@@ -118,7 +128,7 @@ export function mount(el, ctx) {
     h('span', { class: 'mid' }, r.missing ? null : sparkline(r.spark, { label: `Giá ${r.t} 30 phiên` })),
     h('span', { class: 'end' },
       h('span', { class: 'num' }, fmtNum(r.price)),
-      h('span', { class: tone(r.chgPct) ? `sub ${tone(r.chgPct)}` : 'sub' }, fmtPct(r.chgPct))));
+      under(r, sort)));
     wrap.append(head);
     if (open.has(r.t)) wrap.append(details(r, chipBox));
     return wrap;
@@ -166,19 +176,23 @@ export function mount(el, ctx) {
     if (!ctx.dataset()) {
       return [h('div', { class: 'empty' }, h('h3', null, 'Chưa có dữ liệu'), h('p', null, 'Mở khoá dữ liệu bằng mật khẩu để xem danh sách theo dõi.'))];
     }
-    const rows = watchRows(ctx.personal().watch, ctx.quotes(), { sort });
+    const rows = watchRows(ctx.personal().watch, ctx.quotes(), { sort, flip });
+    const down = (sort === 't') === flip; // big to small, or Z to A
     return [
       h('div', { class: 'card' }, addForm(), addError ? h('p', { class: 'err', role: 'alert' }, addError) : null),
       rows.length === 0
         ? h('div', { class: 'empty' }, h('h3', null, 'Chưa theo dõi mã nào'),
           h('p', null, 'Gõ mã vào ô trên rồi bấm "Thêm".'))
-        : [h('div', { class: 'seg', role: 'group', 'aria-label': 'Sắp xếp' }, WATCH_SORTS.map(([k, label]) => h('button', {
+        : [h('p', { class: 'seg-label' }, 'Xếp theo'),
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'Xếp theo' }, WATCH_SORTS.map(([k, label]) => h('button', {
           type: 'button', 'aria-pressed': String(sort === k), 'data-key': `sort:${k}`,
-          onclick: () => { sort = k; render(); },
-        }, label))),
+          'aria-label': sort === k ? `${label}, ${k === 't' ? (down ? 'Z đến A' : 'A đến Z') : (down ? 'cao đến thấp' : 'thấp đến cao')}` : null,
+          onclick: () => { flip = sort === k ? !flip : false; sort = k; render(); },
+        }, sort === k ? `${label} ${down ? '↓' : '↑'}` : label))),
         h('div', { class: 'card rows' }, rows.map(item))],
+      rows.length > 1 ? h('p', { class: 'foot' }, 'Bấm lần nữa vào nút đang chọn để đảo chiều. Mã chạm mức báo luôn đứng đầu.') : null,
       h('p', { class: 'foot' }, 'Mức báo so với giá đóng cửa gần nhất. Chỉ báo trong trang này, không gửi Telegram. Danh sách chỉ lưu trên máy này.'),
-    ].flat();
+    ].flat().filter(Boolean);
   }
 
   function render() {

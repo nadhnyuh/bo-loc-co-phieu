@@ -1,5 +1,5 @@
 // "Mã" tab: one stock on one page. Drawing only; the numbers come from ../dash/ticker.js and ../dash/stats.js.
-import { h, fundRows, ownershipRows, divYearRows, tickerForeignRows } from './view.js';
+import { h, fundRows, isBank, ownershipRows, divYearRows, tickerForeignRows } from './view.js';
 import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf } from '../dash/stats.js';
@@ -8,8 +8,9 @@ import { divYield, shareDiv, listedSince } from '../shared/fund.js';
 import { tickerNotes, FOOTNOTE } from '../screener/comment.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
-const GROWTH_LABEL = { profit: 'LNST', revenue: 'Doanh thu', eps: 'EPS' };
-const PEER_METRICS = [['pe', 'P/E', 1], ['pb', 'P/B', 2], ['evEbitda', 'EV/EBITDA', 1], ['roe', 'ROE %', 1]];
+const GROWTH_LABEL = { profit: 'LNST', revenue: 'Doanh thu', eps: 'EPS', roe: 'ROE' };
+const PEER_METRICS = [['pe', 'P/E', 1], ['pb', 'P/B', 2], ['evEbitda', 'EV/EBITDA', 1], ['peg', 'PEG', 2], ['roe', 'ROE %', 1]];
+const BANK_METRICS = [['npl', 'Nợ xấu %', 1], ['coverage', 'Bao phủ nợ xấu %', 0], ['nim', 'NIM %', 1], ['cir', 'CIR %', 1], ['ldr', 'LDR %', 1], ['loanGrowth', 'TT tín dụng %', 1]];
 const DASH = '—';
 
 // Colour follows the shown number: something that rounds to 0,0 has none.
@@ -24,8 +25,8 @@ export function gapText(gap) {
 }
 
 // Rows of the valuation table: { label, own, med, text }. A row without the stock's value and the median is left out.
-export function peerRows(f, medians) {
-  return PEER_METRICS.filter(([m]) => fin(f?.[m]) || fin(medians[m])).map(([m, label, digits]) => ({
+export function peerRows(f, medians, metrics = PEER_METRICS) {
+  return metrics.filter(([m]) => fin(f?.[m]) || fin(medians[m])).map(([m, label, digits]) => ({
     label, own: fmtNum(f?.[m], digits), med: fmtNum(medians[m], digits), text: gapText(peerGap(m, f?.[m], medians[m])),
   }));
 }
@@ -118,18 +119,33 @@ export function mount(el, ctx) {
     h('div', { class: 's' }, 'So VN-Index: ', h('span', { class: tone(r.rel) }, r.rel === null ? DASH : `${signedNum(r.rel)} điểm %`)))));
 
   function growthCard(f) {
-    if (!GROWTH_KEYS.some((k) => hasQuarters(f.gq, k))) return card('Tăng trưởng theo quý', foot('Chưa có số liệu theo quý.'));
+    if (!GROWTH_KEYS.some((k) => hasQuarters(f.gq, k))) return card('Tăng trưởng và ROE theo quý', foot('Chưa có số liệu theo quý.'));
+    const bank = isBank(f);
     const box = h('div', { class: 'ticker-growth' });
     const buttons = GROWTH_KEYS.map((k) => h('button', { type: 'button', onclick: () => { growth = k; paint(); } }, GROWTH_LABEL[k]));
     const paint = () => {
       GROWTH_KEYS.forEach((k, i) => buttons[i].setAttribute('aria-pressed', String(k === growth)));
-      box.replaceChildren(barChart(growthBars(f.gq, growth), { unit: '%', label: `Tăng trưởng ${GROWTH_LABEL[growth]} so với cùng kỳ` }));
+      const level = growth === 'roe';
+      box.replaceChildren(
+        barChart(growthBars(f.gq, growth), { unit: '%', signed: !level, label: level ? 'ROE theo quý' : `Tăng trưởng ${GROWTH_LABEL[growth]} so với cùng kỳ` }),
+        level
+          ? foot('ROE tại từng quý, TCBS tính trên lợi nhuận 4 quý gần nhất, nên không phải % tăng trưởng. Mới nhất ở bên phải.')
+          : foot('% so với cùng quý năm trước. Mới nhất ở bên phải. "—" là thiếu số liệu, hoặc kỳ gốc không dương.',
+            bank ? ' Với ngân hàng, doanh thu là tổng thu nhập hoạt động.' : null));
     };
     paint();
-    const bank = [f.npl, f.nim, f.ldr].some(fin);
-    return card('Tăng trưởng theo quý', h('div', { class: 'seg', role: 'group', 'aria-label': 'Chỉ tiêu' }, buttons), box,
-      foot('% so với cùng quý năm trước. Mới nhất ở bên phải. "—" là thiếu số liệu, hoặc kỳ gốc không dương.',
-        bank ? ' Với ngân hàng, doanh thu là tổng thu nhập hoạt động.' : null));
+    return card('Tăng trưởng và ROE theo quý', h('div', { class: 'seg', role: 'group', 'aria-label': 'Chỉ tiêu' }, buttons), box);
+  }
+
+  const peerTable = (t, rows) => h('div', { class: 'scroll' }, h('table', { class: 'peers' },
+    h('thead', null, h('tr', null, ['Chỉ số', t, 'Trung vị ngành', 'So sánh'].map((x) => h('th', { scope: 'col' }, x)))),
+    h('tbody', null, rows.map((r) => h('tr', null, h('th', { scope: 'row' }, r.label), h('td', null, r.own), h('td', null, r.med), h('td', null, r.text))))));
+
+  function bankCard(stock, dataset) {
+    if (!isBank(stock.f)) return null;
+    const { medians } = peerMedians(dataset, stock.f.indId, BANK_METRICS.map(([m]) => m), stock.t);
+    return card('Chỉ số ngân hàng', peerTable(stock.t, peerRows(stock.f, medians, BANK_METRICS)),
+      foot('Nợ xấu, CIR (chi phí trên thu nhập) càng thấp càng tốt. Bao phủ nợ xấu, NIM (biên lãi) càng cao càng tốt. LDR (cho vay trên tiền gửi) quá cao là căng thanh khoản. CASA và CAR: TCBS không cung cấp.'));
   }
 
   function peersCard(stock, dataset) {
@@ -138,11 +154,9 @@ export function mount(el, ctx) {
     const rows = peerRows(f, medians);
     if (rows.length === 0) return card('Định giá so với ngành', foot('Chưa có số liệu.'));
     return card('Định giá so với ngành',
-      h('div', { class: 'scroll' }, h('table', { class: 'peers' },
-        h('thead', null, h('tr', null, ['Chỉ số', stock.t, 'Trung vị ngành', 'So sánh'].map((x) => h('th', { scope: 'col' }, x)))),
-        h('tbody', null, rows.map((r) => h('tr', null, h('th', { scope: 'row' }, r.label), h('td', null, r.own), h('td', null, r.med), h('td', null, r.text)))))),
+      peerTable(stock.t, rows),
       foot(f.indId ? `So với ${count} mã khác cùng ngành trong dữ liệu quét, không phải toàn thị trường. ` : 'Chưa rõ ngành của mã này. ',
-        `Cần ít nhất ${MIN_PEERS} mã có số. Trung vị bỏ qua P/E, P/B, EV/EBITDA không dương. Cao hay thấp hơn ngành chưa nói lên đắt hay rẻ.`));
+        `Cần ít nhất ${MIN_PEERS} mã có số. Trung vị bỏ qua P/E, P/B, EV/EBITDA, PEG không dương. Cao hay thấp hơn ngành chưa nói lên đắt hay rẻ.`));
   }
 
   function foreignCard(stock) {
@@ -161,7 +175,7 @@ export function mount(el, ctx) {
     const own = ownershipRows(f);
     const years = f.divByYear && /^\d{4}/.test(session ?? '') ? divYearRows(f, Number(session.slice(0, 4))) : null;
     return [
-      card('Chỉ số cơ bản', h('div', { class: 'kv fund' }, fundRows({ f, mc: stock.mc }).map(([l, v]) => kv(l, v))),
+      card('Chỉ số cơ bản', h('div', { class: 'kv fund' }, fundRows({ f, mc: stock.mc }).filter(([l]) => !(isBank(f) && BANK_METRICS.some(([, label]) => label === l))).map(([l, v]) => kv(l, v))),
         foot(f.at != null && fin(f.at) ? `Cập nhật ${ictDate(f.at)}. ` : null, 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm. TT EPS % = EPS quý mới nhất so cùng kỳ.')),
       card('Sở hữu', h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', own.total), kv('Nước ngoài', own.foreign)),
         own.holders.length ? h('ul', { class: 'own' }, own.holders.map((x) => h('li', null, x))) : null, foot(own.note)),
@@ -190,7 +204,7 @@ export function mount(el, ctx) {
       returns(stock, dataset.market),
       card(`Giá ${bars} phiên`, priceChart(stock.d, { bars: 250, mas: [20, 50, 200], label: `Giá ${stock.t}` }),
         foot('Chạm hoặc rê ngang để xem từng phiên. Trên bàn phím dùng phím ← →. KL là khối lượng.')),
-      ...(stock.f ? [growthCard(stock.f), peersCard(stock, dataset)] : [card('Số liệu cơ bản', foot('Chưa có số liệu cơ bản của mã này.'))]),
+      ...(stock.f ? [bankCard(stock, dataset), growthCard(stock.f), peersCard(stock, dataset)] : [card('Số liệu cơ bản', foot('Chưa có số liệu cơ bản của mã này.'))]),
       foreignCard(stock),
       ...(stock.f ? fundCards(stock, session) : []),
       notesCard(stock),

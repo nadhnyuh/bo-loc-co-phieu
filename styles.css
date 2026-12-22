@@ -397,3 +397,5 @@ td.tk button{border:0;background:transparent;padding:0 4px;min-height:var(--tap)
 .card,.warnbar{scroll-margin-top:84px}
 .ind-note{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin:var(--s2) 0;padding:var(--s1) var(--s1) var(--s1) var(--s3);border-radius:var(--radius-sm);background:var(--accent-soft);font-size:14px}
 .ind-note[hidden]{display:none}
+.seg-label{margin:0 0 6px;color:var(--muted);font-size:13px}
+.rowi .end .sub{white-space:nowrap}

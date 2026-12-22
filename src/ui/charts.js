@@ -282,13 +282,14 @@ export function priceChart(series, { bars = 250, mas = [20, 50, 200], label = 'G
 }
 
 // Bars around a zero line, in the given order (left to right). null keeps its slot and shows "—".
-export function barChart(items, { unit = '', label = '' } = {}) {
+// signed: false drops the "+" (levels, not changes).
+export function barChart(items, { unit = '', label = '', signed = true } = {}) {
   const list = arr(items);
   const n = list.length;
   if (n === 0) return emptyChart(label);
   const dom = domainOf(list.map((d) => d.value), { zero: true, pad: 0 }) ?? [0, 1];
   const tail = unit === '%' ? '%' : unit ? ` ${unit}` : '';
-  const num = (v) => signedNum(v, Math.abs(v) >= 100 ? 0 : 1);
+  const num = (v) => { const text = signedNum(v, Math.abs(v) >= 100 ? 0 : 1); return signed ? text : text.replace(/^\+/, ''); };
   const full = (d) => `${d.label} ${fin(d.value) ? `${num(d.value)}${tail}` : 'chưa có số liệu'}`;
   const svg = svgRoot('ch-svg', `${label ? `${label}: ` : ''}${list.map(full).join('; ')}`);
   const root = h('div', { class: 'chart' }, svg);

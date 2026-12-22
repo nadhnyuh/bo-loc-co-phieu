@@ -138,7 +138,7 @@ test('one ticker: sections in order, data stays text, follow, growth choice is k
   const { el, view, mine } = tab(ds);
   view.render('fpt');
   sound(el);
-  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Tăng trưởng theo quý', 'Định giá so với ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức', 'Nhận xét']);
+  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Tăng trưởng và ROE theo quý', 'Định giá so với ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức', 'Nhận xét']);
   assert.match(el.textContent, /<b>x<\/b>/);
   assert.match(el.textContent, /So với 3 mã khác/);
   assert.doesNotMatch(el.textContent, /Chưa có giá phiên mới/);
@@ -163,4 +163,36 @@ test('a stale stock, a new listing and a stock without fundamentals still draw',
   assert.match(el.textContent, /Chưa có số liệu cơ bản/);
   view.render('BNK'); sound(el);
   assert.match(el.textContent, /Chưa rõ ngành|Chưa có số liệu/);
+});
+
+test('PEG is compared as a ratio and left out when nobody has one', () => {
+  const [row] = peerRows({ peg: 0.5 }, { peg: 1 });
+  assert.deepEqual(row, { label: 'PEG', own: '0,50', med: '1,00', text: 'thấp hơn ngành 50%' });
+  assert.deepEqual(peerRows({ peg: null }, { peg: null }), []);
+});
+
+test('a bank gets its own ratios against other banks, and no debt or core profit rows', () => {
+  const bank = (o = {}) => fund({ npl: 1.2, coverage: 150, nim: 3, cir: 32, ldr: 95, loanGrowth: 12, ...o });
+  const ds = data([stock('VCB', { f: bank({ npl: 0.7 }) }), stock('AAA', { f: bank() }), stock('BBB', { f: bank() }), stock('CCC', { f: bank() })]);
+  const { el, view } = tab(ds);
+  view.render('VCB');
+  sound(el);
+  assert.ok(titles(el).includes('Chỉ số ngân hàng'));
+  assert.match(el.textContent, /Nợ xấu %0,71,2thấp hơn ngành 0,5 điểm %/);
+  assert.match(el.textContent, /CASA và CAR: TCBS không cung cấp/);
+  assert.doesNotMatch(el.textContent, /Nợ\/Vốn chủ|EBIT\/lãi vay|LN cốt lõi/);
+  assert.equal(el.textContent.split('Bao phủ nợ xấu %').length, 2); // once on the page
+  view.render('FPT');
+  assert.ok(!titles(tab(data([stock('FPT')])).el).includes('Chỉ số ngân hàng'));
+});
+
+test('quarterly ROE is drawn as a level: no plus sign, its own note', () => {
+  const ds = data([stock('FPT', { f: fund({ gq: { profit: [5], revenue: [5], eps: [5], roe: [26.2, 27.3] } }) })]);
+  const { el, view } = tab(ds);
+  view.render('FPT');
+  assert.match(el.textContent, /\+5,0%/);
+  button(el, 'ROE').on.click();
+  assert.match(el.textContent, /26,2%/);
+  assert.doesNotMatch(el.textContent, /\+26,2/);
+  assert.match(el.textContent, /lợi nhuận 4 quý gần nhất/);
 });

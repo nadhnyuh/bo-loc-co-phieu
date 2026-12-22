@@ -42,3 +42,11 @@ test('ticker typing', () => {
   assert.equal(parseTicker(' fpt '), 'FPT');
   for (const bad of ['', 'A', '__proto__', 'CONSTRUCTOR', 'FP T']) assert.equal(parseTicker(bad), null, bad);
 });
+
+test('flip turns the order round; missing numbers stay last and alerts stay first', () => {
+  const list = [w('CCC'), w('ZZZ'), w('AAA'), w('BBB')];
+  assert.equal(order(watchRows(list, quotes, { flip: true })), 'ZZZ,CCC,BBB,AAA');
+  assert.equal(order(watchRows(list, quotes, { sort: 'chgPct', flip: true })), 'BBB,AAA,CCC,ZZZ');
+  assert.equal(order(watchRows(list, quotes, { sort: 'c20', flip: true })), 'AAA,BBB,CCC,ZZZ');
+  assert.equal(order(watchRows([w('AAA'), w('CCC', { above: 1 })], quotes, { sort: 'chgPct', flip: true })), 'CCC,AAA');
+});

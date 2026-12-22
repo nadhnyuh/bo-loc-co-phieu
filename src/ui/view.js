@@ -593,10 +593,19 @@ export function tickerForeignRows(series) {
 const ictDate = (ms) => fmtDate(new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10));
 // EBIT/interest above this reads as "> 100": near-zero interest makes the ratio huge and meaningless (display only; filters use the raw value).
 const EBIT_INT_CAP = 100;
-// The rows of the fundamentals block: [label, text].
+// Only banks carry these numbers.
+export const isBank = (f) => [f?.npl, f?.coverage, f?.nim, f?.cir, f?.ldr].some(fin);
+// The rows of the fundamentals block: [label, text]. A bank gets its own ratios instead of debt, interest cover, EV/EBITDA and core profit.
 export function fundRows(fund) {
   const f = fund.f || {};
   const bn = fund.mc != null && Number.isFinite(fund.mc) ? fund.mc / 1e9 : null;
+  if (isBank(f)) return [
+    ['P/E', fmtNum(f.pe, 1)], ['P/B', fmtNum(f.pb, 2)], ['ROE %', fmtNum(f.roe, 1)], ['ROA %', fmtNum(f.roa, 1)],
+    ['Nợ xấu %', fmtNum(f.npl, 1)], ['Bao phủ nợ xấu %', fmtNum(f.coverage)], ['NIM %', fmtNum(f.nim, 1)], ['CIR %', fmtNum(f.cir, 1)],
+    ['LDR %', fmtNum(f.ldr, 1)], ['TT tín dụng %', fmtNum(f.loanGrowth, 1)],
+    ['TT LN 5 năm %/năm', fmtNum(f.growth5y, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)], ['PEG', fmtNum(f.peg, 2)], ['Cổ tức %', fmtNum(f.divYield, 1)],
+    ['EPS', fmtNum(f.eps)], ['LN sau thuế 4 quý (tỉ)', fmtNum(f.netProfit)], ['Thu nhập hoạt động 4 quý (tỉ)', fmtNum(f.revenue)], ['Vốn hoá (tỉ)', fmtNum(bn)],
+  ];
   return [
     ['P/E', fmtNum(f.pe, 1)], ['P/B', fmtNum(f.pb, 2)], ['ROE %', fmtNum(f.roe, 1)], ['TT LN 5 năm %/năm', fmtNum(f.growth5y, 1)],
     ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fin(f.ebitInt) && f.ebitInt > EBIT_INT_CAP ? `> ${EBIT_INT_CAP}` : fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)],
