@@ -1,10 +1,14 @@
 // "Ngành" tab: draws sectorRows(). Text from data reaches the DOM only through h() children.
 import { h } from './view.js';
-import { sectorRows, sortSectors, unknownCount, GROUPS } from '../dash/sector.js';
+import { sectorRows, sortSectors, unknownCount, GROUPS, WEIGHTS, FAR } from '../dash/sector.js';
 import { fin, changeSince, isStaleSeries } from '../dash/stats.js';
 import { fmtNum, fmtPct } from '../shared/format.js';
 
 const HORIZONS = [1, 5, 20, 60];
+const WEIGHT_NOTE = {
+  med: 'Mã điển hình = trung vị: mỗi mã tính như nhau, một mã lớn không kéo lệch được cả ngành.',
+  cap: 'Theo vốn hoá = mã càng lớn càng nặng, giống cách tính VN-Index. Vài mã lớn có thể quyết định cả ngành.',
+};
 const FIRST_TICKERS = 15;
 const CHIP = { lead: 'chip good', improve: 'chip', weaken: 'chip warn', lag: 'chip bad' };
 const LABEL = Object.fromEntries(GROUPS);
@@ -17,26 +21,29 @@ const signed = (x) => {
   const sign = body === fmtNum(0, 1) ? '' : x > 0 ? '+' : '−';
   return `${sign}${body} tỉ`;
 };
+// A lead over the index is a difference of two percentages.
+const pts = (x) => (fin(x) ? `${fmtPct(x).replace('%', '')} điểm %` : '—');
 const kpi = (label, text, cls) => h('div', { class: 'kpi' },
   h('div', { class: 'k' }, label), h('div', { class: cls ? `v ${cls}` : 'v' }, text));
 const empty = (title, text) => h('div', { class: 'empty' }, h('h3', null, title), h('p', null, text));
 
 export function mount(el, ctx) {
   let horizon = 20;
+  let weight = 'med';
   let openId = null;
   let showAll = false;
 
   const summaryCard = (rows) => {
     const unranked = rows.filter((r) => !r.group).length;
     return h('div', { class: 'card' },
-      h('div', { class: 'card-h' }, 'Sức mạnh so VN-Index'),
+      h('div', { class: 'card-h' }, `Sức mạnh so VN-Index, ${horizon} phiên`),
       GROUPS.map(([key, label]) => {
         const names = rows.filter((r) => r.group === key);
         return h('div', { class: 'sec-group' },
           h('span', { class: 'sec-glabel' }, label),
           h('span', { class: 'sec-chips' }, names.length ? names.map((r) => h('span', { class: CHIP[key] }, r.name)) : '—'));
       }),
-      h('p', { class: 'foot' }, 'Xét 20 và 60 phiên. Dẫn dắt: hơn cả hai. Đang lên: chỉ hơn 20. Suy yếu: chỉ hơn 60. Tụt lại: thua cả hai.'),
+      h('p', { class: 'foot' }, `Xét ${horizon} và ${FAR[horizon]} phiên. Dẫn dắt: hơn VN-Index cả hai. Đang lên: chỉ hơn ${horizon} phiên. Suy yếu: chỉ hơn ${FAR[horizon]} phiên. Tụt lại: thua cả hai.`),
       unranked ? h('p', { class: 'foot' }, `${fmtNum(unranked)} ngành chưa đủ số để xếp nhóm.`) : null);
   };
 
@@ -45,6 +52,12 @@ export function mount(el, ctx) {
       type: 'button', 'aria-pressed': String(n === horizon),
       onclick: () => { horizon = n; draw(`h${n}`); },
     }, `${n} phiên`)));
+
+  const weightBar = () => h('div', { class: 'seg', role: 'group', 'aria-label': 'Cách tính cả ngành' },
+    WEIGHTS.map(([w, label]) => h('button', {
+      type: 'button', 'aria-pressed': String(w === weight),
+      onclick: () => { weight = w; draw(`w${w}`); },
+    }, label)));
 
   const tickerList = (r, refs) => {
     const { stocks, market, session } = ctx.dataset();
@@ -66,12 +79,12 @@ export function mount(el, ctx) {
 
   const detail = (r, refs) => {
     const pct = (label, x) => { const text = fmtPct(x); return kpi(label, text, tone(text)); };
+    const points = (label, x) => { const text = pts(x); return kpi(label, text, tone(text)); };
     const money = (label, x) => { const text = signed(x); return kpi(label, text, tone(text)); };
     return h('div', { class: 'sec-detail' },
       h('div', { class: 'kpis' },
-        HORIZONS.map((n) => pct(`${n} phiên`, r[`c${n}`])),
-        pct('So VN-Index 20 phiên', r.rel20),
-        pct('So VN-Index 60 phiên', r.rel60),
+        HORIZONS.map((n) => pct(`${n} phiên`, r.by[weight].c[n])),
+        WEIGHTS.map(([w, label]) => points(`So VN-Index ${horizon} phiên, ${label.toLowerCase()}`, r.by[w].rel[horizon])),
         kpi('Mã trên MA50', fin(r.breadth) ? `${fmtNum(r.breadth)}%` : '—'),
         kpi('GTGD 5 phiên / 20 phiên', fin(r.flow) ? `${fmtNum(r.flow, 2)} lần` : '—'),
         money('Khối ngoại 5 phiên', r.f5),
@@ -82,8 +95,9 @@ export function mount(el, ctx) {
   };
 
   const item = (r, max, refs) => {
-    const value = r[`c${horizon}`];
+    const value = r.v;
     const text = fmtPct(value);
+    const lead = pts(r.rel);
     const open = r.id === openId;
     const width = fin(value) && max > 0 ? Math.round((Math.abs(value) / max) * 1000) / 10 : 0;
     const button = h('button', {
@@ -93,7 +107,8 @@ export function mount(el, ctx) {
     h('span', { class: 'main' },
       h('span', { class: 'sec-name' }, r.name),
       h('span', { class: 'sub' }, `${fmtNum(r.count)} mã `, r.group ? h('span', { class: CHIP[r.group] }, LABEL[r.group]) : null)),
-    h('span', { class: 'end' }, h('span', { class: tone(text) ? `num ${tone(text)}` : 'num' }, text)),
+    h('span', { class: 'end' }, h('span', { class: tone(text) ? `num ${tone(text)}` : 'num' }, text),
+      h('span', { class: 'sub' }, 'So VN-Index ', h('span', { class: tone(lead) }, lead.replace(' điểm %', '')))),
     h('span', { class: 'dbar', 'aria-hidden': 'true' },
       h('span', { class: value < 0 ? 'dbar-fill down' : 'dbar-fill up', style: `--x:${width}%` })));
     refs[`r${r.id}`] = button;
@@ -113,17 +128,21 @@ export function mount(el, ctx) {
       return;
     }
     const refs = {};
-    const sorted = sortSectors(rows, `c${horizon}`);
-    const max = Math.max(0, ...sorted.map((r) => r[`c${horizon}`]).filter(fin).map(Math.abs));
+    const view = rows.map((r) => ({ ...r, v: r.by[weight].c[horizon], rel: r.by[weight].rel[horizon], group: r.by[weight].group[horizon] }));
+    const sorted = sortSectors(view, 'v');
+    const max = Math.max(0, ...sorted.map((r) => r.v).filter(fin).map(Math.abs));
     const unknown = unknownCount(dataset);
     const bar = horizonBar();
+    const weights = weightBar();
     HORIZONS.forEach((n, i) => { refs[`h${n}`] = bar.children[i]; });
+    WEIGHTS.forEach(([w], i) => { refs[`w${w}`] = weights.children[i]; });
     el.replaceChildren(
-      summaryCard(sorted),
       bar,
+      weights,
+      summaryCard(sorted),
       h('div', { class: 'card' }, h('div', { class: 'rows' }, sorted.map((r) => item(r, max, refs)))),
       h('p', { class: 'foot' },
-        `Phần trăm giá là trung vị của ${fmtNum(dataset.stocks.length)} mã đang quét, chia theo ngành, không phải toàn thị trường.`,
+        `${WEIGHT_NOTE[weight]} Tính trên ${fmtNum(dataset.stocks.length)} mã đang quét, chia theo ngành, không phải toàn thị trường.`,
         unknown ? ` ${fmtNum(unknown)} mã chưa rõ ngành, không tính.` : null));
     if (focus) refs[focus]?.focus?.();
   }

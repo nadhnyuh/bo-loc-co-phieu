@@ -183,3 +183,36 @@ test('a stock that skipped sessions is measured over the calendar of VN-Index, n
   const [r] = sectorRows({ stocks: gaps, session: { date: days.at(-1) }, market });
   near(r.rel20, 0); // candle 60 is the reference day
 });
+
+// ---- windows and weighting ----
+test('cap weighting follows market value, the median counts every stock the same', () => {
+  const stocks = [S('BIG', 'A', -50, 0, { mc: 800 }), S('S1', 'A', 25, 0, { mc: 100 }), S('S2', 'A', 25, 0, { mc: 100 }), S('S3', 'A', 25, 0, { mc: null })];
+  const [r] = sectorRows(DS(stocks));
+  near(r.by.med.c[20], 25);
+  near(r.by.cap.c[20], Math.round((1000 / (1600 + 80 + 80) - 1) * 1e11) / 1e9); // worth 1760 then, 1000 now
+  assert.equal(r.by.med.group[20], 'lead');
+  assert.equal(r.by.cap.group[20], 'weaken');
+  assert.equal(sectorRows(DS(stocks.slice(0, 2).concat(stocks[3])))[0].by.cap.c[20], null); // only two with a market value
+});
+
+test('groups follow the chosen window: each is checked against its own longer one', () => {
+  const st = (t) => ({ t, mc: 1, f: { indId: 'A', ind: 'A' }, d: series(closes({ now: 100, c1: 110, c5: 90, c20: 110, c60: 90 })) });
+  const [r] = sectorRows(DS(['A1', 'A2', 'A3'].map(st)));
+  assert.deepEqual([1, 5, 20].map((n) => r.by.med.group[n]), ['weaken', 'improve', 'weaken']);
+  assert.equal(r.by.med.group[60], null); // 61 candles do not reach 120 sessions back
+  assert.deepEqual(r.by.cap.group, r.by.med.group);
+});
+
+test('render: the group card names the chosen window and the weighting switch changes the list', () => {
+  fakeDom();
+  const el = document.createElement('div');
+  const stocks = [S('BIG', 'A', -50, -50, { mc: 800 }), S('S1', 'A', 25, 25, { mc: 100 }), S('S2', 'A', 25, 25, { mc: 100 })];
+  mount(el, { dataset: () => DS(stocks), openTicker() {}, filterIndustry() {} }).render();
+  assert.match(textOf(el), /Sức mạnh so VN-Index, 20 phiên/);
+  assert.match(textOf(find(el, 'sec-row')[0]), /Dẫn dắt.*\+25,0%/);
+  find(el, 'seg')[1].children[1].on.click();
+  assert.match(textOf(find(el, 'sec-row')[0]), /Tụt lại.*−/);
+  find(el, 'seg')[0].children[1].on.click();
+  assert.match(textOf(el), /Sức mạnh so VN-Index, 5 phiên/);
+  assert.match(textOf(el), /Xét 5 và 20 phiên/);
+});

@@ -9,11 +9,26 @@ export const GROUPS = [['lead', 'Dẫn dắt'], ['improve', 'Đang lên'], ['wea
 // Stocks with no industry id: left out of sectorRows, counted here.
 export const unknownCount = (dataset) => (dataset?.stocks ?? []).filter((s) => !s.f?.indId).length;
 
-const groupOf = (rel20, rel60) => {
-  if (rel20 === null || rel60 === null) return null;
-  if (rel20 >= 0) return rel60 >= 0 ? 'lead' : 'improve';
-  return rel60 >= 0 ? 'weaken' : 'lag';
+// near = lead over VN-Index in the chosen window, far = in the longer window it is checked against.
+const groupOf = (near, far) => {
+  if (near === null || far === null) return null;
+  if (near >= 0) return far >= 0 ? 'lead' : 'improve';
+  return far >= 0 ? 'weaken' : 'lag';
 };
+
+// Chosen window -> the longer window its groups are checked against.
+export const FAR = { 1: 5, 5: 20, 20: 60, 60: 120 };
+const WINDOWS = [1, 5, 20, 60, 120];
+// 'med': the typical stock, every stock counts the same. 'cap': weighted by market value, the way VN-Index is.
+export const WEIGHTS = [['med', 'Mã điển hình'], ['cap', 'Theo vốn hoá']];
+
+// Change of the group's total market value: today's value over the value n sessions back at today's share count.
+function capChange(pairs) {
+  let now = 0;
+  let then = 0;
+  for (const [mc, c] of pairs) { now += mc; then += mc / (1 + c / 100); }
+  return then > 0 ? Math.round((now / then - 1) * 100 * 1e9) / 1e9 : null; // rounding: equal moves must read as equal
+}
 
 // Traded value of the last 5 sessions over that of the last 20, on the stocks that have both.
 function flowOf(stocks) {
@@ -46,27 +61,27 @@ export function sectorRows(dataset, { minStocks = 3 } = {}) {
   return [...byId].map(([id, { name, stocks: all }]) => {
     // A halted stock's last candles belong to other days: it counts in `count` and `stale`, not in the numbers.
     const stocks = all.filter((s) => !isStaleSeries(s.d, session));
-    const mid = (n) => {
-      const v = stocks.map((s) => changeSince(s.d, index, n)).filter(fin);
-      return v.length >= minStocks ? median(v) : null;
-    };
-    const c20 = mid(20);
-    const c60 = mid(60);
-    const rel = (c, n) => {
+    const med = { c: {}, rel: {}, group: {} };
+    const cap = { c: {}, rel: {}, group: {} };
+    for (const n of WINDOWS) {
+      const moves = stocks.map((s) => [s.mc, changeSince(s.d, index, n)]).filter(([, c]) => fin(c));
+      const sized = moves.filter(([mc]) => fin(mc) && mc > 0);
+      med.c[n] = moves.length >= minStocks ? median(moves.map(([, c]) => c)) : null;
+      cap.c[n] = sized.length >= minStocks ? capChange(sized) : null;
       const i = pctChange(index?.close, n);
-      return c === null || i === null ? null : c - i;
-    };
-    const rel20 = rel(c20, 20);
-    const rel60 = rel(c60, 60);
+      for (const w of [med, cap]) w.rel[n] = w.c[n] === null || i === null ? null : w.c[n] - i;
+    }
+    for (const w of [med, cap]) for (const [n, far] of Object.entries(FAR)) w.group[n] = groupOf(w.rel[n], w.rel[far]);
     const vsMa = stocks.map((s) => overMa(s.d?.close, 50)).filter(fin);
     return {
       id, name: name ?? String(id), count: all.length, stale: all.length - stocks.length,
-      c1: mid(1), c5: mid(5), c20, c60, rel20, rel60,
+      c1: med.c[1], c5: med.c[5], c20: med.c[20], c60: med.c[60], rel20: med.rel[20], rel60: med.rel[60],
+      by: { med, cap },
       breadth: vsMa.length >= minStocks ? (vsMa.filter((x) => x > 0).length / vsMa.length) * 100 : null,
       flow: flowOf(stocks),
       f5: sumLast(foreign?.[id], 5), // TCBS's own series of the industry, the same numbers as the foreign-flow table
       f20: sumLast(foreign?.[id], 20),
-      group: groupOf(rel20, rel60),
+      group: med.group[20],
       tickers: all.map((s) => s.t),
     };
   });
