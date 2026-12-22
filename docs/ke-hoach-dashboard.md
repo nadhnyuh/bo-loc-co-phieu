@@ -10,7 +10,7 @@ Bắt đầu 22/12/2026. Đọc `AGENTS.md`, `HANDOVER.md` trước. Đánh dấ
 - [x] 4. Tab Theo dõi
 - [x] 5. Tab Mã (phân tích 1 trang)
 - [x] 6. Tab Ngành
-- [ ] 7. Tinh chỉnh, soát ảnh sáng/tối 390px và 1280px
+- [x] 7. Tinh chỉnh, soát ảnh sáng/tối 390px và 1280px
 
 Quyết định: không gọi thêm TCBS, không sửa máy quét. Danh mục và watchlist **chỉ lưu trên máy** + file sao lưu; không lên repo, Gist, file bộ lọc hay cấu hình Telegram. Tab chưa làm thì không hiện.
 

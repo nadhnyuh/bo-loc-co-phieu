@@ -140,3 +140,4 @@ Mỗi task: một người viết, một người kiểm tra độc lập; phầ
 - Lý do giữ danh mục trên máy: Gist bí mật ai có địa chỉ cũng đọc được, mật khẩu gói dữ liệu có thể chia cho bạn bè. Safari có thể xoá dữ liệu của trang chưa thêm vào màn hình chính, nên có file sao lưu.
 - Bảng màu, font và lớp CSS dùng chung ở `styles.css`. Font tự chứa trong repo, trang không gọi ra ngoài.
 - Khối ngoại theo ngành lấy từ chuỗi ngành của TCBS (giống bảng khối ngoại), không cộng từng mã.
+- Đã gộp vào `main` 22/12 (chủ dự án duyệt). Kiểm trước khi gộp: `npm test` 849/0, e2e 42/42. Chưa kiểm: iPhone thật, số liệu TCBS thật trong 4 tab mới, đồng bộ Gist thật.
