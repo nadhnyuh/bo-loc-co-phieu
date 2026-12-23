@@ -90,8 +90,9 @@ export function mount(el, ctx) {
     type: 'text', id: 'ticker-q', list: 'lookup-list', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
     maxlength: 10, placeholder: 'Ví dụ FPT', 'aria-describedby': 'ticker-err', oninput: () => { error.hidden = true; error.textContent = ''; },
   });
-  const form = h('form', { class: 'form ticker-form', onsubmit: search },
-    h('label', { class: 'fld' }, 'Tra mã', input), h('button', { class: 'btn primary', type: 'submit' }, 'Xem'));
+  const backBtn = h('button', { class: 'btn ma-back', type: 'button', hidden: true, onclick: () => ctx.back() });
+  const form = h('form', { class: 'form ticker-form', onsubmit: search }, backBtn,
+    h('label', { class: 'fld' }, h('span', null, 'Tra mã'), input), h('button', { class: 'btn primary', type: 'submit' }, 'Xem'));
   const recentBox = h('div', { class: 'recent' });
   const body = h('div', { class: 'ticker-body' });
   const stepBox = h('div');
@@ -306,6 +307,10 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     }
     else kids = [empty(message ? 'Không tìm thấy mã' : 'Chọn một mã', message ?? 'Gõ mã vào ô trên, hoặc chọn mã bên dưới nếu có.'), ...pickers()];
     drawRecent(stock?.t, dataset);
+    const place = arg ? ctx.backName() : null;
+    backBtn.hidden = !place;
+    backBtn.textContent = place ? `‹ ${place}` : '';
+    if (place) backBtn.setAttribute('aria-label', place === 'Quay lại' ? place : `Quay lại ${place}`);
     // The page title scrolls away under this pinned block, so the block names the open ticker itself.
     stepBox.replaceChildren(...(steps ? [stepBar(steps, ctx.step, stock.t)] : stock ? [h('p', { class: 'steps-at' }, h('b', { class: 'steps-t' }, stock.t))] : []));
     body.replaceChildren(...kids.filter(Boolean));

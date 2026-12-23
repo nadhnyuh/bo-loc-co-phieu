@@ -53,4 +53,4 @@ File này thay cho lịch sử trò chuyện giữa chủ dự án và các AI t
 ## 4. Để ngỏ
 
 - Chưa có bằng chứng bộ lọc nào chọn mã tốt hơn ngẫu nhiên. Đợi nhật ký có 6–12 tháng rồi mới bàn chỉnh ngưỡng.
-- Hai ý tưởng chờ chủ dự án gật: nhãn "Mới lọt" và nhãn "hàng về" (`docs/ban-giao.md` E3).
+- Nhãn "Mới lọt" và "Hàng về" đã làm ở nhánh `nhat-ky-dai-han`, chưa gộp `main`.

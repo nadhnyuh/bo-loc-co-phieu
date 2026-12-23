@@ -20,8 +20,8 @@ TCBS API → scanner (Actions) → nhánh data (*.bin AES-GCM) → index.html (P
 ## 2. Lệnh
 
 ```bash
-npm test                      # node --test test/unit/*.test.js (23/12/2026: 1071 pass / 0 fail)
-npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (23/12/2026: 69/69)
+npm test                      # node --test test/unit/*.test.js (23/12/2026: 1086 pass / 0 fail)
+npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (23/12/2026: 73/73)
 E2E_SHARD=1/4 npm run e2e     # chỉ chạy 1/4 số kịch bản; mở 4 tiến trình 1/4…4/4 cùng lúc cho nhanh
 ```
 
@@ -99,6 +99,7 @@ Không làm: tổng điểm, xếp "Top mã", giá mục tiêu, xác suất th�
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **23/12/2026** (nhánh `nhat-ky-dai-han`, CHƯA gộp vào `main`) — Nhật ký lưu kết quả sau 5/10/20 phiên (`settleJournal`) nên phiên cũ hơn gói giá vẫn đo được; thống kê chọn "Mọi lượt" hoặc "Chỉ mới lọt". Thêm nhãn "Mới lọt" (Lọc), "Hàng về" (Danh mục), vuốt để xóa (Theo dõi), nút quay lại (Mã). Chưa kiểm trên iPhone thật và số liệu thật.
 - **23/12/2026** (nhánh `ban-giao-chot-23-12`, chủ dự án duyệt gộp `main` 23/12) — Chỉ sửa tài liệu: viết lại `AGENTS.md` để AI mới vào việc chỉ cần một file; thêm `docs/quyet-dinh.md` (quyết định và lý do); nhật ký cũ chuyển sang `docs/nhat-ky-cu.md`; câu lệnh giao việc ngắn lại; số test hiện hành.
 - **23/12/2026** (nhánh `bo-mau-fcf-23-12`, chủ dự án duyệt gộp `main` 23/12) — Hai bộ mẫu thêm một điều kiện ở cuối: Tăng trưởng chất lượng thêm ROIC từ 12%, Cổ tức tiền mặt cao thêm FCF cộng dồn 3 năm từ 0. Các bộ khác không đổi. Nhật ký tín hiệu của hai bộ này trước và sau 23/12 không so thẳng với nhau được.
 - **23/12/2026** (nhánh `fcf-nhieu-nam-23-12`, chủ dự án duyệt gộp `main` 23/12) — Điều kiện "FCF cộng dồn n năm" (`fcfYears`); tab CFO, FCF theo quý ở tab Mã; điểm chất lượng: ROIC gộp với ROE, dòng tiền xét thêm nhiều năm, thêm tiêu chí FCF. Máy quét xin dòng tiền 7 năm (`cashYear`). "+ Thêm điều kiện" thành cây thư mục, nhóm điều kiện gập được. Số mới chỉ có sau lượt quét cơ bản. `PRESETS` chưa đổi.

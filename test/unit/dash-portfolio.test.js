@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   valuePosition, summarize, sellPosition, tradeResult, tradeStats, parseVnNumber, parseFeePct, formatVnInput,
   looksLikeThousands, readPositionForm, readSellForm, isDay, addBuy, editPosition, mergeLots, removeBuy, MAX_BUYS,
-  applyDividend, dividendLevel, readDividendForm, MAX_DIVS,
+  applyDividend, dividendLevel, readDividendForm, MAX_DIVS, settleDay, pendingLots,
 } from '../../src/dash/portfolio.js';
 
 const freeze = (x) => { if (x && typeof x === 'object') { Object.values(x).forEach(freeze); Object.freeze(x); } return x; };
@@ -397,4 +397,31 @@ test('readDividendForm: can ngay sau lan mua dau va it nhat mot trong hai', () =
   assert.deepEqual(bad({ pct: '1001' }), ['pct']);
   assert.deepEqual(bad({ cash: '1000', tax: '' }), ['tax']);
   assert.deepEqual(bad({ cash: '1000', tax: '100' }), ['tax']);
+});
+
+// 2026-12-24 is a Thursday. 13:00 in Vietnam = 06:00 UTC.
+const CAL = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25'];
+const at = (day, hhmm) => Date.parse(`${day}T${hhmm}:00+07:00`);
+test('settleDay: ngay giao dich thu hai sau ngay mua, qua cuoi tuan va qua ngay nghi co trong lich', () => {
+  assert.equal(settleDay('2026-12-21', CAL), '2026-12-23');
+  assert.equal(settleDay('2026-12-24', CAL), '2026-12-28'); // Friday is known, then Monday
+  assert.equal(settleDay('2026-12-25', CAL), '2026-12-29');
+  assert.equal(settleDay('2026-12-28', CAL), '2026-12-30'); // bought after the newest candle
+  assert.equal(settleDay('2026-12-26', CAL), '2026-12-29'); // a weekend date typed by hand
+  assert.equal(settleDay('2026-12-21', ['2026-12-21', '2026-12-24', '2026-12-28']), '2026-12-28'); // closed in between
+  assert.equal(settleDay('2026-12-24', []), '2026-12-28');
+  assert.equal(settleDay('khong-phai-ngay', CAL), null);
+});
+test('pendingLots: cho den 13:00 ngay T+2 gio Viet Nam', () => {
+  const p = pos({ date: '2026-12-22', qty: 500 });
+  assert.deepEqual(pendingLots(p, CAL, at('2026-12-22', '15:00')), [{ date: '2026-12-24', qty: 500 }]);
+  assert.deepEqual(pendingLots(p, CAL, at('2026-12-24', '12:59')), [{ date: '2026-12-24', qty: 500 }]);
+  assert.deepEqual(pendingLots(p, CAL, at('2026-12-24', '13:00')), []);
+  assert.deepEqual(pendingLots(pos({ date: null }), CAL, at('2026-12-22', '15:00')), []);
+});
+test('pendingLots: nhieu dot mua, cung ngay thi cong lai, ban bot thi tru dot cu truoc', () => {
+  const p = bought(lot('2026-12-01', 1000, 50000), lot('2026-12-23', 200, 51000), lot('2026-12-24', 300, 52000), lot('2026-12-24', 100, 52000));
+  const now = at('2026-12-24', '16:00');
+  assert.deepEqual(pendingLots(p, CAL, now), [{ date: '2026-12-25', qty: 200 }, { date: '2026-12-28', qty: 400 }]);
+  assert.deepEqual(pendingLots({ ...p, qty: 500 }, CAL, now), [{ date: '2026-12-25', qty: 100 }, { date: '2026-12-28', qty: 400 }]);
 });

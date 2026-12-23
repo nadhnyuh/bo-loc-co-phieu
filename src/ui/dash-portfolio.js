@@ -3,7 +3,7 @@ import { groupWhileTyping } from './number-input.js';
 import { h } from './view.js';
 import { newPid, exportPersonal, importPersonal, updateWatch, MAX_NOTE, DEFAULT_FEE, DEFAULT_SELL } from './personal.js';
 import {
-  valuePosition, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, readSizeForm, applyDividend, dividendLevel, readDividendForm, DIVIDEND_TAX_PCT, positionSize, floorLoss, FLOOR_DAYS, parseVnNumber, parseFeePct,
+  valuePosition, pendingLots, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, readSizeForm, applyDividend, dividendLevel, readDividendForm, DIVIDEND_TAX_PCT, positionSize, floorLoss, FLOOR_DAYS, parseVnNumber, parseFeePct,
   formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT, EXIT_SHARE_PCT, LOT,
 } from '../dash/portfolio.js';
 import { fin } from '../dash/stats.js';
@@ -14,6 +14,8 @@ const UNIT_ERROR = 'Nhập theo đồng, ví dụ 48350.';
 const PRICE_NAMES = { entry: 'Giá mua', cost: 'Giá vốn', stop: 'Cắt lỗ', target: 'Chốt lời', price: 'Giá bán' };
 
 const today = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10); // Indochina time
+const pendingOf = (p, ctx) => pendingLots(p, ctx.dataset()?.market?.vnindex?.date ?? [], Date.now());
+const arrival = (day) => (day === today() ? 'chiều nay' : `chiều ${fmtDate(day).slice(0, 5)}`);
 const money = (x) => fmtNum(x, Number.isInteger(x) ? 0 : 2);
 const price = (x) => (fin(x) ? fmtNum(Math.round(x)) : '—'); // whole đồng: an average cost can carry a fraction, nobody trades one
 // Big amounts shortened for the headline numbers; the full figure is always printed next to them.
@@ -391,6 +393,7 @@ export function mount(el, ctx) {
         kpi('Cắt lỗ', price(p.stop), fin(v.pnlAtStop) ? `nếu chạm: ${signed(v.pnlAtStop)} đ` : 'chưa tính được', true),
         kpi('Chốt lời', price(p.target), null, true)),
       h('p', { class: 'foot' }, `${p.buys ? `Mua lần đầu ${fmtDate(p.date)}.` : `Mua ${fmtDate(p.date)}.`}${p.note ? ` ${p.note}` : ''}`),
+      pendingOf(p, ctx).length ? h('p', { class: 'foot' }, 'Cổ phiếu vừa mua về tài khoản lúc 13:00 ngày T+2, bán được từ phiên chiều hôm đó. Ngày về là dự kiến theo ngày mua bạn ghi, chưa trừ ngày nghỉ lễ.') : null,
       exitText(v) ? h('p', { class: 'foot' }, exitText(v)) : null,
       p.divs?.length ? h('p', { class: 'foot' }, `Cổ tức đã ghi: ${[...p.divs].reverse().map((d) => `${fmtDate(d.date)} ${divText(d)}`).join('; ')}. Số lượng và giá vốn đã tính theo.`) : null,
       canUndo(p) ? h('div', { class: 'pf-actions' }, button('Hoàn tác cổ tức vừa ghi', () => undoDividend(p), '', { 'data-key': `undo:${p.id}` })) : null,
@@ -418,6 +421,7 @@ export function mount(el, ctx) {
       v.stopHit ? chip('bad', 'Chạm cắt lỗ') : null,
       v.targetHit ? chip('good', 'Chạm chốt lời') : null,
       p.stop === null ? chip('warn', 'Chưa đặt cắt lỗ') : null,
+      ...pendingOf(p, ctx).map((x) => chip('', x.qty === p.qty ? `Hàng về ${arrival(x.date)}` : `${money(x.qty)} cp về ${arrival(x.date)}`)),
       v.exitDays > 1 ? chip('warn', `Cần ${fmtNum(Math.ceil(v.exitDays))} phiên để bán hết`) : null,
       v.missing ? chip('warn', 'Không có giá') : null,
       v.stale ? chip('warn', 'Chưa có giá phiên mới') : null,

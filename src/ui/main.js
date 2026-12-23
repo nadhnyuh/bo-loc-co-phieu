@@ -15,6 +15,8 @@ import { isStaleSeries } from '../dash/stats.js';
 import { riskFlags, MAX_FLAGS } from '../dash/flags.js';
 import { createShell } from './shell.js';
 import { mountJournal } from './journal-ui.js';
+import { newSince } from '../dash/journal.js';
+import { fmtDate } from '../shared/format.js';
 import { mountNear } from './near-ui.js';
 import { mountJump } from './jump.js';
 import { createPresetCounts } from './preset-counts.js';
@@ -61,6 +63,9 @@ const safeStore = store ?? { getItem: (k) => memory.get(k) ?? null, setItem: (k,
 let syncUi = null;
 let updateNear = null; // the "one condition short" fold (near-ui.js)
 let journalBox = null; // the signal journal fold (journal-ui.js)
+let journal = null; // for the "Mới lọt" labels; null = not read, and then there are simply no labels
+let journalTask = null; // its download, shared by the labels and the fold
+let journalAsked = false; // the labels ask once per load of the data
 // Watchlist and portfolio: opt-in, encrypted before they leave this device (personal-sync.js).
 const personalSync = createPersonalSync({
   store: safeStore,
@@ -155,10 +160,35 @@ async function doLoad() {
   } finally {
     loading = false;
     $('btn-reload').disabled = false;
+    dropJournal();
     render();
     journalBox.refresh();
     updateKeyNote();
   }
+}
+
+function dropJournal() { journal = null; journalTask = null; journalAsked = false; }
+
+// -> { status, journal } as loader.journal. One download serves both users; a failed one is tried again on the next call.
+function loadJournal(opts) {
+  if (journalTask && !opts?.pass) return journalTask;
+  const task = loader.journal(opts).catch(() => ({ status: 'offline', journal: null })).then((r) => {
+    if (journalTask !== task) return r; // newer data or a forgotten passphrase meanwhile
+    if (r.status === 'ok') { journal = r.journal; render(); } else journalTask = null;
+    return r;
+  });
+  journalTask = task;
+  return task;
+}
+
+// What matched the open preset in the session before this one. null: not a preset as recorded, or the journal cannot tell.
+function previousPicks() {
+  if (!dataset || !state.open?.builtIn) return null;
+  if (!journal) {
+    if (!loading && !journalAsked) { journalAsked = true; loadJournal(); }
+    return null;
+  }
+  try { return newSince(journal, { base: state.base, conditions: state.conditions }, dataset.session?.date); } catch { return null; }
 }
 
 async function updateKeyNote() {
@@ -190,6 +220,7 @@ async function unlock(ev) {
 
 async function forget() {
   await loader.forget();
+  dropJournal();
   dataset = null; manifest = null; haveWM = false; wmUnavailable = false; selected = null;
   fillLookup();
   $('btn-forget').hidden = true;
@@ -283,8 +314,12 @@ function missingUnitNames() {
   return names;
 }
 
-function renderNotes(res, byScore) {
+function renderNotes(res, byScore, since) {
   const notes = [];
+  if (since && lastRows.length > 0) {
+    const n = lastRows.filter((r) => r.isNew).length;
+    notes.push(`${n > 0 ? `${n} mã mới lọt` : 'Không có mã mới lọt'} so với phiên ${fmtDate(since.s)}.`);
+  }
   if (byScore?.noData > 0) notes.push(`${byScore.noData} mã bị loại vì chưa đủ số liệu để chấm điểm`);
   if (res && res.missing > 0) notes.push(`${res.missing} mã bị loại vì thiếu dữ liệu`);
   if (res && res.notLoaded > 0) {
@@ -310,11 +345,12 @@ function render() {
   renderFreshness();
   let res = null;
   let byScore = null;
+  const since = previousPicks();
   if (dataset) {
     res = screen(dataset, state.conditions, state.base);
     const stale = new Set(dataset.stocks.filter((s) => isStaleSeries(s.d, dataset.session?.date)).map((s) => s.t));
     const byTicker = new Map(dataset.stocks.map((s) => [s.t, s]));
-    lastRows = res.rows.map((r) => ({ ...r, stale: stale.has(r.t), flags: riskFlags(byTicker.get(r.t)).slice(0, MAX_FLAGS) }));
+    lastRows = res.rows.map((r) => ({ ...r, stale: stale.has(r.t), isNew: !stale.has(r.t) && since?.test(r.t) === true, flags: riskFlags(byTicker.get(r.t)).slice(0, MAX_FLAGS) }));
     if (scoreFilterOn(scoreFilter)) {
       if (scorer.dataset !== dataset) scorer = { dataset, of: createScorer(dataset) };
       byScore = filterByScore(lastRows, scoreFilter, scorer.of);
@@ -340,7 +376,7 @@ function render() {
     render();
   }, pick, condCols, dataset ? (byScore && res.rows.length ? EMPTY_SCORE_TEXT : EMPTY_ROWS_TEXT) : null, scoreCols);
   updateNear({ ok: Boolean(dataset) && !invalid.length && !baseMsg && !noEx, dataset, conditions: state.conditions, base: state.base, rows: res?.rows.length ?? 0 });
-  renderNotes(res, byScore);
+  renderNotes(res, byScore, since);
   renderScoreFilter();
   renderFilterSummary();
   renderSelected();
@@ -862,7 +898,7 @@ async function main() {
   addEventListener('storage', (e) => { if (e.key === null || e.key === PRESETS_KEY) refreshPresetUi(); }); // another browser tab saved a filter
   updateJump = mountJump({ btn: $('jump'), target: $('results'), root: $('page') });
   $('btn-copy').addEventListener('click', copyResults);
-  journalBox = mountJournal({ box: $('journal-box'), body: $('journal'), load: (opts) => loader.journal(opts), ctx: shell.ctx });
+  journalBox = mountJournal({ box: $('journal-box'), body: $('journal'), load: loadJournal, ctx: shell.ctx });
   shell.start();
   renderOpenBar();
   renderConds();

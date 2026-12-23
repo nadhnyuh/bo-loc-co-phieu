@@ -142,7 +142,14 @@ export function mount(el, ctx) {
     h('span', { class: 'end' },
       h('span', { class: 'num' }, fmtNum(r.price)),
       under(r, sort)));
-    wrap.append(head);
+    // Swiping left is the browser's own sideways scroll. The button it uncovers repeats "Bỏ theo dõi" for the finger only.
+    const slide = h('div', {
+      class: 'swipe',
+      onpointerdown: () => { // not on scroll: a row on its way back would close the one being opened
+        for (const other of el.querySelectorAll('.swipe')) if (other !== slide && other.scrollLeft > 0) other.scrollTo({ left: 0, behavior: 'smooth' });
+      },
+    }, head, h('button', { class: 'swipe-del', type: 'button', tabindex: '-1', 'aria-hidden': 'true', 'data-del': r.t, onclick: () => remove(r.t) }, 'Xóa'));
+    wrap.append(slide);
     if (open.has(r.t)) wrap.append(details(r, chipBox));
     return wrap;
   }
@@ -207,7 +214,7 @@ export function mount(el, ctx) {
         h('div', { class: 'card rows' }, rows.map(item))],
       rows.length > 1 ? h('p', { class: 'foot' }, 'Bấm lần nữa vào nút đang chọn để đảo chiều. Mã chạm mức báo luôn đứng đầu.') : null,
       rows.some((r) => passing?.names.has(r.t)) ? h('p', { class: 'foot' }, 'Nhiều bộ lọc dùng chung điều kiện xu hướng, nên lọt nhiều bộ không có nghĩa là chắc chắn hơn.') : null,
-      h('p', { class: 'foot' }, 'Mức báo so với giá đóng cửa gần nhất. Chỉ báo trong trang này.'),
+      h('p', { class: 'foot' }, 'Vuốt một mã sang trái để xóa. Mức báo so với giá đóng cửa gần nhất, chỉ báo trong trang này.'),
       ctx.storageNote('Danh sách'),
     ].flat().filter(Boolean);
   }

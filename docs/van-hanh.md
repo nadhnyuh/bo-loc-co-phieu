@@ -132,15 +132,16 @@ Sau mỗi phiên đã đóng cửa, máy quét ghi vào `journal.bin` trên nhá
 - Mã nào lọt từng bộ lọc mẫu, kèm số mã bị loại vì thiếu dữ liệu.
 - Nhóm đối chứng: mọi mã cùng sàn và đủ thanh khoản. Bộ lọc chỉ đáng tin nếu mã nó chọn tăng hơn nhóm này.
 - Giá đóng cửa của các mã trong nhóm, VN-Index và P/E thị trường.
+- Kết quả sau 5/10/20 phiên của từng phiên cũ, ghi thêm khi đủ số phiên (`settleJournal`). Gói giá chỉ giữ khoảng 1 năm; nhờ phần lưu này phiên cũ hơn vẫn đo được.
 
-Xem ở tab Lọc → "Nhật ký tín hiệu"; trang chỉ tải file này khi bạn mở mục đó. Lượt chạy lại trong cùng phiên giữ bản đầu, trừ khi lần sau tải được nhiều mã hơn.
+Xem ở tab Lọc → "Nhật ký tín hiệu"; trang tải file này khi bạn mở mục đó, hoặc khi đang mở một bộ lọc mẫu (để gắn nhãn "Mới lọt"). Lượt chạy lại trong cùng phiên giữ bản đầu, trừ khi lần sau tải được nhiều mã hơn.
 
 Giới hạn cần nhớ:
 - **Không quét lại được.** Đừng xoá `journal.bin` hay `journal-old-*.bin`.
 - Bộ lọc bạn tự tạo hoặc tự sửa trên máy không được ghi.
 - Sửa điều kiện một bộ mẫu trong code thì phần sau được ghi thành bộ khác, không trộn với kết quả cũ.
 - Đổi mật khẩu gói: nhật ký cũ được đổi tên thành `journal-old-<số>.bin` và chỉ mở được bằng mật khẩu cũ, nên hãy giữ mật khẩu cũ (hàm `readJournal` trong `scanner/journal.mjs`).
-- Giá là giá lúc ghi, chưa điều chỉnh cho cổ tức và chia tách về sau. Trang tự điều chỉnh theo giá trong gói hiện tại khi tính % sau 5/10/20 phiên.
+- Giá là giá lúc ghi, chưa điều chỉnh cho cổ tức và chia tách về sau. Trang tự điều chỉnh theo giá trong gói hiện tại khi tính % sau 5/10/20 phiên. Phiên đã quá cũ so với gói thì giữ số lưu lần cuối.
 - Vài tuần đầu số tín hiệu quá ít và nhiều mã lặp lại qua các ngày, chưa kết luận được gì.
 
 ## 14. HNX chuyển sang HOSE (28/12/2026)

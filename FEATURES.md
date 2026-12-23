@@ -11,7 +11,7 @@ Cập nhật khi thêm/đổi tính năng. Cập nhật lần cuối: 22/12/2026
 | Chỉ số cơ bản, ~24 quý tỷ số + KQKD, cổ đông lớn, cổ tức 40 dòng, tên/ngành | thứ 7 9:23, bù chủ nhật | chỉ số mới chỉ có sau lượt `fund` kế tiếp |
 | Khối ngoại từng mã (`fgn`, tối đa 60 phiên) và theo sàn/ngành | lượt ngày | ước tính = KL ròng × giá đóng cửa |
 | Gói dữ liệu | mỗi lượt | `*.bin` AES-GCM (PBKDF2 600k) trên nhánh `data`; mật khẩu sai → dừng, không ghi đè |
-| Nhật ký tín hiệu | mỗi phiên đã đóng | `journal.bin` (mã hoá): mã lọt từng bộ mẫu, nhóm đối chứng, giá đóng cửa, P/E thị trường. Xem ở tab Lọc (`journal.mjs`) |
+| Nhật ký tín hiệu | mỗi phiên đã đóng | `journal.bin` (mã hoá): mã lọt từng bộ mẫu, nhóm đối chứng, giá đóng cửa, P/E thị trường, kết quả sau 5/10/20 phiên. Xem ở tab Lọc (`journal.mjs`) |
 | Mã tạm vắng khỏi mọi danh sách sàn | lượt ngày | giữ giá và chỉ số cũ tối đa 30 ngày kể từ phiên cuối, vẫn hỏi giá mới; trang ghi "Chưa có giá phiên mới". Dành cho đợt HNX chuyển sang HOSE 28/12/2026 |
 
 ## 2. Loại điều kiện (`src/screener/model.js` `UNITS_BY_TYPE`, chấm ở `evaluate.js`)
@@ -83,7 +83,8 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 ### Tab Lọc
 
 - Nhập mật khẩu → tải và giải mã gói; banner "dữ liệu cũ" (biết ngày lễ).
-- "Nhật ký tín hiệu" (mục gập, chỉ tải `journal.bin` khi mở): mã lọt từng bộ theo phiên; trung bình sau 5/10/20 phiên so với nhóm đối chứng và VN-Index, giá đã điều chỉnh, chưa trừ phí thuế. Dưới 40 phiên đo được thì ghi "còn quá ít để kết luận" (`src/dash/journal.js`).
+- "Nhật ký tín hiệu" (mục gập): mã lọt từng bộ theo phiên; trung bình sau 5/10/20 phiên so với nhóm đối chứng và VN-Index, giá đã điều chỉnh, chưa trừ phí thuế. Dưới 40 phiên đo được thì ghi "còn quá ít để kết luận" (`src/dash/journal.js`). Thống kê chọn "Mọi lượt" hoặc "Chỉ mới lọt" (mỗi đợt lọt liên tục tính một lượt), kèm % lượt hơn nhóm chung. Kết quả từng phiên được lưu vào nhật ký khi đủ số phiên, nên phiên cũ hơn gói giá (khoảng 1 năm) vẫn đo được. `journal.bin` tải khi mở mục này hoặc khi đang mở một bộ mẫu.
+- Nhãn "Mới lọt" ở mã đang lọt bộ mẫu đang mở mà phiên ghi liền trước chưa lọt; dòng ghi chú đếm số mã. Chỉ có khi bộ mẫu chưa sửa điều kiện và đọc được nhật ký.
 - "Lọc theo điểm" (`src/dash/score-filter.js`): mỗi điểm định giá/chất lượng/kỹ thuật chọn từ 6, từ 7,5, không có tiêu chí yếu, hoặc đạt mọi tiêu chí. Số tiêu chí khác nhau theo ngành nên không lọc theo "8/8" cố định; mã chấm được dưới 75% số tiêu chí thì không lọt.
 - Lọc theo sàn, GTGD tối thiểu, ngành (tối đa 30); "+ Thêm điều kiện" mở cây thư mục (Kỹ thuật / Chỉ số cơ bản, có nhóm con / Thị trường, `addTree` ở `src/ui/view.js`); điều kiện đang có cũng gập được theo nhóm, điều kiện đang lỗi thì luôn hiện.
 - "Mã chỉ trượt 1 điều kiện" (`src/screener/near.js`, `src/ui/near-ui.js`): bỏ điều kiện nào thì thêm những mã nào, kèm giá trị hiện tại; tự mở khi kết quả là 0 mã, nhớ lựa chọn đóng/mở trong lần xem. Chỉ để hiểu vì sao ít mã, không phải gợi ý nới ngưỡng.
@@ -103,6 +104,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 ### Tab Mã (`src/dash/ticker.js`, `src/ui/dash-ticker.js`)
 - Mã trước/sau theo danh sách vừa mở (kết quả lọc, theo dõi, danh mục, ngành, nhật ký); hàng "Vừa xem" tối đa 9 mã, chỉ lưu trên máy, xoá được.
 - Ô tra mã, "Vừa xem", tên mã đang xem và nút chuyển mã ghim ở đầu khi lướt (màn hình thấp dưới 480 px thì không ghim). Mở mã nào cũng bắt đầu từ đầu trang; nút Quay lại về đúng chỗ đang đọc.
+- Nút "‹ Theo dõi / Lọc / Danh mục / Ngành / <mã trước>" trong phần ghim: về nơi đã mở mã, danh sách giữ chỗ cuộn cũ; còn nguyên khi chuyển mã trước/sau và tải lại trang. Mở trang thẳng bằng địa chỉ thì không có nút.
 - Ô Nhận xét: ba điểm 0–10 riêng (định giá, chất lượng, kỹ thuật) kèm lý do, chấm theo quy tắc cố định ở `src/dash/score.js`, không dùng AI. Có dưới 3 tiêu chí hoặc dưới một nửa thì không chấm. Ngưỡng là quy ước, chưa kiểm bằng lịch sử, không phải khuyến nghị. Mỗi điểm kèm số tiêu chí đạt / trung bình / yếu.
 - Điểm chất lượng của công ty có 8 tiêu chí. ROE và ROIC là một tiêu chí (trung bình hai phần; ROE đạt mà ROIC dưới 12% và nợ/vốn từ 1 thì ghi "ROE cao một phần nhờ vay nợ"). Dòng tiền kinh doanh/lợi nhuận xét cả 4 quý gần nhất và 3–5 năm cộng dồn. FCF cộng dồn 3–5 năm so với lợi nhuận, mốc 0,3.
 - Trần điểm: giá cao hơn MA20 từ 15% thì kỹ thuật tối đa 6; khớp dưới 1 tỉ/phiên tối đa 4, từ 1 đến 5 tỉ tối đa 6; ROE dưới 8% thì P/B thấp không tính là rẻ; lãi cốt lõi dưới 50% thì chất lượng tối đa 5. Có P/E trên lợi nhuận bình quân nhiều năm để cảnh báo mã đang ở đỉnh lợi nhuận.
@@ -117,6 +119,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Giá, % ngày, sparkline 30 phiên; mở ra thấy % 5/20 phiên, RSI, so MA20/MA50, khối ngoại 5 phiên, ghi chú.
 - Bấm chữ mã: mở trang phân tích. Bấm phần còn lại của dòng: mở/đóng chi tiết.
 - Nhãn "Lọt N bộ lọc" và tên các bộ đang lọt (bộ mẫu đang hiện + bộ tự lưu); bộ cần nến tuần/tháng mà chưa tải thì ghi "Chưa xét".
+- Vuốt một dòng sang trái để hiện "Xóa"; chỉ hỏi lại khi mã có ghi chú hoặc mức báo. Dùng chuột thì "Bỏ theo dõi" vẫn nằm trong chi tiết dòng.
 - Mức báo trên/dưới so với giá đóng cửa; mã chạm mức lên đầu. Chỉ báo trong trang.
 - Xếp theo mã, % ngày, % 20 phiên hoặc RSI; mỗi dòng hiện đúng số đang xếp, bấm lại thì đảo chiều.
 
@@ -125,6 +128,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Mở mã → "Cổ tức" (`applyDividend`): tiền mặt (đồng/cp, trừ thuế mặc định 5%) làm giảm giá vốn, cổ phiếu (%) làm tăng số lượng và giảm giá vốn; chỉ tính cp mua trước ngày không hưởng quyền, cp lẻ bỏ. Có thể chỉnh luôn cắt lỗ, chốt lời, mức báo. Xem trước rồi mới lưu, có xác nhận khi trùng ngày hoặc số tiền quá nhỏ, "Hoàn tác" tới khi tải lại trang. Lịch sử giữ 40 lần (`divs`).
 - Mở mã → "Các lần mua": xoá từng dòng nhập sai; khối lượng, giá vốn, ngày mua đầu tính lại, lệnh đã bán giữ nguyên. Không xoá được nếu số còn lại ≤ 0. Có lần bán xen giữa, hoặc danh sách đã bị cắt ở 50 dòng, thì giá vốn là ước tính. "Xoá cả mã" xoá toàn bộ vị thế.
 - "Lãi/lỗ tạm tính" = SL × giá − SL × vốn × (1 + phí mua), cùng cách tính với TCBS. "Bán hết lúc này" trừ thêm phí và thuế bán. Mặc định mua 0,03%, bán 0,13% (gồm thuế 0,1%), sửa được từng chiều; mức đã lưu từ trước giữ nguyên tới khi đổi. % trong phiên so với giá trị hôm trước cộng vốn mua trong phiên.
+- Nhãn "Hàng về" cho cổ phiếu vừa mua: bán được từ 13:00 ngày T+2, chỉ đếm ngày giao dịch (`pendingLots`). Ngày chưa có trong dữ liệu giá thì đoán theo thứ Hai đến thứ Sáu, chưa trừ ngày nghỉ lễ.
 - "Bán hết trong N phiên": giá trị đang giữ / (20% giá trị khớp trung bình 20 phiên), làm tròn lên; quá 1 phiên thì có nhãn cảnh báo. 20% là quy ước.
 - "Mua bao nhiêu thì vừa mức lỗ chịu được?" (`positionSize`): từ tổng vốn, % chịu lỗ (tối đa 10%), giá mua, giá cắt lỗ → số cp tròn lô 100, tiền cần, lỗ, tỉ trọng, đã gồm phí thuế. Phép tính, không phải khuyến nghị; không lưu số đã nhập.
 - Dưới kết quả tính có dòng "Nếu kẹt sàn 3 phiên…" (`floorLoss`): lỗ ước tính theo biên độ HOSE 7%, HNX 10%, UPCoM 15%; không biết sàn thì tính 7% và ghi rõ.

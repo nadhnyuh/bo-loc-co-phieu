@@ -81,7 +81,7 @@ Sau đó trả lời ngắn bằng tiếng Việt:
 Không commit, không đẩy gì, không chạy workflow. Không hỏi tôi mật khẩu hay token.
 ```
 
-Trả lời đúng: từ 1071 unit và 69 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
+Trả lời đúng: từ 1086 unit và 73 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
 
 **AG2. Giao việc mới** (nó đưa kế hoạch, bạn xem, đồng ý thì bấm **Proceed**)
 
@@ -208,6 +208,8 @@ Test unit nằm ở `test/unit/`. Cột cuối là file test cần gửi kèm ho
 | Lọc: lưu, đổi tên, xoá, xuất/nhập bộ | `src/ui/presets.js` | cùng file | `presets`, `presets-ui` |
 | Lọc: "Lọc theo điểm" | `src/ui/main.js` | `src/dash/score-filter.js` | `score-filter` |
 | Lọc: Nhật ký tín hiệu | `src/ui/journal-ui.js` | `src/dash/journal.js`, ghi bởi `scanner/journal.mjs` | `dash-journal`, `journal` |
+| Lọc: nhãn "Mới lọt" | `src/ui/main.js` (`previousPicks`), `src/ui/view.js` | `newSince` trong `src/dash/journal.js` | `dash-journal` |
+| Mã: nút quay lại "‹ …" | `src/ui/dash-ticker.js` | `src/ui/shell.js` (`backName`, `back`), `placeName` trong `src/ui/tabs.js` | `tabs`, `run.mjs` (e2e) |
 | **Mã**: trang chi tiết, so VN-Index 5/20/60 phiên, cùng ngành | `src/ui/dash-ticker.js` | `src/dash/ticker.js` | `dash-ticker` |
 | Mã: phần ghim trên đầu (tra mã, Vừa xem, mã đang xem, nút trước/sau) | `src/ui/dash-ticker.js`, `stepBar` trong `src/ui/view.js`, `.ma-top` trong `styles.css` | `src/dash/trail.js` | `dash-ticker` |
 | Lọc: cây "+ Thêm điều kiện", nhóm điều kiện gập được | `src/ui/main.js`, `addTree` ở `src/ui/view.js` | `addTypeGroups` | `cond-groups4d` |
@@ -216,8 +218,8 @@ Test unit nằm ở `test/unit/`. Cột cuối là file test cần gửi kèm ho
 | Cờ rủi ro ở Lọc, Danh mục, Mã | `src/ui/view.js`, `dash-portfolio.js`, `dash-ticker.js` | `src/dash/flags.js` | `goi-b` |
 | Mã: câu nhận xét, giá trần, "kéo căng" | `src/ui/dash-ticker.js` | `src/screener/comment.js` | `comment`, `exchange-move` |
 | Biểu đồ | `src/ui/charts.js` | `src/indicators/indicators.js` | `charts`, `indicators` |
-| **Theo dõi** | `src/ui/dash-watch.js` | `src/dash/watch.js` | `dash-watch` |
-| **Danh mục**: phí, lãi/lỗ, tỷ trọng, bán, lệnh đã đóng | `src/ui/dash-portfolio.js` | `src/dash/portfolio.js` | `dash-portfolio` |
+| **Theo dõi** (kể cả vuốt để xóa) | `src/ui/dash-watch.js` | `src/dash/watch.js` | `dash-watch` |
+| **Danh mục**: phí, lãi/lỗ, tỷ trọng, bán, lệnh đã đóng, "Hàng về" | `src/ui/dash-portfolio.js` | `src/dash/portfolio.js` | `dash-portfolio` |
 | Danh mục: lưu trên máy, đồng bộ riêng | `src/ui/personal.js`, `src/ui/personal-sync.js` | cùng file | `personal`, `personal-sync` |
 | **Ngành**: bảng ngành | `src/ui/dash-sector.js` | `src/dash/sector.js` | `dash-sector` |
 | Ngành: P/E thị trường, tỷ lệ mã trên MA | `src/ui/dash-sector.js` | `src/dash/market.js` | `market` |
@@ -261,8 +263,10 @@ Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt 
 
 ### E3. Đề xuất, làm được khi chủ dự án gật
 
-1. **Theo dõi, Lọc: nhãn "Mới lọt"** cho mã phiên trước chưa lọt. Lấy từ `journal.bin`, cần ít nhất hai phiên nhật ký (từ 24/12). Xong khi: có unit test cho mã mới lọt, lọt lại, và phiên trước thiếu dữ liệu.
-2. **Danh mục: nhãn "hàng về" T+2,5** cho lần mua mới. Phải kiểm lại quy định thanh toán hiện hành ở nguồn chính thức trước, và tính theo ngày giao dịch chứ không theo ngày lịch.
+Đã làm ở nhánh `nhat-ky-dai-han` (chưa gộp `main`, chưa kiểm trên iPhone thật và số liệu thật):
+
+1. ~~Nhãn "Mới lọt"~~ **Xong** ở tab Lọc. Tab Theo dõi chưa có nhãn này.
+2. ~~Danh mục: nhãn "Hàng về"~~ **Xong**: bán được từ 13:00 ngày T+2, đếm theo ngày giao dịch. Căn cứ: quyết định 109/QĐ-VSD (19/8/2022), phân bổ xong trước 13:00 ngày T+2, chỉ đếm ngày làm việc; tra ngày 23/12/2026 qua bài của công ty chứng khoán và báo, chưa đọc văn bản VSDC hiện hành. Ngày nghỉ lễ sắp tới chưa trừ.
 
 ### E4. Lỗi nhỏ đã biết, không gấp
 

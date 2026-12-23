@@ -8,6 +8,8 @@ import { join, normalize, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { makeFixture, PASSPHRASE, JOURNAL_PE } from './make-fixture.mjs';
+import { saveJournal } from '../../scanner/journal.mjs';
+import { deriveKey } from '../../src/shared/crypto.js';
 import { screen } from '../../src/screener/evaluate.js';
 import { PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
 import { fmtNum, fmtPct, fmtDate } from '../../src/shared/format.js';
@@ -21,7 +23,7 @@ import { summarize, positionSize } from '../../src/dash/portfolio.js';
 import { cleanPersonal, emptyPersonal } from '../../src/ui/personal.js';
 import { nearMiss, passingSets } from '../../src/screener/near.js';
 import { shownBuiltins, listPresets } from '../../src/ui/presets.js';
-import { HORIZONS, sessionList, sessionView, journalStats } from '../../src/dash/journal.js';
+import { HORIZONS, sessionList, sessionView, journalStats, newSince } from '../../src/dash/journal.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -1092,11 +1094,11 @@ try {
       const open = () => box.locator(':scope > summary').click();
       const text = async (sel) => (await box.locator(sel).first().textContent()).replace(/\s+/g, ' ').trim();
       assert.equal(await box.getAttribute('open'), null, 'folded at first');
-      assert.equal(journalHits(), 0, 'nothing downloaded before the fold is opened');
+      assert.ok(journalHits() <= 1, 'at most the quiet load for the “Mới lọt” label');
       await open();
       const pick = box.locator('.jr-pick select');
       await pick.waitFor();
-      assert.equal(journalHits(), 1);
+      assert.equal(journalHits(), 1, 'one download shared by the label and the fold');
 
       // Sessions, newest first; the newest one has no later price yet.
       const days = sessionList(fx.journal);
@@ -1116,7 +1118,7 @@ try {
         const row = (await folds.nth(i).locator('summary').textContent()).trim();
         assert.ok(row.startsWith(set.name) && row.includes(`${set.picks.length} mã`) && row.endsWith(fmtPct(set.mean)), row);
         assert.deepEqual(await folds.nth(i).locator('.sec-tkr').evaluateAll((b) => b.map((x) => [...x.children].map((c) => c.textContent))),
-          set.picks.filter((x) => !x.gone).map((x) => [x.t, fmtPct(x.change)]));
+          set.picks.filter((x) => !x.gone).map((x) => [x.t, ...(x.fresh === true ? ['mới'] : []), fmtPct(x.change)]));
       }
       const mi = shown.findIndex((s) => s.picks.some((x) => x.gone));
       await folds.nth(mi).locator('summary').click();
@@ -1129,7 +1131,7 @@ try {
       // Averages after 5, 10, 20 sessions.
       for (const n of HORIZONS) {
         await box.getByRole('button', { name: `${n} phiên`, exact: true }).click();
-        assert.deepEqual(await box.locator('.seg button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-pressed'))), HORIZONS.map((x) => String(x === n)));
+        assert.deepEqual(await box.locator('.seg[aria-label="Đo sau bao nhiêu phiên"] button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-pressed'))), HORIZONS.map((x) => String(x === n)));
         const st = journalStats(fx.journal, fx.dataset, n);
         const rows = st.rows.filter((r) => r.picks > 0);
         const cells = await box.locator('.peers tbody tr').evaluateAll((tr) => tr.map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent)));
@@ -1141,6 +1143,14 @@ try {
         assert.equal(/không còn trong gói dữ liệu/.test(all.split('Trung bình sau khi lọt')[1]), st.gone + st.goneGroup > 0, 'lost tickers counted');
         assert.doesNotMatch(all, /NaN|undefined|null/);
       }
+
+      // Only the tickers that had just started matching.
+      await box.getByRole('button', { name: '5 phiên', exact: true }).click();
+      await box.getByRole('button', { name: 'Chỉ mới lọt', exact: true }).click();
+      const freshRows = journalStats(fx.journal, fx.dataset, 5, { fresh: true }).rows.filter((r) => r.picks > 0);
+      assert.deepEqual(await box.locator('.peers tbody tr').evaluateAll((tr) => tr.map((r) => r.querySelector('td').textContent)), freshRows.map((r) => fmtPct(r.mean)));
+      assert.doesNotMatch(await box.textContent(), /NaN|undefined|null/);
+      await box.getByRole('button', { name: 'Mọi lượt', exact: true }).click();
 
       // Phone: nothing sticks out, everything tappable is 44px high.
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'no horizontal overflow at 360px');
@@ -2262,6 +2272,78 @@ try {
       assert.match(await page.locator('#tab-ma .steps-at').first().textContent(), new RegExp(`2/${order.length}`));
       await done();
     }],
+    ['Ma: the back button returns to the list a ticker was opened from, at the old scroll position, also after stepping and after a reload', async () => {
+      const data = cleanPersonal({ v: 1, trades: [], settings: {}, positions: [],
+        watch: ['AAA', 'BBB', 'CCC'].map((t, i) => ({ t, note: '', above: null, below: null, addedAt: i + 1 })) }).data;
+      const { page, done } = await newPage({ folds: false, hash: '#theo-doi', viewport: { width: 360, height: 420 }, isMobile: true, hasTouch: true });
+      await page.evaluate((x) => localStorage.setItem('bo-loc:personal:v1', JSON.stringify(x)), data);
+      await page.reload();
+      await unlockOk(page);
+      const at = (hash) => page.waitForFunction((x) => (location.hash || '#loc') === x, hash);
+      const back = page.locator('.ma-back');
+      const says = async (text) => { await page.waitForFunction((x) => document.querySelector('.ma-back')?.textContent === x, text); assert.equal(await back.isVisible(), true); };
+      const top = () => page.evaluate(() => document.querySelector('#page').scrollTop);
+      // Theo doi -> ticker -> next ticker -> reload -> back to the list where it was
+      await page.locator('[data-key="open:BBB"]').waitFor();
+      await page.evaluate(() => { document.querySelector('#page').scrollTop = 150; });
+      const was = await top();
+      assert.ok(was > 100, 'the list is long enough to scroll');
+      await page.evaluate(() => document.querySelector('[data-key="open:BBB"]').click());
+      await at('#ma/BBB');
+      await says('‹ Theo dõi');
+      const box = await back.boundingBox();
+      assert.ok(box.height >= 44 && box.width >= 44, 'big enough for a thumb');
+      assert.equal(await page.evaluate(() => document.querySelector('#page').scrollWidth <= innerWidth), true, 'nothing sticks out at 360 px');
+      await page.locator('.ma-top [data-key="next"]').click();
+      await at('#ma/CCC');
+      await says('‹ Theo dõi');
+      await page.reload();
+      await says('‹ Theo dõi');
+      // a ticker opened from a ticker: back to that ticker, with its place in the list, then to the list
+      await page.locator('.recent-list button', { hasText: 'BBB' }).click();
+      await at('#ma/BBB');
+      await says('‹ CCC');
+      await back.click();
+      await at('#ma/CCC');
+      await says('‹ Theo dõi');
+      await back.click();
+      await at('#theo-doi');
+      await page.evaluate(() => document.querySelector('[data-key="open:AAA"]').click());
+      await at('#ma/AAA');
+      await page.evaluate(() => { document.querySelector('#page').scrollTop = 0; });
+      await back.click();
+      await at('#theo-doi');
+      // the same list position, without a reload in between
+      await page.evaluate(() => { document.querySelector('#page').scrollTop = 150; });
+      await page.evaluate(() => document.querySelector('[data-key="open:BBB"]').click());
+      await at('#ma/BBB');
+      await page.locator('.recent-list button', { hasText: 'AAA' }).click();
+      await at('#ma/AAA');
+      await says('‹ BBB');
+      await back.click();
+      await at('#ma/BBB');
+      assert.equal(await page.locator('.ma-top .steps-at').textContent(), 'BBB2/3 · Đang theo dõi', 'the step bar comes back with the ticker');
+      await back.click();
+      await at('#theo-doi');
+      await page.waitForFunction((y) => document.querySelector('#page').scrollTop === y, was);
+      await done();
+      // from the filter results through the sheet; a ticker page opened by its address has nothing to go back to
+      const two = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
+      await unlockOk(two.page);
+      await two.page.locator('#tbl tbody tr[data-t]').first().locator('td').nth(2).click();
+      await two.page.getByRole('button', { name: 'Mở trang phân tích' }).click();
+      await two.page.waitForFunction(() => document.querySelector('.ma-back')?.textContent === '‹ Lọc');
+      await two.page.getByRole('button', { name: 'Quay lại Lọc' }).click();
+      await two.page.waitForFunction(() => location.hash !== '' ? location.hash === '#loc' : true);
+      await two.page.locator('#tbl tbody tr[data-t]').first().waitFor();
+      assert.equal(await two.page.locator('#detail').isVisible(), false, 'the sheet stays closed');
+      await two.done();
+      const three = await newPage({ folds: false, hash: '#ma/AAA', viewport: { width: 390, height: 844 } });
+      await unlockOk(three.page);
+      await three.page.locator('#tab-ma h2').waitFor();
+      assert.equal(await three.page.locator('.ma-back').isVisible(), false);
+      await three.done();
+    }],
     ['Ma: recently opened tickers come back with one tap, survive a reload and can be forgotten', async () => {
       const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
       await unlockOk(page);
@@ -2331,6 +2413,178 @@ try {
       assert.equal(await page.locator('.ma-top .steps-at').textContent(), 'BBB', 'opened by hand: no list to step through, the ticker is still named');
       await done();
     }]),
+
+    ['Theo doi: swiping a row left uncovers "Xóa", one row at a time, and it deletes like "Bỏ theo dõi"', async () => {
+      const data = cleanPersonal({ v: 1, trades: [], settings: {}, positions: [],
+        watch: [{ t: 'AAA', note: '', above: null, below: null, addedAt: 1 }, { t: 'BBB', note: 'chờ nền', above: null, below: null, addedAt: 2 }, { t: 'CCC', note: '', above: null, below: null, addedAt: 3 }] }).data;
+      const { page, done } = await newPage({ hash: '#theo-doi', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      let accept = false;
+      const asked = [];
+      page.on('dialog', (d) => { asked.push(d.message()); return accept ? d.accept() : d.dismiss(); });
+      await page.evaluate((x) => localStorage.setItem('bo-loc:personal:v1', JSON.stringify(x)), data);
+      await page.reload();
+      await unlock(page);
+      const tab = page.locator('#tab-theo-doi');
+      const slide = (t) => tab.locator('.swipe', { has: page.locator(`[data-del="${t}"]`) });
+      const del = (t) => tab.locator(`.swipe-del[data-del="${t}"]`);
+      const listed = () => tab.locator('.swipe-del').evaluateAll((b) => b.map((x) => x.dataset.del));
+      const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:personal:v1')).watch.map((w) => w.t));
+      await del('CCC').waitFor({ state: 'attached' });
+      assert.deepEqual(await listed(), ['AAA', 'BBB', 'CCC']);
+      // where the button is, against the box of its row and the screen
+      const place = (t) => del(t).evaluate((b) => {
+        const s = b.parentElement;
+        const a = b.getBoundingClientRect(); const r = s.getBoundingClientRect();
+        return { left: s.scrollLeft, outside: a.left >= r.right - 0.5, inside: a.left >= r.left && a.right <= Math.min(r.right, innerWidth) + 0.5, width: a.width };
+      });
+      for (const t of ['AAA', 'BBB', 'CCC']) {
+        const p = await place(t);
+        assert.deepEqual([p.left, p.outside, p.inside], [0, true, false], t);
+      }
+      const noSideways = async (width) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width, `no sideways page scroll at ${width}`);
+      await noSideways(390);
+      const atLeft = (t, open) => page.waitForFunction(([k, o]) => {
+        const s = document.querySelector(`#tab-theo-doi [data-del="${k}"]`).parentElement;
+        return o ? s.scrollLeft >= s.scrollWidth - s.clientWidth - 1 && s.scrollLeft > 0 : s.scrollLeft === 0;
+      }, [t, open]);
+      // by script, while every other row is shut
+      await slide('AAA').evaluate((s) => s.scrollTo({ left: s.scrollWidth }));
+      await atLeft('AAA', true);
+      const shown = await place('AAA');
+      assert.ok(shown.inside && shown.width >= 44, JSON.stringify(shown));
+      await noSideways(390);
+      await slide('AAA').evaluate((s) => s.scrollTo({ left: 0 }));
+      await atLeft('AAA', false);
+      // the rest with a finger's drag, as on the phone
+      const cdp = await page.context().newCDPSession(page);
+      const swipe = async (t) => {
+        const box = await slide(t).boundingBox();
+        const finger = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ x, y: box.y + box.height / 2 }] });
+        await finger('touchStart', box.x + box.width - 30);
+        for (let x = box.width - 60; x >= 60; x -= 30) await finger('touchMove', box.x + x);
+        await finger('touchEnd', null);
+        // it ends open and every other row shut
+        await page.waitForFunction((k) => [...document.querySelectorAll('#tab-theo-doi .swipe')].every((s) => (s.querySelector(`[data-del="${k}"]`)
+          ? s.scrollLeft > 0 && s.scrollLeft >= s.scrollWidth - s.clientWidth - 1 : s.scrollLeft === 0)), t);
+      };
+      await swipe('AAA');
+      assert.equal(new URL(page.url()).hash, '#theo-doi', 'the drag opens nothing');
+      await swipe('BBB');
+
+      // a note: asked first
+      await del('BBB').tap();
+      assert.equal(asked.length, 1);
+      assert.match(asked[0], /Bỏ theo dõi BBB\?/);
+      assert.deepEqual([await listed(), await saved()], [['AAA', 'BBB', 'CCC'], ['AAA', 'BBB', 'CCC']]);
+      // nothing written down: gone at once
+      await swipe('AAA');
+      await del('AAA').tap();
+      await del('AAA').waitFor({ state: 'detached' });
+      assert.equal(asked.length, 1, 'no dialog');
+      assert.deepEqual(await saved(), ['BBB', 'CCC']);
+      accept = true;
+      await swipe('BBB');
+      await del('BBB').tap();
+      await del('BBB').waitFor({ state: 'detached' });
+      assert.equal(asked.length, 2);
+      assert.deepEqual(await saved(), ['CCC']);
+      await page.reload();
+      await del('CCC').waitFor({ state: 'attached' });
+      assert.deepEqual(await listed(), ['CCC']);
+      await page.setViewportSize({ width: 360, height: 780 });
+      await swipe('CCC');
+      assert.equal((await place('CCC')).inside, true);
+      await noSideways(360);
+      await done();
+    }],
+
+    ['Loc: "Mới lọt" marks exactly the tickers that newly pass an open preset, and the note counts them', async () => {
+      // The fixture's journal has nobody new, so a second package takes two tickers out of what the session before recorded.
+      const dir = join(tmp, 'data-newcomers');
+      const made = await makeFixture(dir);
+      const date = made.dataset.session.date;
+      const prev = made.journal.days.filter((d) => d.s < date).sort((a, b) => b.s.localeCompare(a.s))[0];
+      const key = Object.keys(prev.hits).find((k) => made.journal.sets[k].id === PRESETS[0].id);
+      const passing = screen(made.dataset, PRESETS[0].conditions, DEFAULT_BASE).rows.map((r) => r.t);
+      assert.ok(passing.length >= 3, 'fixture: enough tickers to have new and old ones');
+      prev.hits[key].t = prev.hits[key].t.split(' ').filter((t) => !passing.slice(0, 2).includes(t)).join(' ');
+      const { salt, iter } = made.manifest.kdf;
+      await saveJournal({ dir, key: await deriveKey(PASSPHRASE, salt, iter), salt, iter, journal: made.journal });
+
+      const sizes = [];
+      for (const [data, f] of [[join(tmp, 'data'), fx], [dir, made]]) {
+        dataDir = data;
+        const { page, done } = await newPage();
+        await unlockOk(page);
+        const marked = () => page.$$eval(rowsSel, (trs) => trs.filter((tr) => [...tr.querySelectorAll('.chip')].some((c) => c.textContent === 'Mới lọt')).map((tr) => tr.dataset.t).sort());
+        const note = () => page.locator('#notes p', { hasText: /mới lọt/i }).allTextContents();
+        for (const id of [PRESETS[0].id, 'pullbackT', 'quality', PRESETS[0].id]) {
+          const p = shownBuiltins(listPresets(null)).find((x) => x.id === id); // with its own base
+          await preset(page, p.name).click();
+          const rows = screen(f.dataset, p.conditions, p.base).rows.map((r) => r.t).sort();
+          const since = newSince(f.journal, { base: p.base, conditions: p.conditions }, f.dataset.session.date);
+          const want = rows.filter((t) => since?.test(t) === true);
+          const text = !since || rows.length === 0 ? []
+            : [`${want.length ? `${want.length} mã mới lọt` : 'Không có mã mới lọt'} so với phiên ${fmtDate(since.s)}.`];
+          await page.waitForFunction(([n, t]) => document.querySelector('#count').textContent === `${n} mã`
+            && [...document.querySelectorAll('#notes p')].map((x) => x.textContent).filter((x) => /mới lọt/i.test(x)).join() === t, [rows.length, text.join()]);
+          assert.deepEqual(await marked(), want, id);
+          assert.deepEqual(await note(), text, id);
+          if (id === PRESETS[0].id) sizes.push(want.length);
+        }
+        if (f === made) { // an edited preset is no longer what the journal recorded
+          await page.locator('#conds .cond input[type=checkbox]').first().click();
+          await page.waitForFunction(() => ![...document.querySelectorAll('#notes p')].some((x) => /mới lọt/i.test(x.textContent)));
+          assert.deepEqual(await marked(), []);
+          await page.locator('#conds .cond input[type=checkbox]').first().click();
+          await page.locator('#notes p', { hasText: /mới lọt/ }).waitFor();
+          assert.equal((await marked()).length, 2);
+        }
+        await done();
+      }
+      assert.deepEqual(sizes, [0, 0, 2, 2], 'none new in the plain fixture, two in the second package');
+    }],
+
+    ['Danh muc: "Hàng về" shows until 13:00 Indochina time on the second trading day after a purchase', async () => {
+      const cal = fx.dataset.market.vnindex.date;
+      const [old, prev, last] = [cal.at(-10), cal.at(-2), cal.at(-1)];
+      // Monday to Friday after the last session: holidays are unknown to the app too.
+      const after = (day, n) => { const d = new Date(`${day}T00:00:00Z`); while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() % 6) n -= 1; } return d.toISOString().slice(0, 10); };
+      const [first, second] = [after(last, 1), after(last, 2)]; // when the buys of `prev` and of `last` arrive
+      const lot = (id, t, buys) => ({ id, t, qty: buys.reduce((s, b) => s + b.qty, 0), cost: 20000, date: buys[0].date, stop: null, target: null, note: '', buys });
+      const buy = (date, qty) => ({ date, qty, cost: 20000 });
+      const data = cleanPersonal({ v: 1, trades: [], settings: {}, watch: [], positions: [
+        lot('p1', 'AAA', [buy(last, 100)]), lot('p2', 'BBB', [buy(old, 600), buy(prev, 400)]), lot('p3', 'CCC', [buy(old, 300)]),
+      ] }).data;
+      const { page, done } = await newPage({ hash: '#danh-muc' });
+      await page.evaluate((x) => localStorage.setItem('bo-loc:personal:v1', JSON.stringify(x)), data);
+      const tab = page.locator('#tab-danh-muc');
+      const item = (t) => tab.locator('.pf-item', { has: page.locator('.tkr', { hasText: t }) });
+      const arriving = async (now) => {
+        await page.clock.setFixedTime(new Date(now));
+        await page.reload();
+        // the key is kept after the first unlock
+        if (await page.locator('#pass').isVisible()) await unlock(page);
+        await item('CCC').waitFor();
+        await page.waitForFunction(() => !document.querySelector('#btn-reload').disabled);
+        const out = {};
+        for (const t of ['AAA', 'BBB', 'CCC']) {
+          const chips = (await item(t).locator('.chip').allTextContents()).filter((x) => / về /.test(x));
+          await item(t).locator('.rowi').click();
+          await item(t).locator('.pf-more').waitFor();
+          out[t] = [chips, await item(t).locator('.foot', { hasText: 'lúc 13:00 ngày T+2' }).count()];
+        }
+        return out;
+      };
+      const dm = (day) => fmtDate(day).slice(0, 5);
+      const none = [[], 0];
+      // 16:00 of the last session
+      assert.deepEqual(await arriving(`${last}T09:00:00Z`), { AAA: [[`Hàng về chiều ${dm(second)}`], 1], BBB: [[`400 cp về chiều ${dm(first)}`], 1], CCC: none });
+      // settlement day of the newest buy: 12:59, then 13:00
+      assert.deepEqual(await arriving(`${second}T05:59:00Z`), { AAA: [['Hàng về chiều nay'], 1], BBB: none, CCC: none });
+      assert.deepEqual(await arriving(`${second}T06:00:00Z`), { AAA: none, BBB: none, CCC: none });
+      await done();
+    }],
   ];
 
   // E2E_SHARD=2/4 runs every 4th scenario starting with the 2nd, so several processes can share the suite.

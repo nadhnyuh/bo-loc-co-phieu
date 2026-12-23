@@ -52,6 +52,38 @@ export function addBuy(p, lot) {
   };
 }
 
+// ---- settlement ---- shares bought on day T reach the account at noon of T+2 and can be sold that afternoon.
+const SETTLE_DAYS = 2;
+const SETTLE_UTC = 'T06:00:00Z'; // 13:00 in Indochina
+const nextDay = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+
+// calendar: known sessions, oldest first (VN-Index). Later days are guessed as Monday to Friday, holidays unknown.
+export function settleDay(date, calendar = []) {
+  if (!isDay(date)) return null;
+  const known = calendar.filter((d) => d > date);
+  if (known.length >= SETTLE_DAYS) return known[SETTLE_DAYS - 1];
+  let left = SETTLE_DAYS - known.length;
+  let day = [date, calendar.at(-1)].filter(isDay).sort().at(-1);
+  while (left > 0) {
+    day = nextDay(day);
+    if (![0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay())) left -= 1;
+  }
+  return day;
+}
+
+// Shares not in the account yet -> [{ date: settlement day, qty }], soonest first. The oldest shares are the ones sold first.
+export function pendingLots(p, calendar, nowMs) {
+  const by = new Map();
+  let held = p.qty;
+  for (const b of [...buysOf(p)].reverse()) {
+    const qty = Math.min(b.qty, held);
+    held -= qty;
+    const day = qty > 0 ? settleDay(b.date, calendar) : null;
+    if (day && nowMs < Date.parse(day + SETTLE_UTC)) by.set(day, (by.get(day) ?? 0) + qty);
+  }
+  return [...by].map(([date, qty]) => ({ date, qty })).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 // Several purchases of a ticker become one position; the latest purchase decides the stop and target.
 export function mergeLots(positions) {
   const by = new Map();

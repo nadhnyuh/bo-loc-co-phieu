@@ -99,11 +99,11 @@ test('tone follows the rounded number; findStock explains a failure', () => {
 });
 
 // ---- drawing ----
-function tab(ds, personal = emptyPersonal(), { recent = [], steps = null } = {}) {
+function tab(ds, personal = emptyPersonal(), { recent = [], steps = null, back = null } = {}) {
   const el = new N('div');
   const opened = [];
   let mine = personal;
-  const ctx = { dataset: () => ds, quotes: () => quotesOf(ds), personal: () => mine, savePersonal: (d) => { mine = d; return true; }, toggleWatch: (t) => { mine = toggleWatch(mine, t); return true; }, openTicker: (t) => opened.push(t), filterIndustry() {}, message() {},
+  const ctx = { dataset: () => ds, quotes: () => quotesOf(ds), personal: () => mine, savePersonal: (d) => { mine = d; return true; }, toggleWatch: (t) => { mine = toggleWatch(mine, t); return true; }, openTicker: (t) => opened.push(t), backName: () => back, back: () => opened.push('back'), filterIndustry() {}, message() {},
     recent: () => recent, seen: (t) => { recent = [t, ...recent.filter((x) => x !== t)]; }, forgetRecent: () => { recent = []; }, stepsOf: () => steps, step: (t) => opened.push(`step ${t}`) };
   return { el, opened, mine: () => mine, view: mount(el, ctx) };
 }
@@ -140,6 +140,22 @@ test('recently viewed: known tickers without the open one, newest first; "Xoá" 
   assert.deepEqual(chips(), ['FPT', 'VCB', 'Xoá']);
   row().all((n) => n.textContent === 'VCB' && n.tag === 'button')[0].on.click();
   assert.deepEqual(opened, ['VCB']);
+});
+
+test('the back button names the place the ticker was opened from, and is hidden without one', () => {
+  const btn = (el) => el.all((n) => n.className === 'btn ma-back' || n.attrs.class === 'btn ma-back')[0];
+  const from = tab(data([stock('FPT')]), emptyPersonal(), { back: 'Theo dõi' });
+  from.view.render(null);
+  assert.equal(btn(from.el).hidden, true);
+  from.view.render('FPT');
+  assert.equal(btn(from.el).hidden, false);
+  assert.equal(btn(from.el).textContent, '‹ Theo dõi');
+  assert.equal(btn(from.el).attrs['aria-label'], 'Quay lại Theo dõi');
+  btn(from.el).on.click();
+  assert.deepEqual(from.opened, ['back']);
+  const none = tab(data([stock('FPT')]));
+  none.view.render('FPT');
+  assert.equal(btn(none.el).hidden, true);
 });
 
 test('opened from a list: one bar with previous and next in the pinned top, dead at the ends, naming the open ticker', () => {

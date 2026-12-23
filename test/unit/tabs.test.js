@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoute, routeHash, TABS } from '../../src/ui/tabs.js';
+import { parseRoute, placeName, routeHash, TABS } from '../../src/ui/tabs.js';
 
 test('parseRoute: tab, tham so, dia chi la hoac hong ve tab Loc', () => {
   assert.deepEqual(parseRoute('#ma/FPT'), { tab: 'ma', arg: 'FPT' });
@@ -11,4 +11,8 @@ test('parseRoute: tab, tham so, dia chi la hoac hong ve tab Loc', () => {
 
 test('routeHash <-> parseRoute', () => {
   for (const tab of TABS) for (const arg of [null, 'FPT', 'a/b ă']) assert.deepEqual(parseRoute(routeHash(tab, arg)), { tab, arg });
+});
+
+test('placeName: nut quay lai goi dung ten tab, hoac ma truoc do', () => {
+  assert.deepEqual(['#loc', '#theo-doi', '#danh-muc', '#nganh', '#ma/fpt', '#ma', ''].map(placeName), ['Lọc', 'Theo dõi', 'Danh mục', 'Ngành', 'FPT', 'Quay lại', 'Lọc']);
 });

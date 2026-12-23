@@ -1,6 +1,6 @@
 // The tab frame: address <-> open tab, the private data of this device and what the dashboard tabs share.
 // Only the open tab is drawn. The filter tab is static markup and belongs to main.js.
-import { TABS, parseRoute, routeHash } from './tabs.js';
+import { TABS, parseRoute, routeHash, placeName } from './tabs.js';
 import { quotesOf } from '../dash/stats.js';
 import { riskFlags, MAX_FLAGS } from '../dash/flags.js';
 import { passingSets } from '../screener/near.js';
@@ -36,17 +36,20 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
   let toastTimer = null;
   const scrolls = new Map(); // address -> scroll position
   let after = null; // runs once after the next tab change
+  const trails = new Map(); // address of a ticker -> its trail, so Back also brings the step bar back
+  let carried; // `from` of the history entry about to be replaced: its replacement has the same page before it
   let trail = null; // { name, list }: the list the open ticker was picked from, to step through on the ticker tab
 
   // replace: takes the place of the current history entry
   const go = (tab, arg = null, { replace = false } = {}) => {
     const hash = routeHash(tab, arg);
-    if (location.hash === hash) open(); else if (replace) location.replace(hash); else location.hash = hash;
+    if (location.hash === hash) open(); else if (replace) { carried = history.state?.from; location.replace(hash); } else location.hash = hash;
   };
   // A ticker picked by hand starts at its top, also one that was read halfway earlier. Only Back returns to the old position.
   const goTicker = (t, opts) => {
     const hash = routeHash('ma', t);
     scrolls.delete(hash);
+    trails.set(hash, trail);
     const same = location.hash === hash;
     go('ma', t, opts);
     if (same) scroller().scrollTop = 0;
@@ -104,6 +107,9 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
     stepsOf(t) { const s = around(trail?.list, t); return s && { name: trail.name, ...s }; },
     // The neighbour takes the current history entry, so Back still returns to the list.
     step(t) { goTicker(t, { replace: true }); },
+    // The page just before the open one in the browser's history -> its name | null (the page was opened right here).
+    backName: () => (history.state?.from ? placeName(history.state.from) : null),
+    back() { if (history.state?.from) history.back(); },
     recent: () => readRecent(store.getItem(RECENT_KEY)),
     seen(t) { try { store.setItem(RECENT_KEY, JSON.stringify(addRecent(ctx.recent(), t))); } catch { /* storage full: only a convenience */ } },
     forgetRecent() { store.removeItem(RECENT_KEY); },
@@ -176,10 +182,16 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
   history.scrollRestoration = 'manual';
   const here = () => location.hash || '#loc'; // the page opens without a hash
   let at = here();
+  // Each history entry remembers the address before it. An entry without a state is new; one that Back or a reload brings up keeps its own.
+  const mark = (from) => { if (!history.state) history.replaceState({ from }, ''); };
+  mark(null);
   addEventListener('hashchange', () => {
     scrolls.set(at, scroller().scrollTop);
+    mark(carried === undefined ? at : carried); // null: the replaced page was opened right here
+    carried = undefined;
     at = here();
     route = parseRoute(at);
+    if (trails.has(at)) trail = trails.get(at);
     open();
     scroller().scrollTop = scrolls.get(at) ?? 0;
     const run = after;

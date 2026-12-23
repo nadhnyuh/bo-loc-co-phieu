@@ -264,6 +264,8 @@ td.good,.kv .good{color:var(--up)}td.bad,.kv .bad{color:var(--down)}
 .jr-sets summary .sub{flex:none;margin-left:auto;font-weight:400}
 .jr-sets summary::after{margin:0 4px 0 0}
 .jr-sets summary>span:last-child{flex:none;min-width:58px;text-align:right;font-family:var(--num);font-variant-numeric:tabular-nums}
+.jr-new{padding:1px 6px;border-radius:999px;background:var(--up-soft);color:var(--up);font-size:var(--fs-xs);font-weight:600}
+.jr-segs{display:flex;flex-wrap:wrap;gap:var(--s2)}
 .jr-name{min-width:0;overflow-wrap:anywhere}
 .sec-tickers>.chip{grid-column:1/-1;justify-self:start}
 .base{padding-bottom:var(--s3);margin-bottom:var(--s4);border-bottom:1px solid var(--line)}
@@ -542,6 +544,9 @@ p.steps-at{margin:0}
 .ma-top{position:sticky;top:0;z-index:3;margin:0 calc(-1*var(--s2)) var(--s2);padding:0 var(--s2) var(--s1);background:var(--bg)}
 .ma-top .card{padding:var(--s2) var(--s3)}
 .ma-top .fld{display:flex;align-items:center;gap:var(--s2);white-space:nowrap}
+.ma-back{white-space:nowrap}
+.ticker-form:has(.ma-back:not([hidden])){grid-template-columns:auto minmax(0,1fr) auto}
+@media (max-width:600px){.ma-back:not([hidden])+.fld>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}} /* the room goes to the field */
 .ma-top .recent,.ma-top .steps{margin-top:var(--s1)}
 .ma-top p.steps-at{margin-top:var(--s2)}
 #page:has(#tab-ma:not([hidden])){scroll-padding-top:190px}
@@ -553,7 +558,12 @@ p.steps-at{margin:0}
 @media (max-height:480px){.ma-top,.dtop{position:static}#detail{scroll-padding-top:0}#page:has(#tab-ma:not([hidden])){scroll-padding-top:0}}
 
 /* ---- Theo dõi rows: the ticker opens its page, the rest unfolds ---- */
-.watch-item .rowi{position:relative}
+.watch-item .rowi{position:relative;flex:0 0 100%;scroll-snap-align:start}
+.swipe{display:flex;gap:var(--s2);overflow:auto hidden;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+.swipe::-webkit-scrollbar{display:none}
+.swipe :focus-visible{outline-offset:-2px} /* the row clips what sticks out */
+.swipe-del{flex:0 0 84px;min-height:44px;border:0;border-radius:var(--radius-sm);background:var(--err);color:var(--panel);font:inherit;font-weight:700;cursor:pointer;scroll-snap-align:end}
+@media (hover:hover) and (pointer:fine){.swipe{overflow:hidden}}
 .row-more{position:absolute;inset:0;border:0;padding:0;background:transparent;border-radius:var(--radius-sm);cursor:pointer}
 .tkr-go{position:relative;z-index:1;border:0;padding:0;background:transparent;color:var(--accent);font:inherit;font-weight:700;cursor:pointer}
 .tkr-go::after{content:'';position:absolute;inset:-11px -24px -11px -8px}
