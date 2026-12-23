@@ -610,10 +610,12 @@ export const isBank = (f) => [f?.npl, f?.coverage, f?.nim, f?.cir, f?.ldr].some(
 export function fundRows(fund) {
   const f = fund.f || {};
   const bn = fund.mc != null && Number.isFinite(fund.mc) ? fund.mc / 1e9 : null;
+  const grown3 = (k) => fmtNum(f.cagr?.[k]?.[2], 1); // compound growth over 3 years, the span PEG and the scores use
   if (isBank(f)) return [
     ['P/E', fmtNum(f.pe, 1)], ['P/B', fmtNum(f.pb, 2)], ['ROE %', fmtNum(f.roe, 1)], ['ROA %', fmtNum(f.roa, 1)],
     ['Nợ xấu %', fmtNum(f.npl, 1)], ['Bao phủ nợ xấu %', fmtNum(f.coverage)], ['NIM %', fmtNum(f.nim, 1)], ['CIR %', fmtNum(f.cir, 1)],
     ['LDR %', fmtNum(f.ldr, 1)], ['TT tín dụng %', fmtNum(f.loanGrowth, 1)],
+    ['EPS kép 3 năm %/năm', grown3('eps')], ['LNST kép 3 năm %/năm', grown3('profit')],
     ['TT LN 5 năm %/năm', fmtNum(f.growth5y, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)], ['PEG', fmtNum(f.peg, 2)], ['Cổ tức %', fmtNum(f.divYield, 1)],
     ['EPS', fmtNum(f.eps)], ['LN sau thuế 4 quý (tỉ)', fmtNum(f.netProfit)], ['Thu nhập hoạt động 4 quý (tỉ)', fmtNum(f.revenue)], ['Vốn hoá (tỉ)', fmtNum(bn)],
   ];
@@ -624,6 +626,8 @@ export function fundRows(fund) {
     ['Vốn hoá (tỉ)', fmtNum(bn)],
     ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['PEG', fmtNum(f.peg, 2)], ['ROA %', fmtNum(f.roa, 1)], ['ROIC %', fmtNum(f.roic, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
     ['LN cốt lõi 4 quý (tỉ)', fmtNum(f.coreProfit)], ['Tỉ trọng LN cốt lõi %', fmtNum(f.coreShare, 1)], ['P/E cốt lõi', fmtNum(f.corePe, 1)],
+    ['Dòng tiền KD 4 quý (tỉ)', fmtNum(f.cfo)], ['FCF 4 quý (tỉ)', fmtNum(f.fcf)], ['Dòng tiền KD/LN', fmtNum(f.cfoProfit, 2)],
+    ['EPS kép 3 năm %/năm', grown3('eps')], ['LNST kép 3 năm %/năm', grown3('profit')], ['Doanh thu kép 3 năm %/năm', grown3('revenue')],
   ];
 }
 // "Nhà nước (ước tính)" block of the detail panel: the total, the matching holders (names as plain text) and the caveat.

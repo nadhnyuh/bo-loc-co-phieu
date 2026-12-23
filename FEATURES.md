@@ -51,7 +51,7 @@ Thứ tự trong code là thứ tự cố định, chỉ thêm vào cuối.
 | Tăng trưởng | growth5y, epsGrowth; epsQ/profitQ/revenueQ (cùng kỳ, n quý liên tiếp, n 1–8); roeQ/gmQ/nmQ/roicQ (n quý liên tiếp đạt mốc; ROIC mỗi quý tính trên 4 quý gần nhất nên các quý liền nhau trùng dữ liệu, ngân hàng, chứng khoán, bảo hiểm không có số); epsCagr/profitCagr/revenueCagr (kép n năm, n 1–5) |
 | Chất lượng lợi nhuận | coreProfit, coreShare, corePe, profitYears |
 | Sức khoẻ tài chính | de, debtEq, ebitInt |
-| Dòng tiền | cfo, fcf (4 quý, tỉ), cfoProfit |
+| Dòng tiền | cfo, fcf (4 quý, tỉ), cfoProfit; fcf = `fromSale` + `investCost`, không dùng trường `freeCashFlow` của TCBS vì số không khớp phép tính này |
 | Cổ tức | divYield, cashDivYears, stockDivYears (stockDiv3y ẩn, vẫn tính cho bộ lọc cũ) |
 | Sở hữu | stateOwn (ước tính theo tên cổ đông lớn, `src/shared/state-own.js`) |
 | Ngân hàng | npl, coverage, nim, cir, ldr, loanGrowth |

@@ -267,5 +267,7 @@ Việc tiếp theo:
 - [x] Điều kiện "ROIC n quý liên tiếp".
 - [x] Tab Mã: phần ghim luôn hiện mã đang xem.
 - [x] `docs/ban-giao.md`: MCP, bắt đầu với Antigravity, câu lệnh dán sẵn.
-- [x] Test: 1057 unit, 67 kịch bản trình duyệt đạt trên hai bản Chromium.
-- [ ] Chủ dự án duyệt gộp `main`.
+- [x] Tab Mã hiện thêm Dòng tiền KD, FCF, Dòng tiền KD/LN và tăng trưởng kép 3 năm (EPS, LNST, doanh thu). Trước đó chỉ lọc được, không xem được số.
+- [x] Hỏi thử TCBS một mã: `fromYear` lấy trọn cả năm được hỏi, nên bản sửa tháng 1 đủ quý.
+- [x] Test: 1060 unit, 67 kịch bản trình duyệt đạt.
+- [x] Chủ dự án duyệt gộp `main` 23/12.

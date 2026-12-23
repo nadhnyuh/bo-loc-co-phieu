@@ -73,7 +73,7 @@ Sau đó trả lời ngắn bằng tiếng Việt:
 Không commit, không đẩy gì, không chạy workflow. Không hỏi tôi mật khẩu hay token.
 ```
 
-Câu trả lời đúng: 1057 unit và 67 e2e trở lên, 0 hỏng; code ở `main`, dữ liệu ở `data`.
+Câu trả lời đúng: 1060 unit và 67 e2e trở lên, 0 hỏng; code ở `main`, dữ liệu ở `data`.
 
 **Antigravity, việc mới:**
 
@@ -246,7 +246,7 @@ Con số hay muốn đổi (đều là **quy ước tự đặt**, chưa kiểm 
 | 23/12/2026, sau 16:30 | Lượt quét đầu có nhật ký: nhánh `data` có `journal.bin`, tab Lọc mở được Nhật ký tín hiệu | Gửi log bước quét cho Antigravity (log không chứa dữ liệu riêng) |
 | 24–25/12 | HNX nghỉ giao dịch; mã HNX đứng giá cũ, có lượt quét bù khoảng 19:07 | Bình thường, chờ |
 | 28/12 | Phiên đầu mã HNX trên HOSE. Mã phải mang nhãn HOSE, biên độ ±7%, không mất mã | `docs/van-hanh.md` mục 14. TCBS đổi nhãn kiểu gì **chưa ai kiểm được trước** |
-| 2/1 và 9/1/2027 (lượt quét cơ bản thứ 7) | Mở vài mã ở tab Mã: dòng tiền kinh doanh, FCF, CAGR 5 năm vẫn có số. Lỗi mất số vào tháng 1 đã sửa 23/12, chưa gặp tháng 1 thật | `cashYear`, `histYear` trong `scanner/tcbs.mjs`, test `january.test.js` |
+| 2/1 và 9/1/2027 (lượt quét cơ bản thứ 7) | Mở vài mã ở tab Mã: ô "Chỉ số cơ bản" vẫn có số ở Dòng tiền KD, FCF, TT LN 5 năm. Lỗi mất số vào tháng 1 đã sửa 23/12, chưa gặp tháng 1 thật | `cashYear`, `histYear` trong `scanner/tcbs.mjs`, test `january.test.js` |
 | 1/7/2027 | Cổ tức năm 2026 bắt đầu được tính vào số năm trả | Không phải lỗi nếu số năm nhảy |
 
 ### E2. Chờ chủ dự án quyết
