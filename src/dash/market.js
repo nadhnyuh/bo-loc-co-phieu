@@ -54,6 +54,8 @@ export function breadthMa(stocks, { n = 50, session = null } = {}) {
 }
 
 export const FLOW_SESSIONS = 20;
+// A sector whose usual value is under this share of the list is ranked last: a few billion moves its ratio a lot.
+export const SMALL_SECTOR = 0.01;
 
 // How busy trading was in the newest session: close x volume against the average of the `n` sessions before it, and the
 // share of that value in stocks that closed above (below) their previous close. Values in VND.
@@ -63,7 +65,7 @@ export const FLOW_SESSIONS = 20;
 export function moneyFlow(stocks, { calendar, session = null, n = FLOW_SESSIONS, minStocks = 3 } = {}) {
   const end = Array.isArray(calendar) ? (session ? calendar.lastIndexOf(session) : calendar.length - 1) : -1;
   const days = end >= n ? calendar.slice(end - n, end + 1) : null;
-  const group = () => ({ value: 0, before: 0, up: 0, down: 0, n: 0 });
+  const group = () => ({ value: 0, before: 0, up: 0, down: 0, n: 0, top: null });
   const market = group();
   const byId = new Map();
   for (const s of days ? stocks ?? [] : []) {
@@ -75,18 +77,27 @@ export function moneyFlow(stocks, { calendar, session = null, n = FLOW_SESSIONS,
     if (sector) sector.name ??= s.f.ind ?? null;
     for (const g of sector ? [market, sector] : [market]) {
       g.n += 1; g.value += one.value; g.before += one.before;
+      if (one.value > (g.top?.value ?? 0)) g.top = { t: s.t, value: one.value };
       if (one.move > 0) g.up += one.value; else if (one.move < 0) g.down += one.value;
     }
   }
   const done = (g) => ({
     n: g.n, value: g.n ? g.value : null, ratio: g.before > 0 ? g.value / (g.before / n) : null,
     up: g.value > 0 ? (g.up * 100) / g.value : null, down: g.value > 0 ? (g.down * 100) / g.value : null,
+    top: g.top ? { t: g.top.t, share: (g.top.value * 100) / g.value } : null, // the stock with the largest value
   });
   return {
     date: days ? days[n] : null, total: (stocks ?? []).length, ...done(market),
-    sectors: [...byId.values()].filter((g) => g.n >= minStocks).map((g) => ({ id: g.id, name: g.name ?? String(g.id), ...done(g) }))
-      .sort((a, b) => (a.ratio === null) - (b.ratio === null) || b.ratio - a.ratio || a.name.localeCompare(b.name, 'vi')),
+    sectors: [...byId.values()].filter((g) => g.n >= minStocks).map((g) => ({ id: g.id, name: g.name ?? String(g.id), small: g.before < market.before * SMALL_SECTOR, ...done(g) }))
+      .sort((a, b) => (a.ratio === null) - (b.ratio === null) || a.small - b.small || b.ratio - a.ratio || a.name.localeCompare(b.name, 'vi')),
   };
+}
+
+// The whole-market ratio of the last `count` sessions, oldest first, each against the `n` sessions before it.
+export function recentFlow(stocks, { calendar, session = null, count = 5, ...rest } = {}) {
+  const end = Array.isArray(calendar) ? (session ? calendar.lastIndexOf(session) : calendar.length - 1) : -1;
+  return end < 0 ? [] : calendar.slice(Math.max(0, end - count + 1), end + 1)
+    .map((date) => ({ date, ratio: moneyFlow(stocks, { calendar, session: date, ...rest }).ratio }));
 }
 
 // days: the window, oldest first, the newest session last.

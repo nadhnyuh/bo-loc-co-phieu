@@ -157,6 +157,7 @@ button.rowi{cursor:pointer;border-radius:var(--radius-sm)}
 button.rowi:hover .tkr,button.rowi:hover .sec-name{color:var(--accent)}
 .rowi .main{flex:1 1 auto;min-width:0;display:grid;gap:2px;justify-items:start}
 .rowi .main .sub{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flow .rowi .main .sub{white-space:normal}
 .rowi .mid{flex:0 0 72px;height:32px}
 .rowi .end{flex:none;min-width:84px;display:grid;gap:2px;justify-items:end;text-align:right;font-family:var(--num);font-variant-numeric:tabular-nums}
 .rowi .end .up{color:var(--up)}.rowi .end .down{color:var(--down)}

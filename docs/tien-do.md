@@ -288,6 +288,9 @@ Việc tiếp theo:
 
 - [x] Dòng VN-Index: dưới/trên MA20, MA50, MA200 thay cho độ dốc MA20 (nhiễu).
 - [x] Tab Ngành: thẻ "Dòng tiền phiên" (mức giao dịch so trung bình 20 phiên trước). Không cần quét lại.
-- [x] Test: 1091 unit, 74 kịch bản trình duyệt đạt.
-- [ ] Chờ chủ dự án duyệt gộp `main`.
+- [x] Rà nhật ký: thêm số phiên hơn nhóm chung, mốc đủ phiên 40/80/160 theo hạn 5/10/20, sửa câu giải thích 50%.
+- [x] Rà thẻ dòng tiền: ngành nhỏ xếp cuối, phần tiền ở mã đứng giá, mã chiếm từ 50% giá trị ngành, 5 phiên gần đây.
+- [x] Test: 1094 unit, 74 kịch bản trình duyệt đạt.
+- [x] Chủ dự án đã duyệt gộp `main`.
+- [ ] Chưa kiểm: số liệu thật và iPhone thật.
 - [ ] Chưa kiểm: iPhone thật và số liệu thật.

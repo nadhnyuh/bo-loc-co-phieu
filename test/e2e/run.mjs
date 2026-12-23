@@ -16,7 +16,7 @@ import { fmtNum, fmtPct, fmtDate } from '../../src/shared/format.js';
 import { foreignRows, industryNames } from '../../src/ui/view.js';
 import { quotesOf } from '../../src/dash/stats.js';
 import { sectorRows } from '../../src/dash/sector.js';
-import { marketPe, breadthMa, moneyFlow } from '../../src/dash/market.js';
+import { marketPe, breadthMa, moneyFlow, recentFlow } from '../../src/dash/market.js';
 import { scoreTicker } from '../../src/dash/score.js';
 import { filterByScore, normScoreFilter, createScorer } from '../../src/dash/score-filter.js';
 import { summarize, positionSize } from '../../src/dash/portfolio.js';
@@ -1450,6 +1450,9 @@ try {
       assert.equal(await card.locator('.kpi.hero .v').textContent(), `${fmtNum(f.ratio, 2)} lần`);
       assert.deepEqual((await card.locator('.kpi .v').allTextContents()).slice(1), [`${fmtNum(f.value / 1e9)} tỉ`, pctOf(f.up), pctOf(f.down)]);
       assert.match(await card.textContent(), new RegExp(`${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét`));
+      const past = recentFlow(fx.dataset.stocks, { calendar: fx.dataset.market.vnindex.date, session: fx.dataset.session.date });
+      assert.ok(past.every((x) => Number.isFinite(x.ratio)));
+      assert.equal(await card.locator('.flow-past').textContent(), `5 phiên gần đây, cũ → mới: ${past.map((x) => fmtNum(x.ratio, 2)).join(' · ')} lần.`);
       const names = card.locator('.rowi .sec-name');
       assert.deepEqual(await names.allTextContents(), f.sectors.slice(0, 5).map((r) => r.name));
       const more = card.getByRole('button', { name: /^Xem thêm .* ngành$/ });
@@ -1458,6 +1461,7 @@ try {
         await more.click();
         await names.nth(f.sectors.length - 1).waitFor();
         assert.deepEqual(await names.allTextContents(), f.sectors.map((r) => r.name));
+        assert.match(await page.evaluate(() => document.activeElement.textContent), /^Từng ngành/);
       } else assert.equal(await more.count(), 0);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
       // The VN-Index line, shown on this tab too.

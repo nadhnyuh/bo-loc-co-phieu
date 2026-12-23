@@ -250,10 +250,18 @@ test('the money card: ratio, value, sectors behind a button, open-session note, 
   assert.match(textOf(card()), /chưa đóng cửa/);
   assert.match(textOf(card()), /không phải tiền đang vào.*21\/21 mã/);
   assert.equal(rows().length, 5);
-  assert.equal(rows()[0], 'Ngành 7231 tỉ · 100% ở mã tăng7,70 lần');
+  assert.equal(rows()[0], 'Ngành 7231 tỉ · tăng 100%, giảm 0%7,70 lần');
+  assert.doesNotMatch(textOf(card()), /Còn lại|chiếm|xếp cuối/);
+  assert.match(textOf(card()), /5 phiên gần đây, cũ → mới: — · — · — · 1,00 · 4,40 lần\./);
   find(card(), 'btn')[0].on.click();
   assert.equal(rows().length, 7);
   assert.equal(find(card(), 'btn').length, 0);
+  // One stock flat and far larger than the rest: named in its sector, and its value is in neither rising nor falling.
+  const big = dataset.stocks.find((s) => s.t === '71').d;
+  big.close[21] = 10000; big.volume[21] = 1e8;
+  tab.render();
+  assert.match(rows().find((r) => r.startsWith('Ngành 7')), /71 chiếm 87% giá trị ngành/);
+  assert.match(textOf(card()), /Còn lại \d+% ở mã đứng giá\. Tăng, giảm so với giá đóng cửa phiên trước\./);
   dataset.session.closed = true;
   tab.render();
   assert.doesNotMatch(textOf(card()), /chưa đóng cửa/);

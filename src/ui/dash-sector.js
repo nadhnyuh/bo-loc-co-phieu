@@ -2,7 +2,7 @@
 import { h } from './view.js';
 import { sectorRows, sortSectors, unknownCount, GROUPS, WEIGHTS, FAR } from '../dash/sector.js';
 import { fin, changeSince, isStaleSeries } from '../dash/stats.js';
-import { marketPe, breadthMa, moneyFlow, FLOW_SESSIONS } from '../dash/market.js';
+import { marketPe, breadthMa, moneyFlow, recentFlow, FLOW_SESSIONS } from '../dash/market.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { shareChart } from './charts.js';
 
@@ -14,6 +14,7 @@ const WEIGHT_NOTE = {
 };
 const FIRST_TICKERS = 15;
 const FIRST_FLOWS = 5;
+const ONE_STOCK = 50; // % of a sector's value in one stock, from which the row says so
 const CHIP = { lead: 'chip good', improve: 'chip', weaken: 'chip warn', lag: 'chip bad' };
 const LABEL = Object.fromEntries(GROUPS);
 
@@ -67,7 +68,8 @@ export function mount(el, ctx) {
   // How busy trading was this session. Says what the numbers are not: they do not show money going in or out.
   const flowCard = (refs) => {
     const { stocks, session, market } = ctx.dataset();
-    const f = moneyFlow(stocks, { calendar: market?.vnindex?.date, session: session?.date });
+    const when = { calendar: market?.vnindex?.date, session: session?.date };
+    const f = moneyFlow(stocks, when);
     const bn = (x) => (fin(x) ? `${fmtNum(x / 1e9)} tỉ` : '—');
     const times = (x) => (fin(x) ? `${fmtNum(x, 2)} lần` : '—');
     const share = (x) => (fin(x) ? `${fmtNum(x)}%` : '—');
@@ -75,21 +77,28 @@ export function mount(el, ctx) {
     if (!f.n) return h('div', { class: 'card flow' }, title, h('p', { class: 'foot' }, `Chưa đủ giá ${FLOW_SESSIONS} phiên để so.`));
     const big = kpi(`So với TB ${FLOW_SESSIONS} phiên trước`, times(f.ratio));
     big.className = 'kpi hero';
+    const past = recentFlow(stocks, when);
+    const rest = share(100 - f.up - f.down);
     const shown = allFlows ? f.sectors : f.sectors.slice(0, FIRST_FLOWS);
     return h('div', { class: 'card flow' }, title,
       h('div', { class: 'kpis' }, big, kpi('Giá trị giao dịch', bn(f.value)),
         kpi('Tiền ở mã tăng', share(f.up)), kpi('Tiền ở mã giảm', share(f.down))),
+      h('p', { class: 'foot' }, `${fin(f.up) && rest !== share(0) ? `Còn lại ${rest} ở mã đứng giá. ` : ''}Tăng, giảm so với giá đóng cửa phiên trước.`),
+      past.length > 1
+        ? h('p', { class: 'foot flow-past' }, `${past.length} phiên gần đây, cũ → mới: ${past.map((x) => (fin(x.ratio) ? fmtNum(x.ratio, 2) : '—')).join(' · ')} lần.`)
+        : null,
       session?.closed === false ? h('p', { class: 'foot' }, 'Phiên này chưa đóng cửa nên giá trị còn tăng, chưa so được với các phiên trước.') : null,
-      shown.length ? h('h3', { class: 'mkt-sub' }, 'Từng ngành so với mức quen thuộc') : null,
+      shown.length ? (refs.flowsHead = h('h3', { class: 'mkt-sub', tabindex: '-1' }, 'Từng ngành so với mức quen thuộc')) : null,
       h('div', { class: 'rows' }, shown.map((r) => h('div', { class: 'rowi' },
         h('span', { class: 'main' }, h('span', { class: 'sec-name' }, r.name),
-          h('span', { class: 'sub' }, `${bn(r.value)} · ${share(r.up)} ở mã tăng`)),
+          h('span', { class: 'sub' }, `${bn(r.value)} · tăng ${share(r.up)}, giảm ${share(r.down)}`),
+          r.top?.share >= ONE_STOCK ? h('span', { class: 'sub' }, `${r.top.t} chiếm ${share(r.top.share)} giá trị ngành`) : null),
         h('span', { class: 'end' }, h('span', { class: 'num' }, times(r.ratio)))))),
       f.sectors.length > shown.length
-        ? (refs.flows = h('button', { type: 'button', class: 'btn ghost', onclick: () => { allFlows = true; draw('flows'); } },
-          `Xem thêm ${fmtNum(f.sectors.length - shown.length)} ngành`))
+        ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { allFlows = true; draw('flowsHead'); } },
+          `Xem thêm ${fmtNum(f.sectors.length - shown.length)} ngành`)
         : null,
-      h('p', { class: 'foot' }, `Trên 1 lần là giao dịch sôi động hơn mức quen thuộc, không phải tiền đang vào: lệnh nào cũng có người mua và người bán. Ước tính bằng giá đóng cửa × khối lượng nên lệch chút so với bảng điện. Tính trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét có giao dịch phiên này và đủ ${FLOW_SESSIONS} phiên trước đó.`));
+      h('p', { class: 'foot' }, `Trên 1 lần là giao dịch sôi động hơn mức quen thuộc, không phải tiền đang vào: lệnh nào cũng có người mua và người bán. Ước tính bằng giá đóng cửa × khối lượng nên lệch chút so với bảng điện. Tính trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét có giao dịch phiên này và đủ ${FLOW_SESSIONS} phiên trước đó.${f.sectors.some((r) => r.small) ? ' Ngành thường chiếm dưới 1% giá trị giao dịch xếp cuối, vì vài tỉ cũng làm số lần nhảy mạnh.' : ''}`));
   };
 
   const summaryCard = (rows) => {

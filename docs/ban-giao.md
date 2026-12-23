@@ -81,7 +81,7 @@ Sau đó trả lời ngắn bằng tiếng Việt:
 Không commit, không đẩy gì, không chạy workflow. Không hỏi tôi mật khẩu hay token.
 ```
 
-Trả lời đúng: từ 1091 unit và 74 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
+Trả lời đúng: từ 1094 unit và 74 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
 
 **AG2. Giao việc mới** (nó đưa kế hoạch, bạn xem, đồng ý thì bấm **Proceed**)
 
@@ -268,7 +268,7 @@ Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt 
 1. ~~Nhãn "Mới lọt"~~ **Xong** ở tab Lọc. Tab Theo dõi chưa có nhãn này.
 2. ~~Danh mục: nhãn "Hàng về"~~ **Xong**: bán được từ 13:00 ngày T+2, đếm theo ngày giao dịch. Căn cứ: quyết định 109/QĐ-VSD (19/8/2022), phân bổ xong trước 13:00 ngày T+2, chỉ đếm ngày làm việc; tra ngày 23/12/2026 qua bài của công ty chứng khoán và báo, chưa đọc văn bản VSDC hiện hành. Ngày nghỉ lễ sắp tới chưa trừ.
 
-Nhánh `dong-tien` (**chưa gộp `main`**, chờ chủ dự án duyệt): thẻ "Dòng tiền phiên" ở tab Ngành và dòng VN-Index theo MA20/50/200. Sau khi gộp, xem trên iPhone với số thật; không cần quét lại.
+Đợt `dong-tien` (đã duyệt gộp `main` 23/12): thẻ "Dòng tiền phiên" ở tab Ngành và dòng VN-Index theo MA20/50/200. Xem trên iPhone với số thật; không cần quét lại.
 
 ### E4. Lỗi nhỏ đã biết, không gấp
 

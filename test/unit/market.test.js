@@ -1,7 +1,7 @@
 // Market-wide numbers of the "Ngành" tab. All data is made up.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { marketPe, breadthMa, moneyFlow } from '../../src/dash/market.js';
+import { marketPe, breadthMa, moneyFlow, recentFlow } from '../../src/dash/market.js';
 
 // mc in VND, profit of the 4 newest quarters in billion VND.
 const S = (t, mcBn, profit, o = {}) => ({ t, ex: o.ex ?? 'HOSE', mc: mcBn === null ? null : mcBn * 1e9, f: profit === undefined ? o.f : { yr: { profit: [profit, 1, 1] } } });
@@ -87,6 +87,7 @@ test('moneyFlow: this session over the average of the sessions before it, share 
   assert.equal(r.date, day(4));
   assert.deepEqual([r.value, r.ratio, r.up, r.down, r.n, r.total], [1000, 1000 / 400, 60, 30, 3, 3]);
   assert.deepEqual(r.sectors, []);
+  assert.deepEqual(r.top, { t: 'UP', share: 60 });
 });
 
 test('moneyFlow: a day without a candle counts 0; no candle today, newly listed or a bad candle leaves the stock out', () => {
@@ -109,6 +110,24 @@ test('moneyFlow: sectors need 3 stocks, busiest first, one that never traded bef
   const r = flow([...st('A', 10, 10), ...st('B', 30, 10), ...st('Z', 5, 0), ...st('C', 99, 1).slice(1)]);
   assert.deepEqual(r.sectors.map((x) => [x.id, x.name, x.ratio, x.n]), [['B', 'Ngành B', 3, 3], ['A', 'Ngành A', 1, 3], ['Z', 'Ngành Z', null, 3]]);
   assert.equal(r.n, 11); // the small sector still counts in the whole market
+});
+
+test('moneyFlow: a sector under 1% of the usual value is ranked after the others, however high its ratio', () => {
+  const st = (ind, now, before) => [1, 2, 3].map((i) => M(`${ind}${i}`, [1, 1, 1, 1, 1], [before, before, before, before, now], { ind }));
+  const r = flow([...st('TINY', 90, 9), ...st('BIG', 900, 1000), ...st('EDGE', 10.2, 10.2), ...st('NEW', 5, 0)]);
+  assert.deepEqual(r.sectors.map((x) => [x.id, x.small]), [['EDGE', false], ['BIG', false], ['TINY', true], ['NEW', true]]);
+  assert.equal(r.sectors[2].ratio, 10);
+  assert.ok(Math.abs(r.sectors[1].top.share - 100 / 3) < 1e-9);
+});
+
+test('recentFlow: the last sessions oldest first, null where the window is too short', () => {
+  const s = [M('A', [1, 1, 1, 1, 1], [10, 10, 10, 20, 40])];
+  const r = recentFlow(s, { calendar: CAL, session: day(4), n: 3 });
+  assert.deepEqual(r.map((x) => x.date), CAL);
+  assert.deepEqual(r.map((x) => x.ratio), [null, null, null, 2, 3]);
+  assert.equal(r.at(-1).ratio, flow(s).ratio);
+  assert.deepEqual(recentFlow(s, { calendar: CAL, session: day(3), n: 3, count: 1 }), [{ date: day(3), ratio: 2 }]);
+  for (const o of [{}, { calendar: null }, { calendar: CAL, session: day(9) }]) assert.deepEqual(recentFlow(s, o), []);
 });
 
 test('moneyFlow: nothing to compute is null, never 0', () => {
