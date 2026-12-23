@@ -240,7 +240,7 @@ Con số hay muốn đổi (đều là **quy ước tự đặt**, chưa kiểm 
 | Kéo căng so với MA20: 15% · RSI nóng: 75 | `STRETCH_MA20_PCT`, `RSI_OVERBOUGHT`, `src/screener/comment.js` |
 | Cảnh báo tập trung: mã 30%, ngành 50% | `TICKER_LIMIT_PCT`, `INDUSTRY_LIMIT_PCT`, `src/dash/portfolio.js` |
 | Thống kê lệnh đóng cần đủ 30 lệnh | `MIN_TRADES`, `src/dash/portfolio.js` |
-| Nhật ký đo sau 5/10/20 phiên, cần 40 phiên mới kết luận | `HORIZONS`, `ENOUGH_SESSIONS`, `src/dash/journal.js` |
+| Nhật ký đo sau 5/10/20 phiên, cần khoảng 40/80/160 phiên mới kết luận (8 đợt không chồng nhau) | `HORIZONS`, `enoughSessions`, `src/dash/journal.js` |
 
 ---
 

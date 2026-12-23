@@ -7,7 +7,10 @@ import { fin } from './stats.js';
 import { normBase, normalizeCondition } from '../screener/model.js';
 
 export const HORIZONS = [5, 10, 20];
-export const ENOUGH_SESSIONS = 40; // below about this many sessions the averages say nothing yet
+// Outcomes of neighbouring sessions overlap: 40 sessions measured 20 sessions ahead are only 2 separate stretches of the market. Below
+// about 8 separate stretches (a convention) the averages say nothing yet, so a longer horizon needs more sessions: 40, 80, 160.
+const ENOUGH_STRETCHES = 8;
+export const enoughSessions = (n) => ENOUGH_STRETCHES * n;
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const words = (x) => (typeof x === 'string' ? x.split(' ').filter(Boolean) : []);
@@ -156,7 +159,8 @@ export function sessionView(journal, dataset, s) {
 // a row counts several times. Each pick is compared with the average of the control group (same exchanges and traded value) and with
 // VN-Index over the same window. sessions: how many have a full n-session outcome; tooOld: older than the package's candles and
 // without a stored outcome; gone / goneGroup: tickers the package no longer has and nothing stored either; unknown: picks without a
-// newer candle in the window; beat: share of the picks that did better than their control group (0..1).
+// newer candle in the window; beat: share of the picks that did better than their control group (0..1); won / judged: sessions whose
+// picks did better than the control group on average, of those that could be compared (picks of one session move together).
 // fresh: only the picks that newly matched, so a ticker staying in a filter counts once per stay.
 export function journalStats(journal, dataset, n, { fresh = false } = {}) {
   const days = daysOf(journal);
@@ -185,7 +189,7 @@ export function journalStats(journal, dataset, n, { fresh = false } = {}) {
     };
     for (const set of setsOf(journal, days[0], day)) {
       const { key } = set;
-      if (!rows.has(key)) rows.set(key, { ...set, changes: [], overGroup: [], overIndex: [], tickers: new Set(), sessions: 0, unknown: 0 });
+      if (!rows.has(key)) rows.set(key, { ...set, changes: [], overGroup: [], overIndex: [], tickers: new Set(), sessions: 0, unknown: 0, won: 0, judged: 0 });
       if (!live && !kept) continue;
       const row = rows.get(key);
       const vni = (live ? m.index(i, n) : null) ?? num(kept?.v);
@@ -200,6 +204,8 @@ export function journalStats(journal, dataset, n, { fresh = false } = {}) {
         row.overIndex.push(minus(c, vni));
       }
       if (row.changes.length > before) row.sessions += 1;
+      const lead = mean(row.overGroup.slice(before));
+      if (lead !== null) { row.judged += 1; if (lead > 0) row.won += 1; }
     }
   }
   for (const t of goneHits) goneGroup.delete(t);
@@ -209,7 +215,7 @@ export function journalStats(journal, dataset, n, { fresh = false } = {}) {
     rows: [...rows.values()].map((r) => ({
       key: r.key, name: r.name, old: r.old, picks: r.changes.length, tickers: r.tickers.size, sessions: r.sessions, unknown: r.unknown,
       mean: mean(r.changes), vsGroup: mean(r.overGroup), vsIndex: mean(r.overIndex),
-      beat: share(r.overGroup),
+      beat: share(r.overGroup), won: r.won, judged: r.judged,
     })),
   };
 }

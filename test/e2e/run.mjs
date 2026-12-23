@@ -1140,6 +1140,7 @@ try {
         const all = await box.textContent();
         assert.ok(all.includes(`Mới đo được ${st.sessions} phiên: còn quá ít để kết luận`), 'sample size stated');
         assert.match(all, /không phải bằng chứng độc lập/);
+        for (const r of rows.filter((x) => x.beat !== null)) assert.ok(all.includes(`lượt, ${r.won}/${r.judged} phiên`), `${r.name}: sessions ahead of the group`);
         assert.equal(/không còn trong gói dữ liệu/.test(all.split('Trung bình sau khi lọt')[1]), st.gone + st.goneGroup > 0, 'lost tickers counted');
         assert.doesNotMatch(all, /NaN|undefined|null/);
       }

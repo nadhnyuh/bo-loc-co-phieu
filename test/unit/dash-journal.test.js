@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HORIZONS, ENOUGH_SESSIONS, sessionList, sessionView, journalStats, settleJournal, newSince, filterText, essence,
+  HORIZONS, enoughSessions, sessionList, sessionView, journalStats, settleJournal, newSince, filterText, essence,
 } from '../../src/dash/journal.js';
 
 const DAYS = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
@@ -44,6 +44,7 @@ test('trung bình theo lượt; mỗi lượt trừ nhóm đối chứng của c
   assert.deepEqual([r.picks, r.tickers, r.sessions, s.sessions], [4, 2, 3, 3]);
   near(r.mean, (10 + 10 + 0 + 30) / 4);
   near(r.vsGroup, (10 - 10 / 3 + 10 - 10 / 3 + (0 - 10) + (30 - 10)) / 4);
+  assert.deepEqual([r.won, r.judged], [3, 3]);
 });
 
 test('chưa tới đủ n phiên thì chưa tính, không lấy tạm giá mới nhất', () => {
@@ -130,9 +131,15 @@ test('phiên ghi hỏng thì bỏ qua, không làm hỏng cả bảng', () => {
   assert.deepEqual(sessionList(null), []);
 });
 
+test('hơn nhóm chung theo phiên: một phiên nhiều mã không lấn các phiên khác; phiên không so được thì không đếm', () => {
+  const data = ds({ AAA: ser(step(5, 100, 110)), BBB: ser(flat(20)), CCC: ser(flat(20)) });
+  const [r] = journalStats(J([day(2, { k1: 'AAA' }), day(3, { k1: 'BBB CCC' }), day(4, { k1: 'AAA' }, { groups: {} })]), data, 5).rows;
+  assert.deepEqual([r.sessions, r.won, r.judged], [3, 1, 2]);
+});
+
 test('mốc và ngưỡng nói rõ là còn ít', () => {
   assert.deepEqual(HORIZONS, [5, 10, 20]);
-  assert.equal(ENOUGH_SESSIONS, 40);
+  assert.deepEqual(HORIZONS.map(enoughSessions), [40, 80, 160]); // 8 stretches that do not overlap
 });
 
 test('bộ lọc thêm vào giữa chừng: đếm phiên riêng, không phải bộ cũ, không làm đổi phiên trước hay bộ khác', () => {

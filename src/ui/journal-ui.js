@@ -3,7 +3,7 @@
 // every failure ends as a short message inside the fold. Text from data reaches the DOM only through h() children.
 import { h } from './view.js';
 import { tone } from './dash-ticker.js';
-import { HORIZONS, ENOUGH_SESSIONS, sessionList, sessionView, journalStats } from '../dash/journal.js';
+import { HORIZONS, enoughSessions, sessionList, sessionView, journalStats } from '../dash/journal.js';
 import { fin } from '../dash/stats.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
@@ -80,7 +80,7 @@ export function mountJournal({ box, body, load, ctx }) {
     const head = ['Bộ lọc', 'Mã lọt', 'So nhóm chung', 'So VN-Index'].map((t) => h('th', { scope: 'col' }, t));
     return h('div', { class: 'scroll' }, h('table', { class: 'peers' }, h('thead', null, h('tr', null, head)), h('tbody', null, rows.map((r) => h('tr', null,
       h('th', { scope: 'row' }, nameOf(r), h('div', { class: 'sub' }, `${fmtNum(r.picks)} lượt, ${fmtNum(r.tickers)} mã, ${fmtNum(r.sessions)} phiên`),
-        fin(r.beat) && h('div', { class: 'sub' }, `${fmtNum(r.beat * 100)}% lượt hơn nhóm chung`)),
+        fin(r.beat) && h('div', { class: 'sub' }, `Hơn nhóm chung: ${fmtNum(r.beat * 100)}% lượt, ${fmtNum(r.won)}/${fmtNum(r.judged)} phiên`)),
       h('td', { class: tone(r.mean) }, fmtPct(r.mean)), h('td', { class: tone(r.vsGroup) }, points(r.vsGroup)), h('td', { class: tone(r.vsIndex) }, points(r.vsIndex)))))));
   }
 
@@ -91,8 +91,8 @@ export function mountJournal({ box, body, load, ctx }) {
     const lost = [st.gone > 0 && `${st.gone} mã từng lọt`, st.goneGroup > 0 && `${st.goneGroup} mã nhóm chung`].filter(Boolean).join(' và ');
     const unknown = rows.reduce((n, r) => n + r.unknown, 0);
     return [
-      p('hint jr-few', st.sessions < ENOUGH_SESSIONS
-        ? `Mới đo được ${st.sessions} phiên: còn quá ít để kết luận (cần khoảng ${ENOUGH_SESSIONS} phiên trở lên).`
+      p('hint jr-few', st.sessions < enoughSessions(st.n)
+        ? `Mới đo được ${st.sessions} phiên: còn quá ít để kết luận (mốc ${st.n} phiên cần khoảng ${enoughSessions(st.n)} phiên trở lên).`
         : `Đo được ${st.sessions} phiên. Kết quả đã qua không bảo đảm lặp lại.`),
       rows.length > 0 && table(rows),
       none.length > 0 && p('hint', `Chưa có lượt nào đo được: ${none.map((r) => r.name).join(', ')}.`),
@@ -104,7 +104,9 @@ export function mountJournal({ box, body, load, ctx }) {
       h('details', { class: 'fold' }, h('summary', null, 'Cách tính'),
         p('foot', '“Mã lọt” là thay đổi giá trung bình của các mã lọt bộ lọc, tính từ giá đóng cửa phiên lọt. Hai cột “so” là phần hơn kém, tính bằng điểm %.'),
         p('foot', 'Nhóm chung là mọi mã cùng sàn và đủ thanh khoản như bộ lọc, trong cùng phiên. Hơn VN-Index mà không hơn nhóm chung thì điều kiện lọc chưa thêm được gì.'),
-        p('foot', '“% lượt hơn nhóm chung” cho biết kết quả đến từ nhiều mã hay chỉ nhờ vài mã tăng mạnh. Quanh 50% nghĩa là không khác chọn ngẫu nhiên.'),
+        p('foot', '“% lượt” cho biết kết quả đến từ nhiều mã hay chỉ nhờ vài mã tăng mạnh. Chọn ngẫu nhiên thường ra dưới 50% một chút, vì vài mã tăng mạnh kéo trung bình của nhóm lên.'),
+        p('foot', '“Phiên” đếm số phiên mà các mã lọt, tính trung bình, hơn nhóm chung. Bộ lọc chỉ thắng ở vài phiên thì có thể nhờ gặp đúng lúc.'),
+        p('foot', 'Mốc càng dài càng cần nhiều phiên, vì các khoảng đo chồng lên nhau: 40 phiên ở mốc 20 phiên thực ra chỉ là 2 đợt riêng.'),
         p('foot', 'Kết quả của mỗi phiên được lưu vào nhật ký khi đủ số phiên, nên vẫn xem được sau khi dữ liệu giá cũ bị cắt bớt.'),
         p('foot', 'Giá đã điều chỉnh cổ tức và chia tách; chưa trừ phí, thuế.')),
     ];

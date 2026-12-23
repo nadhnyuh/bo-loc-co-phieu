@@ -180,7 +180,7 @@ Việc tiếp theo:
 1. Sau lượt quét đầu tiên kể từ khi gộp: nhật ký Actions có `journal: sessions=1`, trang mở được Nhật ký tín hiệu.
 2. 24/12 và 28/12: xem dòng `kept=…` và số mã trên trang.
 3. Nêu tên các mã bị loại vì thiếu dữ liệu.
-4. Khoảng tháng 3/2027, khi nhật ký có trên 40 phiên đo được: xem bộ lọc nào hơn nhóm đối chứng.
+4. Khoảng tháng 3/2027, khi mốc 5 phiên có trên 40 phiên đo được: xem bộ lọc nào hơn nhóm đối chứng, ở cả % lượt và số phiên. Mốc 10 và 20 phiên cần khoảng 80 và 160 phiên.
 
 ## Cập nhật 22/12 — Đợt `cai-tien-ban-giao`
 
