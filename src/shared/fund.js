@@ -122,6 +122,12 @@ function quarterly(list, pick) {
   return { by, top };
 }
 const at = (s, back) => (s.top === null ? null : s.by.get(s.top - back) ?? null);
+// Capital put in over the last 4 quarters, in % of the equity they started with: book value per share now - then - EPS of those 4 quarters.
+// An estimate: cash dividends make it lower, a merger can make it higher.
+function newCapital(bvps, eps) {
+  const [now, then, earned] = [at(bvps, 0), at(bvps, 4), at(eps, 0)]; // TCBS gives the EPS of 4 quarters
+  return now === null || then === null || earned === null || then <= 0 ? null : round2((now - then - earned) / then * 100);
+}
 // Growth of x over the same quarter a year earlier, in %. Null when either end is missing or the base is not positive.
 const yoy = (cur, prev) => (cur === null || prev === null || prev <= 0 ? null : (cur / prev - 1) * 100);
 // Sum of 4 consecutive quarters ending `back` quarters before the newest; null if any is missing.
@@ -293,6 +299,7 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
     coreShare: preTax !== null && preTax > 0 && core !== null ? round2(core / preTax * 100) : null,
     corePe: pe !== null && pe > 0 && preTax !== null && preTax > 0 && core !== null && core !== 0 ? round2(pe * preTax / core) : null,
     roic: bank || FINANCE.has(overviewFields(ov ?? null).indId) ? null : round2(roicOf(rows(inc), rows(bal))),
+    newCap: newCapital(quarterly(rows(fin), (r) => r.bookValuePerShare), quarterly(rows(fin), (r) => r.earningPerShare)),
     yr: { profit: range(5).map((j) => round2(ttm(profitSeries, 4 * j))) },
     div: divOf(['cash']),
     divByYear: divByYearOf(divRaw),

@@ -99,14 +99,15 @@ test('a loss-making stock is never cheap: P/E means nothing, no matter how low P
   }
 });
 
+const UNEVEN = { profit: [400, 350, 300, 260, 100] }; // one poor year: profit outside the core business is not taken as repeating
 test('a low P/E made by one-off profit is read on the core business', () => {
   const plain = run(stock('AAA', good({ pe: 5, corePe: 5 }))).valuation;
-  const oneOff = run(stock('AAA', good({ pe: 5, corePe: 20, coreShare: 25 }))).valuation;
+  const oneOff = run(stock('AAA', good({ pe: 5, corePe: 20, coreShare: 25, yr: UNEVEN }))).valuation;
   assert.equal(about(plain, /^P\/E/).ok, true);
   assert.deepEqual(about(oneOff, /^P\/E/), { ok: false, text: 'P/E 5,0 nhưng riêng kinh doanh chính là 20,0, cao hơn trung vị ngành 13,2' });
   assert.equal(about(oneOff, /^PEG/).ok, false);
   assert.ok(oneOff.score < plain.score - 2);
-  const noCore = run(stock('AAA', good({ pe: 3, corePe: -9, coreShare: -33 }))).valuation;
+  const noCore = run(stock('AAA', good({ pe: 3, corePe: -9, coreShare: -33, yr: UNEVEN }))).valuation;
   assert.equal(about(noCore, /^P\/E/).ok, false);
   assert.match(text(noCore), /kinh doanh chính không có lãi/);
 });
@@ -160,7 +161,7 @@ test('scores move little by little', () => {
       near(qual({ [k]: v }), qual({ [k]: v + step }), `${k} ${v}`);
     }
   }
-  for (let s = 100; s > 2; s -= 1) near(val({ pe: 9.8, corePe: 980 / s, coreShare: s }), val({ pe: 9.8, corePe: 980 / (s - 1), coreShare: s - 1 }), `core share ${s}`);
+  for (let s = 100; s > 2; s -= 1) near(val({ pe: 9.8, corePe: 980 / s, coreShare: s, yr: UNEVEN }), val({ pe: 9.8, corePe: 980 / (s - 1), coreShare: s - 1, yr: UNEVEN }), `core share ${s}`);
 });
 
 test('better numbers never score lower', () => {
@@ -249,7 +250,7 @@ test('technical: thin trading caps the score at 6, very thin trading at 4', () =
 });
 
 test('quality: mostly non-core profit caps the score at 5; not for a broker', () => {
-  const part = (o) => run(stock('AAA', good(o))).quality;
+  const part = (o) => run(stock('AAA', good({ yr: UNEVEN, ...o }))).quality;
   assert.ok(part({ coreShare: 50 }).score > 5);
   assert.equal(part({ coreShare: 49 }).score, 5);
   assert.match(part({ coreShare: 49 }).reasons[0].text, /chỉ 49% lợi nhuận trước thuế nên phần này tối đa 5 điểm/);

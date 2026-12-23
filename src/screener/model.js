@@ -310,7 +310,7 @@ const NOTE_BREAKOUT = 'Quy tắc giao dịch: vào lệnh phiên kế tiếp, gi
   + 'nên mỗi lệnh chỉ để mất tối đa 1% vốn nếu giá trượt −10%. Chốt một nửa khi lãi +10%, phần còn lại bán khi đóng cửa dưới MA10. '
   + 'Giữ tối đa 15 phiên. Tối đa khoảng 5 mã cùng lúc.';
 const NOTE_INVEST = 'Giữ 6–12 tháng. Xem lại mỗi quý khi có báo cáo. Bán khi cơ bản xấu đi (CFO/lợi nhuận dưới 0,6, EPS âm 2 quý, '
-  + 'nợ vay tăng vọt, ý kiến kiểm toán ngoại trừ), kèm giá đóng cửa tuần dưới MA40 tuần.';
+  + 'nợ vay tăng vọt, ý kiến kiểm toán ngoại trừ), kèm giá đóng cửa tuần dưới MA40 tuần. Trang không có ý kiến kiểm toán: bạn tự xem trong báo cáo tài chính.';
 // Every newer preset says what it looks for, where it is weak, and that it has no track record yet.
 const UNTESTED = ' Chưa kiểm chứng bằng dữ liệu quá khứ: dùng để rút gọn danh sách cần xem, không phải tín hiệu mua.';
 
@@ -392,7 +392,7 @@ export const PRESETS = [
     fund('coverage', 100, null),
     fund('roe', 15, null),
     fund('cir', null, 45),
-    fund('nim', 3, null),
+    fund('nim', 2.5, null),
     fund('loanGrowth', 8, 30),
     fund('pb', null, 2),
     fund('capBn', 15000, null),

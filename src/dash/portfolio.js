@@ -277,6 +277,19 @@ export function tradeStats(trades) {
   };
 }
 
+// Loss when the price falls by the daily limit for 3 sessions right after buying and can only be sold then. Fees and tax included.
+// Unknown exchange: the HOSE band, the narrowest one, so the real loss can be larger.
+export const FLOOR_DAYS = 3;
+const BANDS = { HOSE: 7, HNX: 10, UPCOM: 15 }; // daily price limit, %
+export function floorLoss({ qty, entry, ex = null, fees }) {
+  const fee = feeRates(fees);
+  if (!positive(qty) || !positive(entry) || fee === null) return null;
+  const known = BANDS[String(ex ?? '').toUpperCase()] ?? null;
+  const band = known ?? BANDS.HOSE;
+  const exit = entry * (1 - band / 100) ** FLOOR_DAYS;
+  return { loss: qty * (entry * (1 + fee.buy) - exit * (1 - fee.sell)), band, known: known !== null };
+}
+
 // ---- how many shares ---- arithmetic on the user's own loss limit, not advice.
 export const LOT = 100;
 export const MAX_RISK_PCT = 10;

@@ -98,9 +98,12 @@ test('model: unitsNeeded dong F cho metric moi; preset hop le voi metric moi', (
   assert.equal(validPreset({ ...p, conditions: [fc('profitQ', { n: NaN })] }), false);
 });
 
-test('compat: PRESETS co san khong doi (bam sha256 cua ban cu)', () => {
+test('compat: PRESETS co san khong doi, tru NIM cua bankQuality 3 -> 2,5 (goi B, 23/12)', () => {
   // Notes and names are wording; id, scope and conditions decide the result (and the journal), so those are what the hash guards.
-  const shape = PRESETS.slice(0, 13).map(({ id, base, conditions }) => ({ id, base, conditions }));
+  // bankQuality asked for NIM 3 until package B; put back to 3 here, everything must hash as before.
+  const nim = PRESETS.find((p) => p.id === 'bankQuality').conditions.filter((c) => c.metric === 'nim');
+  assert.deepEqual(nim.map((c) => [c.min, c.max]), [[2.5, null]]);
+  const shape = PRESETS.slice(0, 13).map(({ id, base, conditions }) => ({ id, base, conditions: conditions.map((c) => (c.metric === 'nim' ? { ...c, min: 3 } : c)) }));
   assert.equal(createHash('sha256').update(JSON.stringify(shape)).digest('hex'), '3054ee014ead34524d107e24460c9a5e9fcda0876b9f6e37e3d957dc577051c8');
   for (const p of PRESETS.slice(0, 9)) for (const c of p.conditions) if (c.type === 'fund') assert.equal('n' in c, false, `${p.id}/${c.metric}`);
 });

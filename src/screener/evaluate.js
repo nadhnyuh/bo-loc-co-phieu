@@ -45,6 +45,8 @@ const last = (a) => a[a.length - 1];
 
 // With wv (withValue) every outcome is a fresh { pass, missing, value }; otherwise the frozen constants.
 const miss = (wv) => (wv ? { pass: false, missing: true, value: null } : MISSING);
+const DEBT_FREE = 0.05; // debt / equity up to here counts as debt-free (always null for banks)
+const debtFree = (f) => fin(f?.debtEq) && f.debtEq >= 0 && f.debtEq <= DEBT_FREE;
 const res = (ok, wv, value) => (wv ? { pass: ok, missing: false, value: fin(value) ? value : null } : result(ok));
 const pctOf = (a, b) => (b !== 0 ? (a / b - 1) * 100 : null);
 
@@ -239,6 +241,8 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
     else if (c.metric === 'divYield') v = stock.f && stock.d ? divYield(stock.f.div, last(stock.d.close), ctx.session, listedSince(stock.d)) : null;
     else if (c.metric === 'stockDiv3y') v = stock.f && stock.d ? shareDiv(stock.f.divShare, ctx.session, listedSince(stock.d)) : null;
     else v = stock.f?.[c.metric];
+    // Hardly any debt, so no interest to cover: TCBS leaves the ratio empty and the safest companies would drop out.
+    if (c.metric === 'ebitInt' && !fin(v) && fin(c.min) && !fin(c.max) && debtFree(stock.f)) return res(true, wv, null);
     if (!fin(v)) return miss(wv);
     if ((c.metric === 'pe' || c.metric === 'pb' || c.metric === 'corePe') && v <= 0) return res(false, wv, v);
     if (fin(c.min) && v < c.min) return res(false, wv, v);

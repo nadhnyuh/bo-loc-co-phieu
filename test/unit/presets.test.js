@@ -131,7 +131,7 @@ test('bankQuality: ma khop qua het, moi dieu kien pha rieng thi truot dung dieu 
     [1, f({ coverage: 99 })],
     [2, f({ roe: 14.9 })],
     [3, f({ cir: 46 })],
-    [4, f({ nim: 2.9 })],
+    [4, f({ nim: 2.4 })],
     [5, f({ loanGrowth: 7 })],
     [6, f({ pb: 2.1 })],
     [7, withF(g, { mc: 14000e9 })],

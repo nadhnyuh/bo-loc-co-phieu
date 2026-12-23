@@ -6,7 +6,8 @@ import { fin, last, maLast, overMa, isStaleSeries } from './stats.js';
 import { peerMedians, usableMetric, returnsVsIndex, MIN_PEERS } from './ticker.js';
 import { sma, avgTradedValue } from '../indicators/indicators.js';
 import { STRETCH_MA20_PCT } from '../screener/comment.js';
-import { divYield, listedSince, FINANCE } from '../shared/fund.js';
+import { PEAK, CORE_PCT, kindOf, peakRatio, steadyProfit } from './flags.js';
+import { divYield, listedSince } from '../shared/fund.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
 export const NO_SCORE = 'Chưa đủ dữ liệu';
@@ -16,7 +17,6 @@ const MIN_USED = 3;
 const MIN_BARS = 50; // shorter series have no trend to speak of
 const LOW_ROE = 8; // below this ROE (%) a low P/B counts for nothing
 const YEAR_BARS = 240; // shorter series have no 52-week high
-const BANK = '8300';
 
 // ---- number -> 0..1 ----
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -47,13 +47,25 @@ const miss = (name, why = NO_DATA) => ({ miss: name, why });
 const hit = (pts, text) => ({ pts, text });
 const marked = (name, v, text, ...marks) => (fin(v) ? hit(grade(v, ...marks), text(v)) : miss(name));
 
-// P/E and PEG read on the core business when part of the profit came from elsewhere: >= 1, Infinity without core profit.
-function coreFactor(f, finance) {
-  if (finance) return 1; // investment income is the business of an insurer or broker
+// P/E and PEG on the core business when part of the profit came from elsewhere: >= 1, Infinity without core profit.
+function coreFactor(f) {
   if (fin(f.coreShare) && f.coreShare <= 0) return Infinity;
   return fin(f.corePe) && usableMetric('pe', f.pe) ? (f.corePe > 0 ? Math.max(1, f.corePe / f.pe) : Infinity) : 1;
 }
 const NOTABLE = 1.1; // the core multiple is written out from 10% above the plain one
+// How much dearer P/E and PEG are read, and why. The larger of two reasons counts, never their product:
+// - 'core': part of the profit is not from the core business, unless 5 years in a row were profitable (then it is taken as repeating);
+// - 'peak': the last 12 months earned at least twice the 5-year average.
+function profitFactor(f, kind) {
+  const core = kind === 'finance' ? 1 : coreFactor(f); // investment income is the business of an insurer or broker
+  const steady = core > 1 && steadyProfit(f);
+  const ratio = peakRatio(f);
+  const peak = ratio !== null && ratio >= PEAK ? ratio : 1;
+  const value = Math.max(steady ? 1 : core, peak);
+  return { value, why: value > 1 && value === peak ? 'peak' : 'core', forgiven: steady && core >= NOTABLE && peak === 1 };
+}
+const REPEATS = '5 năm liền đều có lãi khá đều';
+const GUESS = 'Đây là suy đoán phần lãi đó lặp lại được: TCBS không tách lãi từ công ty liên kết.';
 
 function lossOf(f) {
   const year = f.yr?.profit?.[0];
@@ -74,17 +86,18 @@ function pbCriterion(f, med) {
   return fin(c.pts) && c.pts > 0.4 && fin(f.roe) && f.roe < LOW_ROE ? hit(0.4, `${c.text}, nhưng ROE chỉ ${num(f.roe)}% nên chưa chắc là rẻ`) : c;
 }
 
-function peCriterion(f, med, loss, factor) {
+function peCriterion(f, med, loss, { value: factor, why }) {
   if (loss) return hit(0, `${loss} nên P/E không có nghĩa, không tính là rẻ`);
   if (!usableMetric('pe', f.pe)) return miss('P/E');
   if (factor === Infinity) return hit(0, `P/E ${num(f.pe)} nhưng kinh doanh chính không có lãi, không tính là rẻ`);
   if (med === null) return miss('P/E', NO_PEERS);
   const core = f.pe * factor;
+  if (why === 'peak') return hit(cheaper(core, med), `P/E ${num(f.pe)} nhưng tính theo lãi bình quân 5 năm là ${vsMedian(core, med)}`);
   return hit(cheaper(core, med), factor >= NOTABLE
     ? `P/E ${num(f.pe)} nhưng riêng kinh doanh chính là ${vsMedian(core, med)}` : `P/E ${vsMedian(f.pe, med)}`);
 }
 
-function pegCriterion(f, loss, factor) {
+function pegCriterion(f, loss, { value: factor, why }) {
   if (loss) return hit(0, 'Đang lỗ nên PEG không có nghĩa, không tính là rẻ');
   if (!usableMetric('peg', f.peg)) {
     const g = f.cagr?.eps?.[2];
@@ -92,7 +105,7 @@ function pegCriterion(f, loss, factor) {
   }
   if (factor === Infinity) return hit(0, `PEG ${num(f.peg, 2)} không dùng được vì kinh doanh chính không có lãi`);
   const core = f.peg * factor;
-  return hit(grade(core, 2, 1, 0.4), `PEG ${factor >= NOTABLE ? `${num(f.peg, 2)} nhưng riêng kinh doanh chính là ` : ''}${vsMark(core, 1, 2, '')}`);
+  return hit(grade(core, 2, 1, 0.4), `PEG ${factor >= NOTABLE ? `${num(f.peg, 2)} nhưng ${why === 'peak' ? 'tính theo lãi bình quân 5 năm' : 'riêng kinh doanh chính'} là ` : ''}${vsMark(core, 1, 2, '')}`);
 }
 
 function dividendCriterion(stock, session) {
@@ -101,10 +114,9 @@ function dividendCriterion(stock, session) {
   return hit(grade(y, 0, 3, 8), y > 0 ? `Cổ tức tiền mặt 12 tháng ${num(y)}% giá, ${side(y, 3, 1, ['dưới', 'bằng', 'trên'])} mốc 3%` : 'Không thấy cổ tức tiền mặt trong 12 tháng qua');
 }
 
-function valuationCriteria(stock, session, kind, med) {
+function valuationCriteria(stock, session, kind, med, factor) {
   const { f } = stock;
   const loss = lossOf(f);
-  const factor = coreFactor(f, kind === 'finance');
   return [
     peCriterion(f, med.pe, loss, factor),
     pbCriterion(f, med.pb),
@@ -278,7 +290,6 @@ function summarize(criteria, note = null, caps = []) {
   };
 }
 
-const kindOf = (f) => (f.indId === BANK || [f.npl, f.coverage, f.nim, f.cir, f.ldr].some(fin) ? 'bank' : FINANCE.has(f.indId) ? 'finance' : 'company');
 const KIND_NOTE = { bank: 'Ngân hàng: không chấm nợ vay và dòng tiền vì đặc thù ngành.', finance: 'Công ty tài chính: không chấm nợ vay và dòng tiền vì đặc thù ngành.', company: null };
 
 // -> { valuation, quality, technical }, each { score: 0..10 (one decimal) | null, label, capped, used, total, passed, middling, weak, reasons: [{ ok: true|false|null, text }] }
@@ -291,11 +302,15 @@ export function scoreTicker({ stock = null, dataset = null } = {}) {
     return { valuation: none(), quality: none(), technical };
   }
   const kind = kindOf(f);
+  const factor = profitFactor(f, kind);
+  const lowCore = kind === 'company' && fin(f.coreShare) && f.coreShare < CORE_PCT;
+  const steady = lowCore && steadyProfit(f);
   const { medians } = peerMedians(dataset, f.indId, ['pe', 'pb', 'evEbitda', 'netMargin'], stock.t);
   return {
-    valuation: summarize(valuationCriteria(stock, dataset?.session?.date ?? null, kind, medians)),
-    quality: summarize(qualityCriteria(f, kind, medians), KIND_NOTE[kind], [
-      kind === 'company' && fin(f.coreShare) && f.coreShare < 50 && { max: 5, text: `Kinh doanh chính góp ${f.coreShare <= 0 ? 'không đáng kể' : `chỉ ${num(f.coreShare, 0)}%`} lợi nhuận trước thuế nên phần này tối đa 5 điểm: cần xem nguồn lãi` },
+    valuation: summarize(valuationCriteria(stock, dataset?.session?.date ?? null, kind, medians, factor),
+      factor.forgiven && !lossOf(f) ? `Một phần lãi đến từ ngoài kinh doanh chính, nhưng ${REPEATS} nên P/E, PEG vẫn tính theo lãi thật. ${GUESS}` : null),
+    quality: summarize(qualityCriteria(f, kind, medians), steady ? `Kinh doanh chính góp dưới ${CORE_PCT}% lợi nhuận nhưng ${REPEATS} nên không giới hạn điểm phần này. ${GUESS}` : KIND_NOTE[kind], [
+      lowCore && !steady && { max: 5, text: `Kinh doanh chính góp ${f.coreShare <= 0 ? 'không đáng kể' : `chỉ ${num(f.coreShare, 0)}%`} lợi nhuận trước thuế nên phần này tối đa 5 điểm: cần xem nguồn lãi` },
     ]),
     technical,
   };
