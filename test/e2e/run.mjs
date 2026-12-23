@@ -2254,7 +2254,7 @@ try {
       assert.equal(await page.evaluate(() => location.hash), '#theo-doi');
       await page.locator('[data-key="open:AAA"]').click();
       await page.waitForFunction(() => location.hash === '#ma/AAA');
-      assert.match(await page.locator('#tab-ma .steps-at').textContent(), /1\/2Đang theo dõi/);
+      assert.equal(await page.locator('#tab-ma .steps-at').textContent(), 'AAA1/2 · Đang theo dõi');
       // ticker tab
       await scrollPage(500);
       assert.ok(await scrollPage(null) > 300);
@@ -2262,6 +2262,7 @@ try {
       assert.ok(Math.abs(await topOf('.ma-top') - under) <= 3, 'the lookup sits right under the header');
       await page.locator('.ma-top [data-key="next"]').click();
       await drawnAtTop('BBB');
+      assert.equal(await page.locator('.ma-top .steps-at').textContent(), 'BBB2/2 · Đang theo dõi');
       assert.equal(await page.evaluate(() => document.activeElement.closest('.ma-top') !== null), true, 'the focus stays in the step bar');
       // a ticker read halfway earlier starts at its top when it is picked again
       await scrollPage(500);
@@ -2271,6 +2272,7 @@ try {
       await page.locator('#ticker-q').fill('bbb');
       await page.locator('#ticker-q').press('Enter');
       await drawnAtTop('BBB');
+      assert.equal(await page.locator('.ma-top .steps-at').textContent(), 'BBB', 'opened by hand: no list to step through, the ticker is still named');
       await done();
     }]),
   ];

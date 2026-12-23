@@ -502,6 +502,9 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
 .steps .btn:disabled{background:transparent!important;color:var(--muted);opacity:.6;cursor:default}
 .steps-at{display:grid;justify-items:center;min-width:0;text-align:center;font-size:13px;line-height:1.3;color:var(--muted)}
 .steps-at b{color:var(--ink);font-size:14px}
+.steps-at .steps-t{font-size:18px;line-height:1.2}
+.steps-t+.num{font-size:13px}
+p.steps-at{margin:0}
 #detail .steps{margin:0 0 var(--s2)}
 .recent{display:flex;align-items:center;gap:var(--s2);margin-top:var(--s2);min-width:0}
 .recent[hidden]{display:none}
@@ -526,6 +529,7 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
 .ma-top .card{padding:var(--s2) var(--s3)}
 .ma-top .fld{display:flex;align-items:center;gap:var(--s2);white-space:nowrap}
 .ma-top .recent,.ma-top .steps{margin-top:var(--s1)}
+.ma-top p.steps-at{margin-top:var(--s2)}
 #page:has(#tab-ma:not([hidden])){scroll-padding-top:190px}
 @media (min-width:1000px){
   .ma-top{top:78px;margin-bottom:var(--s3)}

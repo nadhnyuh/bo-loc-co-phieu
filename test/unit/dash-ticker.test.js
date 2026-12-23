@@ -142,19 +142,29 @@ test('recently viewed: known tickers without the open one, newest first; "Xoá" 
   assert.deepEqual(opened, ['VCB']);
 });
 
-test('opened from a list: one bar with previous and next in the pinned top, dead at the ends', () => {
+test('opened from a list: one bar with previous and next in the pinned top, dead at the ends, naming the open ticker', () => {
   const steps = { name: 'Đang giữ', pos: 1, total: 3, prev: null, next: 'VCB' };
   const { el, view, opened } = tab(data([stock('FPT'), stock('VCB')]), emptyPersonal(), { steps });
   view.render('FPT');
   const bars = el.all((n) => n.tag === 'nav');
   assert.equal(bars.length, 1);
   assert.equal(el.all((n) => n.className === 'ma-top')[0].all((n) => n.tag === 'nav').length, 1);
-  assert.match(bars[0].textContent, /1\/3Đang giữ/);
+  assert.match(bars[0].textContent, /FPT1\/3 · Đang giữ/);
   const [prev, next] = bars[0].all((n) => n.tag === 'button');
   assert.equal('disabled' in prev.attrs, true);
   next.on.click();
   assert.deepEqual(opened, ['step VCB']);
   sound(el);
+});
+
+test('opened by hand: the pinned top names the ticker without a step bar, and is empty with no ticker', () => {
+  const { el, view } = tab(data([stock('FPT')]));
+  const at = () => el.all((n) => n.className === 'ma-top')[0].all((n) => n.className === 'steps-at');
+  view.render('FPT');
+  assert.deepEqual(at().map((n) => n.textContent), ['FPT']);
+  assert.equal(el.all((n) => n.tag === 'nav').length, 0);
+  view.render(null);
+  assert.equal(at().length, 0);
 });
 
 test('the search form opens a known ticker and explains an unknown one', () => {

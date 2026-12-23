@@ -661,11 +661,14 @@ function ownBlock(f, kv) {
 }
 // ‹ the previous and next ticker of the list this one was opened from ›
 // s: { name, pos, total, prev, next } (prev/next null at the ends)
-export function stepBar(s, go) {
+// open: the ticker on the page, for a place whose title scrolls away. The detail sheet keeps its title in view and leaves it out.
+export function stepBar(s, go, open = null) {
   const btn = (t, key, label, text) => h('button', { class: 'btn', type: 'button', 'data-key': key, disabled: t === null, 'aria-label': t === null ? `Không còn ${label}` : `${label}: ${t}`, onclick: () => go(t) }, text);
   return h('nav', { class: 'steps', 'aria-label': `Chuyển mã trong ${s.name}` },
     btn(s.prev, 'prev', 'mã trước', s.prev === null ? '‹' : `‹ ${s.prev}`),
-    h('span', { class: 'steps-at' }, h('b', { class: 'num' }, `${s.pos}/${s.total}`), h('span', null, s.name)),
+    open === null
+      ? h('span', { class: 'steps-at' }, h('b', { class: 'num' }, `${s.pos}/${s.total}`), h('span', null, s.name))
+      : h('span', { class: 'steps-at' }, h('b', { class: 'steps-t' }, open), h('span', { class: 'num' }, `${s.pos}/${s.total} · ${s.name}`)),
     btn(s.next, 'next', 'mã sau', s.next === null ? '›' : `${s.next} ›`));
 }
 // d: { t, ex, close, ma: {20,50,150,200}, rsi, hi52, lo52, allHi?, allLo?, bars, checks: [{text, state: 'pass'|'fail'|'miss'}], notes?: string[] }

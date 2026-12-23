@@ -299,7 +299,8 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     }
     else kids = [empty(message ? 'Không tìm thấy mã' : 'Chọn một mã', message ?? 'Gõ mã vào ô trên, hoặc chọn mã bên dưới nếu có.'), ...pickers()];
     drawRecent(stock?.t, dataset);
-    stepBox.replaceChildren(...(steps ? [stepBar(steps, ctx.step)] : []));
+    // The page title scrolls away under this pinned block, so the block names the open ticker itself.
+    stepBox.replaceChildren(...(steps ? [stepBar(steps, ctx.step, stock.t)] : stock ? [h('p', { class: 'steps-at' }, h('b', { class: 'steps-t' }, stock.t))] : []));
     body.replaceChildren(...kids.filter(Boolean));
     // Saving or stepping redraws the open tab: keep the keyboard focus on the button that was pressed.
     // At either end of the list that step button is off: the other one takes the focus.
