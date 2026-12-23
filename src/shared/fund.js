@@ -136,27 +136,29 @@ function ttm(s, back) {
   for (let j = 0; j < 4; j++) { const v = at(s, back + j); if (v === null) return null; sum += v; }
   return sum;
 }
-// ROIC in %: after-tax operating profit of the last 4 quarters over the average invested capital (total equity + short and long debt)
-// of the newest income-statement quarter and the quarter 4 back. Cash is NOT subtracted: for a cash-rich, debt-free company that would
-// leave almost no capital and a meaningless ROIC of hundreds of %. Tax is the effective rate of the same 4 quarters, kept within
-// 0-50%, and 20% (the standard rate) when it cannot be read. null when any needed quarter or figure is missing.
+// ROIC in % for each of the GQ_LEN newest income-statement quarters, newest first: after-tax operating profit of the 4 quarters ending
+// there over the average invested capital (total equity + short and long debt) of that quarter and the one 4 back.
+// Cash is NOT subtracted: for a cash-rich, debt-free company that would leave almost no capital and a meaningless ROIC of hundreds
+// of %. Tax is the effective rate of the same 4 quarters, kept within 0-50%, and 20% (the standard rate) when it cannot be read. A value is null when any quarter or figure it needs is missing.
 const TAX_DEFAULT = 0.2;
 const TAX_MAX = 0.5;
 function roicOf(inc, bal) {
   const op = quarterly(inc, (r) => r.operationProfit);
-  const profit = ttm(op, 0);
-  if (profit === null) return null;
+  const pre = quarterly(inc, (r) => r.preTaxProfit);
+  const post = quarterly(inc, (r) => r.postTaxProfit);
   const capital = quarterly(bal, (r) => {
     const parts = [r.totalEquity, r.shortDebt, r.longDebt].map(num);
     return parts.includes(null) ? null : parts[0] + parts[1] + parts[2];
   }).by;
-  const now = capital.get(op.top) ?? null;
-  const then = capital.get(op.top - 4) ?? null;
-  if (now === null || then === null || now <= 0 || then <= 0) return null;
-  const pre = ttm(quarterly(inc, (r) => r.preTaxProfit), 0);
-  const post = ttm(quarterly(inc, (r) => r.postTaxProfit), 0);
-  const tax = pre === null || post === null || pre <= 0 ? TAX_DEFAULT : Math.min(Math.max(1 - post / pre, 0), TAX_MAX);
-  return ((profit > 0 ? profit * (1 - tax) : profit) / ((now + then) / 2)) * 100;
+  return range(GQ_LEN).map((i) => {
+    const profit = ttm(op, i);
+    const now = capital.get(op.top - i) ?? null;
+    const then = capital.get(op.top - i - 4) ?? null;
+    if (profit === null || now === null || then === null || now <= 0 || then <= 0) return null;
+    const [before, after] = [ttm(pre, i), ttm(post, i)];
+    const tax = before === null || after === null || before <= 0 ? TAX_DEFAULT : Math.min(Math.max(1 - after / before, 0), TAX_MAX);
+    return round2(((profit > 0 ? profit * (1 - tax) : profit) / ((now + then) / 2)) * 100);
+  });
 }
 const cagrOf = (end, start, n) => (end === null || start === null || start <= 0 || end <= 0 ? null : ((end / start) ** (1 / n) - 1) * 100);
 const range = (n) => Array.from({ length: n }, (_, i) => i);
@@ -254,6 +256,7 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
   const cf = bank ? { cfo: null, fcf: null, cfoProfit: null } : cashFlow(rows(cash), netProfit);
   const pe = num(r.priceToEarning);
   const growth = growthSeries(rows(fin), rows(inc), bank);
+  const roic = bank || FINANCE.has(overviewFields(ov ?? null).indId) ? range(GQ_LEN).map(() => null) : roicOf(rows(inc), rows(bal));
   // Revenue of the 4 newest consecutive quarters (bank: total operating income), billion VND; null if one is missing.
   const revenue = ttm(quarterly(rows(inc), (x) => (bank ? x.totalOperationIncome : x.revenue)), 0);
   // Core profit (pre-tax): operating profit minus interest, 4 newest quarters. Non-bank only; any missing quarter -> null.
@@ -294,11 +297,12 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
     eps: num(q.earningPerShare) ?? num(r.earningPerShare),
     revenue,
     ...growth,
+    gq: { ...growth.gq, roic },
     peg: pegOf(pe, growth.cagr.eps[2]),
     coreProfit: core,
     coreShare: preTax !== null && preTax > 0 && core !== null ? round2(core / preTax * 100) : null,
     corePe: pe !== null && pe > 0 && preTax !== null && preTax > 0 && core !== null && core !== 0 ? round2(pe * preTax / core) : null,
-    roic: bank || FINANCE.has(overviewFields(ov ?? null).indId) ? null : round2(roicOf(rows(inc), rows(bal))),
+    roic: roic[0],
     newCap: newCapital(quarterly(rows(fin), (r) => r.bookValuePerShare), quarterly(rows(fin), (r) => r.earningPerShare)),
     yr: { profit: range(5).map((j) => round2(ttm(profitSeries, 4 * j))) },
     div: divOf(['cash']),

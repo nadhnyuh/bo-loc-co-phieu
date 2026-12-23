@@ -217,7 +217,7 @@ test('gq/cagr: du lieu day du, tang deu', () => {
   const fin = quarters(24, (i) => ({ earningPerShare: 1000 * g ** -i, roe: 0.2, grossProfitMargin: 0.3, postTaxMargin: 0.1 }));
   const inc = quarters(24, (i) => ({ revenue: i < 4 ? 400 : 200, shareHolderIncome: i < 4 ? 200 : 100 }));
   const f = computeFund({ ratio: NB, fin, inc }, NOW);
-  assert.deepEqual(Object.keys(f.gq), ['eps', 'profit', 'revenue', 'roe', 'gm', 'nm']);
+  assert.deepEqual(Object.keys(f.gq), ['eps', 'profit', 'revenue', 'roe', 'gm', 'nm', 'roic']);
   for (const k of Object.keys(f.gq)) assert.equal(f.gq[k].length, 8, k);
   for (const k of Object.keys(f.cagr)) assert.equal(f.cagr[k].length, 5, k);
   for (let i = 0; i < 8; i++) {

@@ -74,6 +74,41 @@ test('roic: ngan hang, bao hiem, chung khoan -> null; nganh khac van tinh', () =
 
 // ---------- scanner ----------
 
+test('gq.roic: 8 quy, moi quy tinh nhu ROIC hien tai, o dau la ROIC hien tai', () => {
+  // Quarter i: operating 100 for the newest 4, 50 before; capital 2000 for the newest 4, 1000 before.
+  const o = {
+    inc: quarters(12, (i) => (i < 4 ? INC : { operationProfit: 50, preTaxProfit: 50, postTaxProfit: 40 })),
+    bal: quarters(12, (i) => ({ totalEquity: i < 4 ? 1500 : 800, shortDebt: i < 4 ? 300 : 100, longDebt: i < 4 ? 200 : 100 })),
+  };
+  const f = computeFund({ ratio: NB, ...o }, NOW);
+  assert.equal(f.gq.roic.length, 8);
+  assert.equal(f.gq.roic[0], f.roic);
+  assert.equal(f.roic, 21.33); // 400 x 0.8 / 1500
+  // One quarter back: operating 350, tax 20%, capital 2000 and 1000.
+  assert.equal(f.gq.roic[1], 18.67);
+  // From 4 quarters back: 200 x 0.8 / 1000.
+  assert.deepEqual(f.gq.roic.slice(4), [16, 16, 16, 16]);
+});
+
+test('gq.roic: thieu mot quy thi chi cac quy can no bi trong; thieu lich su thi phan cu trong', () => {
+  const flat = () => quarters(12, () => ({ totalEquity: 1000, shortDebt: 0, longDebt: 0 }));
+  const f = computeFund({ ratio: NB, inc: quarters(12, () => INC), bal: flat().filter((_, i) => i !== 5) }, NOW);
+  // The balance sheet 5 back is the end of quarter 5 and the start of quarter 1.
+  assert.deepEqual(f.gq.roic.map((v) => v === null), [false, true, false, false, false, true, false, false]);
+  const g = computeFund({ ratio: NB, inc: quarters(12, () => INC), bal: flat().slice(0, 7) }, NOW);
+  assert.deepEqual(g.gq.roic.map((v) => v === null), [false, false, false, true, true, true, true, true]);
+  assert.deepEqual(computeFund({ ratio: NB }, NOW).gq.roic, Array(8).fill(null));
+});
+
+test('gq.roic: ngan hang, chung khoan -> trong het, ke ca khi nganh lay tu ban cu', async () => {
+  const none = Array(8).fill(null);
+  assert.deepEqual(computeFund({ ratio: BK, inc: inc(), bal: bal() }, NOW).gq.roic, none);
+  const old = (await scan()).f.AAA;
+  const r = await scan({ overview: err('tool_error') }, { AAA: { ...old, indId: '8700' } });
+  assert.equal(r.f.AAA.roic, null);
+  assert.deepEqual(r.f.AAA.gq.roic, none);
+});
+
 const client = (o = {}) => ({
   ratio: async (t) => ({ ...(t === 'BBB' ? BK : NB), ticker: t }),
   finRatio: async () => [], cashFlow: async () => [], dividends: async () => [], largeHolders: async () => [],

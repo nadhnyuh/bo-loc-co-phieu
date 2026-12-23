@@ -45,7 +45,7 @@ export async function runFund({
     rec.name ??= old?.name ?? null;
     rec.ind ??= old?.ind ?? null;
     rec.indId ??= old?.indId ?? null;
-    if (FINANCE.has(rec.indId)) rec.roic = null; // the industry may only be known from last week's record
+    if (FINANCE.has(rec.indId)) { rec.roic = null; rec.gq.roic = rec.gq.roic.map(() => null); } // the industry may only be known from last week's record
     // Same for the state-ownership estimate when the shareholder call failed or came back empty.
     rec.stateOwn ??= old?.stateOwn ?? null;
     rec.stateHolders ??= old?.stateHolders ?? null;

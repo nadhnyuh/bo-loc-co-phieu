@@ -70,7 +70,8 @@ export function cumulative(series) {
 
 // The package keeps the 8 quarters without their names, so they are only counted back from the newest one.
 export const quarterLabels = (n = 8) => Array.from({ length: n }, (_, i) => (i === 0 ? 'Mới nhất' : `−${i} quý`));
-export const GROWTH_KEYS = ['profit', 'revenue', 'eps', 'roe']; // roe is a level, the others are changes on the year
+export const GROWTH_KEYS = ['profit', 'revenue', 'eps', 'roe', 'roic'];
+export const LEVEL_KEYS = ['roe', 'roic']; // levels in %; the others are changes on the year
 export const hasQuarters = (gq, key) => Array.isArray(gq?.[key]) && gq[key].some(fin);
 // Bars for a chart, oldest quarter first.
 export function growthBars(gq, key) {

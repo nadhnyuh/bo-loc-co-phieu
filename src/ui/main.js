@@ -554,14 +554,22 @@ function paintChrome() {
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
 }
 
-// Foldable blocks remember their state; first visit: the filter is open on a wide screen only, the tools are closed.
+// Foldable blocks remember their state (first visit: tools closed). The filter's is kept on a wide screen only, where it is a side
+// column: on a phone its conditions would push the results far down, so there it starts folded and folds again with each filter picked.
+const isWide = () => globalThis.matchMedia?.('(min-width: 1000px)').matches ?? true;
+function foldFilter() {
+  if (isWide()) return;
+  openConds.clear();
+  $('filter-box').open = false;
+}
 function buildFolds() {
   let saved = {};
   try { saved = JSON.parse(safeStore.getItem(FOLDS_KEY)) ?? {}; } catch { /* unreadable: defaults */ }
-  const wide = globalThis.matchMedia?.('(min-width: 1000px)').matches ?? true;
-  for (const [id, def] of [['filter-box', wide], ['tools-box', false]]) {
-    $(id).open = typeof saved[id] === 'boolean' ? saved[id] : def;
+  for (const [id, def] of [['filter-box', true], ['tools-box', false]]) {
+    const kept = () => id !== 'filter-box' || isWide();
+    $(id).open = kept() && (typeof saved[id] === 'boolean' ? saved[id] : def);
     $(id).querySelector('summary').addEventListener('click', () => {
+      if (!kept()) return;
       saved[id] = !$(id).open; // the click is about to flip it
       try { safeStore.setItem(FOLDS_KEY, JSON.stringify(saved)); } catch { /* private mode */ }
     });
@@ -622,6 +630,10 @@ function adoptPreset(p) {
 function openPreset(p) {
   adoptPreset(p);
   showOpened();
+}
+function pickPreset(p) {
+  foldFilter();
+  openPreset(p);
 }
 function showOpened() {
   syncBaseInputs();
@@ -762,11 +774,11 @@ function renderUserPresets() {
   const shown = shownBuiltins(all);
   const openId = pressedId(shown, state.open?.id);
   $('presets').replaceChildren(...shown.map((p) => h('button', {
-    class: `btn preset${p.edited ? ' edited' : ''}`, type: 'button', 'data-preset': p.id, title: p.edited ? 'Bạn đã sửa bộ lọc này' : p.renamed ? `Tên gốc: ${builtinName(p.id)}` : null, 'aria-pressed': String(openId === p.id), onclick: () => openPreset(p),
+    class: `btn preset${p.edited ? ' edited' : ''}`, type: 'button', 'data-preset': p.id, title: p.edited ? 'Bạn đã sửa bộ lọc này' : p.renamed ? `Tên gốc: ${builtinName(p.id)}` : null, 'aria-pressed': String(openId === p.id), onclick: () => pickPreset(p),
   }, p.name)));
   const mine = all.filter((p) => !p.builtIn);
   $('userpresets').replaceChildren(...mine.map((p) => h('div', { class: 'userpreset' },
-    h('button', { class: 'btn preset', type: 'button', 'data-preset': p.id, 'aria-pressed': String(state.open?.id === p.id), onclick: () => openPreset(p) }, p.name),
+    h('button', { class: 'btn preset', type: 'button', 'data-preset': p.id, 'aria-pressed': String(state.open?.id === p.id), onclick: () => pickPreset(p) }, p.name),
     h('button', { class: 'btn', type: 'button', 'aria-label': `Đổi tên ${p.name}`, onclick: () => renameSet(p) }, 'Đổi tên'),
     h('button', { class: 'btn', type: 'button', 'aria-label': `Xoá ${p.name}`, onclick: () => {
       if (!window.confirm(`Xoá bộ lọc "${p.name}"?`)) return;

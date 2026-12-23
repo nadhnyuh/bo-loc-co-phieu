@@ -94,7 +94,10 @@ try {
   // `folds: true` opens the foldable blocks, so a scenario can reach every control without unfolding first.
   async function newPage({ allow = [], folds = true, hash = '', init = null, ...opts } = {}) {
     const ctx = await browser.newContext({ acceptDownloads: true, ...opts });
-    if (folds) await ctx.addInitScript(() => { localStorage.setItem('tcbs-screener:folds', '{"filter-box":true,"tools-box":true}'); });
+    if (folds) await ctx.addInitScript(() => { localStorage.setItem('tcbs-screener:folds', '{"filter-box":true,"tools-box":true}');
+      // On a phone the filter always starts folded, whatever was remembered.
+      addEventListener('DOMContentLoaded', () => { const box = document.getElementById('filter-box'); if (box) box.open = true; });
+    });
     if (init) await ctx.addInitScript(init);
     const issues = []; const external = [];
     await ctx.route((u) => !LOOPBACK.includes(u.hostname), (route) => { external.push(route.request().url()); route.abort(); });
@@ -1602,7 +1605,7 @@ try {
       await done();
     }],
 
-    ['phone, first visit: filter and tools folded, a condition is one line until "Sua", the fold is remembered', async () => {
+    ['phone, first visit: filter and tools folded, a condition is one line until "Sua"; a reload folds the filter again, the tools stay open', async () => {
       const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
       await unlockOk(page);
       assert.equal(await page.locator('#btn-add').isVisible(), false);
@@ -1614,10 +1617,40 @@ try {
       assert.equal(await c.locator('.brief').isVisible(), true);
       await c.getByRole('button', { name: 'Sửa' }).click();
       assert.equal(await c.locator('.fields').isVisible(), true);
+      await page.locator('#tools-box > summary').click();
       await page.reload();
       await rowsRendered(page);
-      assert.equal(await page.locator('#btn-add').isVisible(), true);
+      assert.equal(await page.locator('#btn-add').isVisible(), false);
+      assert.equal(await page.locator('#btn-export').isVisible(), true);
       await done();
+    }],
+
+    ['picking a preset on a phone folds the conditions and shows the results; one tap opens them; a wide screen keeps them open', async () => {
+      const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      const top = async () => (await page.locator('#tbl').boundingBox()).y;
+      const pick = (name) => page.locator('#presets').getByRole('button', { name }).first().click();
+      const head = page.locator('#filter-box > summary');
+      await head.click();
+      await page.locator('.cond').first().getByRole('button', { name: 'Sửa' }).click();
+      await pick('Xu hướng mạnh');
+      await page.waitForFunction(() => !document.getElementById('filter-box').open);
+      const n = await page.locator('.cond').count();
+      assert.ok(n > 1, `${n} conditions`);
+      assert.match(await page.locator('#filter-sum').textContent(), new RegExp(`\\b${n} điều kiện`));
+      await rowsRendered(page);
+      const folded = await top();
+      await head.click();
+      assert.ok(await top() > folded + 200, 'open conditions push the results down');
+      assert.equal(await page.locator('.cond').first().isVisible(), true);
+      assert.equal(await page.locator('.cond .fields').first().isVisible(), false, 'conditions come back as one line each');
+      await done();
+
+      const wide = await newPage({ viewport: { width: 1280, height: 800 } });
+      await unlockOk(wide.page);
+      await wide.page.locator('#presets').getByRole('button', { name: 'Xu hướng mạnh' }).first().click();
+      assert.equal(await wide.page.locator('#btn-add').isVisible(), true);
+      await wide.done();
     }],
 
     ['detail panel: the Back button closes it and stays on the tab; its actions keep the history clean', async () => {

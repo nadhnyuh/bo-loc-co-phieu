@@ -259,3 +259,23 @@ test('quarterly ROE is drawn as a level: no plus sign, its own note', () => {
   assert.doesNotMatch(el.textContent, /\+26,2/);
   assert.match(el.textContent, /lợi nhuận 4 quý gần nhất/);
 });
+
+test('quarterly ROIC sits next to ROE as a level; hidden without data, and the choice survives such a ticker', () => {
+  const gq = { profit: [5], revenue: [5], eps: [5], roe: [26.2, 27.3] };
+  const ds = data([stock('FPT', { f: fund({ gq: { ...gq, roic: [14.4, null] } }) }), stock('HPG', { f: fund({ gq: { ...gq, roic: [null, null] } }) }), stock('VNM', { f: fund({ gq }) })]);
+  const { el, view } = tab(ds);
+  view.render('FPT');
+  assert.match(el.textContent, /Tăng trưởng, ROE và ROIC theo quý/);
+  button(el, 'ROIC').on.click();
+  assert.match(el.textContent, /14,4%/);
+  assert.doesNotMatch(el.textContent, /\+14,4/);
+  assert.match(el.textContent, /ROIC tại từng quý/);
+  for (const t of ['HPG', 'VNM']) {
+    view.render(t);
+    assert.match(el.textContent, /Tăng trưởng và ROE theo quý/, t);
+    assert.equal(button(el, 'ROIC'), undefined, t);
+    assert.match(el.textContent, /ROE tại từng quý/, t);
+  }
+  view.render('FPT');
+  assert.match(el.textContent, /ROIC tại từng quý/);
+});
