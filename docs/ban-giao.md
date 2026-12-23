@@ -1,15 +1,17 @@
 # Bàn giao — BẮT ĐẦU TỪ ĐÂY
 
-Chủ dự án đọc **A** (giao ai, bắt đầu thế nào, câu lệnh dán sẵn). **B** là quy tắc cho Sonnet trong khung chat (chỉ đọc, không chạy được lệnh), **C** cho Antigravity (chạy được lệnh). **D** là bản đồ file, **E** là việc còn lại; B và C đều dùng.
+Chủ dự án đọc **A** (giao ai, bắt đầu thế nào, câu lệnh dán sẵn). **B** là quy tắc cho Sonnet trong khung chat (chỉ đọc, không chạy được lệnh), Antigravity đọc `AGENTS.md` trước, **C** chỉ là ghi chú thêm. **D** là bản đồ file, **E** là việc còn lại; cả hai đều dùng.
 
 Trạng thái 23/12/2026: trang và máy quét đang chạy, không có tính năng dở dang. Không có gói Claude nào thì mọi thứ vẫn tự chạy trên GitHub.
 
 | Cần gì | Đọc file |
 |---|---|
 | Có gì đó hỏng | `docs/cuu-ho.md` |
-| Quy tắc bắt buộc, kiến trúc | `HANDOVER.md` (mục 3, 5, 6) |
+| Quy tắc và cách làm một việc, bản ngắn cho AI chạy được lệnh | `AGENTS.md` |
+| Kiến trúc, quy tắc đầy đủ, cách thêm điều kiện | `HANDOVER.md` (mục 3, 5, 6) |
 | Trang có những tính năng gì | `FEATURES.md` |
 | Lịch quét, tin Telegram, secret | `docs/van-hanh.md` |
+| Vì sao lại quyết như vậy, thứ gì đã thử rồi bỏ | `docs/quyet-dinh.md` |
 | Lịch sử từng đợt làm | `docs/tien-do.md` (chỉ tra khi cần) |
 
 ---
@@ -49,53 +51,59 @@ Chỉ nối MCP vào Antigravity khi muốn hỏi nó số liệu của một m�
 
 ### A3. Bắt đầu với Antigravity (một lần, trên máy tính)
 
-1. Tải ở `antigravity.google/download`, cài, đăng nhập bằng tài khoản Google.
-2. Cài Node 24 (`nodejs.org`), Git (`git-scm.com`, để Antigravity chạy được lệnh `git`) và GitHub Desktop (`desktop.github.com`). Trong GitHub Desktop đăng nhập GitHub, chọn **File → Clone repository** → `nadhnyuh/bo-loc-co-phieu`.
-3. Trong Antigravity: **Create New Project → Add Folder**, chọn thư mục vừa tải về.
-4. Quyền chạy lệnh: để **Request Review** (mặc định, hỏi trước khi chạy). Đừng chọn **Turbo**.
-5. Dán câu lệnh "Buổi đầu" ở A4. Nó trả lời đúng rồi mới giao việc.
-6. Nó không đẩy được nhánh lên GitHub thì bấm **Publish branch** trong GitHub Desktop, không đưa token cho nó.
+1. Cài ba thứ: Node 24 (`nodejs.org`), Git (`git-scm.com`), GitHub Desktop (`desktop.github.com`).
+2. Trong GitHub Desktop đăng nhập GitHub, chọn **File → Clone repository** → `nadhnyuh/bo-loc-co-phieu`. Nhớ thư mục nó tải về.
+3. Tải Antigravity ở `antigravity.google/download`, cài, đăng nhập bằng tài khoản Google.
+4. Bấm biểu tượng **New Project** (thư mục có dấu cộng) ở thanh bên trái → **Add Folder** → chọn thư mục vừa tải → **Create**.
+5. Quyền chạy lệnh: **Settings → General → Permissions → Permission Preset**, để **Request Review** (mặc định, hỏi trước khi chạy). Đừng chọn **Turbo**.
+6. Dán câu "Buổi đầu" ở A4. Trả lời đúng rồi mới giao việc.
 
-Trước khi đồng ý gộp, hỏi ba điều: test đạt bao nhiêu, đã xem ảnh chụp màn hình chưa, phần nào chưa kiểm được. GitHub phải xanh cả `unit` và `e2e`.
+Antigravity tự đọc `AGENTS.md` mỗi lần mở dự án, nên không cần dán lại quy tắc và không cần đưa lịch sử trò chuyện cũ.
+
+Nó không đẩy được nhánh lên GitHub thì bấm **Publish branch** trong GitHub Desktop, không đưa token cho nó.
+
+**Trước khi đồng ý gộp, hỏi ba điều:** test đạt bao nhiêu, đã xem ảnh chụp màn hình chưa, phần nào chưa kiểm được. GitHub phải xanh cả `unit` và `e2e`.
 
 ### A4. Câu lệnh dán sẵn
 
-**Antigravity, buổi đầu (chỉ đọc):**
+Thay phần trong `< >` rồi dán. AG là cho Antigravity, S là cho Sonnet trong khung chat.
+
+**AG1. Buổi đầu**
 
 ```
-Đọc AGENTS.md, docs/ban-giao.md, HANDOVER.md, FEATURES.md. Chưa sửa file nào.
-Kiểm tra máy: Node có phải bản 24 không, chạy npm test, rồi cài Playwright và chạy e2e theo phần C của docs/ban-giao.md.
+Đọc AGENTS.md và docs/quyet-dinh.md. Chưa sửa file nào.
+Kiểm tra máy: Node có phải bản 24 không, rồi chạy unit test và e2e theo AGENTS.md mục 4.
 Sau đó trả lời ngắn bằng tiếng Việt:
 1. Unit và e2e đạt bao nhiêu, hỏng bao nhiêu, chép nguyên dòng kết quả.
 2. Trang lấy code từ nhánh nào, dữ liệu từ nhánh nào.
 3. Năm điều bạn không được làm trong repo này.
-4. Việc nào ở phần E1 sắp tới ngày phải xem.
+4. Việc nào ở docs/ban-giao.md phần E1 sắp tới ngày phải xem.
 Không commit, không đẩy gì, không chạy workflow. Không hỏi tôi mật khẩu hay token.
 ```
 
-Câu trả lời đúng: 1071 unit và 69 e2e trở lên, 0 hỏng; code ở `main`, dữ liệu ở `data`.
+Trả lời đúng: từ 1071 unit và 69 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
 
-**Antigravity, việc mới:**
+**AG2. Giao việc mới** (nó đưa kế hoạch, bạn xem, đồng ý thì bấm **Proceed**)
 
 ```
-Đọc AGENTS.md, docs/ban-giao.md (phần C, D, E), HANDOVER.md, FEATURES.md rồi mới làm.
-Việc: <mô tả, kèm ảnh>.
+/plan Làm theo AGENTS.md.
+Việc: <mô tả, kèm ảnh nếu có>.
 Xong khi: <tôi nhìn thấy gì trên trang>.
-Trước khi sửa, nói kế hoạch trong 5 dòng: file nào, test nào, rủi ro gì, rồi chờ tôi đồng ý.
-Làm trên nhánh mới tách từ main. Test đạt hết mới đẩy nhánh. Hỏi tôi trước khi gộp vào main hay chạy workflow.
+Kế hoạch viết cho người không biết code: tôi sẽ thấy gì khác, sửa file nào, test nào, rủi ro gì. Nếu bạn thấy không nên làm thì nói thẳng.
+Chờ tôi đồng ý mới sửa. Làm trên nhánh mới, xong thì dừng chờ tôi duyệt gộp.
 ```
 
-**Antigravity, sửa lỗi:**
+**AG3. Sửa lỗi**
 
 ```
-Đọc AGENTS.md, docs/ban-giao.md (phần C, D), HANDOVER.md mục 7, docs/cuu-ho.md.
+Làm theo AGENTS.md.
 Lỗi: <thấy gì, ở tab nào, máy nào, từ lúc nào>. Đáng lẽ phải: <thế nào>.
 Tìm nguyên nhân trước, đưa bằng chứng là file và dòng code. Viết test tái hiện lỗi, thấy nó đỏ, rồi mới sửa.
 Không tái hiện được thì nói thẳng và hỏi thêm, đừng sửa thử.
-Làm trên nhánh mới. Hỏi tôi trước khi gộp vào main hay chạy workflow.
+Làm trên nhánh mới, xong thì dừng chờ tôi duyệt gộp.
 ```
 
-**Antigravity, kiểm tra hằng tuần (chỉ đọc):**
+**AG4. Kiểm tra hằng tuần**
 
 ```
 Chỉ đọc, không sửa, không chạy workflow. Repo nadhnyuh/bo-loc-co-phieu.
@@ -106,13 +114,40 @@ Chỉ đọc, không sửa, không chạy workflow. Repo nadhnyuh/bo-loc-co-phie
 Báo tôi trong 6 dòng. Không giải mã file .bin, không hỏi mật khẩu.
 ```
 
-**Sonnet chat, sửa nhỏ:**
+**AG5. Duyệt gộp** (chỉ dán khi bạn đã đồng ý)
+
+```
+Tôi duyệt gộp nhánh <tên nhánh> vào main, chỉ lần này. Làm theo AGENTS.md mục 4 bước 8.
+Trước khi gộp: "Kiem tra code" trên GitHub phải xanh cả unit và e2e, và main chưa ai đổi. Không đúng thì dừng, báo tôi. Không force push.
+Gộp xong: đợi trang triển khai, mở trang thật kiểm có ô mật khẩu và không lỗi. Không chạy workflow "Quet co phieu".
+Báo tôi: đã kiểm gì, chưa kiểm được gì.
+```
+
+**S1. Sửa nhỏ**
 
 ```
 Bạn hỗ trợ sửa repo nadhnyuh/bo-loc-co-phieu. Bạn không chạy được lệnh, nên không nói "đã test".
 Đọc docs/ban-giao.md (phần B, D, E), rồi HANDOVER.md mục 5.
 Việc: <mô tả, ảnh>. Bắt đầu từ: <lúc nào, vừa sửa gì; để trống nếu là việc mới>.
 Chưa thấy nội dung file thì nói tên file cần gửi rồi dừng. Trả lời đúng mẫu ở phần B.
+```
+
+**S2. Hỏi cách tính**
+
+```
+Đọc FEATURES.md và docs/ban-giao.md phần D. Không sửa gì.
+Câu hỏi: <…>.
+Trả lời ngắn bằng tiếng Việt, ghi rõ câu nào lấy từ tài liệu và ở mục nào, câu nào là suy đoán.
+Tài liệu không có thì nói tên file code cần gửi rồi dừng. Không khuyên mua hay bán.
+```
+
+**S3. Trang hỏng**
+
+```
+Đọc docs/cuu-ho.md trước, rồi docs/van-hanh.md mục 2 và 14.
+Tôi thấy: <chép tin Telegram hoặc mô tả, kèm ảnh>. Từ lúc: <giờ, ngày>. Trước đó có sửa code không: <có/không>.
+Nói nguyên nhân dễ xảy ra nhất và cách kiểm chứng, rồi chỉ tôi từng bước bấm trên điện thoại, mỗi lần một bước.
+Không bảo tôi xoá nhánh data, xoá journal*.bin, đổi TOKEN_KEY, chạy rotate_data, hay dán mật khẩu/token vào đây.
 ```
 
 **Không đưa cho bất kỳ AI nào:** mật khẩu dữ liệu, token TCBS, token GitHub/Gist, token Telegram.
@@ -149,44 +184,13 @@ Dòng nhật ký để dán vào HANDOVER.md mục 8: …
 
 ---
 
-## C. Antigravity
+## C. Antigravity, hoặc AI nào chạy được lệnh
 
-Câu lệnh dán: phần A4.
+Quy tắc, lệnh từng bước, kết quả đúng, mẫu báo cáo và bẫy đã gặp đều ở **`AGENTS.md`**. Phần này chỉ bổ sung:
 
-Chuẩn bị: Node 24, Chrome cho Playwright. Trang không có bước build và không có thư viện phụ thuộc; mở bằng server tĩnh.
-
-```bash
-git switch main && git pull && git switch -c <ten-nhanh>
-```
-
-```bash
-npm test
-```
-
-```bash
-npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium
-```
-
-```bash
-npm run e2e -- --trace off
-```
-
-E2e chia được 4 phần chạy song song bằng biến `E2E_SHARD=1/4` … `4/4`. Dữ liệu trong e2e là dữ liệu giả (`test/e2e/make-fixture.mjs`), không cần mật khẩu.
-
-Các bước cho mỗi việc:
-1. Viết test thất bại trước, rồi sửa cho đạt.
-2. Phép tính đặt trong `src/dash/` hoặc `src/screener/` (hàm thuần, có unit test). `src/ui/` chỉ vẽ.
-3. Chạy đủ unit và e2e. Đổi giao diện thì chụp và xem ảnh ở khổ 390 × 844, cả sáng lẫn tối.
-4. Thêm 1–3 dòng vào `HANDOVER.md` mục 8; đổi tính năng thì sửa `FEATURES.md`; xong việc ở phần E thì xoá dòng đó.
-5. Đẩy nhánh, đợi "Kiem tra code" xanh, báo chủ dự án: làm gì, test bao nhiêu, phần nào chưa kiểm. **Dừng ở đó, chờ duyệt gộp.**
-
-Bẫy đã gặp:
-- `main` có test đỏ thì máy quét **ngừng lấy dữ liệu** (`scan.yml` chạy unit test trước khi quét). Không gộp khi còn đỏ.
-- Trang đọc dữ liệu từ nhánh `data`, còn code từ `main`. Không commit gì vào `data`, không xoá `journal*.bin`.
-- Bộ lọc người dùng đã lưu nằm trên máy họ: đổi tên hay thứ tự loại điều kiện là làm hỏng bộ đã lưu mà test trên máy bạn không thấy.
-- `compat2b.test.js` và `compat3b.test.js` khoá cứng các bộ mẫu đầu. Chúng đỏ nghĩa là bạn vừa đổi điều kiện bộ mẫu, không phải test sai.
-- E2e có thể đạt trên Chromium mới mà hỏng trên bản GitHub dùng. Kết quả trên GitHub mới là kết quả cuối.
-- Workflow "Quet co phieu" dùng phiên đăng nhập TCBS thật. Không chạy tay khi chưa được đồng ý.
+- Trang không có bước build; muốn xem thử thì mở bằng một server tĩnh ở thư mục gốc của repo.
+- E2e chia được 4 phần chạy song song bằng biến `E2E_SHARD`, từ `1/4` tới `4/4`. Trên macOS, Linux: `E2E_SHARD=1/4 npm run e2e -- --trace off`. Trên PowerShell: gõ `$env:E2E_SHARD='1/4'`, rồi `npm run e2e -- --trace off` (cú pháp chuẩn của PowerShell, chưa chạy thử với repo này).
+- Unit test đã chạy đạt trên bản tải về kiểu Windows (xuống dòng CRLF). E2e **chưa chạy thử trên Windows**; hỏng ở đó mà GitHub vẫn xanh thì báo chủ dự án, đừng sửa code trang để chiều máy mình.
 
 ---
 
