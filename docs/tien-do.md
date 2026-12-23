@@ -253,3 +253,10 @@ Việc tiếp theo:
 - [x] Test: 1046 unit, 66 kịch bản trình duyệt đạt trên hai bản Chromium.
 - [x] Chủ dự án duyệt, gộp `main` 23/12.
 - Chưa kiểm: số TCBS thật, iPhone thật. CASA, CAR: TCBS không cung cấp số để tính.
+
+## Cập nhật 23/12 — Đợt `gon-loc-23-12`
+
+- [x] Điện thoại: chọn bộ lọc mẫu thì khối điều kiện gập lại, bấm vào mới mở.
+- [x] ROIC theo quý (8 quý) và tab ROIC cạnh ROE ở tab Mã. Công thức đã rà lại, giữ nguyên.
+- [x] Test: 1050 unit, 67 kịch bản trình duyệt đạt trên hai bản Chromium.
+- [ ] Chờ chủ dự án duyệt gộp `main`. Tab ROIC chỉ có số sau lượt quét cơ bản kế tiếp (thứ Bảy 26/12, hoặc chạy tay).

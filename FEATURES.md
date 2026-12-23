@@ -61,6 +61,7 @@ Công thức đáng nhớ:
 - **Tỷ suất cổ tức** = tổng cổ tức tiền mặt 365 ngày gần nhất ÷ giá đóng cửa (bỏ dòng trước ngày niêm yết).
 - **LN cốt lõi** (phi ngân hàng) = tổng 4 quý (LN từ HĐKD − |chi phí lãi vay|); `coreShare` = core / LN trước thuế × 100; `corePe` = P/E × LN trước thuế / core.
 - **ROIC %** (`roicOf`, không có cho ngân hàng, chứng khoán, bảo hiểm) = LN hoạt động 4 quý × (1 − thuế suất) ÷ bình quân đầu và cuối kỳ của (vốn chủ + nợ vay ngắn hạn + nợ vay dài hạn). Thuế suất = 1 − LN sau thuế / LN trước thuế, giữ trong 0–50%; không tính được thì lấy 20%. **Không trừ tiền mặt**, nên công ty giữ nhiều tiền ra thấp hơn. Mức mặc định ≥ 12% là quy ước. Quanh lúc bán công ty con, vốn đầu kỳ và cuối kỳ không cùng phạm vi nên số kém tin cậy.
+- **ROIC theo quý** (`gq.roic`, 8 quý, mới nhất trước): tại mỗi quý tính y như trên, với 4 quý kết thúc ở quý đó và vốn đầu, cuối của 4 quý ấy. Cần 12 bảng cân đối; thiếu quý nào thì các quý dùng tới nó để trống. Tab Mã vẽ mức ROIC cạnh ROE, không vẽ % tăng trưởng; tab ROIC ẩn khi mã không có số.
 - "EBIT/lãi vay" trống mà nợ vay/vốn chủ từ 0 đến 0,05 thì vẫn đạt điều kiện mức tối thiểu (gần như không vay). Không biết nợ thì vẫn là thiếu dữ liệu.
 - **profitYears**: LNST công ty mẹ mỗi cửa sổ 4 quý trong n năm đều ≥ ngưỡng (mặc định 0).
 - **Quý liên tiếp**: đạt khi cả n quý gần nhất trong [min, max]; cột kết quả hiện giá trị thấp nhất.
@@ -88,7 +89,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Tra mã: mở chi tiết bất kỳ mã đã quét (chỉ số cơ bản, sở hữu, cổ tức theo năm, khối ngoại 5/20/60 phiên).
 - Bảng khối ngoại theo sàn/ngành dưới dải VN-Index, chọn n phiên.
 - Nhận xét theo luật từng mã (`src/screener/comment.js`): kéo căng, quá mua, thanh khoản thấp, cắt lỗ tham khảo.
-- Điện thoại: khối điều kiện và khối công cụ gập lại (nhớ trạng thái), mỗi điều kiện là một dòng chữ, bấm "Sửa" mới hiện ô nhập.
+- Điện thoại: khối điều kiện luôn gập khi mở trang và khi chọn bộ lọc mẫu, bấm vào mới mở; khối công cụ gập và nhớ trạng thái. Màn rộng (từ 1000px): khối điều kiện mở sẵn và nhớ trạng thái, chọn bộ mẫu không gập. Mỗi điều kiện là một dòng chữ, bấm "Sửa" mới hiện ô nhập.
 - Đồng bộ danh sách bộ lọc qua Gist bí mật (PAT chỉ quyền Gist; `docs/van-hanh.md` mục 11).
 - Chế độ sáng/tối theo máy; `aria-modal` cho chi tiết mã.
 - Mỗi nút bộ mẫu có số mã khớp (`src/ui/preset-counts.js`, đếm lúc máy rảnh); bộ cần nến tuần/tháng chỉ có số khi đã tải nến đó.
