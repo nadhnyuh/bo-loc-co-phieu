@@ -12,6 +12,7 @@ import { createLoader, openKv, resolveDataBase } from './loader.js';
 import { tickerNotes } from '../screener/comment.js';
 import { SCORE_PARTS, SCORE_LEVELS, normScoreFilter, scoreFilterOn, filterByScore, createScorer } from '../dash/score-filter.js';
 import { isStaleSeries } from '../dash/stats.js';
+import { riskFlags, MAX_FLAGS } from '../dash/flags.js';
 import { createShell } from './shell.js';
 import { mountJournal } from './journal-ui.js';
 import { mountNear } from './near-ui.js';
@@ -311,7 +312,8 @@ function render() {
   if (dataset) {
     res = screen(dataset, state.conditions, state.base);
     const stale = new Set(dataset.stocks.filter((s) => isStaleSeries(s.d, dataset.session?.date)).map((s) => s.t));
-    lastRows = res.rows.map((r) => ({ ...r, stale: stale.has(r.t) }));
+    const byTicker = new Map(dataset.stocks.map((s) => [s.t, s]));
+    lastRows = res.rows.map((r) => ({ ...r, stale: stale.has(r.t), flags: riskFlags(byTicker.get(r.t)).slice(0, MAX_FLAGS) }));
     if (scoreFilterOn(scoreFilter)) {
       if (scorer.dataset !== dataset) scorer = { dataset, of: createScorer(dataset) };
       byScore = filterByScore(lastRows, scoreFilter, scorer.of);

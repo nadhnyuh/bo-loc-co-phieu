@@ -5,6 +5,7 @@ import { hasWatch } from './personal.js';
 import { fin, last, quoteOf } from '../dash/stats.js';
 import { peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
 import { scoreTicker } from '../dash/score.js';
+import { riskFlags } from '../dash/flags.js';
 import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
 import { tickerNotes, FOOTNOTE } from '../screener/comment.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
@@ -239,7 +240,8 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
   function notesCard(stock, dataset) {
     const scores = scoreTicker({ stock, dataset });
     const rest = SCORES.filter(([k]) => scores[k].reasons.length > SHOWN);
-    const notes = [...tickerNotes({ stock }), peakProfitNote(stock)].filter(Boolean);
+    const flags = riskFlags(stock);
+    const notes = [...tickerNotes({ stock }), flags.some((x) => x.id === 'peak') ? null : peakProfitNote(stock)].filter(Boolean); // the flag already says it
     const el = card('Nhận xét',
       h('div', { class: 'scores' }, SCORES.map(([k, name, hint]) => scoreRow(name, hint, scores[k]))),
       h('details', { class: 'fold' }, h('summary', null, 'Lý do khác và cách chấm'),
@@ -247,8 +249,11 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
         h('h4', null, 'Cách chấm'),
         foot('Mỗi tiêu chí được 0 đến 10 điểm, tăng dần theo số liệu. Điểm của phần là trung bình các tiêu chí có số liệu. Lỗ hay vốn chủ âm làm một chỉ số mất ý nghĩa thì tiêu chí đó được 0.'),
         foot('"Đạt" là tiêu chí được từ 6 điểm, "yếu" là từ 4 điểm trở xuống.'),
-        foot('Có mức trần để số đẹp không che mất rủi ro lớn. Kỹ thuật tối đa 6 điểm khi giá đã cao hơn MA20 từ 15% hoặc giao dịch dưới 5 tỉ mỗi phiên, tối đa 4 điểm khi dưới 1 tỉ. Chất lượng tối đa 5 điểm khi kinh doanh chính góp dưới 50% lợi nhuận. P/B thấp mà ROE dưới 8% thì không tính là rẻ.'),
+        foot('Có mức trần để số đẹp không che mất rủi ro lớn. Kỹ thuật tối đa 6 điểm khi giá đã cao hơn MA20 từ 15% hoặc giao dịch dưới 5 tỉ mỗi phiên, tối đa 4 điểm khi dưới 1 tỉ. Chất lượng tối đa 5 điểm khi kinh doanh chính góp dưới 50% lợi nhuận, trừ khi 5 năm liền có lãi khá đều. P/B thấp mà ROE dưới 8% thì không tính là rẻ.'),
+        foot('Lãi 12 tháng qua từ gấp đôi bình quân 5 năm trở lên thì P/E và PEG chấm theo lãi bình quân. Lãi phần lớn từ ngoài kinh doanh chính thì chấm theo riêng kinh doanh chính, trừ khi 5 năm liền đều có lãi và năm thấp nhất từ 60% bình quân.'),
         foot('Từ 7,5 là Tốt, từ 6 là Khá, từ 4 là Trung bình, dưới 4 là Yếu. Không cộng ba điểm lại vì mỗi điểm trả lời một câu hỏi khác.')),
+      flags.length ? h('h4', null, 'Cờ rủi ro') : null,
+      flags.length ? h('ul', { class: 'foot-list auto-notes risk-flags' }, flags.map((x) => h('li', null, h('b', null, `${x.label}. `), x.text))) : null,
       notes.length ? h('h4', null, 'Lưu ý') : null,
       notes.length ? h('ul', { class: 'foot-list auto-notes' }, notes.map((x) => h('li', null, x))) : null,
       foot('Các mốc là quy ước, chưa kiểm chứng bằng lịch sử giá. ', FOOTNOTE));

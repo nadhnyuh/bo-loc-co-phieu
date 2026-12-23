@@ -206,6 +206,7 @@ export function mount(el, ctx) {
         }, sort === k ? `${label} ${down ? '↓' : '↑'}` : label)))),
         h('div', { class: 'card rows' }, rows.map(item))],
       rows.length > 1 ? h('p', { class: 'foot' }, 'Bấm lần nữa vào nút đang chọn để đảo chiều. Mã chạm mức báo luôn đứng đầu.') : null,
+      rows.some((r) => passing?.names.has(r.t)) ? h('p', { class: 'foot' }, 'Nhiều bộ lọc dùng chung điều kiện xu hướng, nên lọt nhiều bộ không có nghĩa là chắc chắn hơn.') : null,
       h('p', { class: 'foot' }, 'Mức báo so với giá đóng cửa gần nhất. Chỉ báo trong trang này.'),
       ctx.storageNote('Danh sách'),
     ].flat().filter(Boolean);

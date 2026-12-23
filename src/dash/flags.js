@@ -27,10 +27,10 @@ export function peakRatio(f) {
   const avg = list ? mean(list) : 0;
   return avg > 0 ? list[0] / avg : null;
 }
-// 5 profitable years, none far below the average.
+// 5 profitable years, none far below the average and the newest not at a peak.
 export function steadyProfit(f) {
   const list = years(f);
-  return Boolean(list) && list.every((v) => v > 0) && Math.min(...list) >= STEADY * mean(list);
+  return Boolean(list) && list.every((v) => v > 0) && Math.min(...list) >= STEADY * mean(list) && list[0] < PEAK * mean(list);
 }
 
 const n1 = (v) => fmtNum(v, 1).replace('-', '−');

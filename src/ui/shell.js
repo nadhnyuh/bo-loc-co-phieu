@@ -2,6 +2,7 @@
 // Only the open tab is drawn. The filter tab is static markup and belongs to main.js.
 import { TABS, parseRoute, routeHash } from './tabs.js';
 import { quotesOf } from '../dash/stats.js';
+import { riskFlags, MAX_FLAGS } from '../dash/flags.js';
 import { passingSets } from '../screener/near.js';
 import { h } from './view.js';
 import { scroller } from './scroller.js';
@@ -61,7 +62,11 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
     dataset: getDataset,
     quotes() {
       const ds = getDataset();
-      if (ds !== quotesFor) { quotes = ds ? quotesOf(ds) : new Map(); quotesFor = ds; }
+      if (ds !== quotesFor) {
+        quotes = ds ? quotesOf(ds) : new Map();
+        for (const s of ds?.stocks ?? []) { const q = quotes.get(s.t); if (q) q.flags = riskFlags(s).slice(0, MAX_FLAGS); }
+        quotesFor = ds;
+      }
       return quotes;
     },
     // Which filter sets the followed tickers pass now.

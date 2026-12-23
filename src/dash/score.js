@@ -62,7 +62,7 @@ function profitFactor(f, kind) {
   const ratio = peakRatio(f);
   const peak = ratio !== null && ratio >= PEAK ? ratio : 1;
   const value = Math.max(steady ? 1 : core, peak);
-  return { value, why: value > 1 && value === peak ? 'peak' : 'core', forgiven: steady && core >= NOTABLE && peak === 1 };
+  return { value, why: value > 1 && value === peak ? 'peak' : 'core', forgiven: steady && core >= NOTABLE };
 }
 const REPEATS = '5 năm liền đều có lãi khá đều';
 const GUESS = 'Đây là suy đoán phần lãi đó lặp lại được: TCBS không tách lãi từ công ty liên kết.';

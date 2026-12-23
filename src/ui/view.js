@@ -573,7 +573,8 @@ export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols
   if (rows.length === 0 && emptyText) frag.append(h('tr', { class: 'empty' }, h('td', { colspan: cols.length }, h('div', { class: 'empty-in' }, emptyText))));
   for (const r of rows) {
     const tk = h('td', { class: 'tk' }, h('button', { type: 'button', onclick: () => onPick(r.t) }, r.t),
-      r.stale ? h('span', { class: 'chip warn' }, 'Chưa có giá phiên mới') : null);
+      r.stale ? h('span', { class: 'chip warn' }, 'Chưa có giá phiên mới') : null,
+      (r.flags ?? []).map((x) => h('span', { class: 'chip warn', title: x.text }, x.label)));
     // The whole row is a tap target for a finger; the button stays the one for the keyboard. Dragging to select text opens nothing.
     const onRow = (e) => { if (!e.target.closest('button') && !String(getSelection() ?? '')) onPick(r.t); };
     frag.append(h('tr', { 'data-t': r.t, onclick: onRow },

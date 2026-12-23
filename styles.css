@@ -377,6 +377,7 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
 .scores-card .fold h4:first-of-type{margin-top:0}
 .foot-list{margin:var(--s2) 0 0;padding-left:18px;color:var(--muted);font-size:var(--fs-sm)}
 .auto-notes{color:var(--ink);font-size:14px}
+.risk-flags{margin-bottom:var(--s4)}
 .tag{display:inline-block;margin:0 6px 4px 0;padding:2px 9px;border-radius:999px;background:var(--warn-soft);color:var(--warn);font-size:var(--fs-xs);font-weight:600}
 
 /* ---- messages ---- */

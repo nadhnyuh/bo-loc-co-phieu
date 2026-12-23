@@ -519,7 +519,7 @@ try {
         const node = screen(old.dataset, PRESETS[0].conditions, DEFAULT_BASE);
         assert.deepEqual(await tickers(page), sortedTickers(node));
         assert.ok(node.rows.length > 1 && node.rows.some((r) => r.t === 'BBB'));
-        assert.deepEqual(await page.$$eval('#tbl td.tk .chip', (els) => els.map((e) => [e.closest('tr').dataset.t, e.textContent])), [['BBB', 'Chưa có giá phiên mới']]);
+        assert.deepEqual(await page.$$eval('#tbl td.tk .chip', (els) => els.map((e) => [e.closest('tr').dataset.t, e.textContent])), [['BBB', 'Chưa có giá phiên mới'], ['BBB', 'Dòng tiền âm'], ['BBB', 'Ít lãi cốt lõi']]);
         const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('#tbl td.tk').getBoundingClientRect().width]);
         assert.ok(w[0] <= 360, `scrollWidth ${w[0]} > 360`);
         assert.ok(w[1] <= 110, `the sticky ticker column takes ${w[1]} px`);
@@ -2053,6 +2053,7 @@ try {
         const want = `Bộ lọc đang lọt: ${names.get(t)?.join(', ') || 'không bộ nào'}`;
         await page.locator('.watch-sets', { hasText: want }).first().waitFor();
       }
+      assert.match(await page.locator('#tab-theo-doi').textContent(), /lọt nhiều bộ không có nghĩa là chắc chắn hơn/);
       await done();
     }],
 
@@ -2070,6 +2071,7 @@ try {
       await go();
       const r = positionSize({ capital: 1e8, riskPct: 1, entry: 50000, stop: 47000, fees: emptyPersonal().settings });
       await box.getByText(`${r.qty} cp`, { exact: true }).waitFor();
+      await box.getByText(/Nếu kẹt sàn 3 phiên.*biên độ 7% của HOSE vì chưa biết/).waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
       await put('stop', '49.500');
       assert.equal(await box.locator('[role="status"]').textContent(), '', 'a changed number clears the old answer');
@@ -2087,6 +2089,32 @@ try {
       await put('entry', '20.000'); await put('stop', '19.000');
       assert.equal(await box.locator('input[name="entry"]').inputValue(), '20.000');
       assert.equal(await page.evaluate(() => JSON.stringify(localStorage)), before, 'nothing typed here is stored');
+      await done();
+    }],
+    ['Risk flags: chips in the filter table and in Danh muc, explained in the Ma tab, no sideways overflow at 390 px', async () => {
+      const { page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 390, height: 844 } });
+      await unlock(page);
+      const wide = () => page.evaluate(() => document.documentElement.scrollWidth);
+      const labels = ['Dòng tiền âm', 'Ít lãi cốt lõi'];
+      const tab = page.locator('#tab-danh-muc');
+      const put = { t: 'BBB', qty: '100', cost: fmtNum(quotesOf(fx.dataset).get('BBB').price), date: fx.dataset.stocks[0].d.date.at(-5) };
+      for (const [k, v] of Object.entries(put)) await tab.locator(`input[name="${k}"]`).first().fill(v);
+      await tab.getByRole('button', { name: 'Thêm vào danh mục' }).click();
+      for (const x of labels) await page.locator('#tab-danh-muc .chip.warn', { hasText: x }).first().waitFor();
+      assert.ok(await wide() <= 390);
+      await page.evaluate(() => { location.hash = '#loc'; });
+      await preset(page, 'Breakout T+').click();
+      const cell = (t) => page.locator('td.tk:visible', { hasText: t }).first();
+      await cell('BBB').waitFor();
+      assert.deepEqual(await cell('BBB').locator('.chip.warn').allTextContents(), labels);
+      assert.equal(await cell('AAA').locator('.chip.warn').count(), 0);
+      assert.ok(await wide() <= 390);
+      await page.evaluate(() => { location.hash = '#ma/BBB'; });
+      const list = page.locator('#tab-ma .risk-flags');
+      await list.waitFor();
+      assert.equal(await list.locator('li').count(), 2);
+      assert.match(await list.textContent(), /chi ra nhiều hơn tiền thu về.*góp 32,0% lợi nhuận/s);
+      assert.ok(await wide() <= 390);
       await done();
     }],
     ['Loc: set counts match the results, the jump button leads to them, the whole row opens the sheet, the sheet steps through the list', async () => {

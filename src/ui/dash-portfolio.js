@@ -3,7 +3,7 @@ import { groupWhileTyping } from './number-input.js';
 import { h } from './view.js';
 import { newPid, exportPersonal, importPersonal, updateWatch, MAX_NOTE, DEFAULT_FEE, DEFAULT_SELL } from './personal.js';
 import {
-  valuePosition, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, readSizeForm, applyDividend, dividendLevel, readDividendForm, DIVIDEND_TAX_PCT, positionSize, parseVnNumber, parseFeePct,
+  valuePosition, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, readSizeForm, applyDividend, dividendLevel, readDividendForm, DIVIDEND_TAX_PCT, positionSize, floorLoss, FLOOR_DAYS, parseVnNumber, parseFeePct,
   formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT, EXIT_SHARE_PCT, LOT,
 } from '../dash/portfolio.js';
 import { fin } from '../dash/stats.js';
@@ -421,6 +421,7 @@ export function mount(el, ctx) {
       v.exitDays > 1 ? chip('warn', `Cần ${fmtNum(Math.ceil(v.exitDays))} phiên để bán hết`) : null,
       v.missing ? chip('warn', 'Không có giá') : null,
       v.stale ? chip('warn', 'Chưa có giá phiên mới') : null,
+      ...(quote?.flags ?? []).map((x) => chip('warn', x.label)),
     ].filter(Boolean);
     const weight = fin(v.value) && total > 0 ? `Tỉ trọng ${fmtNum((v.value / total) * 100, 1)}%` : null;
     const isOpen = open.has(p.id);
@@ -548,12 +549,14 @@ export function mount(el, ctx) {
     },
   });
   sizeForm.reset({ risk: '1' });
-  function sizeAnswer(r, { code: t, capital, risk }) {
+  function sizeAnswer(r, { code: t, entry, capital, risk }) {
     if (!r.qty) return [h('p', { class: 'foot' }, `Chưa đủ 1 lô ${LOT} cp với mức lỗ này. Cần tổng vốn khoảng ${money(Math.ceil(r.needCapital))} đ, hoặc chịu lỗ nhiều hơn ${fmtNum(risk, 2)}% vốn.`)];
     const quote = quoteFor(t);
     const thick = quote?.tb20Bn > 0 ? (r.value / (quote.tb20Bn * 1e9)) * 100 : null; // against one usual day of trading
     const held = t ? ctx.personal().positions.find((p) => p.t === t) : null;
+    const floor = floorLoss({ qty: r.qty, entry, ex: quote?.ex, fees: fees() });
     const warn = [
+      floor ? `Nếu kẹt sàn ${FLOOR_DAYS} phiên ngay sau khi mua: lỗ khoảng ${short(floor.loss)}, gấp ${fmtNum(floor.loss / r.loss, 1)} lần mức dự tính${floor.known ? '' : ` (tính theo biên độ ${floor.band}% của HOSE vì chưa biết mã ở sàn nào)`}.` : null,
       r.overLimit ? `Chiếm ${fmtNum(r.sharePct)}% vốn, quá mức ${TICKER_LIMIT_PCT}% một mã mà trang vẫn nhắc.` : null,
       thick > EXIT_SHARE_PCT ? `Bằng ${fmtNum(thick)}% giá trị giao dịch một ngày thường của ${t}: khó bán hết trong một phiên.` : null,
       held ? `Bạn đang giữ sẵn ${money(held.qty)} cp ${t}, phần đó chưa tính ở đây.` : null,

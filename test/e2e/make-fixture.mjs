@@ -81,10 +81,11 @@ const incQuarters = (fn) => Array.from({ length: 24 }, (_, i) => {
 const profitOf = (t, i) => 1000 * 0.95 ** i * (t === 'BBB' && i === 6 ? 1.2 : 1);
 const incFor = (t, bank) => incQuarters((i) => (bank
   ? { totalOperationIncome: 5000 * 0.97 ** i, shareHolderIncome: profitOf(t, i) }
-  : { revenue: 8000 * 0.97 ** i, shareHolderIncome: profitOf(t, i), operationProfit: 1300 * 0.95 ** i, preTaxProfit: 1250 * 0.95 ** i, postTaxProfit: 1000 * 0.95 ** i }));
+  : { revenue: 8000 * 0.97 ** i, shareHolderIncome: profitOf(t, i), operationProfit: (t === 'BBB' ? 400 : 1300) * 0.95 ** i, preTaxProfit: 1250 * 0.95 ** i, postTaxProfit: 1000 * 0.95 ** i }));
 // Capital 20,000 bn in every quarter -> ROIC 19.3% (tax 20%).
 const balFor = () => incQuarters(() => ({ totalEquity: 15000, shortDebt: 3000, longDebt: 2000 }));
-const cash = { result: Array.from({ length: 4 }, (_, i) => ({ year: 2026, quarter: 4 - i, fromSale: 100, investCost: -40 })) };
+// BBB carries two risk flags: the business spends cash, and most of its profit is not from the core business.
+const cashFor = (t) => ({ result: Array.from({ length: 4 }, (_, i) => ({ year: 2026, quarter: 4 - i, fromSale: t === 'BBB' ? -100 : 100, investCost: -40 })) });
 
 // avgrs decides the RS condition; ex the exchange scope; w/m: weekly/monthly direction or null (no weekly/monthly bars).
 // expected: matches Breakout T+ (HOSE/HNX, 5 bn, RS 60) by construction. quality: matches the Quality preset.
@@ -203,7 +204,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], jou
     getIncomeStatementForNonBank: (a) => (by.get(a.ticker).fund ? { result: incFor(a.ticker, false) } : { result: [] }),
     getBalanceSheetForNonBank: (a) => (by.get(a.ticker).fund ? { result: balFor() } : { result: [] }),
     getIncomeStatementForBank: (a) => ({ result: incFor(a.ticker, true) }),
-    getCashFlowForNonBank: (a) => (by.get(a.ticker).fund ? cash : { result: [] }),
+    getCashFlowForNonBank: (a) => (by.get(a.ticker).fund ? cashFor(a.ticker) : { result: [] }),
     getDividendPaymentHistories: (a) => ({ listDividendPaymentHis: dividendsFor(a.ticker, new Date(end).getUTCFullYear()) }),
     getLargeShareHolders: (a) => ({ listShareHolder: HOLDERS[a.ticker] ?? [] }),
     getTickerOverview: (a) => OVERVIEW[a.ticker] ?? {},
