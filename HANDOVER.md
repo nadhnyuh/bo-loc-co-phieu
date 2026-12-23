@@ -2,7 +2,7 @@
 
 Dành cho bất kỳ trợ lý AI hay người nào tiếp quản. Đọc hết file này, rồi `FEATURES.md`. **Bản đồ "thấy gì trên trang → mở file nào", việc còn lại và câu lệnh giao việc: `docs/ban-giao.md`.** Lịch sử chi tiết ở `docs/tien-do.md`, vận hành ở `docs/van-hanh.md`, **khi có gì hỏng: `docs/cuu-ho.md`**.
 
-Cập nhật lần cuối: 22/12/2026.
+Cập nhật lần cuối: 23/12/2026.
 
 ## 1. Dự án là gì
 
@@ -20,8 +20,8 @@ TCBS API → scanner (Actions) → nhánh data (*.bin AES-GCM) → index.html (P
 ## 2. Lệnh
 
 ```bash
-npm test                      # node --test test/unit/*.test.js (hiện 979 pass / 0 fail)
-npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (hiện 52/52)
+npm test                      # node --test test/unit/*.test.js (23/12/2026: 1071 pass / 0 fail)
+npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (23/12/2026: 69/69)
 E2E_SHARD=1/4 npm run e2e     # chỉ chạy 1/4 số kịch bản; mở 4 tiến trình 1/4…4/4 cùng lúc cho nhanh
 ```
 
@@ -99,6 +99,7 @@ Không làm: tổng điểm, xếp "Top mã", giá mục tiêu, xác suất th�
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **23/12/2026** (nhánh `ban-giao-chot-23-12`) — Chỉ sửa tài liệu: số test hiện hành, kết quả hai lượt quét chiều 23/12, việc cần xem ngày 24/12.
 - **23/12/2026** (nhánh `bo-mau-fcf-23-12`, chủ dự án duyệt gộp `main` 23/12) — Hai bộ mẫu thêm một điều kiện ở cuối: Tăng trưởng chất lượng thêm ROIC từ 12%, Cổ tức tiền mặt cao thêm FCF cộng dồn 3 năm từ 0. Các bộ khác không đổi. Nhật ký tín hiệu của hai bộ này trước và sau 23/12 không so thẳng với nhau được.
 - **23/12/2026** (nhánh `fcf-nhieu-nam-23-12`, chủ dự án duyệt gộp `main` 23/12) — Điều kiện "FCF cộng dồn n năm" (`fcfYears`); tab CFO, FCF theo quý ở tab Mã; điểm chất lượng: ROIC gộp với ROE, dòng tiền xét thêm nhiều năm, thêm tiêu chí FCF. Máy quét xin dòng tiền 7 năm (`cashYear`). "+ Thêm điều kiện" thành cây thư mục, nhóm điều kiện gập được. Số mới chỉ có sau lượt quét cơ bản. `PRESETS` chưa đổi.
 - **23/12/2026** (nhánh `ban-giao-cuoi-23-12`, chủ dự án duyệt gộp `main` 23/12) — Sửa lỗi tháng 1: `cashYear`, `histYear` (`scanner/tcbs.mjs`) xin lùi thêm 1 năm, nếu không dòng tiền, FCF, CAGR 5 năm bị trống tới khi có báo cáo quý 4; phải lên `main` trước 2/1/2027. Thêm điều kiện `roicQ` (ROIC n quý liên tiếp). Phần ghim ở tab Mã luôn hiện mã đang xem (`stepBar`). Ô "Chỉ số cơ bản" hiện thêm dòng tiền KD, FCF, tăng trưởng kép 3 năm (`fundRows`), dữ liệu có sẵn, không cần quét lại. `docs/ban-giao.md`: thêm MCP, cách bắt đầu với Antigravity, câu lệnh dán sẵn.

@@ -244,7 +244,8 @@ Con số hay muốn đổi (đều là **quy ước tự đặt**, chưa kiểm 
 
 | Ngày | Xem gì | Bất thường thì |
 |---|---|---|
-| 23/12/2026, sau 16:30 | Lượt quét đầu có nhật ký: nhánh `data` có `journal.bin`, tab Lọc mở được Nhật ký tín hiệu | Gửi log bước quét cho Antigravity (log không chứa dữ liệu riêng) |
+| 23/12/2026 | **Đã xem, đạt.** Lượt hằng ngày: 397/397 mã, 0 lỗi, `journal: sessions=1 sets=16`, nhánh `data` có `journal.bin`. Lượt cơ bản chạy tay: 397/397, 0 lỗi | Chưa kiểm: mở Nhật ký tín hiệu và xem số FCF bằng mật khẩu thật |
+| 24/12/2026, sau 16:30 | Nhật ký lên 2 phiên: tab Lọc → Nhật ký tín hiệu, hoặc dòng `journal: sessions=2` trong log bước quét | Gửi log bước quét cho Antigravity (log không chứa dữ liệu riêng) |
 | 24–25/12 | HNX nghỉ giao dịch; mã HNX đứng giá cũ, có lượt quét bù khoảng 19:07 | Bình thường, chờ |
 | 28/12 | Phiên đầu mã HNX trên HOSE. Mã phải mang nhãn HOSE, biên độ ±7%, không mất mã | `docs/van-hanh.md` mục 14. TCBS đổi nhãn kiểu gì **chưa ai kiểm được trước** |
 | 2/1 và 9/1/2027 (lượt quét cơ bản thứ 7) | Mở vài mã ở tab Mã: ô "Chỉ số cơ bản" vẫn có số ở Dòng tiền KD, FCF, TT LN 5 năm. Lỗi mất số vào tháng 1 đã sửa 23/12, chưa gặp tháng 1 thật | `cashYear`, `histYear` trong `scanner/tcbs.mjs`, test `january.test.js` |
