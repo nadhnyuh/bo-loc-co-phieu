@@ -2302,6 +2302,7 @@ try {
       assert.equal(await page.evaluate(() => document.querySelector('#page').scrollWidth <= innerWidth), true, 'nothing sticks out at 360 px');
       await page.locator('.ma-top [data-key="next"]').click();
       await at('#ma/CCC');
+      await page.waitForFunction(() => document.querySelector('.steps-t')?.textContent === 'CCC'); // the button says the same as before the step: wait for the new page itself
       await says('‹ Theo dõi');
       await page.reload();
       await says('‹ Theo dõi');
