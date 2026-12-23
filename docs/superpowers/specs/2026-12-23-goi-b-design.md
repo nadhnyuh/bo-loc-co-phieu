@@ -1,6 +1,6 @@
 # Gói B: sửa lỗi bộ lọc và chấm điểm, thêm cờ rủi ro và dòng kẹt sàn
 
-Trạng thái: **chủ dự án duyệt 23/12, đã làm xong** trên nhánh `goi-b-23-12`, chờ duyệt gộp `main`. Số trong tài liệu là số giả hoặc số quy ước, không phải số TCBS.
+Trạng thái: **chủ dự án duyệt 23/12, đã làm xong** trên nhánh `goi-b-23-12`, đã duyệt gộp `main` 23/12. Số trong tài liệu là số giả hoặc số quy ước, không phải số TCBS.
 
 ## Mục đích
 Đợt rà soát 23/12 thấy vài chỗ app loại oan mã tốt, khen quá tay mã đang ở đỉnh lãi và chưa nhắc rủi ro ngay lúc xem kết quả. Gói này sửa đúng các chỗ đó.

@@ -251,5 +251,5 @@ Việc tiếp theo:
 - [x] Chấm điểm: lãi ở đỉnh thì P/E, PEG theo lãi bình quân; lãi ngoài cốt lõi nhưng đều thì không trừ oan.
 - [x] Ngân hàng chất lượng: NIM 2,5%. Công ty không vay không còn bị loại vì trống "EBIT/lãi vay".
 - [x] Test: 1046 unit, 66 kịch bản trình duyệt đạt trên hai bản Chromium.
-- [ ] Chủ dự án duyệt gộp `main`.
+- [x] Chủ dự án duyệt, gộp `main` 23/12.
 - Chưa kiểm: số TCBS thật, iPhone thật. CASA, CAR: TCBS không cung cấp số để tính.
