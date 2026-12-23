@@ -303,3 +303,13 @@ Việc tiếp theo:
 - [x] Test: 1100 unit, 75 kịch bản trình duyệt đạt.
 - [x] Chủ dự án đã duyệt gộp `main` và chạy một lượt quét cơ bản.
 - [ ] Chưa kiểm: iPhone thật và số liệu thật.
+
+## Cập nhật 23/12 — Đợt `gap-gon`
+
+- [x] Tab Mã: 8 ô chỉ số chính (ngân hàng 6), còn lại trong "Xem thêm"; Sở hữu và Cổ tức gập một dòng.
+- [x] Tab Danh mục: form thêm mở bằng nút, có "Huỷ"; "Phí và sao lưu", "Cách tính và lưu ý" gập.
+- [x] Tab Ngành: lời giải thích vào "Cách đọc". Tab Lọc: ô "Tra mã" đổi thành "Soi theo bộ lọc".
+- [x] Test: 1106 unit, 76 kịch bản trình duyệt đạt.
+- [x] Chủ dự án đã duyệt gộp `main`. Không cần quét lại.
+- [x] Lượt quét cơ bản của đợt `chi-so-nganh`: 397/397 mã, 0 lỗi.
+- [ ] Chưa kiểm: iPhone thật và số liệu thật.

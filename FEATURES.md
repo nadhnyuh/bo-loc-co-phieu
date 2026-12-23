@@ -91,7 +91,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Bảng kết quả: cột giá trị từng điều kiện, cột Mã cố định khi kéo ngang, ghi chú dòng (PEG, khối ngoại…).
 - Bộ lọc đã lưu: chưa lưu / Cập nhật / Lưu mới / Hoàn tác; sửa được cả bộ mẫu (có dấu •, "Khôi phục bản gốc"); điều kiện hỏng chỉ bỏ riêng nó; xoá nhanh (tất cả / đang tắt / theo nhóm).
 - Nút ± đổi dấu cho ô % (bàn phím iPhone không có dấu trừ); ô tiền hiểu kiểu vi-VN "1.500".
-- Tra mã: mở chi tiết bất kỳ mã đã quét (chỉ số cơ bản, sở hữu, cổ tức theo năm, khối ngoại 5/20/60 phiên).
+- Tra mã (ô "Mã cần soi", nút "Soi theo bộ lọc" ở tab Lọc): xem mã đạt hay trượt từng điều kiện và mở chi tiết bất kỳ mã đã quét (chỉ số cơ bản, sở hữu, cổ tức theo năm, khối ngoại 5/20/60 phiên).
 - Dòng VN-Index ghi đang dưới/trên MA20, MA50, MA200 (đường chưa đủ phiên thì bỏ). Màu chỉ theo MA50 và MA200: trên cả hai xanh, dưới cả hai đỏ, còn lại vàng (`renderMarket` ở `src/ui/view.js`).
 - Bảng khối ngoại theo sàn/ngành dưới dải VN-Index, chọn n phiên.
 - Nhận xét theo luật từng mã (`src/screener/comment.js`): kéo căng, quá mua, thanh khoản thấp, cắt lỗ tham khảo.
@@ -126,6 +126,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Xếp theo mã, % ngày, % 20 phiên hoặc RSI; mỗi dòng hiện đúng số đang xếp, bấm lại thì đảo chiều.
 
 ### Tab Danh mục (`src/dash/portfolio.js`, `src/ui/dash-portfolio.js`)
+- Đã có mã thì form thêm ẩn, mở bằng "Thêm cổ phiếu" hoặc "Mua thêm", đóng khi lưu hoặc "Huỷ". "Phí và sao lưu" (tự mở khi phí nhập sai) và "Cách tính và lưu ý" gập sẵn.
 - Ô số tiền, giá, số lượng tự thêm dấu chấm khi gõ (1000 → 1.000); mức báo giá ở Theo dõi cũng vậy. Ô % không đổi.
 - Mở mã → "Cổ tức" (`applyDividend`): tiền mặt (đồng/cp, trừ thuế mặc định 5%) làm giảm giá vốn, cổ phiếu (%) làm tăng số lượng và giảm giá vốn; chỉ tính cp mua trước ngày không hưởng quyền, cp lẻ bỏ. Có thể chỉnh luôn cắt lỗ, chốt lời, mức báo. Xem trước rồi mới lưu, có xác nhận khi trùng ngày hoặc số tiền quá nhỏ, "Hoàn tác" tới khi tải lại trang. Lịch sử giữ 40 lần (`divs`).
 - Mở mã → "Các lần mua": xoá từng dòng nhập sai; khối lượng, giá vốn, ngày mua đầu tính lại, lệnh đã bán giữ nguyên. Không xoá được nếu số còn lại ≤ 0. Có lần bán xen giữa, hoặc danh sách đã bị cắt ở 50 dòng, thì giá vốn là ước tính. "Xoá cả mã" xoá toàn bộ vị thế.
@@ -140,6 +141,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Xuất/nhập file sao lưu (gồm cả Theo dõi). Dữ liệu nằm trên máy (`src/ui/personal.js`), muốn thì bật đồng bộ có mã hoá (`src/ui/personal-sync.js`, `docs/van-hanh.md` mục 11); mục bị hỏng được cất riêng ở `bo-loc:personal:bad…` và có nút tải về.
 
 ### Tab Ngành (`src/dash/sector.js`, `src/ui/dash-sector.js`)
+- Lời giải thích dài nằm trong "Cách đọc" ở từng thẻ (`howTo`), giữ trạng thái mở khi vẽ lại; số mã được tính và lưu ý quan trọng vẫn hiện.
 - Thẻ "Thị trường chung" (`src/dash/market.js`): P/E gộp HOSE + HNX (tổng vốn hoá / tổng lợi nhuận, không tính UPCOM) và biểu đồ % số mã trên MA20/50/200. Phần quá khứ dùng danh sách mã hôm nay nên có thể đẹp hơn thực tế.
 - Thẻ "Dòng tiền phiên" (`moneyFlow`, `src/dash/market.js`): giá trị giao dịch phiên mới nhất (giá đóng cửa × khối lượng) so với trung bình 20 phiên trước, phần giá trị ở mã tăng/giảm, và từng ngành so với mức quen thuộc của nó, xếp từ cao xuống (hiện 5 ngành đầu, bấm xem thêm; dưới 1 lần là ít hơn thường lệ). Ngành thường chiếm dưới 1% giá trị của cả danh sách (`SMALL_SECTOR`) xếp cuối. Ghi thêm phần tiền ở mã đứng giá, mã chiếm từ 50% giá trị ngành, và mức chung của 5 phiên gần đây (`recentFlow`). Chỉ đo mức giao dịch, không chứng minh tiền vào hay ra. Mã không có nến phiên này, mới niêm yết trong khoảng so hoặc có nến hỏng thì bỏ cả hai vế; ngành cần ít nhất 3 mã được tính; thiếu số ghi "—", không ghi 0.
 - Mỗi ngành: % 1/5/20/60 phiên, chọn cách tính "Mã điển hình" (trung vị) hoặc "Theo vốn hoá"; chênh VN-Index, % mã trên MA50, GTGD 5 phiên / 20 phiên, khối ngoại.

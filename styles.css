@@ -201,7 +201,7 @@ button.rowi:hover .tkr,button.rowi:hover .sec-name{color:var(--accent)}
 #market.good{color:var(--up)}#market.warn{color:var(--warn)}#market.bad{color:var(--down)}
 #foreign summary,.fold summary,#ind-pick summary,.score-filter summary{min-height:var(--tap);display:flex;align-items:center;gap:var(--s2);cursor:pointer;font-weight:600;font-size:14px;list-style:none;color:var(--muted)}
 summary::-webkit-details-marker{display:none}
-#foreign summary::after,.fold summary::after,#ind-pick summary::after,.score-filter summary::after,.tree>summary::after,.filter-box>summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);margin-left:auto;flex:none;transition:transform .15s}
+#foreign summary::after,.fold summary::after,#ind-pick summary::after,.score-filter summary::after,.tree>summary::after,.filter-box>summary::after,.fold-box>summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);margin-left:auto;flex:none;transition:transform .15s}
 .score-filter .row{display:grid;gap:var(--s2);margin-bottom:var(--s3)}
 .score-filter .row label{display:grid;grid-template-columns:5.5em minmax(0,1fr);align-items:center;gap:var(--s2)}
 .score-filter .row select{width:100%}
@@ -247,8 +247,14 @@ td.good,.kv .good{color:var(--up)}td.bad,.kv .bad{color:var(--down)}
 .fold{margin-top:var(--s2)}
 .filter-box{padding:0}
 .filter-box>summary{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--s3);padding:var(--s4);cursor:pointer;list-style:none;position:relative;padding-right:44px;border-radius:var(--radius)}
-.filter-box>summary::after{position:absolute;right:20px;top:50%;margin-top:-6px;color:var(--muted)}
+.filter-box>summary::after,.fold-box>summary::after{position:absolute;right:20px;top:50%;margin-top:-6px;color:var(--muted)}
 .filter-box>summary .card-h{margin:0;flex:1 1 100%}
+/* a card that is only its title and one line until tapped */
+.fold-card{padding:0}
+.fold-box>summary{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--s3);padding:var(--s4);cursor:pointer;list-style:none;position:relative;padding-right:44px;border-radius:var(--radius)}
+.fold-box>summary .card-h{margin:0;flex:1 1 100%}
+.fold-box>:not(summary){margin-inline:var(--s4)}
+.fold-box>:last-child:not(summary){margin-bottom:var(--s4)}
 .filter-box>:not(summary){margin-inline:var(--s4)}
 .filter-box>.add{margin-bottom:var(--s4)}
 #journal{padding-bottom:var(--s4)}
@@ -436,6 +442,7 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
 .pf-divi>.foot,.pf-divi>:first-child{grid-column:1/-1}
 @media (min-width:1000px){.pf-divi>:first-child{grid-column:auto}}
 .pf-more>.foot+.foot{margin-top:calc(var(--s1) - var(--s4))}
+.pf-set .pf-actions{margin-top:var(--s3)}
 .rows+.pf-actions{margin-top:var(--s3)}
 .pf-weight{padding:var(--s2) 0}
 .pf-weight+.card-h{margin-top:var(--s4)}

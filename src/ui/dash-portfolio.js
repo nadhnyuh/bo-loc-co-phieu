@@ -103,6 +103,7 @@ export function mount(el, ctx) {
   const openBuys = new Set(); // lot ids whose purchase list is unfolded
   const undoable = new Map(); // lot id -> the last dividend applied on this page, to take it back
   let allTrades = false;
+  let adding = false; // the add form was asked for, or is being used
 
   const quotes = () => ctx.quotes() ?? new Map();
   const quoteFor = (t) => quotes().get(t) ?? null;
@@ -364,7 +365,17 @@ export function mount(el, ctx) {
     draw(now.position.buys ? `buys:${id}` : `row:${id}`);
     ctx.message(`Đã xoá ${what}. ${now.position.t} còn ${money(now.position.qty)} cp, giá vốn ${price(now.position.cost)}.`);
   }
+  // The add form is folded away while something is held: shown before scrolling to it.
+  function openAdd() {
+    adding = true;
+    addCard.hidden = false;
+  }
+  function closeAdd() {
+    adding = false;
+    draw('add');
+  }
   function buyMore(p) {
+    openAdd();
     addForm.reset({ t: p.t, date: today() });
     addCard.scrollIntoView({ block: 'start' });
     addForm.focus('qty');
@@ -450,7 +461,7 @@ export function mount(el, ctx) {
     const ids = new Set(positions.map((p) => p.id));
     for (const id of [...open.keys()]) if (!ids.has(id)) open.delete(id);
     for (const key of [...forms.keys()]) if (!ids.has(key.slice(key.indexOf(':') + 1))) forms.delete(key);
-    const goAdd = () => { addCard.scrollIntoView({ block: 'start' }); addForm.focus('t'); };
+    const goAdd = () => { openAdd(); addCard.scrollIntoView({ block: 'start' }); addForm.focus('t'); };
     if (!positions.length) {
       holdings.replaceChildren(h('div', { class: 'empty' }, h('h3', null, 'Danh mục đang trống'),
         h('p', null, 'Thêm cổ phiếu đang giữ, hoặc nhập file sao lưu.'), button('Thêm cổ phiếu', goAdd, 'primary', { 'data-key': 'add' })));
@@ -590,7 +601,7 @@ export function mount(el, ctx) {
       const next = held ? addBuy(held, value) : { id: newPid(), ...value };
       if (!ctx.savePersonal({ ...data, positions: held ? data.positions.map((p) => (p === held ? next : p)) : [...data.positions, next] })) return;
       form.reset({ date: today() });
-      draw();
+      closeAdd();
       if (held) {
         ctx.message(`Đã cộng vào ${value.t}: ${money(next.qty)} cp, giá vốn trung bình ${price(next.cost)} đ.`);
         return;
@@ -598,7 +609,10 @@ export function mount(el, ctx) {
       ctx.message(quote || !ctx.dataset() ? `Đã thêm ${value.t}.` : `Đã thêm ${value.t}. Mã này không có trong dữ liệu quét, nên chưa tính được lãi/lỗ.`);
     },
   });
-  const addCard = h('div', { class: 'card' }, title('Thêm cổ phiếu'), addForm.node,
+  const cancelAdd = button('Huỷ', () => { addForm.reset({ date: today() }); closeAdd(); }, 'ghost', { 'data-key': 'add-cancel' });
+  addForm.node.append(cancelAdd);
+  // Once it has had the focus, a redraw (reload, sync) may not fold it away under the person typing.
+  const addCard = h('div', { class: 'card pf-add', onfocusin: () => { adding = true; } }, title('Thêm cổ phiếu'), addForm.node,
     h('p', { class: 'foot' }, 'Giá nhập theo đồng. Mua thêm mã đang giữ thì tự cộng số lượng và tính giá vốn trung bình.'));
 
   // ---- (7) fee and backup ----
@@ -609,7 +623,9 @@ export function mount(el, ctx) {
       const typed = form.read();
       const [buy, sell] = [parseFeePct(typed.fee), parseFeePct(typed.sell)];
       const wrong = `Nhập số từ 0 đến ${MAX_FEE_PCT}. Ví dụ: 0,03.`;
-      if (form.fail({ ...(buy.error ? { fee: wrong } : {}), ...(sell.error ? { sell: wrong } : {}) })) return;
+      const errors = { ...(buy.error ? { fee: wrong } : {}), ...(sell.error ? { sell: wrong } : {}) };
+      if (buy.error || sell.error) settings.open = true; // the message must be on screen
+      if (form.fail(errors)) return;
       saveFees({ feePct: buy.value, sellPct: sell.value });
     },
   });
@@ -651,24 +667,29 @@ export function mount(el, ctx) {
     ctx.message(`Đã nhập ${count(data)}.${lost}`);
   }
   const fileInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: importFile });
-  const setCard = h('div', { class: 'card' }, title('Phí và sao lưu'), feeForm.node,
+  // Built once, so a redraw leaves it as the person left it.
+  const settings = h('details', { class: 'fold pf-set' }, h('summary', null, 'Phí và sao lưu'), feeForm.node,
     h('p', { class: 'foot' }, `Miễn phí môi giới thì mua ${fmtNum(DEFAULT_FEE, 2)}% (phí sở), bán ${fmtNum(DEFAULT_SELL, 2)}% (phí sở ${fmtNum(DEFAULT_FEE, 2)}% và thuế 0,1%).`),
     h('div', { class: 'pf-actions' }, button('Dùng mức miễn phí môi giới', () => saveFees({ feePct: DEFAULT_FEE, sellPct: DEFAULT_SELL }), '', { 'data-key': 'free-fee' })),
     h('div', { class: 'pf-actions' }, button('Xuất file sao lưu', exportFile), button('Nhập file sao lưu', () => fileInput.click()), fileInput));
+  const setCard = h('div', { class: 'card' }, settings);
 
   const foot = h('div', { class: 'foot' });
+  const howTo = h('details', { class: 'fold pf-how' }, h('summary', null, 'Cách tính và lưu ý'), [
+    'Lãi/lỗ trong phiên chỉ tính cổ phiếu đang giữ, chưa trừ phí. Phần mua đúng phiên đó tính từ giá mua, nên có thể khác app chứng khoán nếu app tính cả phiên cho mọi cổ phiếu.',
+    'Từ ngày không hưởng quyền, bấm Cổ tức ở từng mã để cập nhật số lượng và giá vốn; app không tự làm. Quyền mua thêm cổ phiếu thì ghi bằng Mua thêm khi đã nộp tiền.',
+    'Lãi/lỗ tạm tính = giá trị trừ vốn đã gồm phí mua. Số "bán hết lúc này" trừ thêm phí và thuế bán.',
+    'Nhập giá mua là giá khớp lệnh, chưa gồm phí. Nếu chép giá vốn đã gồm phí thì phí mua bị tính hai lần.',
+    'Nên xuất file sao lưu mỗi khi có thay đổi lớn.',
+  ].map((x) => h('p', null, x)));
   function drawFoot() {
     const session = ctx.dataset()?.session;
-    foot.replaceChildren(...[
-      !session?.date ? 'Giá là giá đóng cửa phiên gần nhất, không phải trực tiếp.'
+    // What depends on the data stays in sight; the rest is in the fold.
+    foot.replaceChildren(
+      h('p', null, !session?.date ? 'Giá là giá đóng cửa phiên gần nhất, không phải trực tiếp.'
         : session.closed === false ? `Giá phiên ${fmtDate(session.date)} còn tạm tính vì phiên chưa đóng cửa, không phải trực tiếp.`
-          : `Giá đóng cửa phiên ${fmtDate(session.date)}, không phải trực tiếp.`,
-      'Lãi/lỗ trong phiên chỉ tính cổ phiếu đang giữ, chưa trừ phí. Phần mua đúng phiên đó tính từ giá mua, nên có thể khác app chứng khoán nếu app tính cả phiên cho mọi cổ phiếu.',
-      'Từ ngày không hưởng quyền, bấm Cổ tức ở từng mã để cập nhật số lượng và giá vốn; app không tự làm. Quyền mua thêm cổ phiếu thì ghi bằng Mua thêm khi đã nộp tiền.',
-      'Lãi/lỗ tạm tính = giá trị trừ vốn đã gồm phí mua. Số "bán hết lúc này" trừ thêm phí và thuế bán.',
-      'Nhập giá mua là giá khớp lệnh, chưa gồm phí. Nếu chép giá vốn đã gồm phí thì phí mua bị tính hai lần.',
-      'Nên xuất file sao lưu mỗi khi có thay đổi lớn.',
-    ].map((x) => h('p', null, x)), ctx.storageNote('Danh mục'));
+          : `Giá đóng cửa phiên ${fmtDate(session.date)}, không phải trực tiếp.`),
+      ctx.storageNote('Danh mục'), howTo);
   }
 
   // `focus`: data-key of the control to focus after redrawing; by default the focused control keeps the focus.
@@ -681,6 +702,8 @@ export function mount(el, ctx) {
     const { positions } = ctx.personal();
     const sum = summarize(positions, quotes(), fees());
     drawTotals(sum);
+    addCard.hidden = positions.length > 0 && !adding;
+    cancelAdd.hidden = positions.length === 0;
     drawHoldings(sum);
     drawWeights(sum);
     drawSold();

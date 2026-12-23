@@ -37,6 +37,11 @@ const BANK_METRICS = [['npl', 'Nợ xấu %', 1], ['coverage', 'Bao phủ nợ x
 // As shown in the table. A tiny number that would round to 0 stays as it is, so it is not taken for "no number".
 const roundTo = (v, digits) => (fin(v) ? Math.round(v * 10 ** digits) / 10 ** digits || v : null);
 const DASH = '—';
+// Tiles of "Chỉ số cơ bản" that stay in view: what no other card of the page shows. The rest sits in the fold.
+const KEY_TILES = {
+  bank: ['Vốn hoá (tỉ)', 'Cổ tức %', 'LN sau thuế 4 quý (tỉ)', 'Thu nhập hoạt động 4 quý (tỉ)', 'EPS kép 3 năm %/năm', 'LNST kép 3 năm %/năm'],
+  other: ['Vốn hoá (tỉ)', 'Cổ tức %', 'LN sau thuế 4 quý (tỉ)', 'Doanh thu 4 quý (tỉ)', 'Nợ/Vốn chủ', 'Nợ vay ròng/Vốn chủ', 'EPS kép 3 năm %/năm', 'Dòng tiền KD/LN'],
+};
 
 // Colour follows the shown number: something that rounds to 0,0 has none.
 export const tone = (x, digits = 1) => { const r = fin(x) ? Math.round(x * 10 ** digits) : 0; return r > 0 ? 'up' : r < 0 ? 'down' : null; };
@@ -100,6 +105,7 @@ function scoreRow(name, hint, part) {
 export function mount(el, ctx) {
   const levelPick = { margin: 'gm', bank: 'npl' }; // like growth, one choice for each chart
   let growth = 'profit'; // kept when another ticker is opened
+  const opened = new Set(); // folds the reader opened: kept when the page is drawn again or another ticker is opened
   let shownArg; // address the page was last drawn for
 
   const error = h('p', { class: 'err', role: 'alert', id: 'ticker-err' });
@@ -273,24 +279,38 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       foot('Đơn vị tỉ đồng. Ước tính = KL ròng × giá đóng cửa từng phiên.'));
   }
 
+  const fold = (key, cls, summary, ...kids) => h('details', { class: cls, open: opened.has(key), ontoggle: (e) => opened[e.currentTarget.open ? 'add' : 'delete'](key) }, summary, ...kids);
+  // A card that shows its title and one line, and opens on tap.
+  const foldCard = (key, title, line, ...kids) => half(h('section', { class: 'card fold-card' },
+    fold(key, 'fold-box', h('summary', null, h('h3', { class: 'card-h' }, title), h('span', { class: 'sub' }, line)), ...kids)));
+
   function fundCards(stock, session) {
     const d = stock.d;
     const listed = listedSince(d);
     const f = { ...stock.f, divYield: divYield(stock.f.div, last(d.close), session, listed), stockDiv3y: shareDiv(stock.f.divShare, session, listed) };
     const own = ownershipRows(f);
     const years = f.divByYear && /^\d{4}/.test(session ?? '') ? divYearRows(f, Number(session.slice(0, 4)), closedDivYear(session) ?? undefined) : null;
+    const pct = (v) => (v === null ? DASH : `${fmtNum(v, 1)}%`);
+    const [cash, shares] = [pct(f.divYield), pct(f.stockDiv3y)];
+    const bank = isBank(f);
+    const rows = fundRows({ f, mc: stock.mc }).filter(([l]) => !(bank && BANK_METRICS.some(([, label]) => label === l)));
+    const keys = KEY_TILES[bank ? 'bank' : 'other'];
+    const more = rows.filter(([l]) => !keys.includes(l));
+    const tiles = (list) => h('div', { class: 'kv fund' }, list.map(([l, v]) => kv(l, v)));
     return [
-      card('Chỉ số cơ bản', h('div', { class: 'kv fund' }, fundRows({ f, mc: stock.mc }).filter(([l]) => !(isBank(f) && BANK_METRICS.some(([, label]) => label === l))).map(([l, v]) => kv(l, v))),
-        foot(f.at != null && fin(f.at) ? `Cập nhật ${ictDate(f.at)}. ` : null, 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm. TT EPS % = EPS quý mới nhất so cùng kỳ. ', isBank(f) || f.netDebtEq == null ? null : 'Nợ vay ròng = nợ vay − tiền − đầu tư ngắn hạn; số âm là tiền nhiều hơn nợ vay.')),
-      half(card('Sở hữu', h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', own.total), kv('Nước ngoài', own.foreign)),
-        own.holders.length ? h('ul', { class: 'own' }, own.holders.map((x) => h('li', null, x))) : null, foot(own.note))),
-      half(card('Cổ tức',
-        h('div', { class: 'kv fund' }, kv('Tiền mặt 12 tháng / giá', f.divYield === null ? DASH : `${fmtNum(f.divYield, 1)}%`),
-          kv('Cổ phiếu 3 năm', f.stockDiv3y === null ? DASH : `${fmtNum(f.stockDiv3y, 1)}%`)),
+      card('Chỉ số cơ bản', tiles(keys.map((k) => rows.find(([l]) => l === k))),
+        foot(f.at != null && fin(f.at) ? `Cập nhật ${ictDate(f.at)}. ` : 'Chưa rõ ngày cập nhật. ', bank || f.netDebtEq == null ? null : 'Nợ vay ròng = nợ vay − tiền − đầu tư ngắn hạn; số âm là tiền nhiều hơn nợ vay.'),
+        fold('more', 'fold', h('summary', null, `Xem thêm ${more.length} chỉ số`), tiles(more),
+          foot('PEG = P/E ÷ tăng trưởng kép EPS 3 năm. TT EPS % = EPS quý mới nhất so cùng kỳ.'))),
+      foldCard('own', 'Sở hữu', `Nhà nước ${own.total} · Nước ngoài ${own.foreign}`, h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', own.total), kv('Nước ngoài', own.foreign)),
+        own.holders.length ? h('ul', { class: 'own' }, own.holders.map((x) => h('li', null, x))) : null, foot(own.note)),
+      foldCard('div', 'Cổ tức', `Tiền mặt 12 tháng ${cash} · Cổ phiếu 3 năm ${shares}`,
+        h('div', { class: 'kv fund' }, kv('Tiền mặt 12 tháng / giá', cash),
+          kv('Cổ phiếu 3 năm', shares)),
         years ? h('div', { class: 'scroll' }, h('table', { class: 'divy' },
           h('thead', null, h('tr', null, ['Năm', 'Tiền mặt %', 'Cổ phiếu %'].map((x) => h('th', { scope: 'col' }, x)))),
           h('tbody', null, years.map((r) => h('tr', null, h('td', null, r.label), h('td', null, r.cash), h('td', null, r.stock)))))) : null,
-        foot('Theo năm tài chính được chia, % mệnh giá 10.000đ. Nguồn TCBS có thể thiếu đợt cổ phiếu thưởng.'))),
+        foot('Theo năm tài chính được chia, % mệnh giá 10.000đ. Nguồn TCBS có thể thiếu đợt cổ phiếu thưởng.')),
     ];
   }
 
@@ -301,7 +321,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const notes = [...tickerNotes({ stock }), flags.some((x) => x.id === 'peak') ? null : peakProfitNote(stock)].filter(Boolean); // the flag already says it
     const el = card('Nhận xét',
       h('div', { class: 'scores' }, SCORES.map(([k, name, hint]) => scoreRow(name, hint, scores[k]))),
-      h('details', { class: 'fold' }, h('summary', null, 'Lý do khác và cách chấm'),
+      fold('why', 'fold', h('summary', null, 'Lý do khác và cách chấm'),
         rest.map(([k, name]) => [h('h4', null, `${name}: chấm trên ${scores[k].used}/${scores[k].total} tiêu chí`), reasonList(scores[k].reasons.slice(SHOWN))]).flat(),
         h('h4', null, 'Cách chấm'),
         foot('Mỗi tiêu chí được 0 đến 10 điểm, tăng dần theo số liệu. Điểm của phần là trung bình các tiêu chí có số liệu. Lỗ hay vốn chủ âm làm một chỉ số mất ý nghĩa thì tiêu chí đó được 0.'),

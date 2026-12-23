@@ -6,6 +6,7 @@ import {
   looksLikeThousands, readPositionForm, readSellForm, isDay, addBuy, editPosition, mergeLots, removeBuy, MAX_BUYS,
   applyDividend, dividendLevel, readDividendForm, MAX_DIVS, settleDay, pendingLots,
 } from '../../src/dash/portfolio.js';
+import { mount } from '../../src/ui/dash-portfolio.js';
 
 const freeze = (x) => { if (x && typeof x === 'object') { Object.values(x).forEach(freeze); Object.freeze(x); } return x; };
 const near = (a, b, eps = 1e-6) => assert.ok(typeof a === 'number' && Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -424,4 +425,115 @@ test('pendingLots: nhieu dot mua, cung ngay thi cong lai, ban bot thi tru dot cu
   const now = at('2026-12-24', '16:00');
   assert.deepEqual(pendingLots(p, CAL, now), [{ date: '2026-12-25', qty: 200 }, { date: '2026-12-28', qty: 400 }]);
   assert.deepEqual(pendingLots({ ...p, qty: 500 }, CAL, now), [{ date: '2026-12-25', qty: 100 }, { date: '2026-12-28', qty: 400 }]);
+});
+
+// ---- the tab on screen ----
+// A small DOM, just enough for mount(): the tree, attributes, values, focus and events.
+function fakeDom() {
+  class N {
+    constructor(tag) {
+      Object.assign(this, { tag, children: [], attrs: {}, className: '', on: {}, parentNode: null, value: '', hidden: false, open: false });
+      this.classList = { add: (c) => { this.className += ` ${c}`; }, toggle() {} };
+    }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    removeAttribute(k) { delete this.attrs[k]; }
+    addEventListener(k, f) { (this.on[k] ??= []).push(f); }
+    append(...k) { for (const c of k) { c.parentNode = this; this.children.push(c); } }
+    replaceChildren(...k) { this.children = []; this.append(...k); }
+    contains(n) { return all(this).includes(n); }
+    querySelectorAll() { return all(this).filter((n) => 'data-key' in n.attrs); }
+    scrollIntoView() {}
+    focus() { document.activeElement = this; for (let n = this; n; n = n.parentNode) n.fire('focusin'); }
+    fire(k, e = { preventDefault() {}, target: this }) { for (const f of this.on[k] ?? []) f(e); }
+    get isConnected() { return true; }
+  }
+  class T extends N { constructor(t) { super(); this.text = t; } }
+  globalThis.Node = N;
+  globalThis.document = { activeElement: null, createElement: (tag) => new N(tag), createTextNode: (t) => new T(t) };
+  globalThis.window = { confirm: () => true };
+}
+const all = (n) => [n, ...n.children.flatMap(all)];
+const textOf = (n) => all(n).map((x) => x.text ?? '').join('');
+const find = (root, cls) => all(root).filter((n) => n.className.split(' ').includes(cls));
+
+function screenTab(positions = []) {
+  fakeDom();
+  const el = document.createElement('div');
+  const state = { data: { v: 1, watch: [], positions, trades: [], settings: { feePct: 0.5 } } };
+  const tab = mount(el, {
+    dataset: () => null, quotes: () => null, personal: () => state.data,
+    savePersonal: (d) => { state.data = d; return true; },
+    message() {}, storageNote: () => document.createElement('p'), syncOn: () => false, openTicker() {},
+  });
+  tab.render();
+  const card = () => find(el, 'pf-add')[0];
+  const form = () => card().children.find((n) => n.tag === 'form');
+  const input = (name) => all(form()).find((n) => n.attrs.name === name);
+  const press = (text, root = el) => all(root).find((n) => n.tag === 'button' && textOf(n) === text).fire('click');
+  const type = (name, value) => { input(name).focus(); input(name).value = value; input(name).fire('input'); };
+  return { el, state, tab, card, form, input, press, type };
+}
+const held = () => pos({ t: 'AAA' });
+
+test('man hinh: chua co gi thi bieu mau them hien san; them xong thi gap lai', () => {
+  const s = screenTab();
+  assert.equal(s.card().hidden, false);
+  s.type('t', 'BBB'); s.type('qty', '100'); s.type('cost', '20.000');
+  s.input('date').value = '2026-01-05';
+  s.form().fire('submit');
+  assert.equal(s.state.data.positions.length, 1);
+  assert.equal(s.card().hidden, true);
+  assert.equal(textOf(document.activeElement), 'Thêm cổ phiếu', 'focus goes to the button that reopens it');
+});
+
+test('man hinh: dang giu ma thi bam nut moi mo bieu mau; loi va ve lai khong lam mat chu dang go; Huy thi gap', () => {
+  const s = screenTab([held()]);
+  assert.equal(s.card().hidden, true);
+  s.press('Thêm cổ phiếu');
+  assert.equal(s.card().hidden, false);
+  assert.equal(document.activeElement, s.input('t'));
+  s.type('t', 'BBB'); s.type('qty', '100');
+  s.form().fire('submit'); // no cost
+  s.tab.render();
+  assert.equal(s.card().hidden, false);
+  assert.deepEqual([s.input('t').value, s.input('qty').value], ['BBB', '100']);
+  s.press('Huỷ');
+  assert.equal(s.card().hidden, true);
+  assert.equal(s.input('t').value, '');
+  assert.equal(s.state.data.positions.length, 1);
+});
+
+test('man hinh: dang go luc danh muc con trong ma du lieu dong bo ve thi bieu mau khong bi gap; Mua them cung mo', () => {
+  const s = screenTab();
+  s.type('t', 'BBB');
+  s.state.data = { ...s.state.data, positions: [held()] };
+  s.tab.render();
+  assert.equal(s.card().hidden, false);
+  assert.equal(s.input('t').value, 'BBB');
+  s.press('Huỷ');
+  find(s.el, 'rowi')[0].fire('click');
+  s.press('Mua thêm');
+  assert.equal(s.card().hidden, false);
+  assert.equal(s.input('t').value, 'AAA');
+});
+
+test('man hinh: phi va sao luu, cach tinh nam trong muc gap; canh bao gia o ngoai; ve lai khong dong muc dang mo', () => {
+  const s = screenTab([held()]);
+  const [set] = find(s.el, 'pf-set');
+  const [how] = find(s.el, 'pf-how');
+  assert.deepEqual([set.tag, textOf(set.children[0]), set.open], ['details', 'Phí và sao lưu', false]);
+  assert.deepEqual([how.tag, textOf(how.children[0]), how.open], ['details', 'Cách tính và lưu ý', false]);
+  assert.match(textOf(set), /Lưu phí.*Xuất file sao lưu.*Nhập file sao lưu/);
+  assert.match(textOf(how), /chưa trừ phí.*Nên xuất file sao lưu/);
+  assert.doesNotMatch(textOf(how), /không phải trực tiếp/);
+  assert.match(textOf(s.el), /không phải trực tiếp/);
+  set.open = true; how.open = true;
+  s.tab.render();
+  assert.deepEqual([find(s.el, 'pf-set')[0], find(s.el, 'pf-how')[0]], [set, how]);
+  assert.deepEqual([set.open, how.open], [true, true]);
+  set.open = false;
+  all(set).find((n) => n.attrs.name === 'sell').value = '9';
+  all(set).find((n) => n.tag === 'form').fire('submit');
+  assert.equal(set.open, true, 'an error inside the fold opens it');
 });

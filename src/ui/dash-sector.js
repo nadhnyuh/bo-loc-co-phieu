@@ -39,6 +39,11 @@ export function mount(el, ctx) {
   let showAll = false;
   let ma = 50;
   let allFlows = false;
+  const unfolded = new Set(); // "Cách đọc" blocks left open: every draw() builds them anew
+  const howTo = (key, ...paragraphs) => h('details', {
+    class: 'fold', open: unfolded.has(key),
+    ontoggle: (e) => { if (e.target.open) unfolded.add(key); else unfolded.delete(key); },
+  }, h('summary', null, 'Cách đọc'), paragraphs.map((x) => (x ? h('p', { class: 'foot' }, x) : null)));
 
   // P/E of the whole market and the share of stocks above their moving average. `refs`: controls to refocus.
   const marketCard = (refs) => {
@@ -56,13 +61,14 @@ export function mount(el, ctx) {
       h('div', { class: 'card-h' }, 'Thị trường chung'),
       h('div', { class: 'kpis' }, big, kpi('P/E trung vị (mã đứng giữa)', fmtNum(pe.median, 1))),
       h('p', { class: 'foot' },
-        `P/E = vốn hoá chia lãi 4 quý gần nhất, tức số đồng phải trả cho 1 đồng lãi một năm. Tính trên ${fmtNum(pe.n)}/${fmtNum(pe.total)} mã HOSE và HNX đang quét`,
+        `Tính trên ${fmtNum(pe.n)}/${fmtNum(pe.total)} mã HOSE và HNX đang quét`,
         fin(pe.share) ? ` (${fmtNum(pe.share * 100)}% vốn hoá nhóm này)` : '',
         `, gồm cả mã lỗ; trung vị chỉ tính ${fmtNum(pe.nMedian)} mã có lãi. Lịch sử P/E mới được ghi từ nay nên chưa so được cao hay thấp.`),
       h('h3', { class: 'mkt-sub' }, 'Số mã trên đường trung bình'),
       bar,
       now ? shareChart(points, { label: `Số mã trên MA${ma}` }) : h('p', { class: 'foot' }, `Chưa đủ giá để tính MA${ma}.`),
-      h('p', { class: 'foot' }, `Trên vạch 50%: quá nửa số mã đang cao hơn giá trung bình ${ma} phiên, đà tăng lan rộng. Dưới 50%: phần đông đang yếu, dù chỉ số có thể vẫn tăng. Quá khứ tính lại trên các mã đang quét hôm nay.`));
+      howTo('market', 'P/E = vốn hoá chia lãi 4 quý gần nhất, tức số đồng phải trả cho 1 đồng lãi một năm.',
+        `Trên vạch 50%: quá nửa số mã đang cao hơn giá trung bình ${ma} phiên, đà tăng lan rộng. Dưới 50%: phần đông đang yếu, dù chỉ số có thể vẫn tăng. Quá khứ tính lại trên các mã đang quét hôm nay.`));
   };
 
   // How busy trading was this session. Says what the numbers are not: they do not show money going in or out.
@@ -98,7 +104,9 @@ export function mount(el, ctx) {
         ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { allFlows = true; draw('flowsHead'); } },
           `Xem thêm ${fmtNum(f.sectors.length - shown.length)} ngành`)
         : null,
-      h('p', { class: 'foot' }, `Trên 1 lần là giao dịch sôi động hơn mức quen thuộc, không phải tiền đang vào: lệnh nào cũng có người mua và người bán. Ước tính bằng giá đóng cửa × khối lượng nên lệch chút so với bảng điện. Tính trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét có giao dịch phiên này và đủ ${FLOW_SESSIONS} phiên trước đó.${f.sectors.some((r) => r.small) ? ' Ngành thường chiếm dưới 1% giá trị giao dịch xếp cuối, vì vài tỉ cũng làm số lần nhảy mạnh.' : ''}`));
+      h('p', { class: 'foot' }, `Trên 1 lần là giao dịch sôi động hơn mức quen thuộc, không phải tiền đang vào: lệnh nào cũng có người mua và người bán. Tính trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét có giao dịch phiên này và đủ ${FLOW_SESSIONS} phiên trước đó.`),
+      howTo('flow', 'Ước tính bằng giá đóng cửa × khối lượng nên lệch chút so với bảng điện.',
+        f.sectors.some((r) => r.small) ? 'Ngành thường chiếm dưới 1% giá trị giao dịch xếp cuối, vì vài tỉ cũng làm số lần nhảy mạnh.' : null));
   };
 
   const summaryCard = (rows) => {
@@ -111,8 +119,9 @@ export function mount(el, ctx) {
           h('span', { class: 'sec-glabel' }, label),
           h('span', { class: 'sec-chips' }, names.length ? names.map((r) => h('span', { class: CHIP[key] }, r.name)) : '—'));
       }),
-      h('p', { class: 'foot' }, `Xét ${horizon} và ${FAR[horizon]} phiên. Dẫn dắt: hơn VN-Index cả hai. Đang lên: chỉ hơn ${horizon} phiên. Suy yếu: chỉ hơn ${FAR[horizon]} phiên. Tụt lại: thua cả hai.`),
-      unranked ? h('p', { class: 'foot' }, `${fmtNum(unranked)} ngành chưa đủ số để xếp nhóm.`) : null);
+      h('p', { class: 'foot' }, `Xét ${horizon} và ${FAR[horizon]} phiên.`),
+      unranked ? h('p', { class: 'foot' }, `${fmtNum(unranked)} ngành chưa đủ số để xếp nhóm.`) : null,
+      howTo('groups', `Dẫn dắt: hơn VN-Index cả hai. Đang lên: chỉ hơn ${horizon} phiên. Suy yếu: chỉ hơn ${FAR[horizon]} phiên. Tụt lại: thua cả hai.`));
   };
 
   const horizonBar = () => h('div', { class: 'seg', role: 'group', 'aria-label': 'Khoảng thời gian' },
@@ -213,8 +222,9 @@ export function mount(el, ctx) {
       summaryCard(sorted),
       h('div', { class: 'card' }, h('div', { class: 'rows' }, sorted.map((r) => item(r, max, refs)))),
       h('p', { class: 'foot' },
-        `${WEIGHT_NOTE[weight]} Tính trên ${fmtNum(dataset.stocks.length)} mã đang quét, chia theo ngành, không phải toàn thị trường.`,
-        unknown ? ` ${fmtNum(unknown)} mã chưa rõ ngành, không tính.` : null));
+        `Tính trên ${fmtNum(dataset.stocks.length)} mã đang quét, chia theo ngành, không phải toàn thị trường.`,
+        unknown ? ` ${fmtNum(unknown)} mã chưa rõ ngành, không tính.` : null),
+      howTo('list', WEIGHT_NOTE[weight]));
     if (focus) refs[focus]?.focus?.();
   }
 

@@ -266,3 +266,28 @@ test('the money card: ratio, value, sectors behind a button, open-session note, 
   tab.render();
   assert.doesNotMatch(textOf(card()), /chưa đóng cửa/);
 });
+
+test('the long explanations are in "Cách đọc" folds that stay open across redraws; units and counts stay outside', () => {
+  fakeDom();
+  const el = document.createElement('div');
+  const stocks = [S('AAA', 'A', 1, 1), S('BBB', 'A', 1, 1), S('CCC', 'A', 1, 1)];
+  const tab = mount(el, { dataset: () => DS(stocks), openTicker() {}, filterIndustry() {} });
+  tab.render();
+  const folds = () => find(el, 'fold');
+  const outside = (n) => (n.className === 'fold' ? '' : (n.text ?? '') + n.children.map(outside).join(''));
+  assert.equal(folds().length, 3); // market, groups, list: no prices here, so no money card
+  for (const d of folds()) {
+    assert.equal(d.tag, 'details');
+    assert.equal(textOf(d.children[0]), 'Cách đọc');
+    assert.equal(d.attrs.open, undefined);
+  }
+  assert.match(outside(el), /Tính trên 0\/0 mã HOSE và HNX.*Xét 20 và 60 phiên.*Tính trên 3 mã đang quét/);
+  assert.doesNotMatch(outside(el), /Trên vạch 50%|Dẫn dắt: hơn|trung vị: mỗi mã/);
+  assert.match(textOf(el), /Trên vạch 50%.*Dẫn dắt: hơn VN-Index cả hai.*trung vị: mỗi mã tính như nhau/);
+  folds()[1].on.toggle({ target: { open: true } });
+  find(el, 'seg')[1].children[1].on.click(); // 5 sessions
+  assert.deepEqual(folds().map((d) => d.attrs.open), [undefined, '', undefined]);
+  folds()[1].on.toggle({ target: { open: false } });
+  tab.render();
+  assert.deepEqual(folds().map((d) => d.attrs.open), [undefined, undefined, undefined]);
+});

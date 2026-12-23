@@ -229,6 +229,33 @@ test('a stale stock, a new listing and a stock without fundamentals still draw',
   assert.match(el.textContent, /Chưa rõ ngành|Chưa có số liệu/);
 });
 
+test('basic figures keep a few tiles in view, ownership and dividends show one line, an opened fold stays open', () => {
+  const f = fund({ stateOwn: 12.5, foreign: 30, divByYear: { 2026: { cash: 10, stock: 0 } } });
+  const { el, view } = tab(data([stock('FPT', { f }), stock('BNK', { f: fund({ npl: 1, nim: 3, ldr: 80 }) })]));
+  const cardOf = (title) => el.all((n) => n.tag === 'section' && n.kids[0] && n.all((k) => k.tag === 'h3')[0]?.textContent === title)[0];
+  const folds = (box) => box.all((n) => n.tag === 'details');
+  const tiles = (n) => n.kids.find((k) => k.className === 'kv fund').kids.length;
+  const summary = (d) => d.kids[0].textContent;
+  for (const [t, shown, rest] of [['FPT', 8, 18], ['BNK', 6, 8]]) {
+    view.render(t); sound(el);
+    const basic = cardOf('Chỉ số cơ bản');
+    const [more] = folds(basic);
+    assert.deepEqual([tiles(basic), tiles(more), summary(more)], [shown, rest, `Xem thêm ${rest} chỉ số`], t);
+  }
+  view.render('FPT');
+  const own = () => folds(cardOf('Sở hữu'))[0];
+  assert.match(summary(own()), /^Sở hữuNhà nước 12,5% · Nước ngoài 30%$/);
+  assert.match(summary(folds(cardOf('Cổ tức'))[0]), /^Cổ tứcTiền mặt 12 tháng .+ · Cổ phiếu 3 năm /);
+  assert.ok(!('open' in own().attrs));
+  own().on.toggle({ currentTarget: { open: true } });
+  view.render('BNK');
+  assert.ok('open' in own().attrs, 'kept for the next ticker');
+  assert.ok(!('open' in folds(cardOf('Cổ tức'))[0].attrs));
+  own().on.toggle({ currentTarget: { open: false } });
+  view.render('FPT');
+  assert.ok(!('open' in own().attrs));
+});
+
 test('PEG is compared as a ratio and left out when nobody has one', () => {
   const [row] = peerRows({ peg: 0.5 }, { peg: 1 });
   assert.deepEqual(row, { label: 'PEG', own: '0,50', med: '1,00', text: 'thấp hơn ngành 50%' });

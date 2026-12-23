@@ -81,7 +81,7 @@ Sau đó trả lời ngắn bằng tiếng Việt:
 Không commit, không đẩy gì, không chạy workflow. Không hỏi tôi mật khẩu hay token.
 ```
 
-Trả lời đúng: từ 1100 unit và 75 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
+Trả lời đúng: từ 1106 unit và 76 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
 
 **AG2. Giao việc mới** (nó đưa kế hoạch, bạn xem, đồng ý thì bấm **Proceed**)
 
@@ -271,6 +271,8 @@ Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt 
 Đợt `dong-tien` (đã duyệt gộp `main` 23/12): thẻ "Dòng tiền phiên" ở tab Ngành và dòng VN-Index theo MA20/50/200. Xem trên iPhone với số thật; không cần quét lại.
 
 Đợt `chi-so-nganh` (đã duyệt gộp `main` 23/12): trung vị ngành tính cả mã đang xem; thẻ "Biên lợi nhuận, tồn kho và phải thu theo quý"; nợ vay ròng/vốn chủ; biểu đồ 8 quý và 2 chỉ số mới cho ngân hàng. Số mới chỉ có sau một lượt quét cơ bản (`scan.yml`, `mode=fund`). Khi xem trên iPhone: mở hai mã cùng ngành, trung vị phải giống nhau; đối chiếu dự phòng/lợi nhuận và xoá nợ của một ngân hàng với TCBS.
+
+Đợt `gap-gon` (đã duyệt gộp `main` 23/12): gập bớt phần ít xem ở tab Mã, Danh mục, Ngành; chỉ giao diện. Muốn đổi ô nào luôn hiện ở "Chỉ số cơ bản" thì sửa `KEY_TILES` trong `src/ui/dash-ticker.js`. Lùi lại bản trước: `5e54918`.
 
 ### E4. Lỗi nhỏ đã biết, không gấp
 

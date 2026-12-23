@@ -20,7 +20,7 @@ TCBS API → scanner (Actions) → nhánh data (*.bin AES-GCM) → index.html (P
 ## 2. Lệnh
 
 ```bash
-npm test                      # node --test test/unit/*.test.js (23/12/2026: 1100 pass / 0 fail)
+npm test                      # node --test test/unit/*.test.js (23/12/2026: 1106 pass / 0 fail)
 npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (23/12/2026: 74/74)
 E2E_SHARD=1/4 npm run e2e     # chỉ chạy 1/4 số kịch bản; mở 4 tiến trình 1/4…4/4 cùng lúc cho nhanh
 ```
@@ -99,6 +99,7 @@ Không làm: tổng điểm, xếp "Top mã", giá mục tiêu, xác suất th�
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **23/12/2026** (nhánh `gap-gon`, chủ dự án đã duyệt gộp vào `main`) — Gập gọn tab Mã (8 ô chỉ số chính, ngân hàng 6 ô, còn lại trong "Xem thêm"; Sở hữu, Cổ tức gập), Danh mục (form thêm mở bằng nút, có "Huỷ"; "Phí và sao lưu", "Cách tính và lưu ý" gập), Ngành (lời giải thích vào "Cách đọc"). Ô "Tra mã" ở Lọc đổi thành "Soi theo bộ lọc". Chỉ giao diện: không đổi số liệu, điểm hay điều kiện, không cần quét lại.
 - **23/12/2026** (nhánh `chi-so-nganh`, chủ dự án đã duyệt gộp vào `main`) — Trung vị ngành tính cả mã đang xem (trước bỏ ra nên mỗi mã thấy một số khác), cần ≥ 4 mã; điểm định giá/chất lượng vài mã có thể xê dịch. Thêm biểu đồ 8 quý biên lợi nhuận, tồn kho, phải thu, chỉ số ngân hàng; thêm nợ vay ròng/vốn chủ, dự phòng/lợi nhuận, xoá nợ. Số mới cần một lượt quét `mode=fund`; dữ liệu cũ vẫn mở bình thường.
 - **23/12/2026** (nhánh `dong-tien`, chủ dự án đã duyệt gộp vào `main`) — Dòng VN-Index ghi dưới/trên MA20, MA50, MA200 thay cho "MA20 lên/xuống" (độ dốc MA20 nhiễu; chủ dự án hỏi về đường dài hơn và mục dòng tiền). Tab Ngành thêm thẻ "Dòng tiền phiên". Không cần quét lại. e2e cũ so tên ngành nay chỉ tìm trong danh sách ngành (`.sec-row`), vì thẻ mới dùng chung lớp `.sec-name`. Rà lại theo yêu cầu chủ dự án: (1) nhật ký thêm số phiên hơn nhóm chung, mốc đủ phiên theo từng hạn (40/80/160), sửa câu giải thích 50%; (2) thẻ dòng tiền: ngành thường chiếm dưới 1% giá trị xếp cuối, ghi phần tiền ở mã đứng giá, nêu mã chiếm từ 50% giá trị ngành, thêm 5 phiên gần đây, giữ con trỏ sau khi bấm "Xem thêm". Đã kiểm khối lượng nến lấy sau giờ đóng cửa ở 3 mã: thấp hơn số cuối khoảng 0,2–0,3%, không cần sửa. Chưa kiểm trên iPhone thật và số liệu thật.
 - **23/12/2026** (nhánh `nhat-ky-dai-han`, chủ dự án duyệt, đã gộp `main` 23/12 ở `9b7951e`) — Nhật ký lưu kết quả sau 5/10/20 phiên (`settleJournal`) nên phiên cũ hơn gói giá vẫn đo được; thống kê chọn "Mọi lượt" hoặc "Chỉ mới lọt". Thêm nhãn "Mới lọt" (Lọc), "Hàng về" (Danh mục), vuốt để xóa (Theo dõi), nút quay lại (Mã). Chưa kiểm trên iPhone thật và số liệu thật. Lần đầu GitHub báo hỏng 2 kịch bản e2e, đều do test chạy nhanh hơn trang: kịch bản vuốt phải chờ hàng hiện ra; kịch bản nút quay lại phải chờ trang vẽ xong mã mới rồi mới tải lại (tái hiện được khi cho `hashchange` chạy trễ 400 ms). Code trang không đổi vì hai lỗi này. Viết e2e mới: chờ thứ chỉ có ở trang mới, đừng chờ mỗi địa chỉ.

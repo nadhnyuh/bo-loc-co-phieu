@@ -1115,6 +1115,25 @@ try {
       await done();
     }],
 
+    ['tab Ma gap gon: chi so con lai, so huu, co tuc nam trong muc gap, dang mo thi giu nguyen khi bam Theo doi, 320px khong tran', async () => {
+      const { page, done } = await newPage({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
+      await unlockOk(page);
+      await page.evaluate(() => { location.hash = '#ma/AAA'; });
+      const fold = (title) => page.locator('#tab-ma details', { has: page.locator('summary', { hasText: title }) });
+      const names = [/^Xem thêm \d+ chỉ số$/, /^Sở hữu/, /^Cổ tức/];
+      for (const name of names) {
+        await fold(name).waitFor();
+        assert.equal(await fold(name).getAttribute('open'), null);
+        assert.ok((await fold(name).locator('summary').boundingBox()).height >= 44);
+        await fold(name).locator('summary').click();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(name));
+      }
+      await page.locator('#tab-ma table.divy').waitFor();
+      await page.locator('#tab-ma [data-key="follow"]').click();
+      for (const name of names) assert.notEqual(await fold(name).getAttribute('open'), null, 'still open after a redraw');
+      await done();
+    }],
+
     ['nhat ky tin hieu: chi tai khi mo muc, so lieu khop Node, bam ma mo tab Ma, khong tran 360px', async () => {
       const { page, done } = await newPage({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
       await unlockOk(page);
@@ -1463,6 +1482,12 @@ try {
         assert.equal(await card.locator('.ch-read').textContent(), `${fmtDate(p.date)}${p.above}/${p.total} mã${fmtNum(p.pct)}%`);
       }
       assert.ok((await card.getByRole('button', { name: 'MA200', exact: true }).boundingBox()).height >= 44);
+      const how = card.locator('details.fold');
+      assert.equal(await how.getByText('Trên vạch 50%').isVisible(), false);
+      await how.locator('summary').click();
+      await card.getByRole('button', { name: 'MA20', exact: true }).click(); // redraws the card
+      assert.equal(await how.getByText('Trên vạch 50%').isVisible(), true);
+      assert.ok((await how.locator('summary').boundingBox()).height >= 44);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
       await done();
     }],
@@ -1538,6 +1563,7 @@ try {
       const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:personal:v1')).positions[0]);
       const rows = tab.locator('.pf-buy');
       for (const [n, qty, cost, i] of [[1, '100', '20.000', -10], [2, '900', '29.000', -7], [3, '300', '24.000', -5]]) {
+        if (n > 1) await tab.getByRole('button', { name: 'Thêm cổ phiếu', exact: true }).click();
         await tab.locator('input[name="t"]').fill('aaa');
         await tab.locator('input[name="qty"]').fill(qty);
         await tab.locator('input[name="cost"]').fill(cost);
@@ -1683,6 +1709,17 @@ try {
       await tab.locator('input[name="note"]').fill('GHI-CHU-RIENG');
       await tab.getByRole('button', { name: 'Thêm vào danh mục' }).click();
       await tab.locator('.pf-item').waitFor();
+      // something is held now: the form folds away and its button brings it back, at the first field
+      const addCard = tab.locator('.pf-add');
+      await addCard.waitFor({ state: 'hidden' });
+      await tab.getByRole('button', { name: 'Thêm cổ phiếu', exact: true }).click();
+      await addCard.waitFor({ state: 'visible' });
+      assert.equal(await page.evaluate(() => document.activeElement.name), 't');
+      await tab.locator('input[name="t"]').fill('bbb');
+      await tab.getByRole('button', { name: 'Thêm vào danh mục' }).click(); // nothing else filled in
+      assert.deepEqual([await addCard.isVisible(), await tab.locator('input[name="t"]').inputValue()], [true, 'bbb']);
+      await tab.getByRole('button', { name: 'Huỷ' }).click();
+      await addCard.waitFor({ state: 'hidden' });
       const data = await saved();
       assert.deepEqual([data.positions[0].t, data.positions[0].qty, data.positions[0].cost, data.positions[0].stop, data.positions[0].date], ['AAA', 1000, 20150, 19000, day]);
       // a second purchase of the same ticker joins the first one
@@ -1703,6 +1740,9 @@ try {
       for (const n of [want.gain, want.pnl]) assert.ok((await tab.locator('.kpis').first().textContent()).includes(fmtNum(Math.abs(n))));
       // fees: two fields, a wrong one changes nothing, one tap puts the free-commission rates back
       const fee = (name) => tab.locator(`input[name="${name}"]`);
+      const setFold = tab.locator('.pf-set');
+      assert.deepEqual([await setFold.evaluate((d) => d.open), await fee('fee').isVisible()], [false, false]);
+      await setFold.locator('summary').click();
       assert.deepEqual([await fee('fee').inputValue(), await fee('sell').inputValue()], ['0,03', '0,13']);
       await fee('sell').fill('9');
       await tab.getByRole('button', { name: 'Lưu phí' }).click();
@@ -1730,6 +1770,12 @@ try {
       assert.equal(await saved(), null, 'a broken file changes nothing');
       await tab.locator('input[type="file"]').setInputFiles(path);
       await tab.locator('.pf-item').waitFor();
+      // the long notes are one tap away, and a redraw keeps the fold open
+      const how = tab.locator('.pf-how');
+      assert.equal(await how.getByText('Nên xuất file sao lưu').isVisible(), false);
+      await how.locator('summary').click();
+      await tab.locator('.pf-item .rowi').click(); // redraws the tab
+      assert.equal(await how.getByText('Nên xuất file sao lưu').isVisible(), true);
       assert.deepEqual(await saved(), after);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
       // nothing private in the filter export or the Gist
