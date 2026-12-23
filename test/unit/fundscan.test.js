@@ -217,8 +217,8 @@ test('incomeStatement: tool_error -> ma van duoc luu, gq/cagr toan null; fatal/r
   assert.deepEqual(r.f.FPT.cagr.profit, Array(5).fill(null));
   assert.deepEqual(r.f.FPT.cagr.revenue, Array(5).fill(null));
   assert.equal(r.f.FPT.pe, 10);
-  // With no quarterly ratios either, gq and cagr are all null.
-  const bare = fake({ finRatio: async () => [], incomeStatement: async () => { throw Object.assign(new Error('x'), { code: 'tool_error' }); } });
+  // With no quarterly ratios and no cash flow report either, gq and cagr are all null.
+  const bare = fake({ finRatio: async () => [], cashFlow: async () => [], incomeStatement: async () => { throw Object.assign(new Error('x'), { code: 'tool_error' }); } });
   const e = await runFund({ client: bare.client, tickers: ['FPT'], nowMs: NOW, sleep: noSleep });
   assert.equal(e.loaded, 1);
   for (const v of [...Object.values(e.f.FPT.gq), ...Object.values(e.f.FPT.cagr)]) assert.ok(v.every((x) => x === null));

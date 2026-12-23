@@ -12,7 +12,7 @@ const candles = (n, f = (i) => 10000 + i * 20) => {
 const good = (o = {}) => ({
   indId: '9500', pe: 9.8, pb: 1.2, evEbitda: 6, peg: 0.7, roe: 20, netMargin: 15, debtEq: 0.4, de: 0.8, cfoProfit: 1.1, cfo: 440, netProfit: 400,
   coreShare: 100, corePe: 9.8, growth5y: 14, div: [{ date: '2026-03-01', pct: 0.1 }],
-  gq: { profit: [18, 12, 9, -3, 5, 5, 5, 5] }, cagr: { eps: [10, 12, 14, null, null], profit: [10, 12, 15, null, null] }, yr: { profit: [400, 350, 300, 260, 230] }, ...o,
+  gq: { profit: [18, 12, 9, -3, 5, 5, 5, 5] }, cagr: { eps: [10, 12, 14, null, null], profit: [10, 12, 15, null, null] }, yr: { profit: [400, 350, 300, 260, 230], cfo: [440, 380, 320, 280, 240], fcf: [200, 180, -40, 150, 120] }, ...o,
 });
 const bank = (o = {}) => good({
   indId: '8300', evEbitda: null, netMargin: null, debtEq: null, de: null, cfoProfit: null, cfo: null, coreShare: null, corePe: null,
@@ -51,7 +51,7 @@ test('a healthy company: three separate scores, reasons with the real number and
   assert.ok(r.quality.score >= 7, `quality ${r.quality.score}`);
   assert.ok(r.technical.score >= 7, `technical ${r.technical.score}`);
   assert.deepEqual([r.valuation.used, r.valuation.total], [5, 5]);
-  assert.deepEqual([r.quality.used, r.quality.total], [7, 7]);
+  assert.deepEqual([r.quality.used, r.quality.total], [8, 8]);
   assert.deepEqual([r.technical.used, r.technical.total], [8, 8]);
   assert.deepEqual(about(r.valuation, /^P\/E/), { ok: true, text: 'P/E 9,8, thấp hơn trung vị ngành 13,2' });
   assert.deepEqual(about(r.quality, /^ROE/), { ok: true, text: 'ROE 20,0%, trên mốc 15%' });
@@ -67,13 +67,13 @@ test('labels follow the shown score', () => {
 test('missing data lowers `used`, never the score; under half or under 3 there is no score', () => {
   const full = run(stock('AAA')).quality;
   const less = run(stock('AAA', good({ debtEq: null, coreShare: null }))).quality;
-  assert.deepEqual([less.used, less.total], [5, 7]);
+  assert.deepEqual([less.used, less.total], [6, 8]);
   assert.ok(Math.abs(less.score - full.score) < 1.5);
   assert.match(text(less), /Chưa có số liệu: nợ vay, tỷ trọng kinh doanh chính/);
   const none = run(stock('AAA', { indId: '9500', roe: 30 }));
   sound(none);
   assert.deepEqual([none.quality.score, none.quality.label, none.quality.used], [null, NO_SCORE, 1]);
-  assert.match(none.quality.reasons[0].text, /1\/7 tiêu chí/);
+  assert.match(none.quality.reasons[0].text, /1\/8 tiêu chí/);
   assert.equal(none.valuation.score, null);
   for (const s of [stock('AAA', undefined, { f: undefined }), stock('AAA', null), null, undefined, {}]) {
     const r = scoreTicker({ stock: s, dataset: data([]) });
@@ -145,7 +145,7 @@ test('an industry with too few peers: the relative criteria are left out and sai
   assert.equal(r.valuation.score, null);
   assert.equal(r.valuation.used, 2);
   assert.match(text(r.valuation), /Chưa đủ 3 mã cùng ngành để so: P\/E, P\/B, EV\/EBITDA/);
-  assert.equal(r.quality.used, 6); // only the margin needs peers
+  assert.equal(r.quality.used, 7); // only the margin needs peers
   assert.ok(r.quality.score !== null);
   sound(run(stock('AAA', good({ indId: null }))));
 });
@@ -155,7 +155,7 @@ test('scores move little by little', () => {
   const qual = (o) => run(stock('AAA', good(o))).quality.score;
   const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 0.3, `${what}: ${a} -> ${b}`);
   for (let pe = 4; pe < 24; pe += 0.5) near(val({ pe, corePe: pe }), val({ pe: pe + 0.1, corePe: pe + 0.1 }), `pe ${pe}`);
-  for (const [k, from, to, step] of [['roe', -5, 40, 0.5], ['debtEq', 0, 3, 0.05], ['cfoProfit', -1, 2, 0.05], ['coreShare', -10, 120, 1], ['netMargin', -5, 40, 0.25]]) {
+  for (const [k, from, to, step] of [['roe', -5, 40, 0.5], ['debtEq', 0, 3, 0.05], ['cfoProfit', -1, 2, 0.05], ['coreShare', -10, 120, 1], ['netMargin', -5, 40, 0.25], ['roic', -5, 30, 0.5]]) {
     for (let v = from; v < to; v += step) {
       if (k === 'coreShare' && v < 50 && v + step >= 50) continue; // the cap below 50% is a step on purpose
       near(qual({ [k]: v }), qual({ [k]: v + step }), `${k} ${v}`);
@@ -180,11 +180,12 @@ test('negative equity: ROE, P/B and debt ratio are not read as good', () => {
 });
 
 test('broken and extreme values never reach a score or a text', () => {
-  const keys = ['pe', 'pb', 'evEbitda', 'peg', 'roe', 'netMargin', 'debtEq', 'cfoProfit', 'cfo', 'netProfit', 'coreShare', 'corePe', 'growth5y', 'npl', 'coverage', 'nim', 'cir'];
+  const keys = ['pe', 'pb', 'evEbitda', 'peg', 'roe', 'roic', 'netMargin', 'debtEq', 'cfoProfit', 'cfo', 'netProfit', 'coreShare', 'corePe', 'growth5y', 'npl', 'coverage', 'nim', 'cir'];
   for (const make of [good, bank]) for (const v of [NaN, Infinity, -Infinity, 0, -1e12, 1e12, 'x', undefined, null]) {
     sound(run(stock('AAA', make(Object.fromEntries(keys.map((k) => [k, v]))))));
     for (const k of keys) sound(run(stock('AAA', make({ [k]: v }))));
     sound(run(stock('AAA', make({ gq: { profit: Array(8).fill(v) }, cagr: { eps: [v, v, v], profit: [v, v, v] }, yr: { profit: [v] }, div: v }))));
+    for (const o of [{ cfo: Array(5).fill(v) }, { fcf: Array(5).fill(v) }, { profit: Array(5).fill(v) }, { cfo: v, fcf: v, profit: v }]) sound(run(stock('AAA', make({ yr: { ...good().yr, ...o } }))));
     sound(run(stock('AAA', good(), { d: candles(260, (i) => (i % 40 === 39 ? v : 10000)) })));
     const d = candles(260); d.volume = d.volume.map(() => v); d.high = d.high.map(() => v);
     const r = run(stock('AAA', good(), { d }));
@@ -286,4 +287,38 @@ test('scoring one ticker among 700 stays quick', () => {
   for (let i = 0; i < 20; i++) scoreTicker({ stock: many[i], dataset: ds });
   const each = (performance.now() - t0) / 20;
   assert.ok(each < 50, `${each.toFixed(1)} ms`);
+});
+
+test('ROE and ROIC are one criterion; a high ROE on borrowed money loses points', () => {
+  const at = (o) => run(stock('AAA', good(o))).quality;
+  assert.deepEqual(about(at({ roic: 14 }), /ROE/), { ok: true, text: 'ROE 20,0%, trên mốc 15%; ROIC 14,0%, trên mốc 12%' });
+  const thin = at({ roic: 5, debtEq: 1.6 });
+  assert.equal(thin.total, 8);
+  assert.match(text(thin), /ROIC 5,0%, dưới mốc 12% \(ROE cao một phần nhờ vay nợ\)/);
+  assert.ok(thin.score < at({ debtEq: 1.6 }).score);
+  assert.match(text(at({ roe: null, roic: 14 })), /^ROIC 14,0%, trên mốc 12%$/m);
+  assert.doesNotMatch(text(at({ roic: 14, pb: -1, roe: 90 })), /ROIC/);
+  assert.doesNotMatch(text(run(stock('BNK', bank({ roic: 14 })), peersOf(bank)).quality), /ROIC|FCF/);
+});
+
+test('cash flow is read over 4 quarters and over the years together', () => {
+  const at = (yr, o = {}) => run(stock('AAA', good({ yr: { profit: [400, 350, 300, 260, 230], ...yr }, ...o }))).quality;
+  assert.match(text(at({})), /Dòng tiền kinh doanh bằng [\d,]+ lần lợi nhuận, trên mốc 0,8$/m); // no history: as before
+  assert.match(text(at({})), /Chưa có số liệu: dòng tiền tự do nhiều năm/);
+  assert.match(text(at({ cfo: [440, 380, 320, 280, 120] })), /mốc 0,8; cộng 5 năm bằng 1,0 lần$/m);
+  assert.match(text(at({ cfo: [440, 380, 320, null, 1] })), /cộng 3 năm/);
+  assert.doesNotMatch(text(at({ cfo: [440, 380, null, 1, 1] })), /cộng \d năm/);
+  assert.match(text(at({ cfo: [-900, 100, 100] }, { cfo: -900 })), /âm 900 tỉ trong 4 quý gần nhất; cộng 3 năm âm 700 tỉ/);
+  assert.ok(at({ cfo: [440, 0, 0, 0, 0] }).score < at({ cfo: [440, 380, 320, 280, 240] }).score);
+});
+
+test('free cash flow over the years: against profit, with the number of good years, and a word on investment', () => {
+  const at = (yr) => run(stock('AAA', good({ yr: { profit: [400, 350, 300, 260, 230], cfo: [440, 380, 320, 280, 240], ...yr } }))).quality;
+  assert.deepEqual(about(at({ fcf: [300, 250, -40, 214, 200] }), /FCF/), { ok: true, text: 'Dòng tiền tự do (FCF) cộng 5 năm bằng 0,6 lần lợi nhuận, trên mốc 0,3, dương 4/5 năm' });
+  const invest = about(at({ fcf: [-300, -250, 40, 14, -20] }), /FCF/);
+  assert.equal(invest.ok, false);
+  assert.match(invest.text, /âm 516 tỉ, dương 2\/5 năm; tiền kinh doanh vẫn dương nên có thể do đang đầu tư lớn/);
+  assert.equal(about(at({ profit: [-9, -9, -9], fcf: [-5, -5, -5] }), /FCF/).ok, false);
+  assert.match(text(at({ profit: [-9, -9, -9], fcf: [5, 5, 5] })), /Lợi nhuận cộng dồn không dương nên không so được: dòng tiền tự do nhiều năm/);
+  for (let v = -400; v < 500; v += 10) assert.ok(at({ fcf: Array(5).fill(v + 10) }).score >= at({ fcf: Array(5).fill(v) }).score, `fcf ${v}`);
 });

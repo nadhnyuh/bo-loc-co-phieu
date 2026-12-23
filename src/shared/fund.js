@@ -263,6 +263,12 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
   const core = bank ? null : round2(ttm(quarterly(rows(inc), (x) => (num(x.operationProfit) === null ? null : x.operationProfit - Math.abs(num(x.interestExpense) ?? 0))), 0));
   const preTax = bank ? null : ttm(quarterly(rows(inc), (x) => x.preTaxProfit), 0);
   const profitSeries = quarterly(rows(inc), (x) => x.shareHolderIncome);
+  // Cash flow counts back from its own newest quarter, so while one report is late it can sit a quarter off the profit series.
+  const cashRows = bank ? [] : rows(cash);
+  const cfoSeries = quarterly(cashRows, (x) => x.fromSale);
+  const fcfSeries = quarterly(cashRows, (x) => (num(x.fromSale) === null || num(x.investCost) === null ? null : x.fromSale + x.investCost));
+  const years = (s) => range(5).map((j) => round2(ttm(s, 4 * j)));
+  const rolling = (s) => range(GQ_LEN).map((j) => round2(ttm(s, j)));
   const divRaw = div == null ? null : Array.isArray(div) ? div : div.listDividendPaymentHis;
   // TCBS sends 'share' for stock dividends (its docs say 'stock'); the rate sits in cashDividendPercentage.
   const divOf = (methods) => (Array.isArray(divRaw)
@@ -297,14 +303,14 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
     eps: num(q.earningPerShare) ?? num(r.earningPerShare),
     revenue,
     ...growth,
-    gq: { ...growth.gq, roic },
+    gq: { ...growth.gq, roic, cfo: rolling(cfoSeries), fcf: rolling(fcfSeries) }, // cfo, fcf: 4-quarter totals
     peg: pegOf(pe, growth.cagr.eps[2]),
     coreProfit: core,
     coreShare: preTax !== null && preTax > 0 && core !== null ? round2(core / preTax * 100) : null,
     corePe: pe !== null && pe > 0 && preTax !== null && preTax > 0 && core !== null && core !== 0 ? round2(pe * preTax / core) : null,
     roic: roic[0],
     newCap: newCapital(quarterly(rows(fin), (r) => r.bookValuePerShare), quarterly(rows(fin), (r) => r.earningPerShare)),
-    yr: { profit: range(5).map((j) => round2(ttm(profitSeries, 4 * j))) },
+    yr: { profit: years(profitSeries), cfo: years(cfoSeries), fcf: years(fcfSeries) },
     div: divOf(['cash']),
     divByYear: divByYearOf(divRaw),
     divShare: divOf(['share', 'stock']),

@@ -73,7 +73,7 @@ test('finRatio / cashFlow / dividends call the right tools with the right args',
     assert.deepEqual(fake.calls.map((c) => [c.tool, c.args]), [
       ['getFinancialRatioForBank', { ticker: 'VCB', yearly: 0, fromYear: now - 7 }],
       ['getFinancialRatioForNonBank', { ticker: 'FPT', yearly: 0, fromYear: now - 7 }],
-      ['getCashFlowForNonBank', { ticker: 'FPT', yearly: 0, fromYear: now - 2 }],
+      ['getCashFlowForNonBank', { ticker: 'FPT', yearly: 0, fromYear: now - 7 }],
       ['getDividendPaymentHistories', { ticker: 'FPT', size: 40 }],
       ['getIncomeStatementForBank', { ticker: 'VCB', yearly: 0, fromYear: now - 7 }],
       ['getIncomeStatementForNonBank', { ticker: 'FPT', yearly: 0, fromYear: now - 7 }],

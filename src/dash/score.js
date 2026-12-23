@@ -16,6 +16,7 @@ export const labelOf = (score) => (score === null ? NO_SCORE : LABELS.find(([min
 const MIN_USED = 3;
 const MIN_BARS = 50; // shorter series have no trend to speak of
 const LOW_ROE = 8; // below this ROE (%) a low P/B counts for nothing
+const ROIC_MARK = 12; // %, near what capital costs in Vietnam; a convention like the other marks
 const YEAR_BARS = 240; // shorter series have no 52-week high
 
 // ---- number -> 0..1 ----
@@ -150,14 +151,50 @@ function marginCriterion(f, med) {
   return hit(Math.min(v, ramp((v - med) / Math.max(Math.abs(med), 5), -0.6, 0.6)), `Biên lãi ròng ${vsMedian(v, med, 1, '%')}`);
 }
 
+// ROE and ROIC are one criterion (they overlap): the average of the two grades. ROIC alone tells whether a high ROE is borrowed.
+function returnCriterion(f, withRoic) {
+  if (negativeEquity(f) && fin(f.roe)) return hit(0, 'Vốn chủ âm nên ROE không có nghĩa');
+  const roe = marked('ROE', f.roe, (v) => `ROE ${vsMark(v, 15)}`, 0, 15, 25);
+  if (!withRoic || negativeEquity(f) || !fin(f.roic)) return roe;
+  const pts = grade(f.roic, 0, ROIC_MARK, 20);
+  const text = `ROIC ${vsMark(f.roic, ROIC_MARK)}`;
+  if (roe.miss) return hit(pts, text);
+  const borrowed = round(f.roe, 1) >= 15 && round(f.roic, 1) < ROIC_MARK && fin(f.debtEq) && f.debtEq >= 1;
+  return hit((roe.pts + pts) / 2, `${roe.text}; ${text}${borrowed ? ' (ROE cao một phần nhờ vay nợ)' : ''}`);
+}
+// The newest 3 to 5 years in a row where both the profit and this cash flow are known -> totals, or null.
+function cashYears(f, field) {
+  const own = Array.isArray(f.yr?.[field]) ? f.yr[field] : [];
+  const profit = Array.isArray(f.yr?.profit) ? f.yr.profit : [];
+  let n = 0;
+  while (n < 5 && fin(own[n]) && fin(profit[n])) n++;
+  if (n < 3) return null;
+  const sum = (xs) => xs.slice(0, n).reduce((a, b) => a + b, 0);
+  return { n, cash: sum(own), profit: sum(profit), positive: own.slice(0, n).filter((x) => x > 0).length };
+}
+// One good year can be luck or late payments, so the 4 newest quarters count half and the years together the other half.
 function cashCriterion(f) {
-  if (fin(f.cfo) && f.cfo < 0) return hit(0, `Dòng tiền kinh doanh âm ${money(-f.cfo)} trong 4 quý gần nhất`);
-  return marked('dòng tiền kinh doanh', f.cfoProfit, (v) => `Dòng tiền kinh doanh bằng ${num(v)} lần lợi nhuận, ${side(v, 0.8, 1, ['dưới', 'bằng', 'trên'])} mốc 0,8`, 0, 0.8, 1.2);
+  const now = fin(f.cfo) && f.cfo < 0
+    ? hit(0, `Dòng tiền kinh doanh âm ${money(-f.cfo)} trong 4 quý gần nhất`)
+    : marked('dòng tiền kinh doanh', f.cfoProfit, (v) => `Dòng tiền kinh doanh bằng ${num(v)} lần lợi nhuận, ${side(v, 0.8, 1, ['dưới', 'bằng', 'trên'])} mốc 0,8`, 0, 0.8, 1.2);
+  const y = cashYears(f, 'cfo');
+  if (now.miss || !y || y.profit <= 0) return now;
+  const ratio = y.cash / y.profit;
+  return hit((now.pts + grade(ratio, 0, 0.8, 1.2)) / 2, `${now.text}; cộng ${y.n} năm ${y.cash < 0 ? `âm ${money(-y.cash)}` : `bằng ${num(ratio)} lần`}`);
+}
+function fcfCriterion(f) {
+  const y = cashYears(f, 'fcf');
+  if (!y) return miss('dòng tiền tự do nhiều năm');
+  if (y.profit <= 0 && y.cash >= 0) return miss('dòng tiền tự do nhiều năm', 'Lợi nhuận cộng dồn không dương nên không so được');
+  const ratio = y.cash / y.profit;
+  const invests = y.cash < 0 && cashYears(f, 'cfo')?.cash > 0;
+  const what = y.cash < 0 ? `âm ${money(-y.cash)}` : `bằng ${num(ratio)} lần lợi nhuận, ${side(ratio, 0.3, 1, ['dưới', 'bằng', 'trên'])} mốc 0,3`;
+  return hit(y.profit <= 0 ? 0 : grade(ratio, -0.5, 0.3, 1), `Dòng tiền tự do (FCF) cộng ${y.n} năm ${what}, dương ${y.positive}/${y.n} năm${invests ? '; tiền kinh doanh vẫn dương nên có thể do đang đầu tư lớn' : ''}`);
 }
 
 function qualityCriteria(f, kind, med) {
   const hollow = negativeEquity(f);
-  const roe = hollow && fin(f.roe) ? hit(0, 'Vốn chủ âm nên ROE không có nghĩa') : marked('ROE', f.roe, (v) => `ROE ${vsMark(v, 15)}`, 0, 15, 25);
+  const roe = returnCriterion(f, kind === 'company');
   const growth = [longGrowth(f, lossOf(f)), quarterGrowth(f)];
   if (kind === 'bank') {
     return [
@@ -174,6 +211,7 @@ function qualityCriteria(f, kind, med) {
     roe, ...growth,
     hollow && fin(f.debtEq) ? hit(0, 'Vốn chủ âm nên không đo được nợ vay trên vốn') : marked('nợ vay', f.debtEq, (v) => `Nợ vay bằng ${num(v)} lần vốn chủ, ${side(v, 1, 1, ['dưới', 'bằng', 'trên'])} mốc 1`, 2, 1, 0),
     cashCriterion(f),
+    fcfCriterion(f),
     marginCriterion(f, med.netMargin),
     marked('tỷ trọng kinh doanh chính', f.coreShare, (v) => (v > 100 ? 'Lợi nhuận trước thuế đến trọn từ kinh doanh chính' : v <= 0 ? 'Kinh doanh chính không có lãi, lợi nhuận đến từ nguồn khác' : `Kinh doanh chính góp ${num(v, 0)}% lợi nhuận trước thuế, ${side(v, 70, 0, ['dưới', 'bằng', 'trên'])} mốc 70%`), 30, 70, 100),
   ];

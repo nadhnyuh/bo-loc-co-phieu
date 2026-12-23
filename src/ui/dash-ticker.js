@@ -3,17 +3,19 @@ import { h, stepBar, fundRows, isBank, ownershipRows, divYearRows, tickerForeign
 import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf } from '../dash/stats.js';
-import { peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
+import { peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
 import { scoreTicker } from '../dash/score.js';
 import { riskFlags } from '../dash/flags.js';
 import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
 import { tickerNotes, FOOTNOTE } from '../screener/comment.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
-const GROWTH_LABEL = { profit: 'LNST', revenue: 'Doanh thu', eps: 'EPS', roe: 'ROE', roic: 'ROIC' };
+const GROWTH_LABEL = { profit: 'LNST', revenue: 'Doanh thu', eps: 'EPS', roe: 'ROE', roic: 'ROIC', cfo: 'CFO', fcf: 'FCF' };
 const LEVEL_FOOT = {
   roe: 'ROE tại từng quý, TCBS tính trên lợi nhuận 4 quý gần nhất, nên không phải % tăng trưởng. Mới nhất ở bên phải.',
   roic: 'ROIC tại từng quý: lãi hoạt động sau thuế 4 quý gần nhất trên vốn bình quân (vốn chủ + nợ vay), không phải % tăng trưởng. ROE tăng mà ROIC đứng yên thường là nhờ vay thêm. Mới nhất ở bên phải. "—" là thiếu báo cáo của quý cần dùng.',
+  cfo: 'CFO là dòng tiền kinh doanh, tỉ đồng. Mỗi cột cộng 4 quý liền nhau tính tới quý đó, nên không bị lệch mùa vụ. Mới nhất ở bên phải. "—" là thiếu báo cáo.',
+  fcf: 'FCF (dòng tiền tự do) là CFO trừ chi đầu tư, tỉ đồng. Mỗi cột cộng 4 quý liền nhau tính tới quý đó. FCF âm mà CFO dương thường là đang đầu tư lớn. Mới nhất ở bên phải. "—" là thiếu báo cáo.',
 };
 const PEER_METRICS = [['pe', 'P/E', 1], ['pb', 'P/B', 2], ['evEbitda', 'EV/EBITDA', 1], ['peg', 'PEG', 2], ['roe', 'ROE %', 1]];
 const BANK_METRICS = [['npl', 'Nợ xấu %', 1], ['coverage', 'Bao phủ nợ xấu %', 0], ['nim', 'NIM %', 1], ['cir', 'CIR %', 1], ['ldr', 'LDR %', 1], ['loanGrowth', 'TT tín dụng %', 1]];
@@ -173,8 +175,9 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
   function growthCard(f) {
     if (!GROWTH_KEYS.some((k) => hasQuarters(f.gq, k))) return card('Tăng trưởng và ROE theo quý', foot('Chưa có số liệu theo quý.'));
     const bank = isBank(f);
-    // No ROIC for banks and financials, nor in data scanned before it was added.
-    const keys = GROWTH_KEYS.filter((k) => k !== 'roic' || hasQuarters(f.gq, k));
+    // No ROIC or cash flow for banks and financials, nor in data scanned before they were added.
+    const keys = GROWTH_KEYS.filter((k) => !(k === 'roic' || MONEY_KEYS.includes(k)) || hasQuarters(f.gq, k));
+    const extra = [keys.includes('roic') && 'ROIC', MONEY_KEYS.some((k) => keys.includes(k)) && 'dòng tiền'].filter(Boolean);
     let shown = keys.includes(growth) ? growth : 'roe'; // the choice itself is kept for the next ticker that has it
     const box = h('div', { class: 'ticker-growth' });
     const buttons = keys.map((k) => h('button', { type: 'button', onclick: () => { growth = shown = k; paint(); } }, GROWTH_LABEL[k]));
@@ -182,14 +185,14 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       keys.forEach((k, i) => buttons[i].setAttribute('aria-pressed', String(k === shown)));
       const level = LEVEL_KEYS.includes(shown);
       box.replaceChildren(
-        barChart(growthBars(f.gq, shown), { unit: '%', signed: !level, label: level ? `${GROWTH_LABEL[shown]} theo quý` : `Tăng trưởng ${GROWTH_LABEL[shown]} so với cùng kỳ` }),
+        barChart(growthBars(f.gq, shown), { unit: MONEY_KEYS.includes(shown) ? 'tỉ đồng' : '%', signed: !level, label: MONEY_KEYS.includes(shown) ? `${GROWTH_LABEL[shown]} 4 quý gần nhất, theo quý` : level ? `${GROWTH_LABEL[shown]} theo quý` : `Tăng trưởng ${GROWTH_LABEL[shown]} so với cùng kỳ` }),
         level
           ? foot(LEVEL_FOOT[shown])
           : foot('% so với cùng quý năm trước. Mới nhất ở bên phải. "—" là thiếu số liệu, hoặc kỳ gốc không dương.',
             bank ? ' Với ngân hàng, doanh thu là tổng thu nhập hoạt động.' : null));
     };
     paint();
-    return card(keys.includes('roic') ? 'Tăng trưởng, ROE và ROIC theo quý' : 'Tăng trưởng và ROE theo quý', h('div', { class: 'seg', role: 'group', 'aria-label': 'Chỉ tiêu' }, buttons), box);
+    return card(extra.length === 2 ? 'Tăng trưởng, ROE, ROIC và dòng tiền theo quý' : extra.length ? `Tăng trưởng, ROE và ${extra[0]} theo quý` : 'Tăng trưởng và ROE theo quý', h('div', { class: 'seg', role: 'group', 'aria-label': 'Chỉ tiêu' }, buttons), box);
   }
 
   const peerTable = (t, rows) => h('div', { class: 'scroll' }, h('table', { class: 'peers' },

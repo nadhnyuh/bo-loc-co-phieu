@@ -154,6 +154,7 @@ export const FUND_INFO = {
   coreShare: { label: 'Tỉ trọng LN cốt lõi / LN trước thuế', unit: '%' },
   corePe: { label: 'P/E theo LN cốt lõi', unit: 'lần' },
   profitYears: { label: 'LNST mỗi năm (4 quý), n năm gần nhất', col: 'LNST mỗi năm', unit: 'tỉ đồng' },
+  fcfYears: { label: 'FCF cộng dồn n năm gần nhất', col: 'FCF cộng dồn', unit: 'tỉ đồng' },
   peg: { label: 'PEG (P/E ÷ tăng trưởng EPS 3 năm)', unit: 'lần' },
   stateOwn: { label: 'Sở hữu nhà nước (ước tính, %)', unit: '%' },
   epsCagr: { label: 'Tăng trưởng kép EPS n năm', col: 'TT kép EPS', unit: '%/năm' },
@@ -162,10 +163,11 @@ export const FUND_INFO = {
 };
 const BANK_NOTE = 'Ngân hàng không có số liệu này — sẽ tính là thiếu dữ liệu';
 const BANK_ONLY_NOTE = 'Chỉ có ở ngân hàng — mã khác sẽ tính là thiếu dữ liệu';
-const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ', 'coreProfit', 'coreShare', 'corePe', 'roic', 'roicQ']);
+const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ', 'coreProfit', 'coreShare', 'corePe', 'roic', 'roicQ', 'fcfYears']);
 const LOWEST_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n quý';
 const LOWEST_YEARS_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n năm; chỉ tính năm tài chính đã chốt cổ tức (không tính năm hiện tại; trước 1/7 cũng chưa tính năm ngoái vì nhiều công ty chưa chia xong), năm không chia = 0';
 const YEARS_NOTE = 'Mỗi năm = 4 quý liền nhau tính lùi từ quý mới nhất; để ≥ 0 là không lỗ năm nào. Cột kết quả hiện năm thấp nhất';
+const FCF_YEARS_NOTE = 'FCF (dòng tiền tự do) = dòng tiền kinh doanh trừ chi đầu tư. Cộng cả n năm, mỗi năm = 4 quý liền nhau tính lùi từ quý mới nhất; để ≥ 0 là tính chung cả giai đoạn công ty tự nuôi được mình, một năm đầu tư lớn có thể được các năm khác bù lại. Cột kết quả hiện tổng';
 const CORE_NOTE = 'LN cốt lõi = LN gộp − chi phí bán hàng, quản lý − lãi vay (trước thuế, không tính thu nhập tài chính, công ty liên kết, thu nhập khác)';
 const ROIC_NOTE = 'ROIC = LN hoạt động 4 quý sau thuế / vốn đầu tư bình quân (vốn chủ + nợ vay). Mình không trừ tiền mặt, nên công ty giữ nhiều tiền sẽ ra thấp hơn thực lực. Công ty chứng khoán, bảo hiểm cũng không có số liệu này';
 const ROIC_Q_NOTE = 'Mỗi quý tính ROIC trên 4 quý liền trước nó, nên quý cạnh nhau chồng số liệu: đặt 4 quý là nhìn lại gần 2 năm. Quý nào thiếu số liệu thì không đạt. Công ty chứng khoán, bảo hiểm cũng không có số liệu này';
@@ -181,7 +183,7 @@ export function rowNote(c) {
   if (c.metric === 'peg') return PEG_NOTE;
   const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
   const kind = FUND_N[c.metric]?.kind;
-  const note = c.metric === 'roicQ' ? `${LOWEST_NOTE}. ${ROIC_Q_NOTE}` : kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : kind === 'a' ? YEARS_NOTE
+  const note = c.metric === 'roicQ' ? `${LOWEST_NOTE}. ${ROIC_Q_NOTE}` : c.metric === 'fcfYears' ? FCF_YEARS_NOTE : kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : kind === 'a' ? YEARS_NOTE
     : ['coreProfit', 'coreShare', 'corePe'].includes(c.metric) ? CORE_NOTE : c.metric === 'roic' ? ROIC_NOTE : null;
   return note ? (bank ? `${note}. ${bank}` : note) : bank;
 }
@@ -191,7 +193,7 @@ const nText = (c) => { const n = withDefaults(c).n; return Number.isFinite(n) ? 
 const growthName = (c) => {
   const sp = FUND_N[c.metric];
   const base = `${FUND_INFO[c.metric].col} ${nText(c)} ${sp.noun}`;
-  return sp.kind === 'q' ? `${base} liên tiếp` : (sp.kind === 'd' || sp.kind === 'a') ? `${base} gần nhất` : base;
+  return sp.kind === 'q' ? `${base} liên tiếp` : ['d', 'a', 's'].includes(sp.kind) ? `${base} gần nhất` : base;
 };
 // On leaving the n box: a number is rounded and clamped into range (the box then shows it). Returns the n, or null when nothing was done.
 export function commitN(c) {

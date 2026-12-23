@@ -177,11 +177,12 @@ function growthValues(f, c, ctx) {
     for (let i = 0; i < c.n; i++) { const v = by[y - i]?.[sp.field]; vals.push(fin(v) ? v : 0); }
     return vals;
   }
-  if (sp.kind === 'a') {
+  if (sp.kind === 'a' || sp.kind === 's') {
     const ys = f?.yr?.[sp.field];
     if (!Array.isArray(ys)) return null;
     const vals = ys.slice(0, c.n);
-    return vals.length === c.n && vals.every(fin) ? vals : null;
+    if (vals.length !== c.n || !vals.every(fin)) return null;
+    return sp.kind === 's' ? [Math.round(vals.reduce((a, b) => a + b, 0) * 1e6) / 1e6 + 0] : vals; // one number: the total
   }
   const src = sp.kind === 'q' ? f?.gq?.[sp.field] : f?.cagr?.[sp.field];
   if (!Array.isArray(src)) return null;

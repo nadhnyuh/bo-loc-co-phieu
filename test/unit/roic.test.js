@@ -143,7 +143,7 @@ test('fundscan: tong quan loi, nganh lay tu ban cu -> chung khoan van khong co R
 // ---------- model, evaluate, view ----------
 
 test('model + view: roic noi tiep danh sach, nhom Hieu qua, mac dinh tu 12%, co ghi chu', () => {
-  assert.deepEqual(FUND_METRICS.slice(-2), ['roic', 'roicQ']);
+  assert.deepEqual(FUND_METRICS.slice(-3, -1), ['roic', 'roicQ']);
   assert.ok(FUND_GROUPS.find((g) => g.label === 'Hiệu quả').metrics.includes('roic'));
   assert.deepEqual(fundDefaults('roic'), { min: 12, max: null });
   assert.deepEqual(FUND_INFO.roic, { label: 'ROIC', unit: '%' });

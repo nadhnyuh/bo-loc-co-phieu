@@ -39,7 +39,8 @@ for (const [day, year, quarter] of [['2026-12-19', 2026, 3], ['2027-01-09', 2026
       const r = f.AAA;
       for (const k of ['cfo', 'fcf', 'cfoProfit', 'roic']) assert.ok(Number.isFinite(r[k]), `${k}=${r[k]}`);
       for (const k of ['eps', 'profit', 'revenue']) assert.ok(r.cagr[k].length === 5 && r.cagr[k].every(Number.isFinite), `cagr.${k}=${r.cagr[k]}`);
-      assert.ok(r.gq.roic.length === 8 && r.gq.roic.every(Number.isFinite), `gq.roic=${r.gq.roic}`);
+      for (const k of ['roic', 'cfo', 'fcf']) assert.ok(r.gq[k].length === 8 && r.gq[k].every(Number.isFinite), `gq.${k}=${r.gq[k]}`);
+      for (const k of ['profit', 'cfo', 'fcf']) assert.ok(r.yr[k].length === 5 && r.yr[k].every(Number.isFinite), `yr.${k}=${r.yr[k]}`);
     } finally { mock.timers.reset(); }
   });
 }

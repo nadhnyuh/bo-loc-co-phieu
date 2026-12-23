@@ -41,7 +41,8 @@ export const UNITS_BY_TYPE = {
 };
 
 // Growth conditions over n quarters / n years (step 4). `kind` q: the first n entries of f.gq[field] must all be in range;
-// y: f.cagr[field][n - 1] is in range; a: the first n entries of f.yr[field] (4-quarter totals, newest year first) are all in range. n is an integer in [min, max] (stored as typed, clamped when read).
+// y: f.cagr[field][n - 1] is in range; a: the first n entries of f.yr[field] (4-quarter totals, newest year first) are all in range;
+// s: the sum of those n entries is in range. n is an integer in [min, max] (stored as typed, clamped when read).
 export const FUND_N = {
   epsQ: { kind: 'q', field: 'eps', noun: 'quý', min: 1, max: 8, def: 4 },
   profitQ: { kind: 'q', field: 'profit', noun: 'quý', min: 1, max: 8, def: 4 },
@@ -57,6 +58,7 @@ export const FUND_N = {
   stockDivYears: { kind: 'd', field: 'stock', noun: 'năm', min: 1, max: 5, def: 3 },
   profitYears: { kind: 'a', field: 'profit', noun: 'năm', min: 1, max: 5, def: 5 },
   roicQ: { kind: 'q', field: 'roic', noun: 'quý', min: 1, max: 8, def: 4 },
+  fcfYears: { kind: 's', field: 'fcf', noun: 'năm', min: 1, max: 5, def: 3 },
 };
 const NEW_GROWTH = ['epsQ', 'profitQ', 'revenueQ', 'roeQ', 'gmQ', 'nmQ', 'epsCagr', 'profitCagr', 'revenueCagr']; // a fixed list: FUND_METRICS below is append-only
 // n as the evaluator reads it: missing -> default, a number -> rounded and clamped; anything else (NaN, null, text) stays, so it shows as invalid.
@@ -74,7 +76,7 @@ export const FUND_GROUPS = [
   { label: 'Tăng trưởng', metrics: ['growth5y', 'epsGrowth', ...NEW_GROWTH, 'roicQ'] },
   { label: 'Chất lượng lợi nhuận', metrics: ['coreProfit', 'coreShare', 'corePe', 'profitYears'] },
   { label: 'Sức khoẻ tài chính', metrics: ['de', 'debtEq', 'ebitInt'] },
-  { label: 'Dòng tiền', metrics: ['cfo', 'fcf', 'cfoProfit'] },
+  { label: 'Dòng tiền', metrics: ['cfo', 'fcf', 'cfoProfit', 'fcfYears'] },
   { label: 'Cổ tức', metrics: ['divYield', 'cashDivYears', 'stockDivYears'] },
   { label: 'Sở hữu', metrics: ['stateOwn'] },
   { label: 'Ngân hàng', metrics: ['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth'] },
@@ -88,7 +90,7 @@ export const FUND_METRICS = [
   'evEbitda', 'roa', 'epsGrowth', 'debtEq', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit',
   'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'stockDiv3y',
   ...NEW_GROWTH, 'stateOwn', 'cashDivYears', 'stockDivYears', 'peg',
-  'coreProfit', 'coreShare', 'corePe', 'profitYears', 'roic', 'roicQ',
+  'coreProfit', 'coreShare', 'corePe', 'profitYears', 'roic', 'roicQ', 'fcfYears',
 ];
 
 // Starting ends per fund metric (old eight kept in step with the quality preset: ROE/growth min 15, P/E max 20).
@@ -103,7 +105,7 @@ const FUND_DEFAULT_ENDS = {
   epsQ: { min: 10, max: null }, profitQ: { min: 10, max: null }, revenueQ: { min: 10, max: null },
   roeQ: { min: 15, max: null }, gmQ: { min: 20, max: null }, nmQ: { min: 8, max: null },
   stateOwn: { min: null, max: 50 }, peg: { min: null, max: 1 }, cashDivYears: { min: 10, max: null }, stockDivYears: { min: 5, max: null },
-  coreProfit: { min: 0, max: null }, coreShare: { min: 70, max: null }, corePe: { min: null, max: 15 }, profitYears: { min: 0, max: null }, roic: { min: 12, max: null }, roicQ: { min: 12, max: null },
+  coreProfit: { min: 0, max: null }, coreShare: { min: 70, max: null }, corePe: { min: null, max: 15 }, profitYears: { min: 0, max: null }, roic: { min: 12, max: null }, roicQ: { min: 12, max: null }, fcfYears: { min: 0, max: null },
   epsCagr: { min: 15, max: null }, profitCagr: { min: 15, max: null }, revenueCagr: { min: 10, max: null },
 };
 // The new growth metrics also start with their n; the old metrics never carry one.
