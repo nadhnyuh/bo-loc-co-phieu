@@ -373,7 +373,8 @@ export const PRESETS = [
     rising200,
     dist(50, -5, 20),
     rs(55),
-  ], hnxHose(3), `${NOTE_INVEST} Lưu ý: bộ này không kiểm lãi có đến từ kinh doanh chính không; xem ô Chất lượng ở tab Mã để tránh mã lãi nhờ bán tài sản.`),
+    fund('roic', 12, null),
+  ], hnxHose(3), `${NOTE_INVEST} ROIC từ 12% để loại mã có ROE cao nhờ vay nợ. Lưu ý: bộ này không kiểm lãi có đến từ kinh doanh chính không; xem ô Chất lượng ở tab Mã để tránh mã lãi nhờ bán tài sản.`),
   preset('breakoutTA', 'Breakout T+ A+', [
     vnAbove50,
     above(50),
@@ -407,7 +408,8 @@ export const PRESETS = [
     fund('cfoProfit', 0.8, null),
     fund('fcf', 0, null),
     fund('debtEq', null, 1),
-  ], hnxHose(3), `${NOTE_INVEST} Lưu ý: tỷ suất chỉ tính cổ tức 12 tháng gần nhất, chưa nói lên trả đều hay không. Muốn chắc hơn, thêm điều kiện "Cổ tức tiền mặt mỗi năm, n năm gần nhất".`),
+    { ...fund('fcfYears', 0, null), n: 3 },
+  ], hnxHose(3), `${NOTE_INVEST} FCF cộng dồn 3 năm không âm để loại mã chia cổ tức nhờ vay hoặc nhờ một năm tốt; mã đang đầu tư lớn cũng có thể bị loại. Lưu ý: tỷ suất chỉ tính cổ tức 12 tháng gần nhất, chưa nói lên trả đều hay không. Muốn chắc hơn, thêm điều kiện "Cổ tức tiền mặt mỗi năm, n năm gần nhất".`),
   preset('profitAccel', 'Lợi nhuận tăng tốc', [
     { ...fund('profitQ', 20, null), n: 2 },
     { ...fund('revenueQ', 10, null), n: 2 },

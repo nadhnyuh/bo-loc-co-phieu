@@ -77,9 +77,9 @@ test('breakoutTA: clean stock passes all fourteen conditions', () => {
 
 // ---- Bo dau tu: ma khop va ma truot dung tung dieu kien (spec 13) ----
 const withF = (f, { mc = 5000e9, d = rising, avgrs = 70 } = {}) => ({ t: 'T', ex: 'HOSE', avgrs, mc, f, d });
-const GOOD_QUALITY = { roe: 20, growth5y: 15, epsGrowth: 12, cfoProfit: 1, cfo: 100, debtEq: 1, ebitInt: 6, pe: 12 };
+const GOOD_QUALITY = { roe: 20, growth5y: 15, epsGrowth: 12, cfoProfit: 1, cfo: 100, debtEq: 1, ebitInt: 6, pe: 12, roic: 15 };
 const GOOD_BANK = { npl: 1, coverage: 150, roe: 18, cir: 35, nim: 4, loanGrowth: 15, pb: 1.5 };
-const GOOD_DIV = { div: [{ date: '2026-06-01', pct: 0.1 }], cfoProfit: 1, fcf: 50, debtEq: 0.5 };
+const GOOD_DIV = { div: [{ date: '2026-06-01', pct: 0.1 }], cfoProfit: 1, fcf: 50, debtEq: 0.5, yr: { fcf: [50, -20, 10, null, null] } };
 const CTX = ctxOf(rising);
 
 // cases: [condition index, stock]; the stock must fail that condition (and only it when only !== false).
@@ -115,9 +115,10 @@ test('quality: ma khop qua het, moi dieu kien pha rieng thi truot dung dieu kien
     [10, withF(g, { d: falling }), false], // ma200 dang len
     [11, withF(g, { d: build({ lastMult: 1.3 }) })], // gia tren MA50 qua 20%
     [12, withF(g, { avgrs: 54 })],
+    [13, f({ roic: 11.9 })],
   ]);
   // Bien: dung nguong thi van khop; PE <= 0 truot.
-  assert.deepEqual(failedIdx(get('quality').conditions, withF({ ...g, roe: 15, pe: 20, debtEq: 2 }), CTX), []);
+  assert.deepEqual(failedIdx(get('quality').conditions, withF({ ...g, roe: 15, pe: 20, debtEq: 2, roic: 12 }), CTX), []);
   assert.deepEqual(failedIdx(get('quality').conditions, withF({ ...g, pe: 5 }), CTX), []);
   assert.ok(failedIdx(get('quality').conditions, withF({ ...g, pe: -3 }), CTX).includes(8));
   assert.ok(failedIdx(get('quality').conditions, withF({ ...g, pe: 4.9 }), CTX).includes(8));
@@ -150,7 +151,12 @@ test('cashDividend: ma khop qua het, moi dieu kien pha rieng thi truot dung dieu
     [1, f({ cfoProfit: 0.79 })],
     [2, f({ fcf: -1 })],
     [3, f({ debtEq: 1.1 })],
+    [4, f({ yr: { fcf: [50, -60, 5, 900, null] } })], // nam moi nhat duong, cong don 3 nam am
   ]);
+  // Cong don 3 nam = 0 van khop; thieu mot nam thi khong khop.
+  assert.deepEqual(failedIdx(get('cashDividend').conditions, f({ yr: { fcf: [50, -60, 10, null, null] } }), CTX), []);
+  const short = f({ yr: { fcf: [50, 60, null, null, null] } });
+  assert.deepEqual(screen({ stocks: [short], market: CTX.market, session: CTX.session }, get('cashDividend').conditions, get('cashDividend').base).rows, []);
   // Co tuc ngoai cua so 365 ngay khong tinh.
   assert.ok(failedIdx(get('cashDividend').conditions, f({ div: [{ date: '2025-06-01', pct: 0.1 }] }), CTX).includes(0));
 });

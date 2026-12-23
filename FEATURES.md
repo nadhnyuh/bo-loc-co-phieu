@@ -74,6 +74,8 @@ Công thức đáng nhớ:
 
 minervini (Xu hướng mạnh), cross50 (Vừa cắt MA50), rsiOversold (RSI quá bán trên MA200), breakoutT (Breakout T+), pullbackT (Pullback T+), quality (Tăng trưởng chất lượng), breakoutTA (Breakout T+ A+), bankQuality (Ngân hàng chất lượng), cashDividend (Cổ tức tiền mặt cao), profitAccel (Lợi nhuận tăng tốc), garp (Tăng trưởng giá hợp lý), foreignBuy (Khối ngoại gom), tightBase (Nền chặt gần đỉnh), assetValue (Rẻ theo tài sản, lãi đều), cycleTurn (Chu kỳ vừa hồi), weakMarket (Khoẻ khi thị trường yếu; chỉ có mã khi VN-Index dưới MA50). Bảy bộ cuối chưa kiểm chứng bằng dữ liệu quá khứ, ghi rõ trong mục «Cách dùng và điểm yếu» khi mở bộ. Bộ có sẵn đổi tên được (tên nằm ở `label`, `name` gốc giữ nguyên) và khôi phục được. cross50, rsiOversold và breakoutTA không có nút riêng (`HIDDEN` trong `src/ui/presets.js`): nhật ký vẫn ghi, bộ đã sửa hoặc đổi tên thì vẫn hiện nút. breakoutTA mở bằng ô «Chặt hơn» khi đang mở Breakout T+. Telegram mặc định: breakoutT, quality.
 
+Đổi ngày 23/12 (đã duyệt): quality thêm `roic` ≥ 12; cashDividend thêm `fcfYears` ≥ 0 với n = 3. Ai đã tự sửa hai bộ này trên máy thì vẫn dùng bản đã sửa cho tới khi bấm khôi phục.
+
 ## 5. Giao diện (`index.html`, `styles.css`, `src/ui/`)
 
 Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu trang và thanh tab ở đáy đứng yên, chỉ nội dung giữa cuộn (`#page`, `src/ui/scroller.js`; bù phần lệch sau khi đóng bàn phím: `src/ui/viewport-shift.js`); bấm lại tab đang mở để về đầu; máy tính: ở đầu trang, tab Lọc chia 2 cột. Giá trong mọi tab là giá đóng cửa phiên gần nhất, không phải trực tiếp.

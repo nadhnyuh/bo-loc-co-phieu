@@ -204,12 +204,13 @@ test('PRESETS.quality', () => {
   const p = PRESETS.find((x) => x.id === 'quality');
   assert.equal(p.name, 'Tăng trưởng chất lượng');
   const shape = p.conditions.map(({ id, on, ...c }) => c);
-  assert.equal(shape.length, 13);
+  assert.equal(shape.length, 14);
   assert.deepEqual(shape.slice(0, 9).map((c) => [c.metric, c.min, c.max]), [
     ['capBn', 3000, null], ['roe', 15, null], ['growth5y', 12, null], ['epsGrowth', 10, null], ['cfoProfit', 0.8, null],
     ['cfo', 0, null], ['debtEq', null, 2], ['ebitInt', 4, null], ['pe', 5, 20],
   ]);
   assert.deepEqual(shape[12], { type: 'rs', min: 55 });
+  assert.deepEqual([shape[13].metric, shape[13].min, shape[13].max], ['roic', 12, null]);
   for (const c of p.conditions) assert.equal(validateCondition(c), null);
   assert.deepEqual(unitsNeeded(p.conditions), ['F']);
 });
@@ -225,7 +226,9 @@ test('presets: base and note per spec 6.8', () => {
   assert.match(get('bankQuality').note, /6–12 tháng/);
   assert.equal(get('breakoutTA').conditions.length, 14);
   assert.equal(get('bankQuality').conditions.length, 10);
-  assert.equal(get('cashDividend').conditions.length, 4);
+  assert.equal(get('cashDividend').conditions.length, 5);
+  assert.match(get('quality').note, /ROIC từ 12%/);
+  assert.match(get('cashDividend').note, /FCF cộng dồn 3 năm/);
 });
 
 test('fund metrics: 24 old codes + 9 growth codes + stateOwn + 2 dividend-year codes + peg + roic + roicQ + fcfYears, groups cover each once, defaults valid', () => {

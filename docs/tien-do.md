@@ -280,4 +280,4 @@ Việc tiếp theo:
 - [x] Thêm điều kiện theo cây thư mục; nhóm điều kiện đang có gập được.
 - [x] Test: 1071 unit, 69 kịch bản trình duyệt đạt.
 - [x] Chủ dự án duyệt gộp `main` và chạy tay một lượt quét cơ bản 23/12.
-- [ ] Chờ chủ dự án quyết: thêm FCF cộng dồn 3 năm ≥ 0 vào bộ "Cổ tức tiền mặt cao", ROIC ≥ 12 vào bộ "Tăng trưởng chất lượng".
+- [x] Chủ dự án duyệt 23/12: thêm FCF cộng dồn 3 năm ≥ 0 vào bộ "Cổ tức tiền mặt cao", ROIC ≥ 12% vào bộ "Tăng trưởng chất lượng" (nhánh `bo-mau-fcf-23-12`). Mười bốn bộ còn lại giữ nguyên.
