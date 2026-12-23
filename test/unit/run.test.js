@@ -813,6 +813,13 @@ test('nhat ky tin hieu: moi phien mot dong, du cac bo mau, cong don qua cac phie
     const two = await journalOf(t);
     assert.deepEqual(two.journal.days.map((d) => d.s), [SESSION, '2026-12-17']);
     assert.deepEqual(two.journal.days[0], one.journal.days[0], 'phien cu khong bi dong toi');
+    // du 5 phien sau phien dau: ket qua duoc luu vao nhat ky
+    t.state.end = '2026-12-23';
+    assert.equal((await t.run({ env: ALL, nowMs: Date.parse('2026-12-23T09:00:00Z') })).code, 0);
+    const { days } = (await journalOf(t)).journal;
+    assert.deepEqual(days.map((d) => Object.keys(d.out ?? {})), [['5'], ['5'], []]);
+    assert.ok(Number.isFinite(days[0].out[5].v));
+    assert.deepEqual(days[0].hits, one.journal.days[0].hits);
   } finally { await t.close(); }
 });
 

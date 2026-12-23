@@ -1,7 +1,9 @@
 // Signal journal, reading side: what the tickers of a session did afterwards (adjusted candles of the open package).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HORIZONS, ENOUGH_SESSIONS, sessionList, sessionView, journalStats } from '../../src/dash/journal.js';
+import {
+  HORIZONS, ENOUGH_SESSIONS, sessionList, sessionView, journalStats, settleJournal, newSince, filterText, essence,
+} from '../../src/dash/journal.js';
 
 const DAYS = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
 // A series over DAYS (or some of them) from close(i).
@@ -145,4 +147,104 @@ test('bộ lọc thêm vào giữa chừng: đếm phiên riêng, không phải 
   assert.deepEqual([row('Bộ một').old, row('Bộ một').sessions, s.sessions], [false, 3, 3]);
   assert.deepEqual(sessionView(j, data, DAYS[2]).sets.map((x) => x.name), ['Bộ một']);
   assert.deepEqual(sessionView(j, data, DAYS[10]).sets.map((x) => x.name).sort(), ['Bộ một', 'Bộ mới'].sort());
+});
+
+// --- Outcomes stored in the journal: a session stays measurable after its candles have left the package. ---
+const cut = (d, from) => ({ date: d.date.slice(from), close: d.close.slice(from) }); // the package a long time later
+const BIG = { AAA: ser(step(5, 100, 110)), BBB: ser(step(5, 50, 51)), CCC: ser(flat(20)) };
+const IDX = ser(step(5, 1000, 1010));
+const later = (keep = Object.keys(BIG), from = 10) => ds(Object.fromEntries(keep.map((t) => [t, cut(BIG[t], from)])), { index: cut(IDX, from) });
+
+test('kết quả lưu trong nhật ký: phiên cũ hơn nến của gói vẫn đo được y như lúc còn nến', () => {
+  const j = J([day(2, { k1: 'AAA' })]);
+  const kept = settleJournal(j, ds(BIG, { index: IDX }));
+  assert.deepEqual(kept.days[0].out[5], { v: 1, g: { g: [4, 3] }, t: { AAA: 10 } });
+  assert.deepEqual(Object.keys(kept.days[0].out), ['5', '10', '20']);
+  assert.equal(j.days[0].out, undefined); // input untouched
+  const s = journalStats(JSON.parse(JSON.stringify(kept)), later(), 5);
+  assert.deepEqual([s.sessions, s.tooOld, s.rows[0].picks, s.rows[0].sessions], [1, 0, 1, 1]);
+  near(s.rows[0].mean, 10); near(s.rows[0].vsGroup, 6); near(s.rows[0].vsIndex, 9);
+  assert.equal(journalStats(j, later(), 5).tooOld, 1); // a journal without stored outcomes still opens and says so
+});
+
+test('lưu kết quả: chỉ mốc đã đủ phiên, phiên cuối chưa đóng thì chờ; không có gì mới thì trả đúng nhật ký cũ', () => {
+  const j = J([day(24, { k1: 'AAA' }), day(27, { k1: 'AAA' })]);
+  assert.equal(settleJournal(j, ds(BIG, { index: IDX, closed: false })), j);
+  const one = settleJournal(j, ds(BIG, { index: IDX }));
+  assert.deepEqual([Object.keys(one.days[0].out), one.days[1].out], [['5'], undefined]);
+  assert.equal(settleJournal(one, ds(BIG, { index: IDX })), one);
+  assert.equal(settleJournal(one, later()), one); // out of reach: the stored values stay
+  assert.equal(settleJournal(one, ds(BIG, { index: null })), one);
+  assert.deepEqual(settleJournal(null, ds(BIG)), null);
+});
+
+test('lưu kết quả: giá điều chỉnh lại thì cập nhật; mã rời gói hoặc nhóm đo được ít mã hơn thì giữ số cũ', () => {
+  const first = settleJournal(J([day(2, { k1: 'AAA BBB' })]), ds(BIG, { index: IDX }));
+  const again = settleJournal(first, ds({ AAA: ser(step(5, 100, 120)), CCC: BIG.CCC }, { index: ser(step(5, 1000, 1020)) }));
+  assert.deepEqual(again.days[0].out[5], { v: 2, g: { g: [4, 3] }, t: { AAA: 20, BBB: 2 } });
+});
+
+test('mã đã rời gói nhưng có kết quả lưu thì vẫn tính (không bỏ mã huỷ niêm yết ra khỏi trung bình)', () => {
+  const kept = settleJournal(J([day(2, { k1: 'AAA BBB' })]), ds(BIG, { index: IDX }));
+  const s = journalStats(kept, ds({ AAA: BIG.AAA, CCC: BIG.CCC }, { index: IDX }), 5);
+  assert.deepEqual([s.gone, s.goneGroup, s.rows[0].picks], [0, 0, 2]);
+  near(s.rows[0].mean, 6); near(s.rows[0].vsGroup, 2);
+  assert.equal(s.rows[0].beat, 0.5); // AAA +10% beats the group's +4%, BBB +2% does not
+});
+
+test('phiên ghi hỏng hoặc kết quả lưu hỏng: không sập, không đếm', () => {
+  const bad = J([null, { s: DAYS[1] }, { ...day(2, { k1: 'AAA' }), groups: null, out: { 5: 'x', 10: { t: null } } }]);
+  const s = settleJournal(bad, ds(BIG, { index: IDX }));
+  assert.deepEqual([s.days[0], s.days[1]], [null, { s: DAYS[1] }]);
+  assert.deepEqual(s.days[2].out[5], { v: 1, g: {}, t: { AAA: 10 } });
+  assert.deepEqual([journalStats(bad, later(), 5).sessions, journalStats(bad, later(), 5).tooOld], [0, 1]);
+});
+
+test('xem phiên cũ hơn nến của gói: hiện kết quả mốc xa nhất đã lưu', () => {
+  const kept = settleJournal(J([day(2, { k1: 'AAA' })]), ds(BIG, { index: IDX }));
+  const v = sessionView(kept, later(), DAYS[2]);
+  assert.deepEqual([v.after, v.index, v.sets[0].picks[0].change, v.sets[0].mean, v.sets[0].group], [20, 1, 10, 10, 4]);
+  assert.equal(sessionView(kept, ds(BIG, { index: IDX }), DAYS[2]).after, null);
+  const none = sessionView(J([day(2, { k1: 'AAA' })]), later(), DAYS[2]);
+  assert.deepEqual([none.after, none.index, none.sets[0].picks[0].change], [null, null, null]);
+});
+
+// --- "Mới lọt": matches now, did not in the session recorded before. ---
+const freshOf = (days) => Object.fromEntries(sessionView(J(days), ds(BIG, { index: IDX }), days[0].s).sets[0].picks.map((p) => [p.t, p.fresh]));
+
+test('mới lọt: chưa có ở phiên trước; rời ra rồi lọt lại vẫn là mới; đang lọt sẵn thì không', () => {
+  assert.deepEqual(freshOf([day(4, { k1: 'AAA BBB' }), day(3, { k1: 'BBB' }), day(2, { k1: 'AAA BBB' })]), { AAA: true, BBB: false });
+});
+
+test('mới lọt: không biết thì là null - phiên đầu, bộ chưa được ghi, mã không có nến ở phiên trước', () => {
+  assert.deepEqual(freshOf([day(4, { k1: 'AAA' })]), { AAA: null });
+  assert.deepEqual(freshOf([day(4, { k1: 'AAA' }), day(3, { k2: 'BBB' })]), { AAA: null });
+  assert.deepEqual(freshOf([day(4, { k1: 'AAA BBB' }), day(3, { k1: '' }, { px: { BBB: 1 } })]), { AAA: null, BBB: true });
+  assert.deepEqual(freshOf([day(4, { k1: 'AAA' }), day(3, { k1: '' }, { px: undefined })]), { AAA: null });
+});
+
+test('chỉ mới lọt: mã nằm lì trong bộ lọc chỉ tính lượt đầu, phiên đầu nhật ký không tính', () => {
+  const j = J([day(2, { k1: 'BBB' }), day(3, { k1: 'AAA BBB' }), day(4, { k1: 'AAA BBB' })]);
+  const data = ds(BIG, { index: IDX });
+  assert.equal(journalStats(j, data, 5).rows[0].picks, 5);
+  const [r] = journalStats(j, data, 5, { fresh: true }).rows;
+  assert.deepEqual([r.picks, r.tickers, r.sessions], [1, 1, 1]);
+  near(r.mean, 10); assert.equal(r.beat, 1);
+  assert.equal(journalStats(J([day(2, { k1: 'AAA' })]), data, 5, { fresh: true }).rows[0].beat, null);
+});
+
+test('mới lọt ở tab Lọc: nhận bộ lọc theo nội dung, so với phiên đã ghi gần nhất trước ngày dữ liệu', () => {
+  const filter = { base: { exchanges: ['HOSE'], minValueBn: 5 }, conditions: [{ id: 'c1', on: true, type: 'ma' }] };
+  const { base, conditions } = essence(filter);
+  const j = J([day(3, { k1: 'BBB' }), day(4, { k1: 'AAA' })], { k1: { id: 'x', name: 'Bộ', group: 'g', base, conditions } });
+  const n = newSince(j, filter, DAYS[4]);
+  assert.deepEqual([n.s, n.test('AAA'), n.test('BBB'), n.test('ZZZ')], [DAYS[3], true, false, null]);
+  assert.equal(newSince(j, filter, DAYS[5]).s, DAYS[4]);
+  assert.equal(newSince(j, filter, DAYS[3]), null); // no earlier session
+  // Name, ids and conditions switched off do not make it another filter; a changed scope does.
+  const same = { base: filter.base, conditions: [{ id: 'z', on: true, type: 'ma' }, { id: 'y', on: false, type: 'ma' }] };
+  assert.equal(filterText(same), filterText(filter));
+  assert.equal(newSince(j, same, DAYS[4]).s, DAYS[3]);
+  assert.equal(newSince(j, { ...filter, base: { ...filter.base, minValueBn: 6 } }, DAYS[4]), null);
+  assert.equal(newSince(null, filter, DAYS[4]), null);
 });

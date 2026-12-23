@@ -9,32 +9,24 @@
 //            hits: { <khoa>: { t: 'AAA BBB', x: so ma bi bo vi thieu du lieu } },
 //            groups: { <khoa nhom>: 'AAA BBB CCC' },            nhom doi chung: moi ma cung san + du thanh khoan + co nen cua phien
 //            px: { AAA: gia dong cua },                          gia CHUA dieu chinh ve sau; ma khong giao dich phien do thi khong co
-//            pe: { v, n } }] }                                   P/E thi truong (market.js) va so ma da tinh; khong tinh duoc thi khong co
+//            pe: { v, n },                                      P/E thi truong (market.js) va so ma da tinh; khong tinh duoc thi khong co
+//            out: { 5|10|20: { v, g: { <khoa nhom>: [tb %, so ma do duoc] }, t: { AAA: % } } } }] }
+//                                                               ket qua sau n phien (settleJournal, chay moi luot quet); nho no ma phien
+//                                                               cu hon nen cua goi (~250 phien) va ma da roi goi van do duoc
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deriveKey, encryptJson } from '../src/shared/crypto.js';
 import { JOURNAL_FILE as FILE, emptyJournal, journalHead, splitJournal, decryptJournal } from '../src/shared/journal.js';
-import { normBase, normalizeCondition } from '../src/screener/model.js';
 import { screen } from '../src/screener/evaluate.js';
 import { marketPe } from '../src/dash/market.js';
+import { canonical, essence } from '../src/dash/journal.js';
 import { isStaleSeries } from '../src/dash/stats.js';
 
 export { emptyJournal };
 
-const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
-
-const sorted = (x) => {
-  if (Array.isArray(x)) return x.map(sorted);
-  return isObj(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x;
-};
-const digest = (x) => createHash('sha256').update(JSON.stringify(sorted(x))).digest('hex').slice(0, 12);
-
-// Ten, id va dieu kien dang tat khong anh huong ket qua loc nen khong vao khoa.
-const essence = (preset) => ({
-  base: normBase(preset.base),
-  conditions: preset.conditions.filter((c) => c.on).map((c) => { const { id, on, ...rest } = normalizeCondition(c); return rest; }),
-});
+// Ten, id va dieu kien dang tat khong anh huong ket qua loc nen khong vao khoa (essence o src/dash/journal.js, trang dung chung).
+const digest = (x) => createHash('sha256').update(canonical(x)).digest('hex').slice(0, 12);
 export const presetKey = (preset) => digest(essence(preset));
 
 // Tra nhat ky moi (khong sua dau vao). Phien da ghi thi giu ban dau tien, tru khi lan nay tai duoc nhieu ma hon,

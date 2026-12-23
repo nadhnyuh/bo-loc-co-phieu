@@ -23,6 +23,7 @@ import { sendTelegram, resolveChatId, alertText } from './telegram.mjs';
 import { keepalive, REMIND_TEXT } from './keepalive.mjs';
 import { ictToday, resolveSession } from '../src/data/session.js';
 import { packStocks, unpackStocks } from '../src/shared/pack.js';
+import { settleJournal } from '../src/dash/journal.js';
 import { PRESETS } from '../src/screener/model.js';
 import { isStaleSeries } from '../src/dash/stats.js';
 import { fmtDate } from '../src/shared/format.js';
@@ -348,7 +349,9 @@ export async function main({
           log('::warning::journal_set_aside');
           note('Nhật ký tín hiệu cũ không mở được: cất riêng, bắt đầu nhật ký mới');
         }
-        const next = recordSession(journal, { dataset, presets: PRESETS, loaded: daily.loaded, universe: daily.universe, fresh: daily.fresh, nowMs });
+        let next = recordSession(journal, { dataset, presets: PRESETS, loaded: daily.loaded, universe: daily.universe, fresh: daily.fresh, nowMs });
+        // Ket qua sau 5/10/20 phien; hong thi van phai ghi phien hom nay.
+        try { next = settleJournal(next, dataset); } catch (e) { log(`::warning::journal_settle_failed code=${errCode(e)}`); }
         if (next !== journal) await saveJournal({ dir: dataDir, key: pkg.key, salt: pkg.salt, iter: pkg.manifest.kdf.iter ?? DEFAULT_ITER, journal: next });
         log(`journal: sessions=${next.days.length} sets=${Object.keys(next.sets).length}`);
       } catch (e) {
