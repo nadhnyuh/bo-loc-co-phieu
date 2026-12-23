@@ -51,6 +51,7 @@ async function setup({ refreshTokens = ['seed-rt'], onCandle, fixtures: extra = 
     getFinancialRatioForNonBank: () => ({ result: [{ year: 2026, quarter: 4, roa: 0.05, grossProfitMargin: 0.3, postTaxMargin: 0.1 }] }),
     getCashFlowForNonBank: () => ({ result: [{ year: 2026, quarter: 4, fromSale: 100, investCost: -40 }] }),
     getIncomeStatementForNonBank: () => ({ result: [{ year: 2026, quarter: 4, revenue: 200, shareHolderIncome: 50 }] }),
+    getBalanceSheetForNonBank: () => ({ result: [] }),
     getIncomeStatementForBank: () => ({ result: [{ year: 2026, quarter: 4, totalOperationIncome: 900, shareHolderIncome: 50 }] }),
     getDividendPaymentHistories: () => ({ listDividendPaymentHis: [] }),
     ...extra,

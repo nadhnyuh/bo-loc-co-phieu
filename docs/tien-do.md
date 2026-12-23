@@ -15,7 +15,7 @@ Cập nhật lần cuối: 16/12/2026.
 - Mục tiêu bộ lọc mẫu: kỳ vọng dương — tỉ lệ thắng khoảng 45–60%, lãi trung bình ≥ 1,5 lần lỗ trung bình (thay cho mục tiêu thắng 80%, không thực tế).
 - Mã Telegram nằm trong secret `TELEGRAM_BOT_TOKEN`. Mã cũ đã thu hồi.
 - Lịch sử nến: 750 phiên, lấy bằng 3 lần gọi 250 nến (TCBS giới hạn 250/lần, đã kiểm tải lùi theo trang chạy đúng).
-- TCBS không có CASA, CAR, ROIC, DCF. Chỉ số ngân hàng còn lại có đủ: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng.
+- TCBS không có CASA, CAR, DCF; ROIC cũng không có sẵn nhưng máy quét tự tính (FEATURES.md mục 3). Chỉ số ngân hàng còn lại có đủ: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng.
 - Tỉ suất cổ tức tự tính: tổng cổ tức tiền mặt 365 ngày gần nhất ÷ giá đóng cửa.
 - Artifact claude.ai bản 2b giữ làm dự phòng.
 - Mã TCBS mới được lưu trên mọi đường thoát sau khi gia hạn (kể cả khi quét lỗi); lưu hỏng thì thử lại và báo Telegram.

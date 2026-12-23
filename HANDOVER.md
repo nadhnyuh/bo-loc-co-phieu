@@ -91,7 +91,7 @@ Chưa kiểm / còn mở:
 - Điều khoản dữ liệu TCBS chưa kiểm; quy định T+2/biên độ chưa kiểm lại.
 - Đồng bộ Gist (3d) chưa thử với GitHub thật.
 
-Hoãn / để sau: 3c (thử bộ lọc trên trình duyệt), nén `d.bin`, ghim action theo SHA. TCBS không có CASA, CAR, ROIC, DCF.
+Hoãn / để sau: 3c (thử bộ lọc trên trình duyệt), nén `d.bin`, ghim action theo SHA. TCBS không có CASA, CAR, DCF; ROIC cũng không có sẵn nhưng máy quét tự tính (FEATURES.md mục 3).
 
 Lỗi nhỏ đã biết (không chặn): trang lọc có thể chớp hàng cũ trước khi hiện dữ liệu mới; manifest chưa có mã kiểm từng file; có thể nhận trùng tin báo gia hạn hỏng; bỏ qua bước quét thì không có cảnh báo Telegram riêng; chưa biết hành vi khi job chạm hạn thời gian.
 
@@ -99,6 +99,7 @@ Không làm: tổng điểm, xếp "Top mã", giá mục tiêu, xác suất th�
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **23/12/2026** (nhánh `roic-23-12`, chủ dự án duyệt gộp `main` 23/12) — Thêm chỉ số ROIC: điều kiện lọc, cột kết quả, ô trong bảng chi tiết và tab Mã (`roicOf` ở `src/shared/fund.js`; công thức ở FEATURES.md mục 3). Lượt quét cơ bản gọi thêm bảng cân đối kế toán, mỗi công ty một lượt; gọi hỏng thì ROIC trống, các chỉ số khác vẫn có. Số chỉ hiện sau lượt quét cơ bản đầu tiên kể từ khi gộp.
 - **23/12/2026** (nhánh `ghim-dau-23-12`, chủ dự án duyệt gộp `main` 23/12) — Ghim phần đầu khi lướt: bảng chi tiết (`.dtop`: tên mã, chuyển mã, hai nút), tab Mã (`.ma-top`: ô tra mã, "Vừa xem", chuyển mã; bỏ thanh chuyển mã thứ hai ở cuối trang). Theo dõi: bấm chữ mã mở thẳng trang phân tích, phần còn lại của dòng vẫn mở chi tiết. Mở mã nào cũng bắt đầu từ đầu trang, riêng nút Quay lại về chỗ cũ (`goTicker` trong `shell.js`). Không đổi máy quét, dữ liệu, điều kiện bộ mẫu.
 - **23/12/2026** (nhánh `giao-dien-23-12`, chủ dự án duyệt gộp `main` 23/12) — Lọc: số mã khớp trên từng nút bộ mẫu (`preset-counts.js`, `countSet`), nút nổi "Xem N mã" (`jump.js`), bấm cả dòng để mở chi tiết, "Chép danh sách mã". Mã: chuyển mã trước/sau theo danh sách vừa xem, hàng "Vừa xem" (`trail.js`, chỉ lưu trên máy). Không đổi máy quét, dữ liệu, điều kiện bộ mẫu.
 - **23/12/2026** (nhánh `co-tuc-23-12`, chủ dự án duyệt gộp `main` 23/12) — Danh mục: nút "Cổ tức" ghi tiền mặt/cổ phiếu, xem trước rồi mới lưu, chỉnh số lượng, giá vốn, cắt lỗ, chốt lời, mức báo; hoàn tác được. Dữ liệu lô có thêm `divs`, đồng bộ cùng nhóm với `buys`. Thuế tiền mặt mặc định 5%, sửa được (tra ở trang tư vấn, chưa đối chiếu văn bản luật). Không đổi máy quét.

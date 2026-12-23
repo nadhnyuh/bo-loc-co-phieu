@@ -6,7 +6,7 @@ import { fin, last, maLast, overMa, isStaleSeries } from './stats.js';
 import { peerMedians, usableMetric, returnsVsIndex, MIN_PEERS } from './ticker.js';
 import { sma, avgTradedValue } from '../indicators/indicators.js';
 import { STRETCH_MA20_PCT } from '../screener/comment.js';
-import { divYield, listedSince } from '../shared/fund.js';
+import { divYield, listedSince, FINANCE } from '../shared/fund.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
 export const NO_SCORE = 'Chưa đủ dữ liệu';
@@ -17,7 +17,6 @@ const MIN_BARS = 50; // shorter series have no trend to speak of
 const LOW_ROE = 8; // below this ROE (%) a low P/B counts for nothing
 const YEAR_BARS = 240; // shorter series have no 52-week high
 const BANK = '8300';
-const FINANCE = new Set(['8500', '8700']); // insurance; securities and other financial services
 
 // ---- number -> 0..1 ----
 const clamp = (x) => Math.min(1, Math.max(0, x));
