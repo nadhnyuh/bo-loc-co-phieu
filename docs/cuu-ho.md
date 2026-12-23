@@ -42,3 +42,5 @@ Khung chat đọc file và soạn đoạn sửa; **bạn là người dán lên 
 - Tháng 1/2027: lọc cổ tức tính từ năm tài chính 2025 trở về, tới 1/7/2027 mới tính 2026. Đây là chủ ý, không phải lỗi.
 
 Đã kiểm ngày 22/12/2026: bộ `npm test` chạy với đồng hồ giả ở 2/1/2027, 2/7/2027 và 29/2/2028 đều không có test nào hỏng theo ngày, nên máy quét không tự dừng vì lý do này.
+
+Lần kiểm đó không bắt được một lỗi khác: vào tháng 1, trước khi có báo cáo quý 4, máy quét xin thiếu một năm nên dòng tiền kinh doanh, FCF và CAGR 5 năm sẽ bị ghi trống. Đã sửa ngày 23/12/2026 (`cashYear`, `histYear` trong `scanner/tcbs.mjs`), có test riêng `test/unit/january.test.js` chạy ở 5 mốc ngày.

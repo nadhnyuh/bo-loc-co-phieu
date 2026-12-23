@@ -2,7 +2,9 @@
 
 Dành cho chủ dự án. Mỗi mục ngắn, mỗi điều đều đã đối chiếu với mã nguồn (`scanner/`, `.github/workflows/scan.yml`, `src/ui/`, `login.html`).
 
-## 1. Lần chạy đầu tiên sau khi gộp vào main
+## 1. Lần chạy đầu tiên sau khi gộp vào main (đã xong, giữ để tra cứu)
+
+**Đã chạy thành công.** Máy quét đang tự gia hạn đăng nhập trên nhánh `data`, mốc 23/12/2026 ở bước 0 không còn hiệu lực. Mất kết nối TCBS sau này thì làm theo mục 2, không làm lại mục này.
 
 Lịch tự động và nút "Run workflow" chỉ chạy từ nhánh `main`. Vì vậy lượt đầu tiên xảy ra sau khi bạn gộp nhánh vào `main`.
 

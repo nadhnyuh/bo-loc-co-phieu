@@ -3,7 +3,7 @@
 Cập nhật sau mỗi bước lớn. Nhánh làm việc: `phase3-github-scanner`.
 Tài liệu gốc: thiết kế `docs/superpowers/specs/2026-12-16-phase3-github-scanner-design.md`, kế hoạch `docs/superpowers/plans/2026-12-16-phase3-github-scanner.md` (20 task).
 
-Cập nhật lần cuối: 16/12/2026.
+Cập nhật lần cuối: 23/12/2026 (mục mới nhất ở cuối file).
 
 ## Quyết định đã chốt
 
@@ -260,3 +260,12 @@ Việc tiếp theo:
 - [x] ROIC theo quý (8 quý) và tab ROIC cạnh ROE ở tab Mã. Công thức đã rà lại, giữ nguyên.
 - [x] Test: 1050 unit, 67 kịch bản trình duyệt đạt trên hai bản Chromium.
 - [x] Chủ dự án duyệt gộp `main` và chạy tay một lượt quét cơ bản 23/12 (tab ROIC cần lượt này mới có số).
+
+## Cập nhật 23/12 — Đợt `ban-giao-cuoi-23-12`
+
+- [x] Rà soát cuối: tìm ra và sửa lỗi mất dòng tiền, FCF, CAGR 5 năm vào tháng 1 (test `january.test.js`).
+- [x] Điều kiện "ROIC n quý liên tiếp".
+- [x] Tab Mã: phần ghim luôn hiện mã đang xem.
+- [x] `docs/ban-giao.md`: MCP, bắt đầu với Antigravity, câu lệnh dán sẵn.
+- [x] Test: 1057 unit, 67 kịch bản trình duyệt đạt trên hai bản Chromium.
+- [ ] Chủ dự án duyệt gộp `main`.

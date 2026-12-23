@@ -48,7 +48,7 @@ Thứ tự trong code là thứ tự cố định, chỉ thêm vào cuối.
 |---|---|
 | Định giá | pe, pb, evEbitda, capBn (tỉ), peg |
 | Hiệu quả | roe, roa, roic, grossMargin, netMargin |
-| Tăng trưởng | growth5y, epsGrowth; epsQ/profitQ/revenueQ (cùng kỳ, n quý liên tiếp, n 1–8); roeQ/gmQ/nmQ (n quý); epsCagr/profitCagr/revenueCagr (kép n năm, n 1–5) |
+| Tăng trưởng | growth5y, epsGrowth; epsQ/profitQ/revenueQ (cùng kỳ, n quý liên tiếp, n 1–8); roeQ/gmQ/nmQ/roicQ (n quý liên tiếp đạt mốc; ROIC mỗi quý tính trên 4 quý gần nhất nên các quý liền nhau trùng dữ liệu, ngân hàng, chứng khoán, bảo hiểm không có số); epsCagr/profitCagr/revenueCagr (kép n năm, n 1–5) |
 | Chất lượng lợi nhuận | coreProfit, coreShare, corePe, profitYears |
 | Sức khoẻ tài chính | de, debtEq, ebitInt |
 | Dòng tiền | cfo, fcf (4 quý, tỉ), cfoProfit |
@@ -98,7 +98,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 
 ### Tab Mã (`src/dash/ticker.js`, `src/ui/dash-ticker.js`)
 - Mã trước/sau theo danh sách vừa mở (kết quả lọc, theo dõi, danh mục, ngành, nhật ký); hàng "Vừa xem" tối đa 9 mã, chỉ lưu trên máy, xoá được.
-- Ô tra mã, "Vừa xem" và nút chuyển mã ghim ở đầu khi lướt (màn hình thấp dưới 480 px thì không ghim). Mở mã nào cũng bắt đầu từ đầu trang; nút Quay lại về đúng chỗ đang đọc.
+- Ô tra mã, "Vừa xem", tên mã đang xem và nút chuyển mã ghim ở đầu khi lướt (màn hình thấp dưới 480 px thì không ghim). Mở mã nào cũng bắt đầu từ đầu trang; nút Quay lại về đúng chỗ đang đọc.
 - Ô Nhận xét: ba điểm 0–10 riêng (định giá, chất lượng, kỹ thuật) kèm lý do, chấm theo quy tắc cố định ở `src/dash/score.js`, không dùng AI. Có dưới 3 tiêu chí hoặc dưới một nửa thì không chấm. Ngưỡng là quy ước, chưa kiểm bằng lịch sử, không phải khuyến nghị. Mỗi điểm kèm số tiêu chí đạt / trung bình / yếu.
 - Trần điểm: giá cao hơn MA20 từ 15% thì kỹ thuật tối đa 6; khớp dưới 1 tỉ/phiên tối đa 4, từ 1 đến 5 tỉ tối đa 6; ROE dưới 8% thì P/B thấp không tính là rẻ; lãi cốt lõi dưới 50% thì chất lượng tối đa 5. Có P/E trên lợi nhuận bình quân nhiều năm để cảnh báo mã đang ở đỉnh lợi nhuận.
 - Lãi 12 tháng từ gấp đôi bình quân 5 năm: P/E, PEG chấm theo lãi bình quân. Lãi phần lớn ngoài kinh doanh chính nhưng 5 năm đều có lãi, năm thấp nhất từ 60% bình quân và chưa ở đỉnh: chấm theo lãi thật, bỏ mức trần 5 điểm chất lượng (suy đoán là lãi lặp lại, TCBS không tách lãi công ty liên kết).
