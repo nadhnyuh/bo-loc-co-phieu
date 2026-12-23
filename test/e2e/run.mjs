@@ -16,7 +16,7 @@ import { fmtNum, fmtPct, fmtDate } from '../../src/shared/format.js';
 import { foreignRows, industryNames } from '../../src/ui/view.js';
 import { quotesOf } from '../../src/dash/stats.js';
 import { sectorRows } from '../../src/dash/sector.js';
-import { marketPe, breadthMa } from '../../src/dash/market.js';
+import { marketPe, breadthMa, moneyFlow } from '../../src/dash/market.js';
 import { scoreTicker } from '../../src/dash/score.js';
 import { filterByScore, normScoreFilter, createScorer } from '../../src/dash/score-filter.js';
 import { summarize, positionSize } from '../../src/dash/portfolio.js';
@@ -1406,7 +1406,7 @@ try {
       await unlock(page);
       await page.locator('#tab-nganh .sec-row').first().waitFor();
       const want = sectorRows(fx.dataset);
-      const names = await page.locator('#tab-nganh .sec-name').allTextContents();
+      const names = await page.locator('#tab-nganh .sec-row .sec-name').allTextContents();
       assert.deepEqual([...names].sort(), want.map((r) => r.name).sort());
       await page.locator('#tab-nganh .sec-row', { hasText: 'Công nghệ Thông tin' }).click();
       assert.deepEqual((await page.locator('#tab-nganh .sec-tkr .tkr').allTextContents()).sort(), want.find((r) => r.id === '9500').tickers.sort());
@@ -1434,6 +1434,37 @@ try {
       }
       assert.ok((await card.getByRole('button', { name: 'MA200', exact: true }).boundingBox()).height >= 44);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
+      await done();
+    }],
+
+    ['Nganh: money card equals Node moneyFlow, more sectors, fits 360px', async () => {
+      const { page, done } = await newPage({ hash: '#nganh', viewport: { width: 360, height: 780 } });
+      await unlock(page);
+      const card = page.locator('#tab-nganh .card.flow');
+      await card.locator('.kpi.hero .v').waitFor();
+      const f = moneyFlow(fx.dataset.stocks, { calendar: fx.dataset.market.vnindex.date, session: fx.dataset.session.date });
+      assert.ok(Number.isFinite(f.ratio) && f.ratio > 0, 'the fixture must give a ratio, or the scenario proves nothing');
+      const pctOf = (x) => (x === null ? '—' : `${fmtNum(x)}%`);
+      assert.equal(await card.locator('.card-h').textContent(), `Dòng tiền phiên ${fmtDate(f.date)}`);
+      assert.equal(await card.locator('.kpi.hero .v').textContent(), `${fmtNum(f.ratio, 2)} lần`);
+      assert.deepEqual((await card.locator('.kpi .v').allTextContents()).slice(1), [`${fmtNum(f.value / 1e9)} tỉ`, pctOf(f.up), pctOf(f.down)]);
+      assert.match(await card.textContent(), new RegExp(`${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét`));
+      const names = card.locator('.rowi .sec-name');
+      assert.deepEqual(await names.allTextContents(), f.sectors.slice(0, 5).map((r) => r.name));
+      const more = card.getByRole('button', { name: /^Xem thêm .* ngành$/ });
+      if (f.sectors.length > 5) {
+        assert.equal(await more.textContent(), `Xem thêm ${fmtNum(f.sectors.length - 5)} ngành`);
+        await more.click();
+        await names.nth(f.sectors.length - 1).waitFor();
+        assert.deepEqual(await names.allTextContents(), f.sectors.map((r) => r.name));
+      } else assert.equal(await more.count(), 0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
+      // The VN-Index line, shown on this tab too.
+      const m = fx.dataset.market;
+      const side = (want) => [20, 50, 200].filter((n) => m.over?.[n] === want).map((n) => `MA${n}`).join(', ');
+      assert.ok(side(true) || side(false), 'the fixture must give at least one average');
+      await page.locator('#market').waitFor();
+      assert.equal(await page.locator('#market').textContent(), [`VN-Index ${fmtNum(m.close)}`, side(false) && `dưới ${side(false)}`, side(true) && `trên ${side(true)}`].filter(Boolean).join(' · '));
       await done();
     }],
 

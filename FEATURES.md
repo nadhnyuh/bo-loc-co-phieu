@@ -92,6 +92,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Bộ lọc đã lưu: chưa lưu / Cập nhật / Lưu mới / Hoàn tác; sửa được cả bộ mẫu (có dấu •, "Khôi phục bản gốc"); điều kiện hỏng chỉ bỏ riêng nó; xoá nhanh (tất cả / đang tắt / theo nhóm).
 - Nút ± đổi dấu cho ô % (bàn phím iPhone không có dấu trừ); ô tiền hiểu kiểu vi-VN "1.500".
 - Tra mã: mở chi tiết bất kỳ mã đã quét (chỉ số cơ bản, sở hữu, cổ tức theo năm, khối ngoại 5/20/60 phiên).
+- Dòng VN-Index ghi đang dưới/trên MA20, MA50, MA200 (đường chưa đủ phiên thì bỏ). Màu chỉ theo MA50 và MA200: trên cả hai xanh, dưới cả hai đỏ, còn lại vàng (`renderMarket` ở `src/ui/view.js`).
 - Bảng khối ngoại theo sàn/ngành dưới dải VN-Index, chọn n phiên.
 - Nhận xét theo luật từng mã (`src/screener/comment.js`): kéo căng, quá mua, thanh khoản thấp, cắt lỗ tham khảo.
 - Điện thoại: khối điều kiện luôn gập khi mở trang và khi chọn bộ lọc mẫu, bấm vào mới mở; khối công cụ gập và nhớ trạng thái. Màn rộng (từ 1000px): khối điều kiện mở sẵn và nhớ trạng thái, chọn bộ mẫu không gập. Mỗi điều kiện là một dòng chữ, bấm "Sửa" mới hiện ô nhập.
@@ -139,6 +140,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 
 ### Tab Ngành (`src/dash/sector.js`, `src/ui/dash-sector.js`)
 - Thẻ "Thị trường chung" (`src/dash/market.js`): P/E gộp HOSE + HNX (tổng vốn hoá / tổng lợi nhuận, không tính UPCOM) và biểu đồ % số mã trên MA20/50/200. Phần quá khứ dùng danh sách mã hôm nay nên có thể đẹp hơn thực tế.
+- Thẻ "Dòng tiền phiên" (`moneyFlow`, `src/dash/market.js`): giá trị giao dịch phiên mới nhất (giá đóng cửa × khối lượng) so với trung bình 20 phiên trước, phần giá trị ở mã tăng/giảm, và từng ngành so với mức quen thuộc của nó, xếp từ cao xuống (hiện 5 ngành đầu, bấm xem thêm; dưới 1 lần là ít hơn thường lệ). Chỉ đo mức giao dịch, không chứng minh tiền vào hay ra. Mã không có nến phiên này, mới niêm yết trong khoảng so hoặc có nến hỏng thì bỏ cả hai vế; ngành cần ít nhất 3 mã được tính; thiếu số ghi "—", không ghi 0.
 - Mỗi ngành: % 1/5/20/60 phiên, chọn cách tính "Mã điển hình" (trung vị) hoặc "Theo vốn hoá"; chênh VN-Index, % mã trên MA50, GTGD 5 phiên / 20 phiên, khối ngoại.
 - Nhóm theo chênh VN-Index ở khung đang chọn và khung dài hơn (1→5, 5→20, 20→60, 60→120 phiên): Dẫn dắt (hơn cả hai), Đang lên (chỉ hơn khung ngắn), Suy yếu (chỉ hơn khung dài), Tụt lại (thua cả hai). Dưới 3 mã thì không xếp. Tính trên ~400 mã đang quét.
 - % tính từ cùng một ngày theo lịch VN-Index; mã không có giá phiên này không tính vào số của ngành và được báo số lượng.

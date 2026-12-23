@@ -283,3 +283,11 @@ Việc tiếp theo:
 - [x] Chủ dự án duyệt 23/12: thêm FCF cộng dồn 3 năm ≥ 0 vào bộ "Cổ tức tiền mặt cao", ROIC ≥ 12% vào bộ "Tăng trưởng chất lượng" (nhánh `bo-mau-fcf-23-12`). Mười bốn bộ còn lại giữ nguyên.
 - [x] Hai lượt quét chiều 23/12 trên bản này: hằng ngày 397/397 mã (391 mã có nến đúng phiên, `kept=0`), nhật ký có phiên đầu cho 16 bộ; cơ bản 397/397, 0 lỗi.
 - [ ] Chưa kiểm: số liệu thật trên trang (cần mật khẩu của chủ dự án), nhất là bộ "Cổ tức tiền mặt cao" sau khi thêm FCF. Các mốc phải xem tiếp: `docs/ban-giao.md` mục E1.
+
+## Cập nhật 23/12 — Đợt `dong-tien`
+
+- [x] Dòng VN-Index: dưới/trên MA20, MA50, MA200 thay cho độ dốc MA20 (nhiễu).
+- [x] Tab Ngành: thẻ "Dòng tiền phiên" (mức giao dịch so trung bình 20 phiên trước). Không cần quét lại.
+- [x] Test: 1091 unit, 74 kịch bản trình duyệt đạt.
+- [ ] Chờ chủ dự án duyệt gộp `main`.
+- [ ] Chưa kiểm: iPhone thật và số liệu thật.

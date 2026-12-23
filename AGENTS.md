@@ -65,7 +65,7 @@ git switch -c <ten-nhanh>
 npm test
 ```
 
-Đúng: `# fail 0`, và `# pass` từ **1086** trở lên.
+Đúng: `# fail 0`, và `# pass` từ **1091** trở lên.
 
 Lần đầu trên máy, cài trình duyệt để chạy e2e:
 

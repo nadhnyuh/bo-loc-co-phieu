@@ -81,7 +81,7 @@ Sau đó trả lời ngắn bằng tiếng Việt:
 Không commit, không đẩy gì, không chạy workflow. Không hỏi tôi mật khẩu hay token.
 ```
 
-Trả lời đúng: từ 1086 unit và 73 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
+Trả lời đúng: từ 1091 unit và 74 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
 
 **AG2. Giao việc mới** (nó đưa kế hoạch, bạn xem, đồng ý thì bấm **Proceed**)
 
@@ -222,7 +222,7 @@ Test unit nằm ở `test/unit/`. Cột cuối là file test cần gửi kèm ho
 | **Danh mục**: phí, lãi/lỗ, tỷ trọng, bán, lệnh đã đóng, "Hàng về" | `src/ui/dash-portfolio.js` | `src/dash/portfolio.js` | `dash-portfolio` |
 | Danh mục: lưu trên máy, đồng bộ riêng | `src/ui/personal.js`, `src/ui/personal-sync.js` | cùng file | `personal`, `personal-sync` |
 | **Ngành**: bảng ngành | `src/ui/dash-sector.js` | `src/dash/sector.js` | `dash-sector` |
-| Ngành: P/E thị trường, tỷ lệ mã trên MA | `src/ui/dash-sector.js` | `src/dash/market.js` | `market` |
+| Ngành: P/E thị trường, tỷ lệ mã trên MA, thẻ "Dòng tiền" | `src/ui/dash-sector.js` | `src/dash/market.js` | `market` |
 | Thanh tab, đầu trang, cuộn trang | `src/ui/shell.js`, `src/ui/tabs.js`, `src/ui/scroller.js`, `src/ui/viewport-shift.js`, mục "phone frame" trong `styles.css` | | `tabs`, `viewport-shift` |
 | Tự chấm hàng nghìn khi gõ | `src/ui/number-input.js` | `groupTyped` trong `src/dash/portfolio.js` | `group-typed` |
 | Màu, cỡ chữ, khoảng cách | `styles.css` (màu ở đầu file) | | `contrast4d` |
@@ -263,10 +263,12 @@ Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt 
 
 ### E3. Đề xuất, làm được khi chủ dự án gật
 
-Đã làm ở nhánh `nhat-ky-dai-han` (chưa gộp `main`, chưa kiểm trên iPhone thật và số liệu thật):
+Đã làm ở nhánh `nhat-ky-dai-han` (đã gộp `main` 23/12 ở `9b7951e`, chưa kiểm trên iPhone thật và số liệu thật):
 
 1. ~~Nhãn "Mới lọt"~~ **Xong** ở tab Lọc. Tab Theo dõi chưa có nhãn này.
 2. ~~Danh mục: nhãn "Hàng về"~~ **Xong**: bán được từ 13:00 ngày T+2, đếm theo ngày giao dịch. Căn cứ: quyết định 109/QĐ-VSD (19/8/2022), phân bổ xong trước 13:00 ngày T+2, chỉ đếm ngày làm việc; tra ngày 23/12/2026 qua bài của công ty chứng khoán và báo, chưa đọc văn bản VSDC hiện hành. Ngày nghỉ lễ sắp tới chưa trừ.
+
+Nhánh `dong-tien` (**chưa gộp `main`**, chờ chủ dự án duyệt): thẻ "Dòng tiền phiên" ở tab Ngành và dòng VN-Index theo MA20/50/200. Sau khi gộp, xem trên iPhone với số thật; không cần quét lại.
 
 ### E4. Lỗi nhỏ đã biết, không gấp
 
