@@ -11,7 +11,7 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
 const DB_NAME = 'bo-loc-co-phieu';
 const STORE = 'kv';
 const MARKET_MIN_BARS = 25;
-const MARKET_RISE_LAG = 5;
+const MARKET_MAS = [20, 50, 200];
 
 // ?data=<url> points the page at a local fixture (test hook). Honoured only when the page itself is served from
 // localhost/127.0.0.1 AND the data URL is http(s) on a loopback host without credentials; anything else is ignored.
@@ -28,17 +28,18 @@ export function resolveDataBase({ hostname, search } = {}, fallback = DATA_BASE)
   } catch { return fallback; }
 }
 
-// VN-Index light: { close, ma20, above, rising } | null
+// VN-Index line: { close, over: { 20, 50, 200 } } | null. over[n]: closed above its MA(n); null when there are too few bars.
 export function marketOf(vn) {
   const close = vn?.close;
   if (!Array.isArray(close) || close.length < MARKET_MIN_BARS) return null;
-  const ma20 = sma(close, 20);
   const t = close.length - 1;
   const last = close[t];
-  const m = ma20[t];
-  const prev = ma20[t - MARKET_RISE_LAG];
-  if (![last, m, prev].every(Number.isFinite)) return null;
-  return { close: last, ma20: m, above: last > m, rising: m > prev };
+  if (!Number.isFinite(last)) return null;
+  const over = Object.fromEntries(MARKET_MAS.map((n) => {
+    const m = sma(close, n)[t];
+    return [n, Number.isFinite(m) ? last > m : null];
+  }));
+  return { close: last, over };
 }
 
 // Key-value store over IndexedDB; falls back to memory (the key then lives only for this page visit).

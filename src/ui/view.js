@@ -441,12 +441,15 @@ export function describeCondition(raw) {
   }
 }
 
-// VN-Index light: green when both signals hold, amber for one, red for none. Always has text.
+// VN-Index line. Colour from MA50 and MA200 (the ones known): green above all, red above none, amber in between.
+// An average with too few bars is left out. Always has text, never colour alone.
 export function renderMarket(el, market) {
   if (!market) { el.hidden = true; el.textContent = ''; el.className = ''; return; }
-  const score = (market.above ? 1 : 0) + (market.rising ? 1 : 0);
-  el.textContent = `VN-Index ${fmtNum(market.close)} · ${market.above ? 'trên' : 'dưới'} MA20 · MA20 ${market.rising ? 'đi lên' : 'đi xuống'}`;
-  el.className = score === 2 ? 'good' : score === 1 ? 'warn' : 'bad';
+  const side = (want) => [20, 50, 200].filter((n) => market.over?.[n] === want).map((n) => `MA${n}`).join(', ');
+  const [below, above] = [side(false), side(true)];
+  el.textContent = [`VN-Index ${fmtNum(market.close)}`, below && `dưới ${below}`, above && `trên ${above}`].filter(Boolean).join(' · ');
+  const slow = [50, 200].map((n) => market.over?.[n]).filter((x) => typeof x === 'boolean');
+  el.className = !slow.length ? '' : slow.every(Boolean) ? 'good' : slow.some(Boolean) ? 'warn' : 'bad';
   el.hidden = false;
 }
 

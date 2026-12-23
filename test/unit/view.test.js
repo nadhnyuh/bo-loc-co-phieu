@@ -63,16 +63,14 @@ test('unitOptions follows UNITS_BY_TYPE', () => {
 
 test('renderMarket text, class and hiding', () => {
   const el = { hidden: true, textContent: '', className: '' };
-  renderMarket(el, { close: 1234, ma20: 1200, above: true, rising: true });
-  assert.equal(el.textContent, 'VN-Index 1.234 · trên MA20 · MA20 đi lên');
+  const show = (close, a, b, c) => { renderMarket(el, { close, over: { 20: a, 50: b, 200: c } }); return [el.textContent, el.className]; };
+  assert.deepEqual(show(1234, true, true, true), ['VN-Index 1.234 · trên MA20, MA50, MA200', 'good']);
   assert.equal(el.hidden, false);
-  assert.equal(el.className, 'good');
-  renderMarket(el, { close: 1234, ma20: 1300, above: false, rising: true });
-  assert.equal(el.textContent, 'VN-Index 1.234 · dưới MA20 · MA20 đi lên');
-  assert.equal(el.className, 'warn');
-  renderMarket(el, { close: 1000, ma20: 1100, above: false, rising: false });
-  assert.equal(el.textContent, 'VN-Index 1.000 · dưới MA20 · MA20 đi xuống');
-  assert.equal(el.className, 'bad');
+  assert.deepEqual(show(1234, false, false, true), ['VN-Index 1.234 · dưới MA20, MA50 · trên MA200', 'warn']);
+  assert.deepEqual(show(1234, false, true, true), ['VN-Index 1.234 · dưới MA20 · trên MA50, MA200', 'good']); // MA20 does not colour
+  assert.deepEqual(show(1234, true, false, false), ['VN-Index 1.234 · dưới MA50, MA200 · trên MA20', 'bad']);
+  assert.deepEqual(show(1234, true, false, null), ['VN-Index 1.234 · dưới MA50 · trên MA20', 'bad']);
+  assert.deepEqual(show(1234, true, null, null), ['VN-Index 1.234 · trên MA20', '']);
   renderMarket(el, null);
   assert.equal(el.hidden, true);
   assert.equal(el.textContent, '');

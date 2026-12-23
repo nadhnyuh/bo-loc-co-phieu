@@ -2,8 +2,8 @@
 import { h } from './view.js';
 import { sectorRows, sortSectors, unknownCount, GROUPS, WEIGHTS, FAR } from '../dash/sector.js';
 import { fin, changeSince, isStaleSeries } from '../dash/stats.js';
-import { marketPe, breadthMa } from '../dash/market.js';
-import { fmtNum, fmtPct } from '../shared/format.js';
+import { marketPe, breadthMa, moneyFlow, FLOW_SESSIONS } from '../dash/market.js';
+import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { shareChart } from './charts.js';
 
 const HORIZONS = [1, 5, 20, 60];
@@ -13,6 +13,7 @@ const WEIGHT_NOTE = {
   cap: 'Theo vốn hoá = mã càng lớn càng nặng, giống cách tính VN-Index. Vài mã lớn có thể quyết định cả ngành.',
 };
 const FIRST_TICKERS = 15;
+const FIRST_FLOWS = 5;
 const CHIP = { lead: 'chip good', improve: 'chip', weaken: 'chip warn', lag: 'chip bad' };
 const LABEL = Object.fromEntries(GROUPS);
 
@@ -36,6 +37,7 @@ export function mount(el, ctx) {
   let openId = null;
   let showAll = false;
   let ma = 50;
+  let allFlows = false;
 
   // P/E of the whole market and the share of stocks above their moving average. `refs`: controls to refocus.
   const marketCard = (refs) => {
@@ -60,6 +62,34 @@ export function mount(el, ctx) {
       bar,
       now ? shareChart(points, { label: `Số mã trên MA${ma}` }) : h('p', { class: 'foot' }, `Chưa đủ giá để tính MA${ma}.`),
       h('p', { class: 'foot' }, `Trên vạch 50%: quá nửa số mã đang cao hơn giá trung bình ${ma} phiên, đà tăng lan rộng. Dưới 50%: phần đông đang yếu, dù chỉ số có thể vẫn tăng. Quá khứ tính lại trên các mã đang quét hôm nay.`));
+  };
+
+  // How busy trading was this session. Says what the numbers are not: they do not show money going in or out.
+  const flowCard = (refs) => {
+    const { stocks, session, market } = ctx.dataset();
+    const f = moneyFlow(stocks, { calendar: market?.vnindex?.date, session: session?.date });
+    const bn = (x) => (fin(x) ? `${fmtNum(x / 1e9)} tỉ` : '—');
+    const times = (x) => (fin(x) ? `${fmtNum(x, 2)} lần` : '—');
+    const share = (x) => (fin(x) ? `${fmtNum(x)}%` : '—');
+    const title = h('div', { class: 'card-h' }, f.date ? `Dòng tiền phiên ${fmtDate(f.date)}` : 'Dòng tiền');
+    if (!f.n) return h('div', { class: 'card flow' }, title, h('p', { class: 'foot' }, `Chưa đủ giá ${FLOW_SESSIONS} phiên để so.`));
+    const big = kpi(`So với TB ${FLOW_SESSIONS} phiên trước`, times(f.ratio));
+    big.className = 'kpi hero';
+    const shown = allFlows ? f.sectors : f.sectors.slice(0, FIRST_FLOWS);
+    return h('div', { class: 'card flow' }, title,
+      h('div', { class: 'kpis' }, big, kpi('Giá trị giao dịch', bn(f.value)),
+        kpi('Tiền ở mã tăng', share(f.up)), kpi('Tiền ở mã giảm', share(f.down))),
+      session?.closed === false ? h('p', { class: 'foot' }, 'Phiên này chưa đóng cửa nên giá trị còn tăng, chưa so được với các phiên trước.') : null,
+      shown.length ? h('h3', { class: 'mkt-sub' }, 'Từng ngành so với mức quen thuộc') : null,
+      h('div', { class: 'rows' }, shown.map((r) => h('div', { class: 'rowi' },
+        h('span', { class: 'main' }, h('span', { class: 'sec-name' }, r.name),
+          h('span', { class: 'sub' }, `${bn(r.value)} · ${share(r.up)} ở mã tăng`)),
+        h('span', { class: 'end' }, h('span', { class: 'num' }, times(r.ratio)))))),
+      f.sectors.length > shown.length
+        ? (refs.flows = h('button', { type: 'button', class: 'btn ghost', onclick: () => { allFlows = true; draw('flows'); } },
+          `Xem thêm ${fmtNum(f.sectors.length - shown.length)} ngành`))
+        : null,
+      h('p', { class: 'foot' }, `Trên 1 lần là giao dịch sôi động hơn mức quen thuộc, không phải tiền đang vào: lệnh nào cũng có người mua và người bán. Ước tính bằng giá đóng cửa × khối lượng nên lệch chút so với bảng điện. Tính trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét có giao dịch phiên này và đủ ${FLOW_SESSIONS} phiên trước đó.`));
   };
 
   const summaryCard = (rows) => {
@@ -153,9 +183,9 @@ export function mount(el, ctx) {
     }
     const rows = sectorRows(dataset);
     const refs = {};
-    const overview = marketCard(refs);
+    const overview = [marketCard(refs), flowCard(refs)];
     if (!rows.length) {
-      el.replaceChildren(overview, empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
+      el.replaceChildren(...overview, empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
       if (focus) refs[focus]?.focus?.();
       return;
     }
@@ -168,7 +198,7 @@ export function mount(el, ctx) {
     HORIZONS.forEach((n, i) => { refs[`h${n}`] = bar.children[i]; });
     WEIGHTS.forEach(([w], i) => { refs[`w${w}`] = weights.children[i]; });
     el.replaceChildren(
-      overview,
+      ...overview,
       bar,
       weights,
       summaryCard(sorted),

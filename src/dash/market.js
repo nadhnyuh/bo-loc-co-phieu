@@ -52,3 +52,54 @@ export function breadthMa(stocks, { n = 50, session = null } = {}) {
   return all.filter((d) => d.total >= min).sort((a, b) => (a.date < b.date ? -1 : 1))
     .map((d) => ({ ...d, pct: (d.above * 100) / d.total }));
 }
+
+export const FLOW_SESSIONS = 20;
+
+// How busy trading was in the newest session: close x volume against the average of the `n` sessions before it, and the
+// share of that value in stocks that closed above (below) their previous close. Values in VND.
+// Sessions come from VN-Index's own dates, so a day a stock did not trade counts as 0 and not as an older day.
+// Left out of both sides: a stock without a candle in this session (halted, no match, or its download failed), one listed
+// inside the window, one with a bad candle in it. Anything that cannot be computed is null, never 0.
+export function moneyFlow(stocks, { calendar, session = null, n = FLOW_SESSIONS, minStocks = 3 } = {}) {
+  const end = Array.isArray(calendar) ? (session ? calendar.lastIndexOf(session) : calendar.length - 1) : -1;
+  const days = end >= n ? calendar.slice(end - n, end + 1) : null;
+  const group = () => ({ value: 0, before: 0, up: 0, down: 0, n: 0 });
+  const market = group();
+  const byId = new Map();
+  for (const s of days ? stocks ?? [] : []) {
+    const one = valuesOf(s.d, days);
+    if (!one) continue;
+    const id = s.f?.indId;
+    if (id && !byId.has(id)) byId.set(id, { ...group(), id, name: null });
+    const sector = id ? byId.get(id) : null;
+    if (sector) sector.name ??= s.f.ind ?? null;
+    for (const g of sector ? [market, sector] : [market]) {
+      g.n += 1; g.value += one.value; g.before += one.before;
+      if (one.move > 0) g.up += one.value; else if (one.move < 0) g.down += one.value;
+    }
+  }
+  const done = (g) => ({
+    n: g.n, value: g.n ? g.value : null, ratio: g.before > 0 ? g.value / (g.before / n) : null,
+    up: g.value > 0 ? (g.up * 100) / g.value : null, down: g.value > 0 ? (g.down * 100) / g.value : null,
+  });
+  return {
+    date: days ? days[n] : null, total: (stocks ?? []).length, ...done(market),
+    sectors: [...byId.values()].filter((g) => g.n >= minStocks).map((g) => ({ id: g.id, name: g.name ?? String(g.id), ...done(g) }))
+      .sort((a, b) => (a.ratio === null) - (b.ratio === null) || b.ratio - a.ratio || a.name.localeCompare(b.name, 'vi')),
+  };
+}
+
+// days: the window, oldest first, the newest session last.
+function valuesOf(d, days) {
+  if (![d?.date, d?.close, d?.volume].every(Array.isArray)) return null;
+  const t = d.date.lastIndexOf(days[days.length - 1]);
+  if (t < 1 || !fin(d.close[t - 1]) || d.date[0] > days[0]) return null;
+  const inside = new Set(days);
+  let before = 0; let value = 0;
+  for (let i = t; i >= 0 && d.date[i] >= days[0]; i--) {
+    if (!inside.has(d.date[i])) continue;
+    if (!fin(d.close[i]) || !fin(d.volume[i])) return null;
+    if (i === t) value = d.close[i] * d.volume[i]; else before += d.close[i] * d.volume[i];
+  }
+  return { value, before, move: d.close[t] - d.close[t - 1] };
+}

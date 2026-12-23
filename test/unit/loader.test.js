@@ -244,14 +244,16 @@ test('dataset shape and screen() equals the pre-pack dataset', async () => {
   }
 });
 
-test('marketOf: VN-Index light needs 25 bars and returns above/rising', () => {
+test('marketOf: needs 25 bars; an average without enough bars is null, equal is not above', () => {
   assert.equal(marketOf(null), null);
   assert.equal(marketOf({ close: [1, 2, 3] }), null);
   const up = { close: Array.from({ length: 40 }, (_, i) => 1000 + i * 10) };
   const m = marketOf(up);
-  assert.equal(m.above, true);
-  assert.equal(m.rising, true);
-  assert.equal(m.close, 1390);
+  assert.deepEqual(m, { close: 1390, over: { 20: true, 50: null, 200: null } });
+  const long = (last) => ({ close: [...Array(150).fill(2000), ...Array(49).fill(1000), last] });
+  assert.deepEqual(marketOf(long(1100)).over, { 20: true, 50: true, 200: false });
+  assert.deepEqual(marketOf({ close: Array(200).fill(1000) }).over, { 20: false, 50: false, 200: false });
+  assert.equal(marketOf({ close: [...Array(40).fill(1000), null] }), null);
 });
 
 test('an old package with stats.bin / signals.bin / hist.bin loads fine and never fetches them', async () => {

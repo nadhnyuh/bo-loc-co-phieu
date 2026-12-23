@@ -233,4 +233,28 @@ test('render: the market card sits first, shows P/E with its coverage and "—" 
   dataset = DS([S('A1', 'A', 1, 1)]);
   tab.render();
   assert.match(textOf(card()), /P\/E thị trường—P\/E trung vị \(mã đứng giữa\)—/);
+  assert.match(textOf(el.children[1]), /^Dòng tiềnChưa đủ giá 20 phiên để so/); // no dates in these series
+});
+
+test('the money card: ratio, value, sectors behind a button, open-session note, no advice', () => {
+  const el = document.createElement('div');
+  const date = Array.from({ length: 22 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+  const ind = (k) => [1, 2, 3].map((i) => ({ t: `${k}${i}`, f: { indId: k, ind: `Ngành ${k}` },
+    d: { date, close: [...Array(21).fill(10000), 11000], volume: [...Array(21).fill(1e6), 1e6 * k] } }));
+  const dataset = { stocks: [1, 2, 3, 4, 5, 6, 7].flatMap(ind), market: { vnindex: { date, close: Array(22).fill(1000) } }, session: { date: date.at(-1), closed: false } };
+  const tab = mount(el, { dataset: () => dataset, openTicker() {}, filterIndustry() {} });
+  tab.render();
+  const card = () => el.children[1];
+  const rows = () => find(card(), 'rowi').map((r) => textOf(r));
+  assert.match(textOf(card()), /^Dòng tiền phiên 22\/01\/2026So với TB 20 phiên trước4,40 lầnGiá trị giao dịch924 tỉTiền ở mã tăng100%Tiền ở mã giảm0%/);
+  assert.match(textOf(card()), /chưa đóng cửa/);
+  assert.match(textOf(card()), /không phải tiền đang vào.*21\/21 mã/);
+  assert.equal(rows().length, 5);
+  assert.equal(rows()[0], 'Ngành 7231 tỉ · 100% ở mã tăng7,70 lần');
+  find(card(), 'btn')[0].on.click();
+  assert.equal(rows().length, 7);
+  assert.equal(find(card(), 'btn').length, 0);
+  dataset.session.closed = true;
+  tab.render();
+  assert.doesNotMatch(textOf(card()), /chưa đóng cửa/);
 });

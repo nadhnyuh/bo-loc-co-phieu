@@ -1,7 +1,7 @@
 // Market-wide numbers of the "Ngành" tab. All data is made up.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { marketPe, breadthMa } from '../../src/dash/market.js';
+import { marketPe, breadthMa, moneyFlow } from '../../src/dash/market.js';
 
 // mc in VND, profit of the 4 newest quarters in billion VND.
 const S = (t, mcBn, profit, o = {}) => ({ t, ex: o.ex ?? 'HOSE', mc: mcBn === null ? null : mcBn * 1e9, f: profit === undefined ? o.f : { yr: { profit: [profit, 1, 1] } } });
@@ -71,4 +71,52 @@ test('breadthMa matches a plain recomputation and is quick on ~700 x 250 candles
   assert.equal(out.length, 201);
   const last = stocks.filter((s) => s.d.close[249] > s.d.close.slice(-50).reduce((a, b) => a + b) / 50).length;
   assert.equal(out.at(-1).above, last);
+});
+
+// moneyFlow with a 3-session average: calendar = days 0..4, window = days 1..4, newest session = day 4.
+const CAL = [0, 1, 2, 3, 4].map(day);
+const M = (t, close, volume, o = {}) => ({ t, f: o.ind ? { indId: o.ind, ind: `Ngành ${o.ind}` } : null, d: { date: (o.days ?? close.map((_, i) => i)).map(day), close, volume } });
+const flow = (stocks, o) => moneyFlow(stocks, { calendar: CAL, session: day(4), n: 3, ...o });
+
+test('moneyFlow: this session over the average of the sessions before it, share in rising and falling stocks', () => {
+  const r = flow([
+    M('UP', [10, 10, 10, 10, 20], [999, 10, 10, 10, 30]), // 600 now, 300 before; day 0 is outside the window
+    M('DN', [10, 10, 10, 10, 5], [999, 20, 20, 20, 60]), // 300 now, 600 before
+    M('EQ', [10, 10, 10, 10, 10], [999, 10, 10, 10, 10]), // 100 now, 300 before
+  ]);
+  assert.equal(r.date, day(4));
+  assert.deepEqual([r.value, r.ratio, r.up, r.down, r.n, r.total], [1000, 1000 / 400, 60, 30, 3, 3]);
+  assert.deepEqual(r.sectors, []);
+});
+
+test('moneyFlow: a day without a candle counts 0; no candle today, newly listed or a bad candle leaves the stock out', () => {
+  const ok = M('OK', [10, 10, 10, 12], [10, 10, 10, 10], { days: [0, 1, 3, 4] }); // day 2 missing: 200 / 3 on average
+  const out = [
+    M('HALT', [10, 10, 10, 10], [10, 10, 10, 10]),
+    M('NEW', [10, 10, 10], [10, 10, 10], { days: [2, 3, 4] }),
+    M('BAD', [10, 10, 10, 10, 10], [10, 10, null, 10, 10]),
+    { t: 'NONE' },
+  ];
+  const r = flow([ok, ...out]);
+  assert.deepEqual([r.n, r.total, r.value], [1, 5, 120]);
+  assert.ok(Math.abs(r.ratio - 120 / (200 / 3)) < 1e-12);
+  const bad0 = M('B0', [null, 10, 10, 10, 10], [10, 10, 10, 10, 10]); // bad only before the window
+  assert.equal(flow([bad0]).n, 1);
+});
+
+test('moneyFlow: sectors need 3 stocks, busiest first, one that never traded before is last', () => {
+  const st = (ind, now, before) => [1, 2, 3].map((i) => M(`${ind}${i}`, [1, 1, 1, 1, 1], [before, before, before, before, now], { ind }));
+  const r = flow([...st('A', 10, 10), ...st('B', 30, 10), ...st('Z', 5, 0), ...st('C', 99, 1).slice(1)]);
+  assert.deepEqual(r.sectors.map((x) => [x.id, x.name, x.ratio, x.n]), [['B', 'Ngành B', 3, 3], ['A', 'Ngành A', 1, 3], ['Z', 'Ngành Z', null, 3]]);
+  assert.equal(r.n, 11); // the small sector still counts in the whole market
+});
+
+test('moneyFlow: nothing to compute is null, never 0', () => {
+  const s = [M('A', [1, 1, 1, 1, 1], [1, 1, 1, 1, 1])];
+  for (const r of [flow([]), flow(null), flow(s, { calendar: null }), flow(s, { calendar: CAL.slice(2) }), flow(s, { session: day(9) })]) {
+    assert.deepEqual([r.value, r.ratio, r.up, r.down, r.n, r.sectors], [null, null, null, null, 0, []]);
+  }
+  assert.equal(flow(s, { calendar: CAL.slice(2) }).date, null);
+  const quiet = flow([M('Q', [1, 1, 1, 1, 1], [1, 1, 1, 1, 0])]);
+  assert.deepEqual([quiet.value, quiet.ratio, quiet.up], [0, 0, null]);
 });
