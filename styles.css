@@ -198,7 +198,7 @@ button.rowi:hover .tkr,button.rowi:hover .sec-name{color:var(--accent)}
 #market.good{color:var(--up)}#market.warn{color:var(--warn)}#market.bad{color:var(--down)}
 #foreign summary,.fold summary,#ind-pick summary,.score-filter summary{min-height:var(--tap);display:flex;align-items:center;gap:var(--s2);cursor:pointer;font-weight:600;font-size:14px;list-style:none;color:var(--muted)}
 summary::-webkit-details-marker{display:none}
-#foreign summary::after,.fold summary::after,#ind-pick summary::after,.score-filter summary::after,.filter-box>summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);margin-left:auto;flex:none;transition:transform .15s}
+#foreign summary::after,.fold summary::after,#ind-pick summary::after,.score-filter summary::after,.tree>summary::after,.filter-box>summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);margin-left:auto;flex:none;transition:transform .15s}
 .score-filter .row{display:grid;gap:var(--s2);margin-bottom:var(--s3)}
 .score-filter .row label{display:grid;grid-template-columns:5.5em minmax(0,1fr);align-items:center;gap:var(--s2)}
 .score-filter .row select{width:100%}
@@ -275,6 +275,10 @@ td.good,.kv .good{color:var(--up)}td.bad,.kv .bad{color:var(--down)}
 #conds{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4)}
 .cond-group{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s2)}
 .cond-group-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:32px}
+.group-fold{display:flex;align-items:center;gap:var(--s2);min-height:var(--tap);padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.group-fold::before{content:"";width:7px;height:7px;margin:0 2px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}
+.group-fold[aria-expanded="true"]::before{transform:rotate(45deg)}
+.cond-group.shut>.cond:not(:has(.err:not([hidden]))){display:none}
 .cond{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);padding:var(--s2) var(--s3);border-radius:14px;background:var(--hover);min-width:0}
 .cond>*,.fields>*{min-width:0}
 .cond.off .brief,.cond.off .fields{opacity:.55}
@@ -295,7 +299,17 @@ td.good,.kv .good{color:var(--up)}td.bad,.kv .bad{color:var(--down)}
   .cond:not(.open):not(:has(.err:not([hidden]))) .fields,.cond:not(.open) .note,.cond:not(.open) .del{display:none}
 }
 .add{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s4)}
-.add select{flex:1 1 200px;max-width:100%}
+#add-tree{flex:1 1 100%;min-width:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.tree+.tree{border-top:1px solid var(--line)}
+.tree>summary{display:flex;align-items:center;gap:var(--s2);min-height:var(--tap);padding:0 var(--s4);cursor:pointer;list-style:none;font-weight:600}
+.tree>summary::after{margin:0 0 0 auto;color:var(--muted)}
+.tree .n,.group-fold .n{padding:0 7px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font:600 12px/20px var(--num)}
+.tree-in{margin-left:var(--s4);border-left:2px solid var(--line)}
+.tree-in .tree>summary{font-weight:500}
+.tree-leaf{display:block;width:100%;min-height:var(--tap);padding:8px var(--s4);border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.tree-leaf:active{background:var(--accent-soft)}
+@media (hover:hover){.tree-leaf:hover,.tree>summary:hover{background:var(--accent-soft)}}
+.tree-leaf:focus-visible,.tree>summary:focus-visible{outline-offset:-2px}
 .lookup{margin-bottom:var(--s3)}
 .lookup input{flex:1 1 8em;max-width:16em}
 #lookup,.ticker-form input,#pass{text-align:left}

@@ -73,7 +73,7 @@ Sau đó trả lời ngắn bằng tiếng Việt:
 Không commit, không đẩy gì, không chạy workflow. Không hỏi tôi mật khẩu hay token.
 ```
 
-Câu trả lời đúng: 1060 unit và 67 e2e trở lên, 0 hỏng; code ở `main`, dữ liệu ở `data`.
+Câu trả lời đúng: 1071 unit và 69 e2e trở lên, 0 hỏng; code ở `main`, dữ liệu ở `data`.
 
 **Antigravity, việc mới:**
 
@@ -199,14 +199,15 @@ Test unit nằm ở `test/unit/`. Cột cuối là file test cần gửi kèm ho
 | **Lọc**: bộ mẫu, tên, ghi chú điểm yếu | `src/ui/main.js` | `src/screener/model.js` (`PRESETS`) | `model`, `compat2b`, `compat3b` |
 | Lọc: ô nhập điều kiện, câu mô tả, tên cột | `src/ui/view.js` | `src/screener/model.js` | `view`, `model` |
 | Lọc: khối điều kiện gập lại khi chọn bộ mẫu | `src/ui/main.js` (`foldFilter`, `pickPreset`) | | `run.mjs` (e2e) |
-| Lọc: điều kiện "n quý liên tiếp", "n năm" (EPS, ROE, ROIC…) | `src/ui/view.js` (nhãn, ghi chú) | `src/screener/model.js` (`FUND_N`), `evaluate.js` | `model`, `cot-loi`, `roic` |
+| Lọc: điều kiện "n quý liên tiếp", "n năm" (EPS, ROE, ROIC, FCF cộng dồn…) | `src/ui/view.js` (nhãn, ghi chú) | `src/screener/model.js` (`FUND_N`), `evaluate.js` | `model`, `cot-loi`, `roic` |
 | Lọc: mã đạt hay không đạt | `src/ui/main.js` | `src/screener/evaluate.js` (`evalCondition`, `screen`) | `evaluate` |
 | Lọc: lưu, đổi tên, xoá, xuất/nhập bộ | `src/ui/presets.js` | cùng file | `presets`, `presets-ui` |
 | Lọc: "Lọc theo điểm" | `src/ui/main.js` | `src/dash/score-filter.js` | `score-filter` |
 | Lọc: Nhật ký tín hiệu | `src/ui/journal-ui.js` | `src/dash/journal.js`, ghi bởi `scanner/journal.mjs` | `dash-journal`, `journal` |
 | **Mã**: trang chi tiết, so VN-Index 5/20/60 phiên, cùng ngành | `src/ui/dash-ticker.js` | `src/dash/ticker.js` | `dash-ticker` |
 | Mã: phần ghim trên đầu (tra mã, Vừa xem, mã đang xem, nút trước/sau) | `src/ui/dash-ticker.js`, `stepBar` trong `src/ui/view.js`, `.ma-top` trong `styles.css` | `src/dash/trail.js` | `dash-ticker` |
-| Mã: biểu đồ theo quý, tab ROE và ROIC | `src/ui/dash-ticker.js`, `src/ui/charts.js` | `roicOf` trong `src/shared/fund.js`, chuỗi quý từ `scanner/fundscan.mjs` | `roic`, `fundscan` |
+| Lọc: cây "+ Thêm điều kiện", nhóm điều kiện gập được | `src/ui/main.js`, `addTree` ở `src/ui/view.js` | `addTypeGroups` | `cond-groups4d` |
+| Mã: biểu đồ theo quý, tab ROE, ROIC, CFO, FCF | `src/ui/dash-ticker.js`, `src/ui/charts.js` | `roicOf` trong `src/shared/fund.js`, chuỗi quý từ `scanner/fundscan.mjs` | `roic`, `fundscan` |
 | Mã: 3 điểm định giá, chất lượng, kỹ thuật | `src/ui/dash-ticker.js` | `src/dash/score.js` | `score` |
 | Cờ rủi ro ở Lọc, Danh mục, Mã | `src/ui/view.js`, `dash-portfolio.js`, `dash-ticker.js` | `src/dash/flags.js` | `goi-b` |
 | Mã: câu nhận xét, giá trần, "kéo căng" | `src/ui/dash-ticker.js` | `src/screener/comment.js` | `comment`, `exchange-move` |

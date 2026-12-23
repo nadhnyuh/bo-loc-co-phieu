@@ -99,8 +99,8 @@
         </div>
         <div id="conds"></div>
         <div class="add">
-          <select id="add-type" aria-label="Loại điều kiện"></select>
-          <button class="btn primary" id="btn-add" type="button">+ Thêm điều kiện</button>
+          <button class="btn primary" id="btn-add" type="button" aria-expanded="false" aria-controls="add-tree">+ Thêm điều kiện</button>
+          <div id="add-tree" role="group" aria-label="Chọn điều kiện để thêm" hidden></div>
         </div>
       </details>
       <details class="card filter-box" id="journal-box">

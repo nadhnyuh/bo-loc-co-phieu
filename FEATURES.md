@@ -51,7 +51,7 @@ Thứ tự trong code là thứ tự cố định, chỉ thêm vào cuối.
 | Tăng trưởng | growth5y, epsGrowth; epsQ/profitQ/revenueQ (cùng kỳ, n quý liên tiếp, n 1–8); roeQ/gmQ/nmQ/roicQ (n quý liên tiếp đạt mốc; ROIC mỗi quý tính trên 4 quý gần nhất nên các quý liền nhau trùng dữ liệu, ngân hàng, chứng khoán, bảo hiểm không có số); epsCagr/profitCagr/revenueCagr (kép n năm, n 1–5) |
 | Chất lượng lợi nhuận | coreProfit, coreShare, corePe, profitYears |
 | Sức khoẻ tài chính | de, debtEq, ebitInt |
-| Dòng tiền | cfo, fcf (4 quý, tỉ), cfoProfit; fcf = `fromSale` + `investCost`, không dùng trường `freeCashFlow` của TCBS vì số không khớp phép tính này |
+| Dòng tiền | cfo, fcf (4 quý, tỉ), cfoProfit; fcfYears (FCF cộng dồn n năm, n 1–5, mặc định 3 năm, từ 0 tỉ); fcf = `fromSale` + `investCost`, không dùng trường `freeCashFlow` của TCBS vì số không khớp phép tính này |
 | Cổ tức | divYield, cashDivYears, stockDivYears (stockDiv3y ẩn, vẫn tính cho bộ lọc cũ) |
 | Sở hữu | stateOwn (ước tính theo tên cổ đông lớn, `src/shared/state-own.js`) |
 | Ngân hàng | npl, coverage, nim, cir, ldr, loanGrowth |
@@ -64,6 +64,8 @@ Công thức đáng nhớ:
 - **ROIC theo quý** (`gq.roic`, 8 quý, mới nhất trước): tại mỗi quý tính y như trên, với 4 quý kết thúc ở quý đó và vốn đầu, cuối của 4 quý ấy. Cần 12 bảng cân đối; thiếu quý nào thì các quý dùng tới nó để trống. Tab Mã vẽ mức ROIC cạnh ROE, không vẽ % tăng trưởng; tab ROIC ẩn khi mã không có số.
 - "EBIT/lãi vay" trống mà nợ vay/vốn chủ từ 0 đến 0,05 thì vẫn đạt điều kiện mức tối thiểu (gần như không vay). Không biết nợ thì vẫn là thiếu dữ liệu.
 - **profitYears**: LNST công ty mẹ mỗi cửa sổ 4 quý trong n năm đều ≥ ngưỡng (mặc định 0).
+- **fcfYears**: cộng FCF của n năm (mỗi năm = 4 quý liền nhau, lùi từ quý mới nhất) rồi so với khoảng đặt, không bắt năm nào cũng dương. Thiếu một năm là thiếu dữ liệu; ngân hàng không có số.
+- **CFO, FCF theo quý** (`gq.cfo`, `gq.fcf`): mỗi quý là tổng 4 quý kết thúc ở quý đó, tỉ đồng. Có mã từ 10.000 tỉ thì biểu đồ vẽ bằng nghìn tỉ. `yr.cfo`, `yr.fcf` là 5 năm dùng cho điểm chất lượng.
 - **Quý liên tiếp**: đạt khi cả n quý gần nhất trong [min, max]; cột kết quả hiện giá trị thấp nhất.
 - **cashDivYears/stockDivYears**: n năm tài chính gần nhất đã chốt cổ tức, mỗi năm trong [min, max]; năm không chia tính 0; năm hiện tại không tính. Trước 1/7 năm ngoái cũng chưa tính (đại hội mùa xuân mới chốt cổ tức năm trước), nên tháng 1/2027 lọc từ năm 2025 trở về; mốc 1/7 là quy ước (`closedDivYear`).
 - Thiếu số liệu → "thiếu dữ liệu", không tính là đạt.
@@ -81,7 +83,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Nhập mật khẩu → tải và giải mã gói; banner "dữ liệu cũ" (biết ngày lễ).
 - "Nhật ký tín hiệu" (mục gập, chỉ tải `journal.bin` khi mở): mã lọt từng bộ theo phiên; trung bình sau 5/10/20 phiên so với nhóm đối chứng và VN-Index, giá đã điều chỉnh, chưa trừ phí thuế. Dưới 40 phiên đo được thì ghi "còn quá ít để kết luận" (`src/dash/journal.js`).
 - "Lọc theo điểm" (`src/dash/score-filter.js`): mỗi điểm định giá/chất lượng/kỹ thuật chọn từ 6, từ 7,5, không có tiêu chí yếu, hoặc đạt mọi tiêu chí. Số tiêu chí khác nhau theo ngành nên không lọc theo "8/8" cố định; mã chấm được dưới 75% số tiêu chí thì không lọt.
-- Lọc theo sàn, GTGD tối thiểu, ngành (tối đa 30); thêm điều kiện chia nhóm Kỹ thuật / Cơ bản / Thị trường.
+- Lọc theo sàn, GTGD tối thiểu, ngành (tối đa 30); "+ Thêm điều kiện" mở cây thư mục (Kỹ thuật / Chỉ số cơ bản, có nhóm con / Thị trường, `addTree` ở `src/ui/view.js`); điều kiện đang có cũng gập được theo nhóm, điều kiện đang lỗi thì luôn hiện.
 - "Mã chỉ trượt 1 điều kiện" (`src/screener/near.js`, `src/ui/near-ui.js`): bỏ điều kiện nào thì thêm những mã nào, kèm giá trị hiện tại; tự mở khi kết quả là 0 mã, nhớ lựa chọn đóng/mở trong lần xem. Chỉ để hiểu vì sao ít mã, không phải gợi ý nới ngưỡng.
 - Bảng kết quả: cột giá trị từng điều kiện, cột Mã cố định khi kéo ngang, ghi chú dòng (PEG, khối ngoại…).
 - Bộ lọc đã lưu: chưa lưu / Cập nhật / Lưu mới / Hoàn tác; sửa được cả bộ mẫu (có dấu •, "Khôi phục bản gốc"); điều kiện hỏng chỉ bỏ riêng nó; xoá nhanh (tất cả / đang tắt / theo nhóm).
@@ -100,6 +102,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Mã trước/sau theo danh sách vừa mở (kết quả lọc, theo dõi, danh mục, ngành, nhật ký); hàng "Vừa xem" tối đa 9 mã, chỉ lưu trên máy, xoá được.
 - Ô tra mã, "Vừa xem", tên mã đang xem và nút chuyển mã ghim ở đầu khi lướt (màn hình thấp dưới 480 px thì không ghim). Mở mã nào cũng bắt đầu từ đầu trang; nút Quay lại về đúng chỗ đang đọc.
 - Ô Nhận xét: ba điểm 0–10 riêng (định giá, chất lượng, kỹ thuật) kèm lý do, chấm theo quy tắc cố định ở `src/dash/score.js`, không dùng AI. Có dưới 3 tiêu chí hoặc dưới một nửa thì không chấm. Ngưỡng là quy ước, chưa kiểm bằng lịch sử, không phải khuyến nghị. Mỗi điểm kèm số tiêu chí đạt / trung bình / yếu.
+- Điểm chất lượng của công ty có 8 tiêu chí. ROE và ROIC là một tiêu chí (trung bình hai phần; ROE đạt mà ROIC dưới 12% và nợ/vốn từ 1 thì ghi "ROE cao một phần nhờ vay nợ"). Dòng tiền kinh doanh/lợi nhuận xét cả 4 quý gần nhất và 3–5 năm cộng dồn. FCF cộng dồn 3–5 năm so với lợi nhuận, mốc 0,3.
 - Trần điểm: giá cao hơn MA20 từ 15% thì kỹ thuật tối đa 6; khớp dưới 1 tỉ/phiên tối đa 4, từ 1 đến 5 tỉ tối đa 6; ROE dưới 8% thì P/B thấp không tính là rẻ; lãi cốt lõi dưới 50% thì chất lượng tối đa 5. Có P/E trên lợi nhuận bình quân nhiều năm để cảnh báo mã đang ở đỉnh lợi nhuận.
 - Lãi 12 tháng từ gấp đôi bình quân 5 năm: P/E, PEG chấm theo lãi bình quân. Lãi phần lớn ngoài kinh doanh chính nhưng 5 năm đều có lãi, năm thấp nhất từ 60% bình quân và chưa ở đỉnh: chấm theo lãi thật, bỏ mức trần 5 điểm chất lượng (suy đoán là lãi lặp lại, TCBS không tách lãi công ty liên kết).
 - Cờ rủi ro (`src/dash/flags.js`): Dòng tiền âm, Lãi ở đỉnh, Vừa gọi thêm vốn (vốn mới 4 quý từ 10% vốn chủ, ước tính bằng `newCap` ở `src/shared/fund.js`), Ít lãi cốt lõi. Kết quả lọc và Danh mục hiện tối đa 2 cờ, tab Mã hiện đủ kèm giải thích. Không cộng điểm, không lọc theo cờ, không gửi Telegram; thiếu dữ liệu thì không có cờ.

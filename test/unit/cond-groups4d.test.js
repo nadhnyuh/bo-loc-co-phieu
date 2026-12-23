@@ -1,7 +1,7 @@
 // Buoc 4d: man dieu kien gom theo nhom (chi doi cach hien thi) va tieu de the la ten day du cua chi so.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { condGroupLabel, groupConds, condTitle, addTypeGroups, TYPE_LABELS, FUND_INFO } from '../../src/ui/view.js';
+import { condGroupLabel, groupConds, condTitle, addTypeGroups, addTree, TYPE_LABELS, FUND_INFO } from '../../src/ui/view.js';
 import { FUND_GROUPS, FUND_METRICS, PRESETS } from '../../src/screener/model.js';
 
 const t = (type, id) => ({ id, on: true, type });
@@ -44,4 +44,12 @@ test('condTitle: chi so co ban lay ten day du, loai khac giu ten loai', () => {
   assert.equal(condTitle(f('stockDivYears', 'a')), FUND_INFO.stockDivYears.label);
   assert.equal(condTitle(f('khongco', 'a')), TYPE_LABELS.fund);
   assert.equal(condTitle(t('priceMa', 'a')), TYPE_LABELS.priceMa);
+});
+
+test('addTree: Kỹ thuật, Chỉ số cơ bản (thư mục con), Thị trường; không mất hay lặp điều kiện nào', () => {
+  const tree = addTree();
+  assert.deepEqual(tree.map((x) => x.label), ['Kỹ thuật', 'Chỉ số cơ bản', 'Thị trường']);
+  assert.deepEqual(tree[1].groups.map((x) => x.label), FUND_GROUPS.map((x) => x.label));
+  const leaves = tree.flatMap((x) => (x.groups ?? [x]).flatMap((y) => y.items));
+  assert.deepEqual(leaves, addTypeGroups().flatMap((x) => x.items));
 });

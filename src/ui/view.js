@@ -43,6 +43,19 @@ export function addTypeGroups() {
 const METRIC_GROUP = new Map(FUND_GROUPS.flatMap((g) => g.metrics.map((m) => [m, `Cơ bản · ${g.label}`])));
 METRIC_GROUP.set('stockDiv3y', 'Cơ bản · Cổ tức'); // hidden from the picker, still evaluated
 const GROUP_ORDER = ['Kỹ thuật', ...FUND_GROUPS.map((g) => `Cơ bản · ${g.label}`), 'Cơ bản · Khác', 'Thị trường', 'Khác'];
+/** The same groups as a folder tree: Kỹ thuật, Chỉ số cơ bản (one sub-folder per metric group), Thị trường. */
+export function addTree() {
+  const PREFIX = 'Cơ bản · ';
+  const tree = [];
+  for (const g of addTypeGroups()) {
+    if (!g.label.startsWith(PREFIX)) { tree.push(g); continue; }
+    let fund = tree.find((x) => x.groups);
+    if (!fund) tree.push(fund = { label: 'Chỉ số cơ bản', groups: [] });
+    fund.groups.push({ label: g.label.slice(PREFIX.length), items: g.items });
+  }
+  return tree;
+}
+
 export function condGroupLabel(c) {
   if (c.type === 'fund') return METRIC_GROUP.get(c.metric) ?? 'Cơ bản · Khác';
   if (c.type === 'vnindexMa') return 'Thị trường';

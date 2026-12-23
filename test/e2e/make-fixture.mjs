@@ -85,7 +85,7 @@ const incFor = (t, bank) => incQuarters((i) => (bank
 // Capital 20,000 bn in every quarter -> ROIC 19.3% (tax 20%).
 const balFor = () => incQuarters(() => ({ totalEquity: 15000, shortDebt: 3000, longDebt: 2000 }));
 // BBB carries two risk flags: the business spends cash, and most of its profit is not from the core business.
-const cashFor = (t) => ({ result: Array.from({ length: 4 }, (_, i) => ({ year: 2026, quarter: 4 - i, fromSale: t === 'BBB' ? -100 : 100, investCost: -40 })) });
+const cashFor = (t) => ({ result: incQuarters(() => ({ fromSale: t === 'BBB' ? -100 : 100, investCost: -40 })) });
 
 // avgrs decides the RS condition; ex the exchange scope; w/m: weekly/monthly direction or null (no weekly/monthly bars).
 // expected: matches Breakout T+ (HOSE/HNX, 5 bn, RS 60) by construction. quality: matches the Quality preset.

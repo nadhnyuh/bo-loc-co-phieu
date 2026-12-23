@@ -289,3 +289,31 @@ test('quarterly ROIC sits next to ROE as a level; hidden without data, and the c
   view.render('FPT');
   assert.match(el.textContent, /ROIC tại từng quý/);
 });
+
+test('quarterly CFO and FCF tabs show money with its sign; hidden for a ticker without cash-flow data', () => {
+  const gq = { profit: [5], revenue: [5], eps: [5], roe: [26.2], roic: [14.4] };
+  const ds = data([stock('FPT', { f: fund({ gq: { ...gq, cfo: [1234, -50], fcf: [-567, 20] } }) }), stock('HPG', { f: fund({ gq }) })]);
+  const { el, view } = tab(ds);
+  view.render('FPT');
+  assert.match(el.textContent, /Tăng trưởng, ROE, ROIC và dòng tiền theo quý/);
+  button(el, 'CFO').on.click();
+  assert.match(el.textContent, /1\.234/);
+  assert.doesNotMatch(el.textContent, /1\.234(,0)?%/);
+  button(el, 'FCF').on.click();
+  assert.match(el.textContent, /[-−]567/);
+  assert.doesNotMatch(el.textContent, /nghìn tỉ/);
+  view.render('HPG');
+  assert.equal(button(el, 'CFO'), undefined);
+  assert.equal(button(el, 'FCF'), undefined);
+});
+
+test('cash flow from 10.000 tỉ up is drawn in nghìn tỉ, so the numbers fit above the bars', () => {
+  const gq = { profit: [5], revenue: [5], eps: [5], roe: [26.2], cfo: [-12345, null, 900], fcf: [10, 20, 30] };
+  const { el, view } = tab(data([stock('FPT', { f: fund({ gq }) })]));
+  view.render('FPT');
+  button(el, 'CFO').on.click();
+  assert.match(el.textContent, /[-−]12,3/);
+  assert.match(el.textContent, /tính bằng nghìn tỉ đồng/);
+  button(el, 'FCF').on.click();
+  assert.doesNotMatch(el.textContent, /nghìn tỉ/);
+});

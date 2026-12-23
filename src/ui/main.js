@@ -26,7 +26,7 @@ import { scroller } from './scroller.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty, canonical } from './persist.js';
 import {
   h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket, renderForeign, foreignRows, industryNames,
-  condColumns, addTypeGroups, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
+  condColumns, addTree, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
   removeConds, tickerForeignRows, describeCondition,
 } from './view.js';
 
@@ -53,6 +53,7 @@ let scoreFilter = normScoreFilter(null); // in-session only: the scores are conv
 let scorer = { dataset: null, of: null };
 let shell = null; // tab frame and the four dashboard tabs (shell.js)
 const openConds = new Set(); // phone: condition cards unfolded for editing
+const shutGroups = new Set(); // condition groups the user folded, by label
 
 const store = (() => { try { return localStorage; } catch { return null; } })();
 const memory = new Map();
@@ -494,10 +495,9 @@ const handlers = {
     if (structural) {
       const old = document.querySelector(`.cond[data-id="${CSS.escape(c.id)}"]`);
       if (old && old.parentElement.dataset.group !== condGroupLabel(c)) { // a new metric can move the card to another group
+        shutGroups.delete(condGroupLabel(c));
         renderConds();
-        // focus the card, not its <select>: focusing a <select> from code reopens the picker on iPhone
-        const card = document.querySelector(`.cond[data-id="${CSS.escape(c.id)}"]`);
-        if (card) { card.tabIndex = -1; card.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest' }); }
+        focusCond(c.id);
       }
       else old?.replaceWith(condCard(c));
       render(); // re-applies inline errors to the new row
@@ -510,6 +510,12 @@ const handlers = {
   remove(c) { state.conditions = state.conditions.filter((x) => x !== c); renderConds(); afterEdit(); },
 };
 // On a phone a card is one line of plain words until "Sửa" unfolds its fields (CSS decides; on a wide screen all are open).
+// Focus the card, not its <select>: focusing a <select> from code reopens the picker on iPhone.
+function focusCond(id) {
+  const card = document.querySelector(`.cond[data-id="${CSS.escape(id)}"]`);
+  if (card) { card.tabIndex = -1; card.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest' }); }
+}
+
 function condCard(c) {
   const el = condRow(c, handlers);
   const edit = h('button', { class: 'btn edit', type: 'button' });
@@ -528,8 +534,19 @@ function condCard(c) {
 // Cards are shown under a heading per group; the saved list (state.conditions) keeps its own order.
 function renderConds() {
   const groups = groupConds(state.conditions);
-  $('conds').replaceChildren(...groups.map((g) => h('div', { class: 'cond-group', 'data-group': g.label, role: 'group', 'aria-label': g.label },
-    h('div', { class: 'cond-group-top' }, h('h3', { class: 'cond-group-h' }, g.label),
+  const fold = (g) => {
+    const btn = h('button', { class: 'group-fold', type: 'button', 'aria-expanded': String(!shutGroups.has(g.label)) },
+      g.label, h('span', { class: 'n' }, String(g.conds.length)));
+    btn.addEventListener('click', () => {
+      const shut = !shutGroups.delete(g.label);
+      if (shut) shutGroups.add(g.label);
+      btn.setAttribute('aria-expanded', String(!shut));
+      btn.closest('.cond-group').classList.toggle('shut', shut);
+    });
+    return btn;
+  };
+  $('conds').replaceChildren(...groups.map((g) => h('div', { class: shutGroups.has(g.label) ? 'cond-group shut' : 'cond-group', 'data-group': g.label, role: 'group', 'aria-label': g.label },
+    h('div', { class: 'cond-group-top' }, h('h3', { class: 'cond-group-h' }, fold(g)),
       groups.length > 1 ? h('button', { class: 'btn clear-group', type: 'button', 'aria-label': `Xoá nhóm ${g.label}`,
         onclick: () => clearConds({ mode: 'group', group: g.label }, `Xoá ${g.conds.length} điều kiện trong nhóm «${g.label}»?`) }, 'Xoá nhóm') : null),
     ...g.conds.map(condCard))));
@@ -559,7 +576,7 @@ function paintChrome() {
 const isWide = () => globalThis.matchMedia?.('(min-width: 1000px)').matches ?? true;
 function foldFilter() {
   if (isWide()) return;
-  openConds.clear();
+  openConds.clear(); shutGroups.clear();
   $('filter-box').open = false;
 }
 function buildFolds() {
@@ -578,17 +595,31 @@ function buildFolds() {
 
 function buildStaticUi() {
   buildFolds();
-  for (const g of addTypeGroups()) {
-    $('add-type').append(h('optgroup', { label: g.label }, ...g.items.map(([v, t]) => h('option', { value: v }, t))));
-  }
+  const count = (g) => (g.groups ? g.groups.reduce((n, x) => n + x.items.length, 0) : g.items.length);
+  const folder = (g) => h('details', { class: 'tree' },
+    h('summary', {}, h('span', {}, g.label), h('span', { class: 'n' }, String(count(g)))),
+    h('div', { class: 'tree-in' }, ...(g.groups ? g.groups.map(folder)
+      : g.items.map(([v, t]) => h('button', { class: 'tree-leaf', type: 'button', 'data-add': v }, t)))));
+  $('add-tree').append(...addTree().map(folder));
+  const showTree = (on) => {
+    $('add-tree').hidden = !on;
+    $('btn-add').setAttribute('aria-expanded', String(on));
+    $('btn-add').textContent = on ? 'Đóng danh sách' : '+ Thêm điều kiện';
+  };
   $('btn-clear-all').addEventListener('click', () => clearConds({ mode: 'all' }, `Xoá tất cả ${state.conditions.length} điều kiện?`));
   $('btn-clear-off').addEventListener('click', () => clearConds({ mode: 'off' }, `Xoá ${state.conditions.filter((c) => !c.on).length} điều kiện đang tắt?`));
-  $('btn-add').addEventListener('click', () => {
-    const { type, overrides } = parseAddValue($('add-type').value);
+  $('btn-add').addEventListener('click', () => showTree($('add-tree').hidden));
+  $('add-tree').addEventListener('click', (e) => {
+    const leaf = e.target.closest('[data-add]');
+    if (!leaf) return;
+    const { type, overrides } = parseAddValue(leaf.dataset.add);
     const added = newCondition(type, overrides);
     state.conditions.push(added);
     openConds.add(added.id);
+    shutGroups.delete(condGroupLabel(added));
+    showTree(false); // the folders stay as they are for the next pick
     renderConds(); afterEdit();
+    focusCond(added.id);
   });
   document.querySelectorAll('[data-ex]').forEach((cb) => {
     cb.checked = state.base.exchanges.includes(cb.dataset.ex);

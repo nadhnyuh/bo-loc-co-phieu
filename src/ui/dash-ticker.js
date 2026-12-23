@@ -184,10 +184,14 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const paint = () => {
       keys.forEach((k, i) => buttons[i].setAttribute('aria-pressed', String(k === shown)));
       const level = LEVEL_KEYS.includes(shown);
+      const money = MONEY_KEYS.includes(shown);
+      let bars = growthBars(f.gq, shown);
+      const big = money && bars.some((b) => Math.abs(b.value) >= 10000); // five digits do not fit above a bar on a phone
+      if (big) bars = bars.map((b) => ({ ...b, value: b.value === null ? null : b.value / 1000 }));
       box.replaceChildren(
-        barChart(growthBars(f.gq, shown), { unit: MONEY_KEYS.includes(shown) ? 'tỉ đồng' : '%', signed: !level, label: MONEY_KEYS.includes(shown) ? `${GROWTH_LABEL[shown]} 4 quý gần nhất, theo quý` : level ? `${GROWTH_LABEL[shown]} theo quý` : `Tăng trưởng ${GROWTH_LABEL[shown]} so với cùng kỳ` }),
+        barChart(bars, { unit: big ? 'nghìn tỉ đồng' : money ? 'tỉ đồng' : '%', signed: !level, label: money ? `${GROWTH_LABEL[shown]} 4 quý gần nhất, theo quý` : level ? `${GROWTH_LABEL[shown]} theo quý` : `Tăng trưởng ${GROWTH_LABEL[shown]} so với cùng kỳ` }),
         level
-          ? foot(LEVEL_FOOT[shown])
+          ? foot(LEVEL_FOOT[shown], big ? ' Số trên cột tính bằng nghìn tỉ đồng.' : null)
           : foot('% so với cùng quý năm trước. Mới nhất ở bên phải. "—" là thiếu số liệu, hoặc kỳ gốc không dương.',
             bank ? ' Với ngân hàng, doanh thu là tổng thu nhập hoạt động.' : null));
     };

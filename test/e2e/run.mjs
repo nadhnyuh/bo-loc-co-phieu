@@ -35,6 +35,17 @@ const preset = (page, name) => page.getByRole('button', { name, exact: true });
 const presetOf = (id) => PRESETS.find((p) => p.id === id);
 
 
+// Adds a condition through the folder tree, opening only the folders above it.
+async function addCond(page, value) {
+  if (await page.locator('#add-tree').isHidden()) await page.locator('#btn-add').click();
+  const leaf = page.locator(`#add-tree [data-add="${value}"]`);
+  const folders = page.locator('#add-tree details', { has: page.locator(`[data-add="${value}"]`) });
+  for (let i = 0; i < await folders.count(); i++) {
+    if (!(await folders.nth(i).evaluate((d) => d.open))) await folders.nth(i).locator(':scope > summary').click();
+  }
+  await leaf.click();
+}
+
 // Fake api.github.com for the sync scenario: secret gists in memory, bearer token checked, CORS answered like the real one.
 const GH_TOKEN = 'ghp_e2eFakeTokenNotReal0123456789'; // fake, test-only
 function fakeGithub() {
@@ -226,8 +237,7 @@ try {
       await rowsRendered(page);
       assert.equal(wmHits(), 0, 'wm.bin requested before any weekly/monthly condition');
       const before = await tickers(page);
-      await page.locator('#add-type').selectOption('priceMa');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'priceMa');
       await page.locator('.cond[data-type="priceMa"]').last().locator('select[data-key="unit"]').selectOption('W');
       await page.waitForFunction(() => document.querySelector('#count').textContent === '1 mã');
       await page.waitForFunction(() => !document.querySelector('#btn-reload').disabled);
@@ -534,8 +544,7 @@ try {
     ['cot dieu kien co ban: ROE co cot, so khop fund, sap xep tang dan', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
-      await page.locator('#add-type').selectOption('fund:roe');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'fund:roe');
       await page.locator('.cond').last().locator('input[data-key="min"]').fill('0');
       const th = page.locator('#tbl thead th button', { hasText: 'ROE %' });
       await th.waitFor();
@@ -555,14 +564,71 @@ try {
       await done();
     }],
 
+    ['cay dieu kien: mo thu muc, chon la, giu thu muc da mo, gap nhom dieu kien', async () => {
+      const { page, done } = await newPage({ viewport: { width: 360, height: 780 } });
+      await unlockOk(page);
+      const add = page.locator('#btn-add');
+      const leaf = (v) => page.locator(`#add-tree [data-add="${v}"]`);
+      const folder = (t) => page.locator('#add-tree summary', { hasText: t });
+      assert.equal(await page.locator('#add-tree').isVisible(), false);
+      await add.click();
+      assert.equal(await add.getAttribute('aria-expanded'), 'true');
+      assert.equal(await leaf('priceMa').isVisible(), false);
+      await folder('Kỹ thuật').click();
+      assert.equal(await leaf('priceMa').isVisible(), true);
+      assert.ok((await leaf('priceMa').boundingBox()).height >= 44);
+      await folder('Kỹ thuật').click();
+      await folder('Chỉ số cơ bản').click();
+      assert.equal(await leaf('fund:fcfYears').isVisible(), false);
+      await folder('Dòng tiền').click();
+      const before = await page.locator('.cond').count();
+      await leaf('fund:fcfYears').click();
+      assert.equal(await page.locator('.cond').count(), before + 1);
+      assert.equal(await page.locator('#add-tree').isVisible(), false);
+      const card = page.locator('.cond-group[data-group="Cơ bản · Dòng tiền"] .cond').last();
+      assert.equal(await card.evaluate((c) => c === document.activeElement), true);
+      // The folders stay open for the next pick.
+      await add.click();
+      assert.equal(await leaf('fund:fcfYears').isVisible(), true);
+      await add.click();
+      // Fold the chosen group, then adding to it opens it again.
+      const fold = page.locator('.cond-group[data-group="Cơ bản · Dòng tiền"] .group-fold');
+      await fold.click();
+      assert.equal(await card.isVisible(), false);
+      assert.equal(await fold.getAttribute('aria-expanded'), 'false');
+      await addCond(page, 'fund:cfo');
+      assert.equal(await fold.getAttribute('aria-expanded'), 'true');
+      assert.equal(await card.isVisible(), true);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await done();
+    }],
+
+    ['FCF cong don nhieu nam: loc theo tong, cot ket qua; CFO/FCF theo quy o tab Ma', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      const sum = (t, n) => { const y = fx.dataset.stocks.find((s) => s.t === t)?.f?.yr?.fcf; return y ? y.slice(0, n).reduce((a, b) => a + b, 0) : null; };
+      assert.ok(sum('AAA', 3) > 0 && sum('BBB', 3) < 0, `${sum('AAA', 3)} ${sum('BBB', 3)}`);
+      const all = await tickers(page);
+      assert.ok(all.includes('BBB'));
+      await addCond(page, 'fund:fcfYears');
+      await page.locator('#tbl thead th button', { hasText: 'FCF cộng dồn 3 năm' }).waitFor();
+      const rows = await tickers(page);
+      assert.ok(rows.includes('AAA') && !rows.includes('BBB'), rows.join());
+      assert.ok(rows.every((t) => sum(t, 3) >= 0), rows.join());
+      await page.evaluate(() => { location.hash = '#ma/BBB'; });
+      const tab = page.locator('.seg button', { hasText: /^FCF$/ });
+      await tab.click();
+      assert.match((await page.locator('svg').allTextContents()).join(' '), /[-−]560 tỉ đồng/); // 4 quarters of −140; innerText skips SVG
+      await done();
+    }],
+
     ['ROIC: them dieu kien, cot ket qua, ghi chu khong tru tien mat', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
       const roic = (t) => fx.dataset.stocks.find((s) => s.t === t)?.f?.roic ?? null;
       assert.ok(roic('AAA') > 12, `fixture ROIC ${roic('AAA')}`);
       const add = async (metric) => {
-        await page.locator('#add-type').selectOption(`fund:${metric}`);
-        await page.locator('#btn-add').click();
+        await addCond(page, `fund:${metric}`);
       };
       await add('roic');
       const card = page.locator('.cond').last();
@@ -590,8 +656,7 @@ try {
       assert.deepEqual(await tickers(page), fx.expected);
       const p = presetOf('breakoutT');
       const node = (n) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'profitQ', min: 10, max: null, n }], p.base);
-      await page.locator('#add-type').selectOption('fund:profitQ');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'fund:profitQ');
       const row = page.locator('.cond[data-type="fund"]').last();
       assert.equal(await row.locator('input[data-key="n"]').inputValue(), '4');
       assert.equal(await row.locator('input[data-key="min"]').inputValue(), '10');
@@ -642,8 +707,7 @@ try {
       await preset(page, 'Breakout T+').click();
       const p = presetOf('breakoutT');
       const node = (max) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'stateOwn', min: null, max }], p.base);
-      await page.locator('#add-type').selectOption('fund:stateOwn');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'fund:stateOwn');
       const row = page.locator('.cond[data-type="fund"]').last();
       assert.equal(await row.locator('input[data-key="max"]').inputValue(), '50');
       assert.equal(await row.locator('input[data-key="n"]').count(), 0);
@@ -671,8 +735,7 @@ try {
       const { page, done } = await newPage();
       await unlockOk(page);
       await preset(page, 'Breakout T+').click();
-      await page.locator('#add-type').selectOption('fund:stateOwn');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'fund:stateOwn');
       const sel = page.locator('.cond[data-type="fund"]').last().locator('select[data-key="metric"]');
       const id = await page.locator('.cond[data-type="fund"]').last().getAttribute('data-id');
       await sel.selectOption('stockDivYears');
@@ -721,8 +784,7 @@ try {
       await preset(page, 'Breakout T+').click();
       const p = presetOf('breakoutT');
       const node = (n) => screen(fx.dataset, [...p.conditions, { id: 'g1', on: true, type: 'fund', metric: 'stockDivYears', min: 5, max: null, n }], p.base);
-      await page.locator('#add-type').selectOption('fund:stockDivYears');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'fund:stockDivYears');
       const row = page.locator('.cond[data-type="fund"]').last();
       assert.equal(await row.locator('input[data-key="n"]').inputValue(), '3');
       assert.equal(await row.locator('input[data-key="min"]').inputValue(), '5');
@@ -755,8 +817,7 @@ try {
     ['EMA chosen in the editor: description and column say EMA5, rows render', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
-      await page.locator('#add-type').selectOption('priceMa');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'priceMa');
       const row = page.locator('.cond').last();
       assert.equal(await row.locator('select[data-key="ma"]').inputValue(), 'sma', 'a new condition shows SMA');
       await row.locator('select[data-key="ma"]').selectOption('ema');
@@ -774,8 +835,7 @@ try {
     ['RS n phiên: column appears and holds whole ranks 1..99', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);
-      await page.locator('#add-type').selectOption('rsN');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'rsN');
       const row = page.locator('.cond').last();
       await row.locator('input[data-key="n"]').fill('5');
       await row.locator('input[data-key="min"]').fill('50');
@@ -804,8 +864,7 @@ try {
       await unlockOk(page);
       await preset(page, 'Breakout T+').click();
       await rowsRendered(page);
-      await page.locator('#add-type').selectOption('foreignNet');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'foreignNet');
       const row = page.locator('.cond[data-type="foreignNet"]');
       assert.equal(await row.locator('input[data-key="n"]').inputValue(), '20');
       assert.match(await row.locator('.note').textContent(), /Tối đa 60 phiên/);
@@ -835,8 +894,7 @@ try {
       await unlockOk(page);
       await preset(page, 'Breakout T+').click();
       await rowsRendered(page);
-      await page.locator('#add-type').selectOption('foreignPct');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'foreignPct');
       const row = page.locator('.cond[data-type="foreignPct"]');
       assert.equal(await row.locator('input[data-key="n"]').inputValue(), '20');
       assert.equal(await row.locator('input[data-key="value"]').inputValue(), '5');
@@ -872,8 +930,7 @@ try {
     ['phone: ± flips the sign of a % end, an empty end is no limit, the ticker column stays put', async () => {
       const { page, done } = await newPage({ viewport: { width: 390, height: 844 } });
       await unlockOk(page);
-      await page.locator('#add-type').selectOption('priceChange');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'priceChange');
       const row = page.locator('.cond').last();
       await row.locator('input[data-key="min"]').fill('');
       await row.locator('input[data-key="max"]').fill('5');
@@ -1275,8 +1332,7 @@ try {
       const { page, done } = await newPage();
       await unlockOk(page);
       await preset(page, 'Breakout T+').click();
-      await page.locator('#add-type').selectOption('fund:pe');
-      await page.locator('#btn-add').click();
+      await addCond(page, 'fund:pe');
       const count = () => page.locator('.cond').count();
       const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('tcbs-screener:v1')).conditions.length);
       const n = await count();
