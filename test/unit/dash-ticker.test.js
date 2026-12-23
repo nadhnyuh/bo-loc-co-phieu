@@ -142,14 +142,15 @@ test('recently viewed: known tickers without the open one, newest first; "Xoá" 
   assert.deepEqual(opened, ['VCB']);
 });
 
-test('opened from a list: previous and next above and below the page, dead at the ends', () => {
+test('opened from a list: one bar with previous and next in the pinned top, dead at the ends', () => {
   const steps = { name: 'Đang giữ', pos: 1, total: 3, prev: null, next: 'VCB' };
   const { el, view, opened } = tab(data([stock('FPT'), stock('VCB')]), emptyPersonal(), { steps });
   view.render('FPT');
   const bars = el.all((n) => n.tag === 'nav');
-  assert.equal(bars.length, 2);
+  assert.equal(bars.length, 1);
+  assert.equal(el.all((n) => n.className === 'ma-top')[0].all((n) => n.tag === 'nav').length, 1);
   assert.match(bars[0].textContent, /1\/3Đang giữ/);
-  const [prev, next] = bars[1].all((n) => n.tag === 'button');
+  const [prev, next] = bars[0].all((n) => n.tag === 'button');
   assert.equal('disabled' in prev.attrs, true);
   next.on.click();
   assert.deepEqual(opened, ['step VCB']);

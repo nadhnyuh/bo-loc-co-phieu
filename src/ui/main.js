@@ -419,7 +419,7 @@ function stepDetail(t) {
   const key = document.activeElement?.dataset.key;
   pick(t);
   el.scrollTop = 0;
-  if (key) el.querySelector(`.steps [data-key="${CSS.escape(key)}"]:enabled`)?.focus({ preventScroll: true });
+  if (key) (el.querySelector(`.steps [data-key="${CSS.escape(key)}"]:enabled`) ?? el.querySelector('.steps .btn:enabled'))?.focus({ preventScroll: true });
 }
 function dismissDetail() {
   closeDetail();

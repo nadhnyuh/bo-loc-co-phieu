@@ -42,6 +42,14 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
     const hash = routeHash(tab, arg);
     if (location.hash === hash) open(); else if (replace) location.replace(hash); else location.hash = hash;
   };
+  // A ticker picked by hand starts at its top, also one that was read halfway earlier. Only Back returns to the old position.
+  const goTicker = (t, opts) => {
+    const hash = routeHash('ma', t);
+    scrolls.delete(hash);
+    const same = location.hash === hash;
+    go('ma', t, opts);
+    if (same) scroller().scrollTop = 0;
+  };
   function message(text) {
     const el = $('toast');
     el.textContent = text;
@@ -86,11 +94,11 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
       return ctx.savePersonal(toggleWatch(personal, t));
     },
     // from: { name, list }, the list the ticker was picked from
-    openTicker(t, from = null, opts) { trail = from; go('ma', t, opts); },
+    openTicker(t, from = null, opts) { trail = from; goTicker(t, opts); },
     // Where a ticker stands in that list -> { name, pos, total, prev, next } | null
     stepsOf(t) { const s = around(trail?.list, t); return s && { name: trail.name, ...s }; },
     // The neighbour takes the current history entry, so Back still returns to the list.
-    step(t) { after = () => { scroller().scrollTop = 0; }; go('ma', t, { replace: true }); },
+    step(t) { goTicker(t, { replace: true }); },
     recent: () => readRecent(store.getItem(RECENT_KEY)),
     seen(t) { try { store.setItem(RECENT_KEY, JSON.stringify(addRecent(ctx.recent(), t))); } catch { /* storage full: only a convenience */ } },
     forgetRecent() { store.removeItem(RECENT_KEY); },

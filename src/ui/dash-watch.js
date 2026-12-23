@@ -86,6 +86,8 @@ export function mount(el, ctx) {
     return h('label', { class: 'fld' }, label, input, error);
   }
 
+  const openPage = (t) => ctx.openTicker(t, { name: 'Đang theo dõi', list: shownOrder });
+
   function details(r, chipBox) {
     const kpi = (k, v, cls) => h('div', { class: 'kpi' }, h('div', { class: 'k' }, k), h('div', { class: cls ? `v ${cls}` : 'v' }, v));
     const pct = (k, x) => kpi(k, fmtPct(x), tone(x));
@@ -102,7 +104,7 @@ export function mount(el, ctx) {
         price('above', 'Báo khi giá từ (đ)', r.above),
         price('below', 'Báo khi giá xuống (đ)', r.below)),
       h('div', { class: 'watch-actions' },
-        r.missing ? null : h('button', { class: 'btn primary', type: 'button', 'data-key': `go:${r.t}`, onclick: () => ctx.openTicker(r.t, { name: 'Đang theo dõi', list: shownOrder }) }, 'Mở trang phân tích'),
+        r.missing ? null : h('button', { class: 'btn primary', type: 'button', 'data-key': `go:${r.t}`, onclick: () => openPage(r.t) }, 'Mở trang phân tích'),
         h('button', { class: 'btn ghost', type: 'button', 'data-key': `del:${r.t}`, onclick: () => remove(r.t) }, 'Bỏ theo dõi')));
   }
 
@@ -119,19 +121,21 @@ export function mount(el, ctx) {
   function item(r) {
     const chipBox = h('span', { class: 'watch-chips' }, chips(r));
     const wrap = h('div', { class: 'watch-item' });
-    const head = h('button', {
-      class: 'rowi', type: 'button', 'aria-expanded': String(open.has(r.t)), 'data-key': `row:${r.t}`,
+    const more = h('button', {
+      class: 'row-more', type: 'button', 'aria-label': `Chi tiết ${r.t}`, 'aria-expanded': String(open.has(r.t)), 'data-key': `row:${r.t}`,
       onclick: () => {
         const show = !open.has(r.t);
         if (show) open.add(r.t); else open.delete(r.t);
-        head.setAttribute('aria-expanded', String(show));
+        more.setAttribute('aria-expanded', String(show));
         // Fresh numbers: a field saved since the last render must show its new value.
         if (show) wrap.append(details(rowOf(r.t), chipBox));
         else wrap.querySelector('.watch-more')?.remove();
       },
-    },
+    });
+    // The ticker opens its analysis page, the rest of the row (the button lying under it) unfolds the details.
+    const head = h('div', { class: 'rowi' }, more,
     h('span', { class: 'main' },
-      h('b', { class: 'tkr' }, r.t),
+      r.missing ? h('b', { class: 'tkr' }, r.t) : h('button', { class: 'tkr tkr-go', type: 'button', 'data-key': `open:${r.t}`, 'aria-label': `Mở trang phân tích ${r.t}`, onclick: () => openPage(r.t) }, r.t),
       h('span', { class: 'sub' }, r.missing ? 'Không có trong dữ liệu quét' : r.name),
       chipBox),
     h('span', { class: 'mid' }, r.missing ? null : sparkline(r.spark, { label: `Giá ${r.t} 30 phiên` })),

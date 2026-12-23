@@ -1358,7 +1358,7 @@ try {
       await page.locator('[data-key="row:AAA"]').click();
       assert.equal(await page.locator('[data-key="note:AAA"]').inputValue(), 'Chờ <b>nền</b>');
       assert.equal(await page.locator('[data-key="above:AAA"]').inputValue(), '1.000');
-      const price = await page.locator('[data-key="row:AAA"] .num').textContent();
+      const price = await page.locator('.watch-item', { has: page.locator('[data-key="row:AAA"]') }).locator('.rowi .num').textContent();
       assert.equal(price, fmtNum(quotesOf(fx.dataset).get('AAA').price));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
       await done();
@@ -2137,6 +2137,53 @@ try {
       assert.equal(await page.locator('.recent-list button').isVisible().catch(() => false), false);
       await done();
     }],
+    ...[[390, 844], [1280, 800]].map(([width, height]) => [`Pinned tops at ${width} px: the sheet and the ticker tab keep their buttons while scrolling, a tapped ticker in Theo doi opens its page`, async () => {
+      const { page, done } = await newPage({ folds: false, viewport: { width, height } });
+      await unlockOk(page);
+      const topOf = (sel) => page.locator(sel).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+      // the address changes a moment before the page is redrawn, so wait for the drawn page
+      const drawnAtTop = (t) => page.waitForFunction((x) => {
+        const el = innerWidth >= 1000 ? document.scrollingElement : document.querySelector('#page');
+        return location.hash === `#ma/${x}` && document.querySelector('#tab-ma h2')?.textContent.includes(x) && el.scrollTop === 0;
+      }, t, { timeout: 5000 });
+      const scrollPage = (y) => page.evaluate((v) => { const el = innerWidth >= 1000 ? document.scrollingElement : document.querySelector('#page'); if (v !== null) el.scrollTop = v; return el.scrollTop; }, y);
+      // sheet
+      await page.locator('#tbl tbody tr[data-t]').first().locator('td').nth(2).click();
+      const sheet = page.locator('#detail');
+      await sheet.waitFor();
+      await page.waitForFunction(() => document.querySelector('#detail').getAnimations().length === 0);
+      const sheetTop = await topOf('.dtop');
+      await sheet.evaluate((el) => { el.scrollTop = 300; });
+      assert.ok(await sheet.evaluate((el) => el.scrollTop) > 100, 'the sheet is long enough to scroll');
+      assert.equal(await topOf('.dtop'), sheetTop);
+      await sheet.getByRole('button', { name: 'Đóng' }).click();
+      // Theo doi: the ticker opens the page, the rest of the row unfolds
+      await page.evaluate(() => { location.hash = '#theo-doi'; });
+      for (const t of ['AAA', 'BBB']) { await page.locator('#tab-theo-doi [data-key="add"]').fill(t); await page.locator('#tab-theo-doi [data-key="add-btn"]').click(); }
+      await page.locator('[data-key="row:AAA"]').click();
+      await page.locator('[data-key="note:AAA"]').waitFor();
+      assert.equal(await page.evaluate(() => location.hash), '#theo-doi');
+      await page.locator('[data-key="open:AAA"]').click();
+      await page.waitForFunction(() => location.hash === '#ma/AAA');
+      assert.match(await page.locator('#tab-ma .steps-at').textContent(), /1\/2Đang theo dõi/);
+      // ticker tab
+      await scrollPage(500);
+      assert.ok(await scrollPage(null) > 300);
+      const under = await page.evaluate(() => Math.round(document.querySelector('.top').getBoundingClientRect().bottom));
+      assert.ok(Math.abs(await topOf('.ma-top') - under) <= 3, 'the lookup sits right under the header');
+      await page.locator('.ma-top [data-key="next"]').click();
+      await drawnAtTop('BBB');
+      assert.equal(await page.evaluate(() => document.activeElement.closest('.ma-top') !== null), true, 'the focus stays in the step bar');
+      // a ticker read halfway earlier starts at its top when it is picked again
+      await scrollPage(500);
+      await page.locator('.recent-list button', { hasText: 'AAA' }).click();
+      await drawnAtTop('AAA');
+      await scrollPage(500);
+      await page.locator('#ticker-q').fill('bbb');
+      await page.locator('#ticker-q').press('Enter');
+      await drawnAtTop('BBB');
+      await done();
+    }]),
   ];
 
   // E2E_SHARD=2/4 runs every 4th scenario starting with the 2nd, so several processes can share the suite.

@@ -669,11 +669,12 @@ export function renderDetail(el, d, onClose) {
   const kv = (label, v) => h('div', null, h('b', null, label), v);
   const mark = { pass: ['✓', 'pass', 'Đạt'], fail: ['✗', 'fail', 'Không đạt'], miss: ['—', 'miss', 'Thiếu dữ liệu'] };
   el.replaceChildren(h('div', { class: 'in' },
-    h('div', { class: 'dhead' },
+    // Stays at the top while the sheet scrolls, so the next ticker is always one tap away.
+    h('div', { class: 'dtop' }, h('div', { class: 'dhead' },
       h('h2', null, detailTitle(d)),
       h('button', { class: 'btn', type: 'button', onclick: onClose }, 'Đóng')),
     ...(d.step ? [stepBar(d.step, d.step.go)] : []),
-    ...(d.actions?.length ? [h('div', { class: 'dacts' }, d.actions.map(([label, run]) => h('button', { class: 'btn', type: 'button', onclick: run }, label)))] : []),
+    ...(d.actions?.length ? [h('div', { class: 'dacts' }, d.actions.map(([label, run]) => h('button', { class: 'btn', type: 'button', onclick: run }, label)))] : [])),
     h('h3', { class: 'fund-h first' }, 'Giá & kỹ thuật'),
     h('div', { class: 'kv' },
       kv('Giá đóng cửa', fmtNum(d.close)),

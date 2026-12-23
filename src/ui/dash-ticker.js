@@ -87,7 +87,9 @@ export function mount(el, ctx) {
     h('label', { class: 'fld' }, 'Tra mã', input), h('button', { class: 'btn primary', type: 'submit' }, 'Xem'));
   const recentBox = h('div', { class: 'recent' });
   const body = h('div', { class: 'ticker-body' });
-  el.replaceChildren(h('div', { class: 'card' }, form, error, recentBox), body);
+  const stepBox = h('div');
+  // Lookup, recent tickers and the step bar stay at the top while the page below scrolls.
+  el.replaceChildren(h('div', { class: 'ma-top' }, h('div', { class: 'card' }, form, error, recentBox, stepBox)), body);
 
   function search(e) {
     e.preventDefault();
@@ -277,18 +279,21 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const focusKey = document.activeElement?.getAttribute?.('data-key');
     const { stock, error: message } = arg ? findStock(dataset, arg) : {};
     let kids;
+    const steps = stock && ctx.stepsOf(stock.t);
     if (!dataset) kids = [empty('Chưa có dữ liệu', 'Mở khoá dữ liệu để xem phân tích từng mã.')];
     else if (stock) {
-      const steps = ctx.stepsOf(stock.t);
-      const bar = () => steps && stepBar(steps, ctx.step);
-      kids = [bar(), ...page(stock, dataset), bar()];
+      kids = page(stock, dataset);
       ctx.seen(stock.t);
     }
     else kids = [empty(message ? 'Không tìm thấy mã' : 'Chọn một mã', message ?? 'Gõ mã vào ô trên, hoặc chọn mã bên dưới nếu có.'), ...pickers()];
     drawRecent(stock?.t, dataset);
+    stepBox.replaceChildren(...(steps ? [stepBar(steps, ctx.step)] : []));
     body.replaceChildren(...kids.filter(Boolean));
     // Saving or stepping redraws the open tab: keep the keyboard focus on the button that was pressed.
-    if (['follow', 'prev', 'next'].includes(focusKey)) body.querySelector(`[data-key="${focusKey}"]:enabled`)?.focus({ preventScroll: true });
+    // At either end of the list that step button is off: the other one takes the focus.
+    if (['follow', 'prev', 'next'].includes(focusKey)) {
+      (el.querySelector(`[data-key="${focusKey}"]:enabled`) ?? el.querySelector('.steps .btn:enabled'))?.focus({ preventScroll: true });
+    }
   }
 
   return { render };

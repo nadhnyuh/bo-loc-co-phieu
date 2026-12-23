@@ -91,10 +91,11 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Chế độ sáng/tối theo máy; `aria-modal` cho chi tiết mã.
 - Mỗi nút bộ mẫu có số mã khớp (`src/ui/preset-counts.js`, đếm lúc máy rảnh); bộ cần nến tuần/tháng chỉ có số khi đã tải nến đó.
 - Nút nổi "Xem N mã" đưa tới kết quả (`src/ui/jump.js`); bấm cả dòng để mở chi tiết; "Chép danh sách mã".
-- Bảng chi tiết: nút mã trước/sau theo thứ tự đang xếp (`src/dash/trail.js`).
+- Bảng chi tiết: nút mã trước/sau theo thứ tự đang xếp (`src/dash/trail.js`); phần đầu bảng (tên mã, chuyển mã, hai nút) ghim lại khi lướt.
 
 ### Tab Mã (`src/dash/ticker.js`, `src/ui/dash-ticker.js`)
 - Mã trước/sau theo danh sách vừa mở (kết quả lọc, theo dõi, danh mục, ngành, nhật ký); hàng "Vừa xem" tối đa 9 mã, chỉ lưu trên máy, xoá được.
+- Ô tra mã, "Vừa xem" và nút chuyển mã ghim ở đầu khi lướt (màn hình thấp dưới 480 px thì không ghim). Mở mã nào cũng bắt đầu từ đầu trang; nút Quay lại về đúng chỗ đang đọc.
 - Ô Nhận xét: ba điểm 0–10 riêng (định giá, chất lượng, kỹ thuật) kèm lý do, chấm theo quy tắc cố định ở `src/dash/score.js`, không dùng AI. Có dưới 3 tiêu chí hoặc dưới một nửa thì không chấm. Ngưỡng là quy ước, chưa kiểm bằng lịch sử, không phải khuyến nghị. Mỗi điểm kèm số tiêu chí đạt / trung bình / yếu.
 - Trần điểm: giá cao hơn MA20 từ 15% thì kỹ thuật tối đa 6; khớp dưới 1 tỉ/phiên tối đa 4, từ 1 đến 5 tỉ tối đa 6; ROE dưới 8% thì P/B thấp không tính là rẻ; lãi cốt lõi dưới 50% thì chất lượng tối đa 5. Có P/E trên lợi nhuận bình quân nhiều năm để cảnh báo mã đang ở đỉnh lợi nhuận.
 - Giá, % 5/20/60 phiên và "Hơn/Kém VN-Index" bao nhiêu điểm % trong cùng khoảng (tính trên đúng các ngày của mã).
@@ -104,6 +105,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 
 ### Tab Theo dõi (`src/dash/watch.js`, `src/ui/dash-watch.js`)
 - Giá, % ngày, sparkline 30 phiên; mở ra thấy % 5/20 phiên, RSI, so MA20/MA50, khối ngoại 5 phiên, ghi chú.
+- Bấm chữ mã: mở trang phân tích. Bấm phần còn lại của dòng: mở/đóng chi tiết.
 - Nhãn "Lọt N bộ lọc" và tên các bộ đang lọt (bộ mẫu đang hiện + bộ tự lưu); bộ cần nến tuần/tháng mà chưa tải thì ghi "Chưa xét".
 - Mức báo trên/dưới so với giá đóng cửa; mã chạm mức lên đầu. Chỉ báo trong trang.
 - Xếp theo mã, % ngày, % 20 phiên hoặc RSI; mỗi dòng hiện đúng số đang xếp, bấm lại thì đảo chiều.
