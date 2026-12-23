@@ -2,15 +2,15 @@
 import { fin, median, pctChange, vsIndex } from './stats.js';
 import { fmtNum } from '../shared/format.js';
 
-export const MIN_PEERS = 3; // fewer finite values than this: no industry median
+export const MIN_PEERS = 4; // fewer finite values than this: no industry median (the viewed stock counts: itself and 3 others)
 // A zero or negative multiple means a loss or negative equity, not a low valuation.
 const POSITIVE_ONLY = new Set(['pe', 'pb', 'evEbitda', 'peg']);
 export const usableMetric = (metric, v) => fin(v) && (!POSITIVE_ONLY.has(metric) || v > 0);
 
-// Medians over the scanned stocks of one industry, without `exceptTicker`.
-// -> { count: peers with fundamentals, medians: { [metric]: number | null } }
-export function peerMedians(dataset, indId, metrics, exceptTicker = null) {
-  const peers = indId ? (dataset?.stocks ?? []).filter((s) => s?.f?.indId === indId && s.t !== exceptTicker) : [];
+// Medians over all scanned stocks of one industry, the viewed stock included, so every stock of the industry is held against the same number.
+// -> { count: stocks with fundamentals, medians: { [metric]: number | null } }
+export function peerMedians(dataset, indId, metrics) {
+  const peers = indId ? (dataset?.stocks ?? []).filter((s) => s?.f?.indId === indId) : [];
   const medians = {};
   for (const m of metrics) {
     const v = peers.map((s) => s.f[m]).filter((x) => usableMetric(m, x));
@@ -73,6 +73,8 @@ export const quarterLabels = (n = 8) => Array.from({ length: n }, (_, i) => (i =
 export const GROWTH_KEYS = ['profit', 'revenue', 'eps', 'roe', 'roic', 'cfo', 'fcf'];
 export const MONEY_KEYS = ['cfo', 'fcf']; // 4-quarter totals in billion VND
 export const LEVEL_KEYS = ['roe', 'roic', ...MONEY_KEYS]; // levels (ROE and ROIC in %); the others are changes on the year in %
+export const MARGIN_KEYS = ['gm', 'nm', 'dInv', 'dRec']; // margins in %, then days
+export const BANK_KEYS = ['npl', 'coverage', 'nim', 'cir', 'provRate', 'writeoff']; // all in %
 export const hasQuarters = (gq, key) => Array.isArray(gq?.[key]) && gq[key].some(fin);
 // Bars for a chart, oldest quarter first.
 export function growthBars(gq, key) {

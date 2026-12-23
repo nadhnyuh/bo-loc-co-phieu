@@ -144,7 +144,7 @@ test('an industry with too few peers: the relative criteria are left out and sai
   sound(r);
   assert.equal(r.valuation.score, null);
   assert.equal(r.valuation.used, 2);
-  assert.match(text(r.valuation), /Chưa đủ 3 mã cùng ngành để so: P\/E, P\/B, EV\/EBITDA/);
+  assert.match(text(r.valuation), /Chưa đủ 4 mã trong ngành để so: P\/E, P\/B, EV\/EBITDA/);
   assert.equal(r.quality.used, 7); // only the margin needs peers
   assert.ok(r.quality.score !== null);
   sound(run(stock('AAA', good({ indId: null }))));

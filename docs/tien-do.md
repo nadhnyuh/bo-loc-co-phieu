@@ -15,7 +15,7 @@ Cập nhật lần cuối: 23/12/2026 (mục mới nhất ở cuối file).
 - Mục tiêu bộ lọc mẫu: kỳ vọng dương — tỉ lệ thắng khoảng 45–60%, lãi trung bình ≥ 1,5 lần lỗ trung bình (thay cho mục tiêu thắng 80%, không thực tế).
 - Mã Telegram nằm trong secret `TELEGRAM_BOT_TOKEN`. Mã cũ đã thu hồi.
 - Lịch sử nến: 750 phiên, lấy bằng 3 lần gọi 250 nến (TCBS giới hạn 250/lần, đã kiểm tải lùi theo trang chạy đúng).
-- TCBS không có CASA, CAR, DCF; ROIC cũng không có sẵn nhưng máy quét tự tính (FEATURES.md mục 3). Chỉ số ngân hàng còn lại có đủ: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng.
+- TCBS không có CASA, CAR, DCF; ROIC cũng không có sẵn nhưng máy quét tự tính (FEATURES.md mục 3). Chỉ số ngân hàng còn lại có đủ: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng, dự phòng/lợi nhuận trước dự phòng, tỷ lệ xoá nợ.
 - Tỉ suất cổ tức tự tính: tổng cổ tức tiền mặt 365 ngày gần nhất ÷ giá đóng cửa.
 - Artifact claude.ai bản 2b giữ làm dự phòng.
 - Mã TCBS mới được lưu trên mọi đường thoát sau khi gia hạn (kể cả khi quét lỗi); lưu hỏng thì thử lại và báo Telegram.
@@ -293,4 +293,13 @@ Việc tiếp theo:
 - [x] Test: 1094 unit, 74 kịch bản trình duyệt đạt.
 - [x] Chủ dự án đã duyệt gộp `main`.
 - [ ] Chưa kiểm: số liệu thật và iPhone thật.
+- [ ] Chưa kiểm: iPhone thật và số liệu thật.
+
+## Cập nhật 23/12 — Đợt `chi-so-nganh`
+
+- [x] Trung vị ngành: tính cả mã đang xem, ghi rõ tính từ bao nhiêu mã (trước đây bỏ mã đang xem nên mỗi mã thấy một số khác).
+- [x] Doanh nghiệp thường: biểu đồ 8 quý biên gộp, biên ròng, ngày tồn kho, ngày phải thu; nợ vay ròng/vốn chủ.
+- [x] Ngân hàng: biểu đồ 8 quý trong thẻ "Chỉ số ngân hàng"; thêm dự phòng/lợi nhuận trước dự phòng và tỷ lệ xoá nợ.
+- [x] Test: 1100 unit, 75 kịch bản trình duyệt đạt.
+- [x] Chủ dự án đã duyệt gộp `main` và chạy một lượt quét cơ bản.
 - [ ] Chưa kiểm: iPhone thật và số liệu thật.

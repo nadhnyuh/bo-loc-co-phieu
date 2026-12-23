@@ -32,14 +32,13 @@ const fund = (o = {}) => ({ name: 'Công ty', ind: 'Công nghệ', indId: '9500'
 const stock = (t, o = {}) => ({ t, ex: 'HOSE', mc: 1e12, fgn: [], d: candles(250), f: fund(), ...o });
 const data = (stocks) => ({ session: { date: SESSION, closed: true }, market: { vnindex: candles(250, 5) }, stocks });
 
-test('peerMedians needs 3 usable values and drops non-positive multiples', () => {
+test('peerMedians counts every ticker of the industry, needs 4 usable values and drops non-positive multiples', () => {
   const ds = data([
     stock('AAA', { f: fund({ pe: 10, pb: 1, roe: 10 }) }), stock('BBB', { f: fund({ pe: 20, pb: -1, roe: -5 }) }),
     stock('CCC', { f: fund({ pe: 12, pb: 3, roe: 30 }) }), stock('DDD', { f: fund({ pe: -4, pb: 0, roe: null }) }),
-    stock('EEE', { f: fund({ indId: '8300', pe: 99 }) }), stock('FFF', { f: undefined }),
+    stock('EEE', { f: fund({ indId: '8300', pe: 99 }) }), stock('FFF', { f: undefined }), stock('GGG', { f: fund({ pe: 16, pb: 4, roe: 20 }) }),
   ]);
-  assert.deepEqual(peerMedians(ds, '9500', ['pe', 'pb', 'roe']), { count: 4, medians: { pe: 12, pb: null, roe: 10 } });
-  assert.deepEqual(peerMedians(ds, '9500', ['pe'], 'AAA'), { count: 3, medians: { pe: null } });
+  assert.deepEqual(peerMedians(ds, '9500', ['pe', 'pb', 'roe']), { count: 5, medians: { pe: 14, pb: null, roe: 15 } });
   assert.deepEqual(peerMedians(ds, null, ['pe']), { count: 0, medians: { pe: null } });
   assert.deepEqual(peerMedians(null, '9500', ['pe']), { count: 0, medians: { pe: null } });
 });
@@ -205,7 +204,7 @@ test('one ticker: sections in order, data stays text, follow, growth choice is k
   sound(el);
   assert.deepEqual(titles(el), ['Giá 250 phiên', 'Nhận xét', 'Tăng trưởng và ROE theo quý', 'Định giá so với ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
   assert.match(el.textContent, /<b>x<\/b>/);
-  assert.match(el.textContent, /So với 3 mã khác/);
+  assert.match(el.textContent, /Trung vị tính trên 4 mã cùng ngành đã quét, gồm cả FPT/);
   assert.doesNotMatch(el.textContent, /Chưa có giá phiên mới/);
   const follow = button(el, 'Theo dõi');
   assert.equal(follow.attrs['aria-pressed'], 'false');
@@ -332,4 +331,47 @@ test('cash flow from 10.000 tỉ up is drawn in nghìn tỉ, so the numbers fit 
   assert.match(el.textContent, /tính bằng nghìn tỉ đồng/);
   button(el, 'FCF').on.click();
   assert.doesNotMatch(el.textContent, /nghìn tỉ/);
+});
+
+test('the comparison agrees with the two numbers as shown', () => {
+  const [pe, pb] = peerRows({ pe: 10.04, pb: 0.004 }, { pe: 9.96, pb: 1 });
+  assert.deepEqual([pe.own, pe.med, pe.text], ['10,0', '10,0', 'ngang ngành']);
+  assert.notEqual(pb.text, '—'); // rounds to 0 but is still a number
+});
+
+test('margins, inventory and receivable days: one chart with buttons, the choice survives another ticker', () => {
+  const gq = { ...fund().gq, gm: [30, 31, 32, 33, 34, 35, 36, 37], nm: Array(8).fill(10), dInv: [90, 91, null, 93, 94, 95, 96, 97], dRec: Array(8).fill(40) };
+  const { el, view } = tab(data([stock('FPT', { f: fund({ gq }) }), stock('AAA', { f: fund({ gq: { ...gq, dInv: Array(8).fill(null), dRec: Array(8).fill(0) } }) }), stock('BBB')]));
+  view.render('FPT');
+  sound(el);
+  assert.ok(titles(el).includes('Biên lợi nhuận, tồn kho và phải thu theo quý'));
+  assert.equal(button(el, 'Biên gộp').attrs['aria-pressed'], 'true');
+  button(el, 'Tồn kho').on.click();
+  assert.equal(button(el, 'Tồn kho').attrs['aria-pressed'], 'true');
+  assert.ok(el.all((n) => n.attrs?.['aria-label']?.startsWith('Số ngày tồn kho theo quý')).length > 0);
+  view.render('AAA'); // no days at all
+  sound(el);
+  assert.equal(button(el, 'Tồn kho'), undefined);
+  assert.equal(button(el, 'Biên gộp').attrs['aria-pressed'], 'true');
+  view.render('FPT');
+  assert.equal(button(el, 'Tồn kho').attrs['aria-pressed'], 'true');
+  view.render('BBB'); // scanned before these numbers existed
+  sound(el);
+  assert.equal(titles(el).some((t) => t.startsWith('Biên lợi nhuận')), false);
+});
+
+test('a bank gets the bank chart and never the margin card; old bank data keeps the table alone', () => {
+  const series = { npl: [1.5, 1.4, 1.3, 1.2, 1.1, 1, 0.9, 0.8], coverage: Array(8).fill(120), nim: Array(8).fill(3.5), cir: Array(8).fill(33), provRate: Array(8).fill(-4.5), writeoff: Array(8).fill(0.2) };
+  const bank = { npl: 1.5, coverage: 120, nim: 3.5, cir: 33, provRate: -4.5, writeoff: 0.2, indId: '8300' };
+  const { el, view } = tab(data([stock('AAA', { f: fund({ ...bank, gq: { ...fund().gq, ...series, gm: Array(8).fill(5) } }) }), stock('BBB', { f: fund(bank) })]));
+  view.render('AAA');
+  sound(el);
+  for (const b of ['Nợ xấu', 'Bao phủ', 'NIM', 'CIR', 'Dự phòng/LN', 'Xoá nợ']) assert.ok(button(el, b), b);
+  assert.equal(button(el, 'Biên gộp'), undefined);
+  button(el, 'Dự phòng/LN').on.click();
+  assert.match(el.textContent, /−4,5%/);
+  view.render('BBB');
+  sound(el);
+  assert.ok(titles(el).includes('Chỉ số ngân hàng'));
+  assert.equal(button(el, 'Bao phủ'), undefined);
 });

@@ -232,3 +232,16 @@ test('incomeStatement: tool_error -> ma van duoc luu, gq/cagr toan null; fatal/r
   assert.equal(g.loaded, 1);
   assert.equal(n, 2);
 });
+
+test('overview: khi loi, chi so khong hop nganh van bi bo theo nganh cua lan quet truoc', async () => {
+  const days = { result: [{ year: 2026, quarter: 4, grossProfitMargin: 0.3, daysInventory: 50, daysReceivable: 20 }] };
+  const money = [{ year: 2026, quarter: 4, cash: 1, shortInvest: 1, shortDebt: 30, longDebt: 12, totalEquity: 100 }];
+  const scan = async (indId) => {
+    const { client } = fake({ finRatio: async () => days, balanceSheet: async () => ({ result: money }), overview: async () => { throw { code: 'empty' }; } });
+    const r = await runFund({ client, tickers: ['FPT'], prev: { FPT: { indId, at: 0 } }, nowMs: NOW, sleep: noSleep });
+    return [r.f.FPT.gq.dInv[0], r.f.FPT.netDebtEq];
+  };
+  assert.deepEqual(await scan('2700'), [50, 0.4]);
+  assert.deepEqual(await scan('8600'), [null, 0.4]);
+  assert.deepEqual(await scan('8700'), [null, null]);
+});

@@ -1086,6 +1086,35 @@ try {
       await done();
     }],
 
+    ['tab Ma: bieu do bien loi nhuan, ton kho va chi so ngan hang; doi nut thi doi bieu do, khong tran o 320px', async () => {
+      const { page, done } = await newPage({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true });
+      await unlockOk(page);
+      const open = async (t) => { await page.evaluate((x) => { location.hash = `#ma/${x}`; }, t); await page.locator('#tab-ma h2', { hasText: t }).first().waitFor(); };
+      const each = async (title, names) => {
+        const box = page.locator('#tab-ma .card', { has: page.locator('h3', { hasText: title }) });
+        await box.waitFor();
+        const seen = new Set();
+        for (const name of names) {
+          const b = box.getByRole('button', { name, exact: true });
+          await b.click();
+          assert.equal(await b.getAttribute('aria-pressed'), 'true');
+          assert.ok((await b.boundingBox()).height >= 40, name);
+          seen.add(await box.locator('svg').first().getAttribute('aria-label'));
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no overflow: ${name}`);
+        }
+        assert.equal(seen.size, names.length, 'every button draws its own chart');
+        assert.doesNotMatch(await box.textContent(), /NaN|undefined|null/);
+      };
+      await open('AAA');
+      await each('Biên lợi nhuận, tồn kho và phải thu theo quý', ['Biên gộp', 'Biên ròng', 'Tồn kho', 'Phải thu']);
+      assert.match(await page.locator('#tab-ma').textContent(), /Nợ vay ròng\/Vốn chủ/);
+      assert.match(await page.locator('#tab-ma').textContent(), /số âm là tiền nhiều hơn nợ vay/);
+      await open('HHH');
+      await each('Chỉ số ngân hàng', ['Nợ xấu', 'Bao phủ', 'NIM', 'CIR', 'Dự phòng/LN', 'Xoá nợ']);
+      assert.equal(await page.locator('#tab-ma h3', { hasText: 'Biên lợi nhuận' }).count(), 0);
+      await done();
+    }],
+
     ['nhat ky tin hieu: chi tai khi mo muc, so lieu khop Node, bam ma mo tab Ma, khong tran 360px', async () => {
       const { page, done } = await newPage({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
       await unlockOk(page);

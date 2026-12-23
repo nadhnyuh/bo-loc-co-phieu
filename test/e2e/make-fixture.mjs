@@ -78,19 +78,22 @@ const incQuarters = (fn) => Array.from({ length: 24 }, (_, i) => {
   const k = 2026 * 4 + 2 - i;
   return { year: Math.floor(k / 4), quarter: (k % 4) + 1, ...fn(i) };
 });
+// Eight quarters of margins and days for AAA (the two quarters of fin() come first), and of the bank's own ratios for HHH.
+const marginsOf = (list) => ({ result: [...list.result, ...incQuarters((i) => ({ grossProfitMargin: 0.3 - i / 100, postTaxMargin: 0.1, daysInventory: 60 + i * 5, daysReceivable: 45 })).filter((r) => !list.result.some((x) => x.year === r.year && x.quarter === r.quarter))] });
+const bankFin = () => ({ result: incQuarters((i) => ({ netInterestMargin: 0.035 + i / 1000, nonPerformingLoans: 0.012 + i / 1000, provisionOnNonPerformingLoans: 1.5 - i / 20, costToIncome: 0.33, writeoffDebt: 0.004 })) });
 const profitOf = (t, i) => 1000 * 0.95 ** i * (t === 'BBB' && i === 6 ? 1.2 : 1);
 const incFor = (t, bank) => incQuarters((i) => (bank
-  ? { totalOperationIncome: 5000 * 0.97 ** i, shareHolderIncome: profitOf(t, i) }
+  ? { totalOperationIncome: 5000 * 0.97 ** i, shareHolderIncome: profitOf(t, i), provisionExpense: -300 - 20 * i, preProvisionOperatingProfit: 2000 }
   : { revenue: 8000 * 0.97 ** i, shareHolderIncome: profitOf(t, i), operationProfit: (t === 'BBB' ? 400 : 1300) * 0.95 ** i, preTaxProfit: 1250 * 0.95 ** i, postTaxProfit: 1000 * 0.95 ** i }));
 // Capital 20,000 bn in every quarter -> ROIC 19.3% (tax 20%).
-const balFor = () => incQuarters(() => ({ totalEquity: 15000, shortDebt: 3000, longDebt: 2000 }));
+const balFor = () => incQuarters(() => ({ totalEquity: 15000, shortDebt: 3000, longDebt: 2000, cash: 1000, shortInvest: 1000 }));
 // BBB carries two risk flags: the business spends cash, and most of its profit is not from the core business.
 const cashFor = (t) => ({ result: incQuarters(() => ({ fromSale: t === 'BBB' ? -100 : 100, investCost: -40 })) });
 
 // avgrs decides the RS condition; ex the exchange scope; w/m: weekly/monthly direction or null (no weekly/monthly bars).
 // expected: matches Breakout T+ (HOSE/HNX, 5 bn, RS 60) by construction. quality: matches the Quality preset.
 const SPEC = [
-  { t: 'AAA', ex: 'HOSE', kind: 'breakout', avgrs: 82, wm: 1, fund: { ratio: GOOD, fin: fin([2000, 1500]) }, expected: true, quality: true },
+  { t: 'AAA', ex: 'HOSE', kind: 'breakout', avgrs: 82, wm: 1, fund: { ratio: GOOD, fin: marginsOf(fin([2000, 1500])) }, expected: true, quality: true },
   { t: 'BBB', ex: 'HNX', kind: 'breakout', avgrs: 75, wm: -1, fund: { ratio: { ...GOOD, roe: 0.08 }, fin: fin([2000, 1500]) }, expected: true, quality: false }, // ROE 8
   { t: 'CCC', ex: 'HOSE', kind: 'flat-volume', avgrs: 80, wm: 1, fund: null, expected: false, quality: false }, // no spike; null fundamentals
   { t: 'DDD', ex: 'HOSE', kind: 'breakout', avgrs: 40, wm: 1, fund: { ratio: GOOD, fin: fin([2000, 1500]) }, expected: false, quality: false }, // RS 40
@@ -200,7 +203,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], jou
     getLongTermCandleChart: (a) => ({ ticker: a.ticker, data: a.ticker === 'VNINDEX' ? bars(vn) : unitBars(a.ticker, a.resolution) }),
     getStockRatio: (a) => ({ ticker: a.ticker, ...by.get(a.ticker).fund?.ratio }),
     getFinancialRatioForNonBank: (a) => by.get(a.ticker).fund?.fin ?? { result: [] },
-    getFinancialRatioForBank: (a) => by.get(a.ticker).fund?.fin ?? { result: [{ year: 2026, quarter: 3, netInterestMargin: 0.035 }] },
+    getFinancialRatioForBank: (a) => by.get(a.ticker).fund?.fin ?? bankFin(),
     getIncomeStatementForNonBank: (a) => (by.get(a.ticker).fund ? { result: incFor(a.ticker, false) } : { result: [] }),
     getBalanceSheetForNonBank: (a) => (by.get(a.ticker).fund ? { result: balFor() } : { result: [] }),
     getIncomeStatementForBank: (a) => ({ result: incFor(a.ticker, true) }),

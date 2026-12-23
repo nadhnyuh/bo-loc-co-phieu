@@ -634,13 +634,14 @@ export function fundRows(fund) {
     ['P/E', fmtNum(f.pe, 1)], ['P/B', fmtNum(f.pb, 2)], ['ROE %', fmtNum(f.roe, 1)], ['ROA %', fmtNum(f.roa, 1)],
     ['Nợ xấu %', fmtNum(f.npl, 1)], ['Bao phủ nợ xấu %', fmtNum(f.coverage)], ['NIM %', fmtNum(f.nim, 1)], ['CIR %', fmtNum(f.cir, 1)],
     ['LDR %', fmtNum(f.ldr, 1)], ['TT tín dụng %', fmtNum(f.loanGrowth, 1)],
+    ['Dự phòng/LN trước dự phòng %', fmtNum(f.provRate, 1)], ['Xoá nợ %', fmtNum(f.writeoff, 1)],
     ['EPS kép 3 năm %/năm', grown3('eps')], ['LNST kép 3 năm %/năm', grown3('profit')],
     ['TT LN 5 năm %/năm', fmtNum(f.growth5y, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)], ['PEG', fmtNum(f.peg, 2)], ['Cổ tức %', fmtNum(f.divYield, 1)],
     ['EPS', fmtNum(f.eps)], ['LN sau thuế 4 quý (tỉ)', fmtNum(f.netProfit)], ['Thu nhập hoạt động 4 quý (tỉ)', fmtNum(f.revenue)], ['Vốn hoá (tỉ)', fmtNum(bn)],
   ];
   return [
     ['P/E', fmtNum(f.pe, 1)], ['P/B', fmtNum(f.pb, 2)], ['ROE %', fmtNum(f.roe, 1)], ['TT LN 5 năm %/năm', fmtNum(f.growth5y, 1)],
-    ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fin(f.ebitInt) && f.ebitInt > EBIT_INT_CAP ? `> ${EBIT_INT_CAP}` : fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)],
+    ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['Nợ vay ròng/Vốn chủ', fmtNum(f.netDebtEq, 2)], ['EBIT/lãi vay', fin(f.ebitInt) && f.ebitInt > EBIT_INT_CAP ? `> ${EBIT_INT_CAP}` : fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)],
     ['EPS', fmtNum(f.eps)], ['LN sau thuế 4 quý (tỉ)', fmtNum(f.netProfit)], ['Doanh thu 4 quý (tỉ)', fmtNum(f.revenue)],
     ['Vốn hoá (tỉ)', fmtNum(bn)],
     ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['PEG', fmtNum(f.peg, 2)], ['ROA %', fmtNum(f.roa, 1)], ['ROIC %', fmtNum(f.roic, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],

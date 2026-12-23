@@ -142,6 +142,8 @@ test('priceChart: crosshair by pointer and by keyboard', () => {
 test('barChart: signs, gaps and odd series', () => {
   const el = sound(barChart([{ label: '−2 quý', value: 12.34 }, { label: '−1 quý', value: null }, { label: 'Mới nhất', value: -5 }], { unit: '%', label: 'LNST' }));
   assert.deepEqual(el.all(cls('ch-val')).map((n) => n.textContent), ['+12,3%', '—', '−5,0%']);
+  const plain = sound(barChart([{ label: 'a', value: 5 }, { label: 'b', value: -5 }], { unit: 'ngày', signed: false, plain: true }));
+  assert.equal(plain.all(cls('pos')).length + plain.all(cls('neg')).length, 0); // a level is neither good nor bad
   assert.equal(el.all(cls('pos')).length, 1);
   assert.equal(el.all(cls('neg')).length, 1);
   assert.match(svgOf(el).attrs['aria-label'], /−1 quý chưa có số liệu/);

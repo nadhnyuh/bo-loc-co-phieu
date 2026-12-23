@@ -1,5 +1,5 @@
 // Quet co ban hang tuan: ratio -> finRatio (+ cashFlow neu khong phai ngan hang) -> incomeStatement (+ balanceSheet neu khong phai ngan hang) -> dividends -> largeHolders -> overview -> computeFund.
-import { computeFund, isBank, FINANCE } from '../src/shared/fund.js';
+import { computeFund, isBank, dropByIndustry } from '../src/shared/fund.js';
 import { runQueue, FATAL_CODES } from '../src/data/queue.js';
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -33,7 +33,7 @@ export async function runFund({
     }
     // Income statements only feed the growth series: a plain error leaves them null instead of failing the whole ticker.
     const inc = await bestEffort(() => client.incomeStatement(t, bank));
-    // Balance sheet only feeds ROIC.
+    // Balance sheet only feeds ROIC and net debt on equity.
     const bal = bank ? null : await bestEffort(() => client.balanceSheet(t));
     const div = await orNull(client.dividends(t));
     const holders = await bestEffort(() => client.largeHolders(t));
@@ -45,7 +45,7 @@ export async function runFund({
     rec.name ??= old?.name ?? null;
     rec.ind ??= old?.ind ?? null;
     rec.indId ??= old?.indId ?? null;
-    if (FINANCE.has(rec.indId)) { rec.roic = null; rec.gq.roic = rec.gq.roic.map(() => null); } // the industry may only be known from last week's record
+    dropByIndustry(rec); // the industry may only be known from last week's record
     // Same for the state-ownership estimate when the shareholder call failed or came back empty.
     rec.stateOwn ??= old?.stateOwn ?? null;
     rec.stateHolders ??= old?.stateHolders ?? null;

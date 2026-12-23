@@ -41,7 +41,7 @@ const vsMedian = (v, med, d = 1, unit = '') => `${num(v, d)}${unit}, ${side(v, m
 
 // ---- criteria: { pts: 0..1, text } or, without a usable number, { miss: name, why } ----
 const NO_DATA = 'Chưa có số liệu';
-const NO_PEERS = `Chưa đủ ${MIN_PEERS} mã cùng ngành để so`;
+const NO_PEERS = `Chưa đủ ${MIN_PEERS} mã trong ngành để so`;
 const NOT_POSITIVE = 'Số không dương nên không dùng được';
 const NO_BARS = 'Chưa đủ phiên giá';
 const miss = (name, why = NO_DATA) => ({ miss: name, why });
@@ -343,7 +343,7 @@ export function scoreTicker({ stock = null, dataset = null } = {}) {
   const factor = profitFactor(f, kind);
   const lowCore = kind === 'company' && fin(f.coreShare) && f.coreShare < CORE_PCT;
   const steady = lowCore && steadyProfit(f);
-  const { medians } = peerMedians(dataset, f.indId, ['pe', 'pb', 'evEbitda', 'netMargin'], stock.t);
+  const { medians } = peerMedians(dataset, f.indId, ['pe', 'pb', 'evEbitda', 'netMargin']);
   return {
     valuation: summarize(valuationCriteria(stock, dataset?.session?.date ?? null, kind, medians, factor),
       factor.forgiven && !lossOf(f) ? `Một phần lãi đến từ ngoài kinh doanh chính, nhưng ${REPEATS} nên P/E, PEG vẫn tính theo lãi thật. ${GUESS}` : null),

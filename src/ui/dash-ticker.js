@@ -3,7 +3,7 @@ import { h, stepBar, fundRows, isBank, ownershipRows, divYearRows, tickerForeign
 import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf } from '../dash/stats.js';
-import { peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
+import { peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
 import { scoreTicker } from '../dash/score.js';
 import { riskFlags } from '../dash/flags.js';
 import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
@@ -17,8 +17,25 @@ const LEVEL_FOOT = {
   cfo: 'CFO là dòng tiền kinh doanh, tỉ đồng. Mỗi cột cộng 4 quý liền nhau tính tới quý đó, nên không bị lệch mùa vụ. Mới nhất ở bên phải. "—" là thiếu báo cáo.',
   fcf: 'FCF (dòng tiền tự do) là CFO trừ chi đầu tư, tỉ đồng. Mỗi cột cộng 4 quý liền nhau tính tới quý đó. FCF âm mà CFO dương thường là đang đầu tư lớn. Mới nhất ở bên phải. "—" là thiếu báo cáo.',
 };
+// [button, unit, chart name, foot]
+const NEWEST = ' Mới nhất ở bên phải. "—" là thiếu số liệu.';
+const LEVELS = {
+  gm: ['Biên gộp', '%', 'Biên lợi nhuận gộp theo quý', 'Biên gộp là phần còn lại của doanh thu sau giá vốn. Co lại nhiều quý liền thường là giá bán yếu đi hoặc đầu vào đắt lên.'],
+  nm: ['Biên ròng', '%', 'Biên lợi nhuận ròng theo quý', 'Biên ròng là lãi sau thuế trên doanh thu. Tăng vọt mà biên gộp đứng yên thường do khoản ngoài kinh doanh chính.'],
+  dInv: ['Tồn kho', 'ngày', 'Số ngày tồn kho theo quý', 'Số ngày hàng nằm kho trước khi bán, TCBS tính. Dài ra trong lúc doanh thu chậm lại là dấu hiệu bán khó.'],
+  dRec: ['Phải thu', 'ngày', 'Số ngày phải thu theo quý', 'Số ngày chờ khách trả tiền, TCBS tính. Dài ra trong lúc lãi tăng thì nên xem dòng tiền có về theo không.'],
+  npl: ['Nợ xấu', '%', 'Tỷ lệ nợ xấu theo quý', 'Nợ xấu trên tổng cho vay. Tăng là xấu đi. Giảm nhờ xoá nợ thì chưa hẳn là tốt lên, nên xem kèm mục Xoá nợ.'],
+  coverage: ['Bao phủ', '%', 'Bao phủ nợ xấu theo quý', 'Dự phòng đã trích trên nợ xấu. Càng cao đệm càng dày. Trên 100% là đã trích đủ cho toàn bộ nợ xấu.'],
+  nim: ['NIM', '%', 'NIM theo quý', 'NIM là biên lãi ròng. Giảm nghĩa là lãi vay thu về tăng chậm hơn chi phí vốn.'],
+  cir: ['CIR', '%', 'CIR theo quý', 'CIR là chi phí hoạt động trên thu nhập. Tăng là kém hiệu quả đi.'],
+  provRate: ['Dự phòng/LN', '%', 'Dự phòng trên lợi nhuận trước dự phòng, 4 quý gần nhất', 'Chi phí dự phòng ăn mất bao nhiêu phần lợi nhuận trước dự phòng, cộng 4 quý liền nhau. Tăng là lãi bị nợ xấu bào nhiều hơn. Lãi tăng nhờ tỷ lệ này giảm thì kém bền hơn.'],
+  writeoff: ['Xoá nợ', '%', 'Tỷ lệ xoá nợ theo quý', 'Tỷ lệ nợ đã xoá khỏi sổ, TCBS tính. Cao trong lúc nợ xấu giảm nghĩa là nợ xấu giảm một phần nhờ xoá sổ.'],
+};
 const PEER_METRICS = [['pe', 'P/E', 1], ['pb', 'P/B', 2], ['evEbitda', 'EV/EBITDA', 1], ['peg', 'PEG', 2], ['roe', 'ROE %', 1]];
-const BANK_METRICS = [['npl', 'Nợ xấu %', 1], ['coverage', 'Bao phủ nợ xấu %', 0], ['nim', 'NIM %', 1], ['cir', 'CIR %', 1], ['ldr', 'LDR %', 1], ['loanGrowth', 'TT tín dụng %', 1]];
+const BANK_METRICS = [['npl', 'Nợ xấu %', 1], ['coverage', 'Bao phủ nợ xấu %', 0], ['nim', 'NIM %', 1], ['cir', 'CIR %', 1], ['ldr', 'LDR %', 1], ['loanGrowth', 'TT tín dụng %', 1],
+  ['provRate', 'Dự phòng/LN trước dự phòng %', 1], ['writeoff', 'Xoá nợ %', 1]];
+// As shown in the table. A tiny number that would round to 0 stays as it is, so it is not taken for "no number".
+const roundTo = (v, digits) => (fin(v) ? Math.round(v * 10 ** digits) / 10 ** digits || v : null);
 const DASH = '—';
 
 // Colour follows the shown number: something that rounds to 0,0 has none.
@@ -32,10 +49,10 @@ export function gapText(gap) {
   return `${gap.diff < 0 ? 'thấp hơn' : 'cao hơn'} ngành ${size}${gap.points ? ' điểm %' : '%'}`;
 }
 
-// Rows of the valuation table: { label, own, med, text }. A row without the stock's value and the median is left out.
+// Rows of the valuation table: { label, own, med, text }. The gap is taken from the two numbers as shown, so the reader can check it. A row without the stock's value and the median is left out.
 export function peerRows(f, medians, metrics = PEER_METRICS) {
   return metrics.filter(([m]) => fin(f?.[m]) || fin(medians[m])).map(([m, label, digits]) => ({
-    label, own: fmtNum(f?.[m], digits), med: fmtNum(medians[m], digits), text: gapText(peerGap(m, f?.[m], medians[m])),
+    label, own: fmtNum(f?.[m], digits), med: fmtNum(medians[m], digits), text: gapText(peerGap(m, roundTo(f?.[m], digits), roundTo(medians[m], digits))),
   }));
 }
 
@@ -81,6 +98,7 @@ function scoreRow(name, hint, part) {
 }
 
 export function mount(el, ctx) {
+  const levelPick = { margin: 'gm', bank: 'npl' }; // like growth, one choice for each chart
   let growth = 'profit'; // kept when another ticker is opened
   let shownArg; // address the page was last drawn for
 
@@ -197,7 +215,30 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
             bank ? ' Với ngân hàng, doanh thu là tổng thu nhập hoạt động.' : null));
     };
     paint();
-    return card(extra.length === 2 ? 'Tăng trưởng, ROE, ROIC và dòng tiền theo quý' : extra.length ? `Tăng trưởng, ROE và ${extra[0]} theo quý` : 'Tăng trưởng và ROE theo quý', h('div', { class: 'seg', role: 'group', 'aria-label': 'Chỉ tiêu' }, buttons), box);
+    return card(extra.length === 2 ? 'Tăng trưởng, ROE, ROIC và dòng tiền theo quý' : extra.length ? `Tăng trưởng, ROE và ${extra[0]} theo quý` : 'Tăng trưởng và ROE theo quý', h('div', { class: 'seg seg-wrap', role: 'group', 'aria-label': 'Chỉ tiêu' }, buttons), box);
+  }
+
+  // Chart of one level at a time with its buttons, or null when nothing was scanned (data from before these numbers were added).
+  function levelChart(gq, all, slot) {
+    const keys = all.filter((k) => hasQuarters(gq, k) && gq[k].some((v) => v !== 0));
+    if (keys.length === 0) return null;
+    let shown = keys.includes(levelPick[slot]) ? levelPick[slot] : keys[0];
+    const box = h('div', { class: 'ticker-growth' });
+    const buttons = keys.map((k) => h('button', { type: 'button', onclick: () => { levelPick[slot] = shown = k; paint(); } }, LEVELS[k][0]));
+    const paint = () => {
+      keys.forEach((k, i) => buttons[i].setAttribute('aria-pressed', String(k === shown)));
+      const [, unit, label, note] = LEVELS[shown];
+      box.replaceChildren(barChart(growthBars(gq, shown), { unit, label, signed: false, plain: true }), foot(note, NEWEST));
+    };
+    paint();
+    return [h('div', { class: 'seg seg-wrap', role: 'group', 'aria-label': 'Chỉ tiêu' }, buttons), box];
+  }
+
+  function marginCard(f) {
+    const kids = isBank(f) ? null : levelChart(f.gq, MARGIN_KEYS, 'margin');
+    if (!kids) return null;
+    const days = ['dInv', 'dRec'].some((k) => hasQuarters(f.gq, k));
+    return half(card(days ? 'Biên lợi nhuận, tồn kho và phải thu theo quý' : 'Biên lợi nhuận theo quý', ...kids));
   }
 
   const peerTable = (t, rows) => h('div', { class: 'scroll' }, h('table', { class: 'peers' },
@@ -206,19 +247,20 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
 
   function bankCard(stock, dataset) {
     if (!isBank(stock.f)) return null;
-    const { medians } = peerMedians(dataset, stock.f.indId, BANK_METRICS.map(([m]) => m), stock.t);
+    const { count, medians } = peerMedians(dataset, stock.f.indId, BANK_METRICS.map(([m]) => m));
     return card('Chỉ số ngân hàng', peerTable(stock.t, peerRows(stock.f, medians, BANK_METRICS)),
-      foot('Nợ xấu, CIR (chi phí trên thu nhập) càng thấp càng tốt. Bao phủ nợ xấu, NIM (biên lãi) càng cao càng tốt. LDR (cho vay trên tiền gửi) quá cao là căng thanh khoản. CASA và CAR: TCBS không cung cấp.'));
+      ...(levelChart(stock.f.gq, BANK_KEYS, 'bank') ?? []),
+      foot(stock.f.indId ? `Trung vị tính trên ${count} mã cùng ngành đã quét, gồm cả ${stock.t}. ` : null, 'Nợ xấu, CIR (chi phí trên thu nhập) càng thấp càng tốt. Bao phủ nợ xấu, NIM (biên lãi) càng cao càng tốt. LDR (cho vay trên tiền gửi) quá cao là căng thanh khoản. CASA và CAR: TCBS không cung cấp.'));
   }
 
   function peersCard(stock, dataset) {
     const f = stock.f;
-    const { count, medians } = peerMedians(dataset, f.indId, PEER_METRICS.map(([m]) => m), stock.t);
+    const { count, medians } = peerMedians(dataset, f.indId, PEER_METRICS.map(([m]) => m));
     const rows = peerRows(f, medians);
     if (rows.length === 0) return card('Định giá so với ngành', foot('Chưa có số liệu.'));
     return card('Định giá so với ngành',
       peerTable(stock.t, rows),
-      foot(f.indId ? `So với ${count} mã khác cùng ngành trong dữ liệu quét, không phải toàn thị trường. ` : 'Chưa rõ ngành của mã này. ',
+      foot(f.indId ? `Trung vị tính trên ${count} mã cùng ngành đã quét, gồm cả ${stock.t}, không phải toàn thị trường, nên có thể lệch với số trên TCInvest. ` : 'Chưa rõ ngành của mã này. ',
         `Cần ít nhất ${MIN_PEERS} mã có số. Trung vị bỏ qua P/E, P/B, EV/EBITDA, PEG không dương. Cao hay thấp hơn ngành chưa nói lên đắt hay rẻ.`));
   }
 
@@ -239,7 +281,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const years = f.divByYear && /^\d{4}/.test(session ?? '') ? divYearRows(f, Number(session.slice(0, 4)), closedDivYear(session) ?? undefined) : null;
     return [
       card('Chỉ số cơ bản', h('div', { class: 'kv fund' }, fundRows({ f, mc: stock.mc }).filter(([l]) => !(isBank(f) && BANK_METRICS.some(([, label]) => label === l))).map(([l, v]) => kv(l, v))),
-        foot(f.at != null && fin(f.at) ? `Cập nhật ${ictDate(f.at)}. ` : null, 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm. TT EPS % = EPS quý mới nhất so cùng kỳ.')),
+        foot(f.at != null && fin(f.at) ? `Cập nhật ${ictDate(f.at)}. ` : null, 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm. TT EPS % = EPS quý mới nhất so cùng kỳ. ', isBank(f) || f.netDebtEq == null ? null : 'Nợ vay ròng = nợ vay − tiền − đầu tư ngắn hạn; số âm là tiền nhiều hơn nợ vay.')),
       half(card('Sở hữu', h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', own.total), kv('Nước ngoài', own.foreign)),
         own.holders.length ? h('ul', { class: 'own' }, own.holders.map((x) => h('li', null, x))) : null, foot(own.note))),
       half(card('Cổ tức',
@@ -287,7 +329,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       card(`Giá ${bars} phiên`, priceChart(stock.d, { bars: 250, mas: [20, 50, 200], label: `Giá ${stock.t}` }),
         foot('Chạm hoặc rê ngang để xem từng phiên. Trên bàn phím dùng phím ← →. KL là khối lượng.')),
       notesCard(stock, dataset),
-      ...(stock.f ? [bankCard(stock, dataset), half(growthCard(stock.f)), half(peersCard(stock, dataset))] : [card('Số liệu cơ bản', foot('Chưa có số liệu cơ bản của mã này.'))]),
+      ...(stock.f ? [bankCard(stock, dataset), half(growthCard(stock.f)), marginCard(stock.f), half(peersCard(stock, dataset))] : [card('Số liệu cơ bản', foot('Chưa có số liệu cơ bản của mã này.'))]),
       foreignCard(stock),
       ...(stock.f ? fundCards(stock, session) : []),
     ];

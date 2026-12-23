@@ -13,6 +13,14 @@ export function isBank(ratio) {
 
 // ICB level-2 codes of insurers (8500) and securities / other financial services (8700).
 export const FINANCE = new Set(['8500', '8700']);
+const NO_DAYS = new Set([...FINANCE, '8600']); // real estate: projects take years, so inventory and receivable days say little
+const NO_SERIES = () => Array(GQ_LEN).fill(null);
+// Blanks the numbers that mean nothing for the record's industry. Run again when the industry is only known later. Changes and returns rec.
+export function dropByIndustry(rec) {
+  if (FINANCE.has(rec.indId)) { rec.roic = null; rec.netDebtEq = null; rec.gq.roic = NO_SERIES(); }
+  if (NO_DAYS.has(rec.indId) && rec.gq.dInv) { rec.gq.dInv = NO_SERIES(); rec.gq.dRec = NO_SERIES(); }
+  return rec;
+}
 
 // 'DD/MM/YY' -> 'YYYY-MM-DD'. Two-digit years are read as 20yy by convention
 // ('99' -> 2099): TCBS only lists recent payments, so 19yy never occurs.
@@ -183,6 +191,32 @@ function growthSeries(fin, inc, bank) {
   };
 }
 
+// Quarter series of a bank, in %. provRate: provision expense on profit before it, 4-quarter totals, as one quarter swings a lot.
+// TCBS sends the expense as a negative number; a reversal gives a negative rate.
+function bankSeries(fin, inc) {
+  const pct = (key) => { const s = quarterly(fin, (r) => r[key]); return range(GQ_LEN).map((i) => round2(scale(at(s, i), 100))); };
+  const cost = quarterly(inc, (r) => r.provisionExpense);
+  const before = quarterly(inc, (r) => r.preProvisionOperatingProfit);
+  const provRate = range(GQ_LEN).map((i) => {
+    const [c, p] = [ttm(cost, i), ttm(before, i)];
+    return c === null || p === null || p <= 0 ? null : round2(-c / p * 100 + 0);
+  });
+  return { npl: pct('nonPerformingLoans'), coverage: pct('provisionOnNonPerformingLoans'), nim: pct('netInterestMargin'), cir: pct('costToIncome'), provRate, writeoff: pct('writeoffDebt') };
+}
+// Days of inventory and of receivables, as TCBS computes them.
+function daySeries(fin) {
+  const days = (key) => { const s = quarterly(fin, (r) => r[key]); return range(GQ_LEN).map((i) => { const v = at(s, i); return v === null || v < 0 ? null : round2(v); }); };
+  return { dInv: days('daysInventory'), dRec: days('daysReceivable') };
+}
+// (loans - cash - short-term investments) / equity at the newest quarter; negative = more cash than loans. null when a part is missing.
+function netDebtOnEquity(bal) {
+  const s = quarterly(bal, (r) => {
+    const [short, long, cash, invest, equity] = [r.shortDebt, r.longDebt, r.cash, r.shortInvest, r.totalEquity].map(num);
+    return [short, long, cash, invest, equity].includes(null) || equity <= 0 ? null : (short + long - cash - invest) / equity;
+  });
+  return round2(at(s, 0));
+}
+
 const clean = (x, max) => {
   if (typeof x !== 'string') return null;
   const t = x.trim();
@@ -256,7 +290,8 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
   const cf = bank ? { cfo: null, fcf: null, cfoProfit: null } : cashFlow(rows(cash), netProfit);
   const pe = num(r.priceToEarning);
   const growth = growthSeries(rows(fin), rows(inc), bank);
-  const roic = bank || FINANCE.has(overviewFields(ov ?? null).indId) ? range(GQ_LEN).map(() => null) : roicOf(rows(inc), rows(bal));
+  const roic = bank ? NO_SERIES() : roicOf(rows(inc), rows(bal));
+  const own = bank ? bankSeries(rows(fin), rows(inc)) : daySeries(rows(fin));
   // Revenue of the 4 newest consecutive quarters (bank: total operating income), billion VND; null if one is missing.
   const revenue = ttm(quarterly(rows(inc), (x) => (bank ? x.totalOperationIncome : x.revenue)), 0);
   // Core profit (pre-tax): operating profit minus interest, 4 newest quarters. Non-bank only; any missing quarter -> null.
@@ -277,7 +312,7 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
       .map((d) => ({ date: parseDivDate(d.exerciseDate), pct: d.cashDividendPercentage }))
       .filter((d) => d.date !== null)
     : null);
-  return {
+  return dropByIndustry({
     pe,
     pb: num(r.priceToBook),
     roe: scale(r.roe, 100),
@@ -299,11 +334,14 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
     cir: bank ? scale(q.costToIncome, 100) : null,
     ldr: bank ? scale(q.loanOnDeposit, 100) : null,
     loanGrowth: bank ? scale(q.loanGrowth, 100) : null,
+    provRate: bank ? own.provRate[0] : null,
+    writeoff: bank ? own.writeoff[0] : null,
+    netDebtEq: bank ? null : netDebtOnEquity(rows(bal)),
     netProfit,
     eps: num(q.earningPerShare) ?? num(r.earningPerShare),
     revenue,
     ...growth,
-    gq: { ...growth.gq, roic, cfo: rolling(cfoSeries), fcf: rolling(fcfSeries) }, // cfo, fcf: 4-quarter totals
+    gq: { ...growth.gq, roic, cfo: rolling(cfoSeries), fcf: rolling(fcfSeries), ...own }, // cfo, fcf: 4-quarter totals
     peg: pegOf(pe, growth.cagr.eps[2]),
     coreProfit: core,
     coreShare: preTax !== null && preTax > 0 && core !== null ? round2(core / preTax * 100) : null,
@@ -317,5 +355,5 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
     ...ownershipFields(holders),
     ...overviewFields(ov ?? null),
     at: nowMs,
-  };
+  });
 }

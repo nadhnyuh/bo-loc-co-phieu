@@ -113,8 +113,9 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Cờ rủi ro (`src/dash/flags.js`): Dòng tiền âm, Lãi ở đỉnh, Vừa gọi thêm vốn (vốn mới 4 quý từ 10% vốn chủ, ước tính bằng `newCap` ở `src/shared/fund.js`), Ít lãi cốt lõi. Kết quả lọc và Danh mục hiện tối đa 2 cờ, tab Mã hiện đủ kèm giải thích. Không cộng điểm, không lọc theo cờ, không gửi Telegram; thiếu dữ liệu thì không có cờ.
 - Giá, % 5/20/60 phiên và "Hơn/Kém VN-Index" bao nhiêu điểm % trong cùng khoảng (tính trên đúng các ngày của mã).
 - Biểu đồ 250 phiên + MA20/50/200 + khối lượng, chạm hoặc rê để xem từng phiên. Gói chỉ có 250 nến nên MA200 chỉ vẽ được khoảng 51 phiên cuối.
-- Ngân hàng có thẻ riêng: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng, so với trung vị ngành. TCBS không cung cấp CASA, CAR; vốn chủ/tổng tài sản không phải CAR.
-- Tăng trưởng LNST/doanh thu/EPS và mức ROE 8 quý; P/E, P/B, EV/EBITDA, PEG, ROE so với trung vị các mã khác cùng ngành (cần ≥ 3 mã có số; bỏ hệ số không dương); khối ngoại cộng dồn; cơ bản, sở hữu, cổ tức, nhận xét.
+- Ngân hàng có thẻ riêng: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng, dự phòng/lợi nhuận trước dự phòng, tỷ lệ xoá nợ, so với trung vị ngành; biểu đồ 8 quý đổi bằng nút. TCBS không cung cấp CASA, CAR; vốn chủ/tổng tài sản không phải CAR.
+- Tăng trưởng LNST/doanh thu/EPS và mức ROE 8 quý; P/E, P/B, EV/EBITDA, PEG, ROE so với trung vị ngành, tính cả mã đang xem nên mọi mã cùng ngành thấy một số (cần ≥ 4 mã có số; bỏ hệ số không dương); khối ngoại cộng dồn; cơ bản, sở hữu, cổ tức, nhận xét.
+- Doanh nghiệp thường có biểu đồ 8 quý: biên gộp, biên ròng, số ngày tồn kho, số ngày phải thu (hai mục sau ẩn với bất động sản, chứng khoán, bảo hiểm) và nợ vay ròng/vốn chủ = (nợ vay − tiền − đầu tư ngắn hạn) / vốn chủ.
 
 ### Tab Theo dõi (`src/dash/watch.js`, `src/ui/dash-watch.js`)
 - Giá, % ngày, sparkline 30 phiên; mở ra thấy % 5/20 phiên, RSI, so MA20/MA50, khối ngoại 5 phiên, ghi chú.

@@ -282,8 +282,8 @@ export function priceChart(series, { bars = 250, mas = [20, 50, 200], label = 'G
 }
 
 // Bars around a zero line, in the given order (left to right). null keeps its slot and shows "—".
-// signed: false drops the "+" (levels, not changes).
-export function barChart(items, { unit = '', label = '', signed = true } = {}) {
+// signed: false drops the "+" (levels, not changes). plain: one neutral colour, for numbers whose rise is not good news by itself.
+export function barChart(items, { unit = '', label = '', signed = true, plain = false } = {}) {
   const list = arr(items);
   const n = list.length;
   if (n === 0) return emptyChart(label);
@@ -306,14 +306,14 @@ export function barChart(items, { unit = '', label = '', signed = true } = {}) {
         const cx = (i + 0.5) * slot;
         const ok = fin(d.value);
         const val = ok ? num(d.value) : DASH;
-        const shown = ok && unit === '%' && (val.length + 1) * CHAR_W <= slot ? `${val}%` : val;
+        const shown = ok && unit === '%' && (val.length + 1) * CHAR_W <= slot - 4 ? `${val}%` : val;
         const neg = ok && d.value < 0;
         const ye = !ok || d.value === 0 ? y0 : neg ? Math.max(y(d.value), y0 + 1) : Math.min(y(d.value), y0 - 1);
         const words = wrap ? String(d.label).split(' ') : [String(d.label)];
         const lines = words.length > 1 ? [words[0], words.slice(1).join(' ')] : words;
         return s('g', { class: 'ch-bar' }, s('title', null, full(d)),
           s('rect', { class: 'ch-hit', x: r1(i * slot), y: 0, width: r1(slot), height: bottom, fill: 'transparent' }),
-          ok && d.value !== 0 ? s('path', { class: `ch-fill ${neg ? 'neg' : 'pos'}`, d: barPath(cx - bw / 2, bw, y0, ye) }) : null,
+          ok && d.value !== 0 ? s('path', { class: `ch-fill ${plain ? 'px' : neg ? 'neg' : 'pos'}`, d: barPath(cx - bw / 2, bw, y0, ye) }) : null,
           text(cx, neg ? ye + 13 : ye - 5, 'middle', shown, 'ch-val'),
           lines.map((t, k) => text(cx, bottom + 14 + k * 13, 'middle', t)));
       }),

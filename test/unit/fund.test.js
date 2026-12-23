@@ -217,7 +217,7 @@ test('gq/cagr: du lieu day du, tang deu', () => {
   const fin = quarters(24, (i) => ({ earningPerShare: 1000 * g ** -i, roe: 0.2, grossProfitMargin: 0.3, postTaxMargin: 0.1 }));
   const inc = quarters(24, (i) => ({ revenue: i < 4 ? 400 : 200, shareHolderIncome: i < 4 ? 200 : 100 }));
   const f = computeFund({ ratio: NB, fin, inc }, NOW);
-  assert.deepEqual(Object.keys(f.gq), ['eps', 'profit', 'revenue', 'roe', 'gm', 'nm', 'roic', 'cfo', 'fcf']);
+  assert.deepEqual(Object.keys(f.gq), ['eps', 'profit', 'revenue', 'roe', 'gm', 'nm', 'roic', 'cfo', 'fcf', 'dInv', 'dRec']);
   for (const k of Object.keys(f.gq)) assert.equal(f.gq[k].length, 8, k);
   for (const k of Object.keys(f.cagr)) assert.equal(f.cagr[k].length, 5, k);
   for (let i = 0; i < 8; i++) {
@@ -309,4 +309,40 @@ test('gq/cagr: lam tron 2 chu so thap phan', () => {
   const f = computeFund({ ratio: NB, fin }, NOW);
   assert.equal(f.gq.eps[0], 23.46);
   assert.equal(f.gq.roe[0], 12.35);
+});
+
+test('ngan hang: chuoi quy, du phong tren loi nhuan cong 4 quy, xoa no', () => {
+  const fin = quarters(12, (i) => ({ nonPerformingLoans: 0.01 + i / 1000, provisionOnNonPerformingLoans: 1.2, netInterestMargin: 0.03, costToIncome: 0.35, writeoffDebt: 0.004 }));
+  const inc = quarters(12, (i) => ({ provisionExpense: i === 0 ? -40 : -20, preProvisionOperatingProfit: 100 }));
+  const f = computeFund({ ratio: BK, fin, inc }, NOW);
+  for (const k of ['npl', 'coverage', 'nim', 'cir', 'provRate', 'writeoff']) assert.equal(f.gq[k].length, 8, k);
+  near(f.gq.npl[0], 1); near(f.gq.npl[3], 1.3); near(f.gq.coverage[0], 120); near(f.gq.nim[0], 3); near(f.gq.cir[0], 35);
+  near(f.provRate, 25); // 100 / 400, not the 40 % of the last quarter
+  near(f.gq.provRate[1], 20);
+  near(f.writeoff, 0.4);
+  assert.equal(f.gq.dInv, undefined);
+  assert.equal(f.netDebtEq, null);
+  const rate = (o) => computeFund({ ratio: BK, fin, inc: quarters(12, () => o) }, NOW).provRate;
+  near(rate({ provisionExpense: 5, preProvisionOperatingProfit: 100 }), -5); // provisions released
+  for (const p of [0, -10, null]) assert.equal(rate({ provisionExpense: -5, preProvisionOperatingProfit: p }), null);
+  assert.equal(rate({ preProvisionOperatingProfit: 100 }), null);
+});
+
+test('so ngay ton kho/phai thu va no vay rong; bo theo nganh', () => {
+  const fin = quarters(9, (i) => ({ daysInventory: i === 1 ? -3 : 90 + i, daysReceivable: 40 }));
+  const run = (bal, indId) => computeFund({ ratio: NB, fin, bal: bal && quarters(2, (i) => (i ? { cash: 1, shortInvest: 1, shortDebt: 1, longDebt: 1, totalEquity: 1 } : bal)), ov: { industryIdLevel2: indId, industry: 'x' } }, NOW);
+  const bal = { cash: 100, shortInvest: 200, shortDebt: 400, longDebt: 100, totalEquity: 1000 };
+  const f = run(bal, '2700');
+  assert.deepEqual(f.gq.dInv.slice(0, 3), [90, null, 92]);
+  assert.equal(f.gq.dRec[7], 40);
+  near(f.netDebtEq, 0.2);
+  near(run({ ...bal, cash: 600 }, '2700').netDebtEq, -0.3); // more cash than debt
+  for (const o of [{ cash: null }, { longDebt: undefined }, { totalEquity: 0 }, { totalEquity: -5 }]) assert.equal(run({ ...bal, ...o }, '2700').netDebtEq, null);
+  assert.equal(run(null, '2700').netDebtEq, null);
+  for (const id of ['8500', '8700', '8600']) {
+    const g = run(bal, id);
+    assert.equal(g.indId, id);
+    assert.ok([...g.gq.dInv, ...g.gq.dRec].every((v) => v === null), id);
+    assert.equal(g.netDebtEq === null, id !== '8600', id);
+  }
 });
