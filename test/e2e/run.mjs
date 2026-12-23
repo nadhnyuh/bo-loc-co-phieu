@@ -2281,7 +2281,13 @@ try {
       await unlockOk(page);
       const at = (hash) => page.waitForFunction((x) => (location.hash || '#loc') === x, hash);
       const back = page.locator('.ma-back');
-      const says = async (text) => { await page.waitForFunction((x) => document.querySelector('.ma-back')?.textContent === x, text); assert.equal(await back.isVisible(), true); };
+      const says = async (text) => {
+        await page.waitForFunction((x) => document.querySelector('.ma-back')?.textContent === x, text).catch(async (err) => {
+          const seen = await page.evaluate(() => JSON.stringify({ back: document.querySelector('.ma-back')?.textContent, state: history.state, hash: location.hash, entries: history.length, lock: !document.querySelector('#lock').hidden }));
+          throw new Error(`waiting for "${text}", the page has ${seen}`, { cause: err });
+        });
+        assert.equal(await back.isVisible(), true);
+      };
       const top = () => page.evaluate(() => document.querySelector('#page').scrollTop);
       // Theo doi -> ticker -> next ticker -> reload -> back to the list where it was
       await page.locator('[data-key="open:BBB"]').waitFor();
@@ -2458,6 +2464,7 @@ try {
       // the rest with a finger's drag, as on the phone
       const cdp = await page.context().newCDPSession(page);
       const swipe = async (t) => {
+        await slide(t).waitFor(); // after a reload the row is in the page before its tab shows
         const box = await slide(t).boundingBox();
         const finger = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ x, y: box.y + box.height / 2 }] });
         await finger('touchStart', box.x + box.width - 30);
