@@ -572,6 +572,14 @@ try {
       const rows = await tickers(page);
       assert.ok(rows.includes('AAA'));
       assert.ok(rows.every((t) => roic(t) >= 12), rows.join());
+      // Same metric over n quarters in a row: the lowest of the 4 newest quarters must pass.
+      await add('roicQ');
+      const cq = page.locator('.cond').last();
+      assert.equal(await cq.locator('input[data-key="n"]').inputValue(), '4');
+      assert.equal(await cq.locator('input[data-key="min"]').inputValue(), '12');
+      await page.locator('#tbl thead th button', { hasText: 'ROIC, thấp nhất 4 quý' }).waitFor();
+      const low = (t) => Math.min(...fx.dataset.stocks.find((s) => s.t === t).f.gq.roic.slice(0, 4).map((x) => x ?? -Infinity));
+      assert.deepEqual((await tickers(page)).sort(), rows.filter((t) => low(t) >= 12).sort());
       await done();
     }],
 

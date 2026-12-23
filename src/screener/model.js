@@ -56,8 +56,9 @@ export const FUND_N = {
   cashDivYears: { kind: 'd', field: 'cash', noun: 'năm', min: 1, max: 5, def: 3 },
   stockDivYears: { kind: 'd', field: 'stock', noun: 'năm', min: 1, max: 5, def: 3 },
   profitYears: { kind: 'a', field: 'profit', noun: 'năm', min: 1, max: 5, def: 5 },
+  roicQ: { kind: 'q', field: 'roic', noun: 'quý', min: 1, max: 8, def: 4 },
 };
-const NEW_GROWTH = Object.keys(FUND_N).filter((m) => FUND_N[m].kind !== 'd' && FUND_N[m].kind !== 'a');
+const NEW_GROWTH = ['epsQ', 'profitQ', 'revenueQ', 'roeQ', 'gmQ', 'nmQ', 'epsCagr', 'profitCagr', 'revenueCagr']; // a fixed list: FUND_METRICS below is append-only
 // n as the evaluator reads it: missing -> default, a number -> rounded and clamped; anything else (NaN, null, text) stays, so it shows as invalid.
 export function clampN(metric, n) {
   const sp = FUND_N[metric];
@@ -70,7 +71,7 @@ export function clampN(metric, n) {
 export const FUND_GROUPS = [
   { label: 'Định giá', metrics: ['pe', 'pb', 'evEbitda', 'capBn', 'peg'] },
   { label: 'Hiệu quả', metrics: ['roe', 'roa', 'roic', 'grossMargin', 'netMargin'] },
-  { label: 'Tăng trưởng', metrics: ['growth5y', 'epsGrowth', ...NEW_GROWTH] },
+  { label: 'Tăng trưởng', metrics: ['growth5y', 'epsGrowth', ...NEW_GROWTH, 'roicQ'] },
   { label: 'Chất lượng lợi nhuận', metrics: ['coreProfit', 'coreShare', 'corePe', 'profitYears'] },
   { label: 'Sức khoẻ tài chính', metrics: ['de', 'debtEq', 'ebitInt'] },
   { label: 'Dòng tiền', metrics: ['cfo', 'fcf', 'cfoProfit'] },
@@ -87,7 +88,7 @@ export const FUND_METRICS = [
   'evEbitda', 'roa', 'epsGrowth', 'debtEq', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit',
   'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'stockDiv3y',
   ...NEW_GROWTH, 'stateOwn', 'cashDivYears', 'stockDivYears', 'peg',
-  'coreProfit', 'coreShare', 'corePe', 'profitYears', 'roic',
+  'coreProfit', 'coreShare', 'corePe', 'profitYears', 'roic', 'roicQ',
 ];
 
 // Starting ends per fund metric (old eight kept in step with the quality preset: ROE/growth min 15, P/E max 20).
@@ -102,7 +103,7 @@ const FUND_DEFAULT_ENDS = {
   epsQ: { min: 10, max: null }, profitQ: { min: 10, max: null }, revenueQ: { min: 10, max: null },
   roeQ: { min: 15, max: null }, gmQ: { min: 20, max: null }, nmQ: { min: 8, max: null },
   stateOwn: { min: null, max: 50 }, peg: { min: null, max: 1 }, cashDivYears: { min: 10, max: null }, stockDivYears: { min: 5, max: null },
-  coreProfit: { min: 0, max: null }, coreShare: { min: 70, max: null }, corePe: { min: null, max: 15 }, profitYears: { min: 0, max: null }, roic: { min: 12, max: null },
+  coreProfit: { min: 0, max: null }, coreShare: { min: 70, max: null }, corePe: { min: null, max: 15 }, profitYears: { min: 0, max: null }, roic: { min: 12, max: null }, roicQ: { min: 12, max: null },
   epsCagr: { min: 15, max: null }, profitCagr: { min: 15, max: null }, revenueCagr: { min: 10, max: null },
 };
 // The new growth metrics also start with their n; the old metrics never carry one.

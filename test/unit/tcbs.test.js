@@ -62,8 +62,7 @@ test('finRatio / cashFlow / dividends call the right tools with the right args',
     getBalanceSheetForNonBank: { g: 7 },
   } });
   try {
-    const y = new Date().getFullYear() - 1;
-    const y6 = new Date().getFullYear() - 6; // ~24 quarters of history for the quarterly growth conditions
+    const now = new Date().getFullYear(); // each window is one year longer than needed, for January (see january.test.js)
     assert.deepEqual(await client.finRatio('VCB', true), { a: 1 });
     assert.deepEqual(await client.finRatio('FPT', false), { b: 2 });
     assert.deepEqual(await client.cashFlow('FPT'), { c: 3 });
@@ -72,13 +71,13 @@ test('finRatio / cashFlow / dividends call the right tools with the right args',
     assert.deepEqual(await client.incomeStatement('FPT', false), { f: 6 });
     assert.deepEqual(await client.balanceSheet('FPT'), { g: 7 });
     assert.deepEqual(fake.calls.map((c) => [c.tool, c.args]), [
-      ['getFinancialRatioForBank', { ticker: 'VCB', yearly: 0, fromYear: y6 }],
-      ['getFinancialRatioForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y6 }],
-      ['getCashFlowForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y }],
+      ['getFinancialRatioForBank', { ticker: 'VCB', yearly: 0, fromYear: now - 7 }],
+      ['getFinancialRatioForNonBank', { ticker: 'FPT', yearly: 0, fromYear: now - 7 }],
+      ['getCashFlowForNonBank', { ticker: 'FPT', yearly: 0, fromYear: now - 2 }],
       ['getDividendPaymentHistories', { ticker: 'FPT', size: 40 }],
-      ['getIncomeStatementForBank', { ticker: 'VCB', yearly: 0, fromYear: y6 }],
-      ['getIncomeStatementForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y6 }],
-      ['getBalanceSheetForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y - 3 }],
+      ['getIncomeStatementForBank', { ticker: 'VCB', yearly: 0, fromYear: now - 7 }],
+      ['getIncomeStatementForNonBank', { ticker: 'FPT', yearly: 0, fromYear: now - 7 }],
+      ['getBalanceSheetForNonBank', { ticker: 'FPT', yearly: 0, fromYear: now - 4 }],
     ]);
     assert.equal(client.calls, 7);
   } finally { await fake.close(); }

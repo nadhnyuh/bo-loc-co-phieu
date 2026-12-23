@@ -5,7 +5,7 @@ import { computeFund } from '../../src/shared/fund.js';
 import { runFund } from '../../scanner/fundscan.mjs';
 import { FUND_METRICS, FUND_GROUPS, fundDefaults } from '../../src/screener/model.js';
 import { evalCondition } from '../../src/screener/evaluate.js';
-import { FUND_INFO, rowNote, fundRows } from '../../src/ui/view.js';
+import { FUND_INFO, rowNote, fundRows, describeCondition } from '../../src/ui/view.js';
 
 const NOW = Date.UTC(2026, 11, 21);
 const NB = { ticker: 'AAA', priceToEarning: 10 };
@@ -142,8 +142,8 @@ test('fundscan: tong quan loi, nganh lay tu ban cu -> chung khoan van khong co R
 
 // ---------- model, evaluate, view ----------
 
-test('model + view: roic o cuoi danh sach, nhom Hieu qua, mac dinh tu 12%, co ghi chu', () => {
-  assert.equal(FUND_METRICS.at(-1), 'roic');
+test('model + view: roic noi tiep danh sach, nhom Hieu qua, mac dinh tu 12%, co ghi chu', () => {
+  assert.deepEqual(FUND_METRICS.slice(-2), ['roic', 'roicQ']);
   assert.ok(FUND_GROUPS.find((g) => g.label === 'Hiệu quả').metrics.includes('roic'));
   assert.deepEqual(fundDefaults('roic'), { min: 12, max: null });
   assert.deepEqual(FUND_INFO.roic, { label: 'ROIC', unit: '%' });
@@ -159,6 +159,21 @@ test('evaluate: dat/khong dat; ban du lieu cu chua co ROIC -> khong dat, khong v
   assert.equal(ev({ roic: 11.9 }), false);
   assert.equal(ev({ roic: null }), false);
   assert.equal(ev({}), false);
+});
+
+test('roicQ: n quy lien tiep deu trong khoang, mac dinh tu 12% trong 4 quy', () => {
+  const c = { id: 'x', on: true, type: 'fund', metric: 'roicQ', ...fundDefaults('roicQ') };
+  assert.deepEqual(fundDefaults('roicQ'), { min: 12, max: null, n: 4 });
+  assert.ok(FUND_GROUPS.find((g) => g.label === 'Tăng trưởng').metrics.includes('roicQ'));
+  const ev = (f, o = {}) => evalCondition({ ...c, ...o }, { t: 'X', ex: 'HOSE', d: null, w: null, m: null, f }, {}, { withValue: true });
+  const roic = [15, 14, 13, 12, 9, null, null, null];
+  assert.deepEqual([ev({ gq: { roic } }).pass, ev({ gq: { roic } }).value], [true, 12]);
+  assert.equal(ev({ gq: { roic } }, { n: 5 }).pass, false);
+  assert.equal(ev({ gq: { roic: [15, null, 13, 12] } }).pass, false); // a gap never passes
+  assert.equal(ev({ roic: 15, gq: { roe: [15, 15, 15, 15] } }).pass, false); // older data without the series
+  assert.equal(ev({}).pass, false);
+  assert.equal(describeCondition(c), 'ROIC 4 quý liên tiếp ≥ 12%');
+  assert.match(rowNote(c), /thấp nhất trong n quý.*4 quý liền trước.*Ngân hàng không có số liệu này/);
 });
 
 test('fundRows: dong ROIC cho cong ty, gach ngang khi thieu, ngan hang khong co dong nay', () => {

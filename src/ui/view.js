@@ -145,6 +145,7 @@ export const FUND_INFO = {
   profitQ: { label: 'Tăng trưởng LNST cùng kỳ, n quý liên tiếp', col: 'TT LNST cùng kỳ', unit: '%' },
   revenueQ: { label: 'Tăng trưởng doanh thu cùng kỳ, n quý liên tiếp', col: 'TT doanh thu cùng kỳ', unit: '%' },
   roeQ: { label: 'ROE n quý liên tiếp', col: 'ROE', unit: '%' },
+  roicQ: { label: 'ROIC n quý liên tiếp', col: 'ROIC', unit: '%' },
   gmQ: { label: 'Biên lãi gộp n quý liên tiếp', col: 'Biên lãi gộp', unit: '%' },
   nmQ: { label: 'Biên lãi ròng n quý liên tiếp', col: 'Biên lãi ròng', unit: '%' },
   cashDivYears: { label: 'Cổ tức tiền mặt mỗi năm, n năm gần nhất (% mệnh giá)', col: 'Cổ tức tiền mặt mỗi năm', unit: '%' },
@@ -161,12 +162,13 @@ export const FUND_INFO = {
 };
 const BANK_NOTE = 'Ngân hàng không có số liệu này — sẽ tính là thiếu dữ liệu';
 const BANK_ONLY_NOTE = 'Chỉ có ở ngân hàng — mã khác sẽ tính là thiếu dữ liệu';
-const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ', 'coreProfit', 'coreShare', 'corePe', 'roic']);
+const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ', 'coreProfit', 'coreShare', 'corePe', 'roic', 'roicQ']);
 const LOWEST_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n quý';
 const LOWEST_YEARS_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n năm; chỉ tính năm tài chính đã chốt cổ tức (không tính năm hiện tại; trước 1/7 cũng chưa tính năm ngoái vì nhiều công ty chưa chia xong), năm không chia = 0';
 const YEARS_NOTE = 'Mỗi năm = 4 quý liền nhau tính lùi từ quý mới nhất; để ≥ 0 là không lỗ năm nào. Cột kết quả hiện năm thấp nhất';
 const CORE_NOTE = 'LN cốt lõi = LN gộp − chi phí bán hàng, quản lý − lãi vay (trước thuế, không tính thu nhập tài chính, công ty liên kết, thu nhập khác)';
 const ROIC_NOTE = 'ROIC = LN hoạt động 4 quý sau thuế / vốn đầu tư bình quân (vốn chủ + nợ vay). Mình không trừ tiền mặt, nên công ty giữ nhiều tiền sẽ ra thấp hơn thực lực. Công ty chứng khoán, bảo hiểm cũng không có số liệu này';
+const ROIC_Q_NOTE = 'Mỗi quý tính ROIC trên 4 quý liền trước nó, nên quý cạnh nhau chồng số liệu: đặt 4 quý là nhìn lại gần 2 năm. Quý nào thiếu số liệu thì không đạt. Công ty chứng khoán, bảo hiểm cũng không có số liệu này';
 const PEG_NOTE = 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (%/năm). Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ), nên hai số có thể lệch nhau';
 const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
 const FOREIGN_NET_NOTE = `Ước tính = KL ròng khối ngoại × giá đóng cửa từng phiên. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
@@ -179,7 +181,7 @@ export function rowNote(c) {
   if (c.metric === 'peg') return PEG_NOTE;
   const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
   const kind = FUND_N[c.metric]?.kind;
-  const note = kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : kind === 'a' ? YEARS_NOTE
+  const note = c.metric === 'roicQ' ? `${LOWEST_NOTE}. ${ROIC_Q_NOTE}` : kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : kind === 'a' ? YEARS_NOTE
     : ['coreProfit', 'coreShare', 'corePe'].includes(c.metric) ? CORE_NOTE : c.metric === 'roic' ? ROIC_NOTE : null;
   return note ? (bank ? `${note}. ${bank}` : note) : bank;
 }

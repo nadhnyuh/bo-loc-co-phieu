@@ -74,9 +74,10 @@ export function createTcbsClient(mcp) {
   let calls = 0;
   const call = async (tool, args) => { calls++; return parsePayload(await mcp.call(tool, args)); };
   const empty = (msg) => fail('empty', msg);
-  const year = () => new Date().getFullYear() - 1;
-  // Quarterly history for the growth conditions: about 24 quarters, newest first.
-  const histYear = () => new Date().getFullYear() - 6;
+  // One year further back than the current quarter needs: from January until Q4 reports arrive, the newest quarter is last year's Q3.
+  const cashYear = () => new Date().getFullYear() - 2;
+  // Quarterly history for the growth conditions: 24 quarters even in January, newest first.
+  const histYear = () => new Date().getFullYear() - 7;
   return {
     async snapshot(ex) {
       const p = await call('getMarketVolatility', { exchange: ex, industrys: 'ALL' });
@@ -100,7 +101,7 @@ export function createTcbsClient(mcp) {
       return p;
     },
     finRatio(t, bank) { return call(bank ? 'getFinancialRatioForBank' : 'getFinancialRatioForNonBank', { ticker: t, yearly: 0, fromYear: histYear() }); },
-    cashFlow(t) { return call('getCashFlowForNonBank', { ticker: t, yearly: 0, fromYear: year() }); },
+    cashFlow(t) { return call('getCashFlowForNonBank', { ticker: t, yearly: 0, fromYear: cashYear() }); },
     incomeStatement(t, bank) { return call(bank ? 'getIncomeStatementForBank' : 'getIncomeStatementForNonBank', { ticker: t, yearly: 0, fromYear: histYear() }); },
     // Non-bank only, for ROIC over 8 quarters: 12 balance sheets. Four years back, because early in the year the newest quarter is last year's Q3.
     balanceSheet(t) { return call('getBalanceSheetForNonBank', { ticker: t, yearly: 0, fromYear: new Date().getFullYear() - 4 }); },

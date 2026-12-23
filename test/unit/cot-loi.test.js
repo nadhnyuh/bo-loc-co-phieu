@@ -67,7 +67,7 @@ test('profitYears: 5 nam, moi nam = 4 quy lien nhau tinh lui tu quy moi nhat; co
 // ---------- model ----------
 
 test('model: 4 metric moi o cuoi FUND_METRICS, nhom rieng "Chat luong loi nhuan", mac dinh hop ly', () => {
-  assert.deepEqual(FUND_METRICS.slice(-5, -1), NEW);
+  assert.deepEqual(FUND_METRICS.slice(-6, -2), NEW);
   assert.deepEqual(FUND_GROUPS.find((g) => g.label === 'Chất lượng lợi nhuận').metrics, NEW);
   assert.deepEqual(fundDefaults('coreProfit'), { min: 0, max: null });
   assert.deepEqual(fundDefaults('coreShare'), { min: 70, max: null });
