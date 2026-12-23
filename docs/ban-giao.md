@@ -135,6 +135,7 @@ Test unit nằm ở `test/unit/`. Cột cuối là file test cần gửi kèm ho
 | Lọc: Nhật ký tín hiệu | `src/ui/journal-ui.js` | `src/dash/journal.js`, ghi bởi `scanner/journal.mjs` | `dash-journal`, `journal` |
 | **Mã**: trang chi tiết, so VN-Index 5/20/60 phiên, cùng ngành | `src/ui/dash-ticker.js` | `src/dash/ticker.js` | `dash-ticker` |
 | Mã: 3 điểm định giá, chất lượng, kỹ thuật | `src/ui/dash-ticker.js` | `src/dash/score.js` | `score` |
+| Cờ rủi ro ở Lọc, Danh mục, Mã | `src/ui/view.js`, `dash-portfolio.js`, `dash-ticker.js` | `src/dash/flags.js` | `goi-b` |
 | Mã: câu nhận xét, giá trần, "kéo căng" | `src/ui/dash-ticker.js` | `src/screener/comment.js` | `comment`, `exchange-move` |
 | Biểu đồ | `src/ui/charts.js` | `src/indicators/indicators.js` | `charts`, `indicators` |
 | **Theo dõi** | `src/ui/dash-watch.js` | `src/dash/watch.js` | `dash-watch` |
@@ -154,6 +155,7 @@ Con số hay muốn đổi (đều là **quy ước tự đặt**, chưa kiểm 
 | Con số | Ở đâu |
 |---|---|
 | Mốc chữ của điểm: Tốt 7,5 · Khá 6 · Trung bình 4 | `LABELS`, `src/dash/score.js` |
+| Mốc cờ rủi ro: lãi đỉnh 2 lần, lãi đều 60%, vốn mới 10%, cốt lõi 50% | `PEAK`, `STEADY`, `NEW_CAPITAL_PCT`, `CORE_PCT`, `src/dash/flags.js` |
 | Mức "Lọc theo điểm" | `SCORE_LEVELS`, `src/dash/score-filter.js` |
 | Kéo căng so với MA20: 15% · RSI nóng: 75 | `STRETCH_MA20_PCT`, `RSI_OVERBOUGHT`, `src/screener/comment.js` |
 | Cảnh báo tập trung: mã 30%, ngành 50% | `TICKER_LIMIT_PCT`, `INDUSTRY_LIMIT_PCT`, `src/dash/portfolio.js` |

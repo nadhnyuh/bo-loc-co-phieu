@@ -1,6 +1,6 @@
 # Gói B: sửa lỗi bộ lọc và chấm điểm, thêm cờ rủi ro và dòng kẹt sàn
 
-Trạng thái: **chờ chủ dự án duyệt**. Chưa viết code. Số trong tài liệu là số giả hoặc số quy ước, không phải số TCBS.
+Trạng thái: **chủ dự án duyệt 23/12, đã làm xong** trên nhánh `goi-b-23-12`, chờ duyệt gộp `main`. Số trong tài liệu là số giả hoặc số quy ước, không phải số TCBS.
 
 ## Mục đích
 Đợt rà soát 23/12 thấy vài chỗ app loại oan mã tốt, khen quá tay mã đang ở đỉnh lãi và chưa nhắc rủi ro ngay lúc xem kết quả. Gói này sửa đúng các chỗ đó.
@@ -18,6 +18,7 @@ Trạng thái: **chờ chủ dự án duyệt**. Chưa viết code. Số trong t
 ## 2. Chấm điểm
 - **Lãi ở đỉnh:** khi lãi 12 tháng gần nhất ≥ **2 lần** bình quân 5 năm, P/E và PEG tính theo lãi bình quân, kèm lý do. Mã tăng đều dưới khoảng 50%/năm không bị ảnh hưởng. Câu nhắc hiện có (từ 1,5 lần) giữ nguyên.
 - **Lãi ngoài hoạt động chính nhưng đều:** đủ 5 năm có lãi và năm thấp nhất ≥ **60%** bình quân thì P/E, PEG tính theo lãi thật, bỏ mức trần 5 điểm Chất lượng. Tiêu chí tỷ trọng lãi cốt lõi vẫn chấm như cũ. Đây là suy đoán "lãi lặp lại được": TCBS không tách lãi công ty liên kết, câu chữ phải nói vậy. Không đủ điều kiện thì chấm như hiện nay.
+- Đang ở đỉnh (≥ 2 lần) thì không tính là "lãi đều" (bổ sung khi làm: nếu không, một năm lãi vọt từ ngoài hoạt động chính lại được bỏ mức trần).
 - Mã dính cả hai trường hợp: dùng hệ số lớn hơn, không nhân chồng.
 - **Bỏ ý "lấy số thấp hơn giữa tăng LNST và tăng EPS".** TCBS chia lãi các năm trước cho cùng một số cổ phiếu nên hai số gần như bằng nhau; sửa cũng không có tác dụng.
 
@@ -50,4 +51,5 @@ Unit test cho từng ngưỡng (ngay dưới, đúng, ngay trên) và khi thiế
 - Mọi ngưỡng là quy ước, chưa chứng minh giúp sinh lời.
 - Mã tăng trưởng rất nhanh (trên khoảng 50%/năm) cũng bị coi là lãi ở đỉnh.
 - Lãi bất thường lặp lại 5 năm liền vẫn qua được mục 2.
-- Sáp nhập có thể làm cờ gọi vốn hiện nhầm.
+- Lãi đều 5 năm nhưng năm gần nhất tăng dưới 2 lần nhờ một khoản bất thường thì không còn bị trừ điểm.
+- Sáp nhập có thể làm cờ gọi vốn hiện nhầm. Cờ tính theo số trên mỗi cổ phiếu, nên phụ thuộc việc TCBS chỉnh giá trị sổ sách các quý cũ theo số cổ phiếu hiện tại, và có thể bỏ sót đợt phát hành giá bằng hoặc thấp hơn giá trị sổ sách.

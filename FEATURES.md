@@ -61,6 +61,7 @@ Công thức đáng nhớ:
 - **Tỷ suất cổ tức** = tổng cổ tức tiền mặt 365 ngày gần nhất ÷ giá đóng cửa (bỏ dòng trước ngày niêm yết).
 - **LN cốt lõi** (phi ngân hàng) = tổng 4 quý (LN từ HĐKD − |chi phí lãi vay|); `coreShare` = core / LN trước thuế × 100; `corePe` = P/E × LN trước thuế / core.
 - **ROIC %** (`roicOf`, không có cho ngân hàng, chứng khoán, bảo hiểm) = LN hoạt động 4 quý × (1 − thuế suất) ÷ bình quân đầu và cuối kỳ của (vốn chủ + nợ vay ngắn hạn + nợ vay dài hạn). Thuế suất = 1 − LN sau thuế / LN trước thuế, giữ trong 0–50%; không tính được thì lấy 20%. **Không trừ tiền mặt**, nên công ty giữ nhiều tiền ra thấp hơn. Mức mặc định ≥ 12% là quy ước. Quanh lúc bán công ty con, vốn đầu kỳ và cuối kỳ không cùng phạm vi nên số kém tin cậy.
+- "EBIT/lãi vay" trống mà nợ vay/vốn chủ từ 0 đến 0,05 thì vẫn đạt điều kiện mức tối thiểu (gần như không vay). Không biết nợ thì vẫn là thiếu dữ liệu.
 - **profitYears**: LNST công ty mẹ mỗi cửa sổ 4 quý trong n năm đều ≥ ngưỡng (mặc định 0).
 - **Quý liên tiếp**: đạt khi cả n quý gần nhất trong [min, max]; cột kết quả hiện giá trị thấp nhất.
 - **cashDivYears/stockDivYears**: n năm tài chính gần nhất đã chốt cổ tức, mỗi năm trong [min, max]; năm không chia tính 0; năm hiện tại không tính. Trước 1/7 năm ngoái cũng chưa tính (đại hội mùa xuân mới chốt cổ tức năm trước), nên tháng 1/2027 lọc từ năm 2025 trở về; mốc 1/7 là quy ước (`closedDivYear`).
@@ -99,6 +100,8 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Ô tra mã, "Vừa xem" và nút chuyển mã ghim ở đầu khi lướt (màn hình thấp dưới 480 px thì không ghim). Mở mã nào cũng bắt đầu từ đầu trang; nút Quay lại về đúng chỗ đang đọc.
 - Ô Nhận xét: ba điểm 0–10 riêng (định giá, chất lượng, kỹ thuật) kèm lý do, chấm theo quy tắc cố định ở `src/dash/score.js`, không dùng AI. Có dưới 3 tiêu chí hoặc dưới một nửa thì không chấm. Ngưỡng là quy ước, chưa kiểm bằng lịch sử, không phải khuyến nghị. Mỗi điểm kèm số tiêu chí đạt / trung bình / yếu.
 - Trần điểm: giá cao hơn MA20 từ 15% thì kỹ thuật tối đa 6; khớp dưới 1 tỉ/phiên tối đa 4, từ 1 đến 5 tỉ tối đa 6; ROE dưới 8% thì P/B thấp không tính là rẻ; lãi cốt lõi dưới 50% thì chất lượng tối đa 5. Có P/E trên lợi nhuận bình quân nhiều năm để cảnh báo mã đang ở đỉnh lợi nhuận.
+- Lãi 12 tháng từ gấp đôi bình quân 5 năm: P/E, PEG chấm theo lãi bình quân. Lãi phần lớn ngoài kinh doanh chính nhưng 5 năm đều có lãi, năm thấp nhất từ 60% bình quân và chưa ở đỉnh: chấm theo lãi thật, bỏ mức trần 5 điểm chất lượng (suy đoán là lãi lặp lại, TCBS không tách lãi công ty liên kết).
+- Cờ rủi ro (`src/dash/flags.js`): Dòng tiền âm, Lãi ở đỉnh, Vừa gọi thêm vốn (vốn mới 4 quý từ 10% vốn chủ, ước tính bằng `newCap` ở `src/shared/fund.js`), Ít lãi cốt lõi. Kết quả lọc và Danh mục hiện tối đa 2 cờ, tab Mã hiện đủ kèm giải thích. Không cộng điểm, không lọc theo cờ, không gửi Telegram; thiếu dữ liệu thì không có cờ.
 - Giá, % 5/20/60 phiên và "Hơn/Kém VN-Index" bao nhiêu điểm % trong cùng khoảng (tính trên đúng các ngày của mã).
 - Biểu đồ 250 phiên + MA20/50/200 + khối lượng, chạm hoặc rê để xem từng phiên. Gói chỉ có 250 nến nên MA200 chỉ vẽ được khoảng 51 phiên cuối.
 - Ngân hàng có thẻ riêng: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng, so với trung vị ngành. TCBS không cung cấp CASA, CAR; vốn chủ/tổng tài sản không phải CAR.
@@ -118,6 +121,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - "Lãi/lỗ tạm tính" = SL × giá − SL × vốn × (1 + phí mua), cùng cách tính với TCBS. "Bán hết lúc này" trừ thêm phí và thuế bán. Mặc định mua 0,03%, bán 0,13% (gồm thuế 0,1%), sửa được từng chiều; mức đã lưu từ trước giữ nguyên tới khi đổi. % trong phiên so với giá trị hôm trước cộng vốn mua trong phiên.
 - "Bán hết trong N phiên": giá trị đang giữ / (20% giá trị khớp trung bình 20 phiên), làm tròn lên; quá 1 phiên thì có nhãn cảnh báo. 20% là quy ước.
 - "Mua bao nhiêu thì vừa mức lỗ chịu được?" (`positionSize`): từ tổng vốn, % chịu lỗ (tối đa 10%), giá mua, giá cắt lỗ → số cp tròn lô 100, tiền cần, lỗ, tỉ trọng, đã gồm phí thuế. Phép tính, không phải khuyến nghị; không lưu số đã nhập.
+- Dưới kết quả tính có dòng "Nếu kẹt sàn 3 phiên…" (`floorLoss`): lỗ ước tính theo biên độ HOSE 7%, HNX 10%, UPCoM 15%; không biết sàn thì tính 7% và ghi rõ.
 - Tỉ trọng theo mã/ngành, nhãn "Tập trung" khi một mã > 30% hoặc một ngành > 50%; tổng lãi/lỗ nếu mọi cắt lỗ bị chạm (báo rõ số lô chưa đặt).
 - Mỗi mã một dòng: "Mua thêm" tính giá vốn bình quân theo số lượng, "Các lần mua" giữ lịch sử. Lô cùng mã lưu từ bản cũ tự gộp khi đọc; cắt lỗ/chốt lời khác nhau thì lấy của lô mới nhất.
 - Bán hết/một phần, thống kê lệnh đã bán (tỉ lệ thắng, lãi/lỗ trung bình, kỳ vọng). Dưới 30 lệnh thì ghi mẫu còn nhỏ.

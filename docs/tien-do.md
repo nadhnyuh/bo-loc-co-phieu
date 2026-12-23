@@ -243,3 +243,13 @@ Việc tiếp theo:
 - [x] Sửa: mở lại mã đã xem thì trang nhảy về giữa chừng; tới mã cuối danh sách thì mất con trỏ bàn phím.
 - [x] Test: 1022 unit, 64 kịch bản trình duyệt đạt trên hai bản Chromium. Chưa thử được trên Safari/iPhone thật.
 - [x] Chủ dự án duyệt gộp `main` 23/12.
+
+## Cập nhật 23/12 — Đợt `goi-b-23-12`
+
+- [x] Cờ rủi ro ở kết quả lọc, Danh mục và tab Mã.
+- [x] Danh mục: dòng "Nếu kẹt sàn 3 phiên…" khi tính số lượng mua.
+- [x] Chấm điểm: lãi ở đỉnh thì P/E, PEG theo lãi bình quân; lãi ngoài cốt lõi nhưng đều thì không trừ oan.
+- [x] Ngân hàng chất lượng: NIM 2,5%. Công ty không vay không còn bị loại vì trống "EBIT/lãi vay".
+- [x] Test: 1046 unit, 66 kịch bản trình duyệt đạt trên hai bản Chromium.
+- [ ] Chủ dự án duyệt gộp `main`.
+- Chưa kiểm: số TCBS thật, iPhone thật. CASA, CAR: TCBS không cung cấp số để tính.

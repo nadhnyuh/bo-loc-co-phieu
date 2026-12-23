@@ -37,7 +37,7 @@ Không có bước build. Node ES modules thuần, không framework.
 | `src/screener/` | `model.js` (loại điều kiện, mặc định, kiểm hợp lệ, bộ lọc mẫu), `evaluate.js` (chấm từng mã), `rank.js`, `comment.js` (nhận xét) |
 | `src/shared/` | crypto, fund (chỉ số cơ bản), foreign (khối ngoại), state-own (sở hữu nhà nước ước tính), format, pack, passgen |
 | `src/ui/` | `main.js`, `view.js` (giao diện, nhãn, ghi chú), `persist.js` (lưu bộ lọc), presets, merge/sync/sync-ui (đồng bộ Gist), copy, loader |
-| `src/dash/` | hàm tính thuần: stats, ticker, watch, portfolio, sector, `score.js` (chấm 3 điểm), `score-filter.js` (lọc theo điểm), `market.js` (P/E thị trường, độ rộng), `journal.js` (đọc nhật ký) |
+| `src/dash/` | hàm tính thuần: stats, ticker, watch, portfolio, sector, `score.js` (chấm 3 điểm), `flags.js` (cờ rủi ro), `score-filter.js` (lọc theo điểm), `market.js` (P/E thị trường, độ rộng), `journal.js` (đọc nhật ký) |
 | `src/ui/journal-ui.js`, `viewport-shift.js` | mục Nhật ký tín hiệu trong tab Lọc; bù khung trang bị lệch khi đóng bàn phím iPhone |
 | `src/ui/scroller.js`, `number-input.js` | chỗ cuộn của trang (điện thoại là `#page`, máy tính là cả trang); tự chấm hàng nghìn khi gõ số (`groupTyped` trong `portfolio.js`) |
 | `src/ui/shell.js`, `tabs.js` | khung 5 tab, địa chỉ `#loc #ma/FPT #theo-doi #danh-muc #nganh`, `ctx` dùng chung cho các tab |
@@ -99,6 +99,7 @@ Không làm: tổng điểm, xếp "Top mã", giá mục tiêu, xác suất th�
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **23/12/2026** (nhánh `goi-b-23-12`, **chờ duyệt gộp `main`**) — Cờ rủi ro (`src/dash/flags.js`) ở Lọc, Danh mục, Mã; dòng kẹt sàn 3 phiên (`floorLoss`); chấm P/E, PEG theo lãi bình quân khi lãi ở đỉnh; bộ Ngân hàng chất lượng hạ NIM 3 → 2,5 (nhật ký tín hiệu của riêng bộ này tính lại từ đầu); không vay thì đạt "EBIT/lãi vay". Cờ gọi vốn chỉ có sau lượt quét cơ bản kế tiếp. Thiết kế: `docs/superpowers/specs/2026-12-23-goi-b-design.md`.
 - **23/12/2026** (nhánh `roic-23-12`, chủ dự án duyệt gộp `main` 23/12) — Thêm chỉ số ROIC: điều kiện lọc, cột kết quả, ô trong bảng chi tiết và tab Mã (`roicOf` ở `src/shared/fund.js`; công thức ở FEATURES.md mục 3). Lượt quét cơ bản gọi thêm bảng cân đối kế toán, mỗi công ty một lượt; gọi hỏng thì ROIC trống, các chỉ số khác vẫn có. Số chỉ hiện sau lượt quét cơ bản đầu tiên kể từ khi gộp.
 - **23/12/2026** (nhánh `ghim-dau-23-12`, chủ dự án duyệt gộp `main` 23/12) — Ghim phần đầu khi lướt: bảng chi tiết (`.dtop`: tên mã, chuyển mã, hai nút), tab Mã (`.ma-top`: ô tra mã, "Vừa xem", chuyển mã; bỏ thanh chuyển mã thứ hai ở cuối trang). Theo dõi: bấm chữ mã mở thẳng trang phân tích, phần còn lại của dòng vẫn mở chi tiết. Mở mã nào cũng bắt đầu từ đầu trang, riêng nút Quay lại về chỗ cũ (`goTicker` trong `shell.js`). Không đổi máy quét, dữ liệu, điều kiện bộ mẫu.
 - **23/12/2026** (nhánh `giao-dien-23-12`, chủ dự án duyệt gộp `main` 23/12) — Lọc: số mã khớp trên từng nút bộ mẫu (`preset-counts.js`, `countSet`), nút nổi "Xem N mã" (`jump.js`), bấm cả dòng để mở chi tiết, "Chép danh sách mã". Mã: chuyển mã trước/sau theo danh sách vừa xem, hàng "Vừa xem" (`trail.js`, chỉ lưu trên máy). Không đổi máy quét, dữ liệu, điều kiện bộ mẫu.
