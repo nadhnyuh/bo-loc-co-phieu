@@ -242,4 +242,4 @@ Việc tiếp theo:
 - [x] Bảng chi tiết ở Lọc và tab Mã: ghim phần đầu khi lướt. Theo dõi: bấm chữ mã vào thẳng trang phân tích.
 - [x] Sửa: mở lại mã đã xem thì trang nhảy về giữa chừng; tới mã cuối danh sách thì mất con trỏ bàn phím.
 - [x] Test: 1022 unit, 64 kịch bản trình duyệt đạt trên hai bản Chromium. Chưa thử được trên Safari/iPhone thật.
-- [ ] Chủ dự án duyệt gộp `main`.
+- [x] Chủ dự án duyệt gộp `main` 23/12.
