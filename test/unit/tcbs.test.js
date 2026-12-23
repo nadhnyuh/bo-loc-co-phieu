@@ -59,6 +59,7 @@ test('finRatio / cashFlow / dividends call the right tools with the right args',
     getFinancialRatioForBank: { a: 1 }, getFinancialRatioForNonBank: { b: 2 },
     getCashFlowForNonBank: { c: 3 }, getDividendPaymentHistories: { d: 4 },
     getIncomeStatementForBank: { e: 5 }, getIncomeStatementForNonBank: { f: 6 },
+    getBalanceSheetForNonBank: { g: 7 },
   } });
   try {
     const y = new Date().getFullYear() - 1;
@@ -69,6 +70,7 @@ test('finRatio / cashFlow / dividends call the right tools with the right args',
     assert.deepEqual(await client.dividends('FPT'), { d: 4 });
     assert.deepEqual(await client.incomeStatement('VCB', true), { e: 5 });
     assert.deepEqual(await client.incomeStatement('FPT', false), { f: 6 });
+    assert.deepEqual(await client.balanceSheet('FPT'), { g: 7 });
     assert.deepEqual(fake.calls.map((c) => [c.tool, c.args]), [
       ['getFinancialRatioForBank', { ticker: 'VCB', yearly: 0, fromYear: y6 }],
       ['getFinancialRatioForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y6 }],
@@ -76,8 +78,9 @@ test('finRatio / cashFlow / dividends call the right tools with the right args',
       ['getDividendPaymentHistories', { ticker: 'FPT', size: 40 }],
       ['getIncomeStatementForBank', { ticker: 'VCB', yearly: 0, fromYear: y6 }],
       ['getIncomeStatementForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y6 }],
+      ['getBalanceSheetForNonBank', { ticker: 'FPT', yearly: 0, fromYear: y - 1 }],
     ]);
-    assert.equal(client.calls, 6);
+    assert.equal(client.calls, 7);
   } finally { await fake.close(); }
 });
 

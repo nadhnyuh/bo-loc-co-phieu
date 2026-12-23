@@ -121,7 +121,7 @@ export const FUND_INFO = {
   evEbitda: { label: 'EV/EBITDA', unit: 'lần' },
   capBn: { label: 'Vốn hoá', unit: 'tỉ đồng' },
   roe: { label: 'ROE', unit: '%' },
-  roa: { label: 'ROA', unit: '%' },
+  roa: { label: 'ROA', unit: '%' }, roic: { label: 'ROIC', unit: '%' },
   grossMargin: { label: 'Biên lợi nhuận gộp', unit: '%' },
   netMargin: { label: 'Biên lợi nhuận ròng', unit: '%' },
   growth5y: { label: 'Tăng trưởng LN 5 năm', unit: '%/năm' },
@@ -161,11 +161,12 @@ export const FUND_INFO = {
 };
 const BANK_NOTE = 'Ngân hàng không có số liệu này — sẽ tính là thiếu dữ liệu';
 const BANK_ONLY_NOTE = 'Chỉ có ở ngân hàng — mã khác sẽ tính là thiếu dữ liệu';
-const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ', 'coreProfit', 'coreShare', 'corePe']);
+const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ', 'coreProfit', 'coreShare', 'corePe', 'roic']);
 const LOWEST_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n quý';
 const LOWEST_YEARS_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n năm; chỉ tính năm tài chính đã chốt cổ tức (không tính năm hiện tại; trước 1/7 cũng chưa tính năm ngoái vì nhiều công ty chưa chia xong), năm không chia = 0';
 const YEARS_NOTE = 'Mỗi năm = 4 quý liền nhau tính lùi từ quý mới nhất; để ≥ 0 là không lỗ năm nào. Cột kết quả hiện năm thấp nhất';
 const CORE_NOTE = 'LN cốt lõi = LN gộp − chi phí bán hàng, quản lý − lãi vay (trước thuế, không tính thu nhập tài chính, công ty liên kết, thu nhập khác)';
+const ROIC_NOTE = 'ROIC = LN hoạt động 4 quý sau thuế / vốn đầu tư bình quân (vốn chủ + nợ vay). Mình không trừ tiền mặt, nên công ty giữ nhiều tiền sẽ ra thấp hơn thực lực. Công ty chứng khoán, bảo hiểm cũng không có số liệu này';
 const PEG_NOTE = 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (%/năm). Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ), nên hai số có thể lệch nhau';
 const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
 const FOREIGN_NET_NOTE = `Ước tính = KL ròng khối ngoại × giá đóng cửa từng phiên. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
@@ -179,7 +180,7 @@ export function rowNote(c) {
   const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
   const kind = FUND_N[c.metric]?.kind;
   const note = kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : kind === 'a' ? YEARS_NOTE
-    : ['coreProfit', 'coreShare', 'corePe'].includes(c.metric) ? CORE_NOTE : null;
+    : ['coreProfit', 'coreShare', 'corePe'].includes(c.metric) ? CORE_NOTE : c.metric === 'roic' ? ROIC_NOTE : null;
   return note ? (bank ? `${note}. ${bank}` : note) : bank;
 }
 // n written the way the condition reads it: clamped, '?' while mistyped.
@@ -618,7 +619,7 @@ export function fundRows(fund) {
     ['Nợ/Vốn chủ', fmtNum(f.de, 2)], ['EBIT/lãi vay', fin(f.ebitInt) && f.ebitInt > EBIT_INT_CAP ? `> ${EBIT_INT_CAP}` : fmtNum(f.ebitInt, 1)], ['Cổ tức %', fmtNum(f.divYield, 1)],
     ['EPS', fmtNum(f.eps)], ['LN sau thuế 4 quý (tỉ)', fmtNum(f.netProfit)], ['Doanh thu 4 quý (tỉ)', fmtNum(f.revenue)],
     ['Vốn hoá (tỉ)', fmtNum(bn)],
-    ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['PEG', fmtNum(f.peg, 2)], ['ROA %', fmtNum(f.roa, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
+    ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['PEG', fmtNum(f.peg, 2)], ['ROA %', fmtNum(f.roa, 1)], ['ROIC %', fmtNum(f.roic, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
     ['LN cốt lõi 4 quý (tỉ)', fmtNum(f.coreProfit)], ['Tỉ trọng LN cốt lõi %', fmtNum(f.coreShare, 1)], ['P/E cốt lõi', fmtNum(f.corePe, 1)],
   ];
 }

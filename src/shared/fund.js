@@ -11,6 +11,9 @@ export function isBank(ratio) {
   return !!ratio && (ratio.loanOnDeposit != null || ratio.badDebtPercentage != null);
 }
 
+// ICB level-2 codes of insurers (8500) and securities / other financial services (8700).
+export const FINANCE = new Set(['8500', '8700']);
+
 // 'DD/MM/YY' -> 'YYYY-MM-DD'. Two-digit years are read as 20yy by convention
 // ('99' -> 2099): TCBS only lists recent payments, so 19yy never occurs.
 export function parseDivDate(s) {
@@ -127,6 +130,28 @@ function ttm(s, back) {
   for (let j = 0; j < 4; j++) { const v = at(s, back + j); if (v === null) return null; sum += v; }
   return sum;
 }
+// ROIC in %: after-tax operating profit of the last 4 quarters over the average invested capital (total equity + short and long debt)
+// of the newest income-statement quarter and the quarter 4 back. Cash is NOT subtracted: for a cash-rich, debt-free company that would
+// leave almost no capital and a meaningless ROIC of hundreds of %. Tax is the effective rate of the same 4 quarters, kept within
+// 0-50%, and 20% (the standard rate) when it cannot be read. null when any needed quarter or figure is missing.
+const TAX_DEFAULT = 0.2;
+const TAX_MAX = 0.5;
+function roicOf(inc, bal) {
+  const op = quarterly(inc, (r) => r.operationProfit);
+  const profit = ttm(op, 0);
+  if (profit === null) return null;
+  const capital = quarterly(bal, (r) => {
+    const parts = [r.totalEquity, r.shortDebt, r.longDebt].map(num);
+    return parts.includes(null) ? null : parts[0] + parts[1] + parts[2];
+  }).by;
+  const now = capital.get(op.top) ?? null;
+  const then = capital.get(op.top - 4) ?? null;
+  if (now === null || then === null || now <= 0 || then <= 0) return null;
+  const pre = ttm(quarterly(inc, (r) => r.preTaxProfit), 0);
+  const post = ttm(quarterly(inc, (r) => r.postTaxProfit), 0);
+  const tax = pre === null || post === null || pre <= 0 ? TAX_DEFAULT : Math.min(Math.max(1 - post / pre, 0), TAX_MAX);
+  return ((profit > 0 ? profit * (1 - tax) : profit) / ((now + then) / 2)) * 100;
+}
 const cagrOf = (end, start, n) => (end === null || start === null || start <= 0 || end <= 0 ? null : ((end / start) ** (1 / n) - 1) * 100);
 const range = (n) => Array.from({ length: n }, (_, i) => i);
 
@@ -215,7 +240,7 @@ function ownershipFields(holders) {
 // PEG = P/E divided by the 3-year EPS growth (% a year). Only when both are positive; else null.
 const pegOf = (pe, g3) => (pe !== null && g3 !== null && pe > 0 && g3 > 0 ? round2(pe / g3) : null);
 
-export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, nowMs) {
+export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {}, nowMs) {
   const r = ratio || {};
   const bank = isBank(r);
   const q = rows(fin)[0] || {};
@@ -267,6 +292,7 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, holders } = {}, no
     coreProfit: core,
     coreShare: preTax !== null && preTax > 0 && core !== null ? round2(core / preTax * 100) : null,
     corePe: pe !== null && pe > 0 && preTax !== null && preTax > 0 && core !== null && core !== 0 ? round2(pe * preTax / core) : null,
+    roic: bank || FINANCE.has(overviewFields(ov ?? null).indId) ? null : round2(roicOf(rows(inc), rows(bal))),
     yr: { profit: range(5).map((j) => round2(ttm(profitSeries, 4 * j))) },
     div: divOf(['cash']),
     divByYear: divByYearOf(divRaw),

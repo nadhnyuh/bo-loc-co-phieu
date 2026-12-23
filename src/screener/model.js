@@ -69,7 +69,7 @@ export function clampN(metric, n) {
 // Metric groups for the picker (spec 6.6). The 8 phase-2b codes keep their meaning.
 export const FUND_GROUPS = [
   { label: 'Định giá', metrics: ['pe', 'pb', 'evEbitda', 'capBn', 'peg'] },
-  { label: 'Hiệu quả', metrics: ['roe', 'roa', 'grossMargin', 'netMargin'] },
+  { label: 'Hiệu quả', metrics: ['roe', 'roa', 'roic', 'grossMargin', 'netMargin'] },
   { label: 'Tăng trưởng', metrics: ['growth5y', 'epsGrowth', ...NEW_GROWTH] },
   { label: 'Chất lượng lợi nhuận', metrics: ['coreProfit', 'coreShare', 'corePe', 'profitYears'] },
   { label: 'Sức khoẻ tài chính', metrics: ['de', 'debtEq', 'ebitInt'] },
@@ -87,7 +87,7 @@ export const FUND_METRICS = [
   'evEbitda', 'roa', 'epsGrowth', 'debtEq', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit',
   'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'stockDiv3y',
   ...NEW_GROWTH, 'stateOwn', 'cashDivYears', 'stockDivYears', 'peg',
-  'coreProfit', 'coreShare', 'corePe', 'profitYears',
+  'coreProfit', 'coreShare', 'corePe', 'profitYears', 'roic',
 ];
 
 // Starting ends per fund metric (old eight kept in step with the quality preset: ROE/growth min 15, P/E max 20).
@@ -102,7 +102,7 @@ const FUND_DEFAULT_ENDS = {
   epsQ: { min: 10, max: null }, profitQ: { min: 10, max: null }, revenueQ: { min: 10, max: null },
   roeQ: { min: 15, max: null }, gmQ: { min: 20, max: null }, nmQ: { min: 8, max: null },
   stateOwn: { min: null, max: 50 }, peg: { min: null, max: 1 }, cashDivYears: { min: 10, max: null }, stockDivYears: { min: 5, max: null },
-  coreProfit: { min: 0, max: null }, coreShare: { min: 70, max: null }, corePe: { min: null, max: 15 }, profitYears: { min: 0, max: null },
+  coreProfit: { min: 0, max: null }, coreShare: { min: 70, max: null }, corePe: { min: null, max: 15 }, profitYears: { min: 0, max: null }, roic: { min: 12, max: null },
   epsCagr: { min: 15, max: null }, profitCagr: { min: 15, max: null }, revenueCagr: { min: 10, max: null },
 };
 // The new growth metrics also start with their n; the old metrics never carry one.

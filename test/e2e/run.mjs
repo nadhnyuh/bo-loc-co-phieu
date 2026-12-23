@@ -552,6 +552,26 @@ try {
       await done();
     }],
 
+    ['ROIC: them dieu kien, cot ket qua, ghi chu khong tru tien mat', async () => {
+      const { page, done } = await newPage();
+      await unlockOk(page);
+      const roic = (t) => fx.dataset.stocks.find((s) => s.t === t)?.f?.roic ?? null;
+      assert.ok(roic('AAA') > 12, `fixture ROIC ${roic('AAA')}`);
+      const add = async (metric) => {
+        await page.locator('#add-type').selectOption(`fund:${metric}`);
+        await page.locator('#btn-add').click();
+      };
+      await add('roic');
+      const card = page.locator('.cond').last();
+      assert.equal(await card.locator('input[data-key="min"]').inputValue(), '12');
+      assert.match(await card.textContent(), /không trừ tiền mặt/);
+      await page.locator('#tbl thead th button', { hasText: 'ROIC' }).waitFor();
+      const rows = await tickers(page);
+      assert.ok(rows.includes('AAA'));
+      assert.ok(rows.every((t) => roic(t) >= 12), rows.join());
+      await done();
+    }],
+
     ['tang truong n quy: them dieu kien profitQ, doi n, ket n, cot ket qua, giu n sau khi tai lai trang', async () => {
       const { page, done } = await newPage();
       await unlockOk(page);

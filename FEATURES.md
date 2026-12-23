@@ -47,7 +47,7 @@ Thứ tự trong code là thứ tự cố định, chỉ thêm vào cuối.
 | Nhóm | Chỉ số (metric) |
 |---|---|
 | Định giá | pe, pb, evEbitda, capBn (tỉ), peg |
-| Hiệu quả | roe, roa, grossMargin, netMargin |
+| Hiệu quả | roe, roa, roic, grossMargin, netMargin |
 | Tăng trưởng | growth5y, epsGrowth; epsQ/profitQ/revenueQ (cùng kỳ, n quý liên tiếp, n 1–8); roeQ/gmQ/nmQ (n quý); epsCagr/profitCagr/revenueCagr (kép n năm, n 1–5) |
 | Chất lượng lợi nhuận | coreProfit, coreShare, corePe, profitYears |
 | Sức khoẻ tài chính | de, debtEq, ebitInt |
@@ -60,6 +60,7 @@ Công thức đáng nhớ:
 - **PEG** = P/E ÷ `cagr.eps[2]` (tăng trưởng kép EPS 3 năm), chỉ tính khi cả hai > 0. Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ).
 - **Tỷ suất cổ tức** = tổng cổ tức tiền mặt 365 ngày gần nhất ÷ giá đóng cửa (bỏ dòng trước ngày niêm yết).
 - **LN cốt lõi** (phi ngân hàng) = tổng 4 quý (LN từ HĐKD − |chi phí lãi vay|); `coreShare` = core / LN trước thuế × 100; `corePe` = P/E × LN trước thuế / core.
+- **ROIC %** (`roicOf`, không có cho ngân hàng, chứng khoán, bảo hiểm) = LN hoạt động 4 quý × (1 − thuế suất) ÷ bình quân đầu và cuối kỳ của (vốn chủ + nợ vay ngắn hạn + nợ vay dài hạn). Thuế suất = 1 − LN sau thuế / LN trước thuế, giữ trong 0–50%; không tính được thì lấy 20%. **Không trừ tiền mặt**, nên công ty giữ nhiều tiền ra thấp hơn. Mức mặc định ≥ 12% là quy ước. Quanh lúc bán công ty con, vốn đầu kỳ và cuối kỳ không cùng phạm vi nên số kém tin cậy.
 - **profitYears**: LNST công ty mẹ mỗi cửa sổ 4 quý trong n năm đều ≥ ngưỡng (mặc định 0).
 - **Quý liên tiếp**: đạt khi cả n quý gần nhất trong [min, max]; cột kết quả hiện giá trị thấp nhất.
 - **cashDivYears/stockDivYears**: n năm tài chính gần nhất đã chốt cổ tức, mỗi năm trong [min, max]; năm không chia tính 0; năm hiện tại không tính. Trước 1/7 năm ngoái cũng chưa tính (đại hội mùa xuân mới chốt cổ tức năm trước), nên tháng 1/2027 lọc từ năm 2025 trở về; mốc 1/7 là quy ước (`closedDivYear`).

@@ -24,6 +24,7 @@ function fake(overrides = {}) {
       if (t === 'SSI') return [];
       return { result: [{ year: 2026, quarter: 4, revenue: 200, totalOperationIncome: 900, shareHolderIncome: 50 }, { year: 2025, quarter: 4, revenue: 100, totalOperationIncome: 600, shareHolderIncome: 25 }] };
     }),
+    balanceSheet: rec('bal', async () => []),
     dividends: rec('div', async () => ({ listDividendPaymentHis: [] })),
     largeHolders: rec('lh', async (t) => (t === 'SSI' ? [] : { listShareHolder: [{ ticker: 'SCIC', name: 'SCIC', ownPercent: 0.1 }, { ticker: t, name: 'Cá nhân', ownPercent: 0.2 }] })),
     overview: rec('ov', async (t) => ({ shortName: 'Tên ' + t, industry: 'Ngành A', industryIdLevel2: '1000' })),
@@ -35,7 +36,7 @@ function fake(overrides = {}) {
 test('FPT NonBank: du bon loi goi theo thu tu; computeFund nhan nowMs', async () => {
   const { client, log } = fake();
   const r = await runFund({ client, tickers: ['FPT'], nowMs: NOW, sleep: noSleep });
-  assert.deepEqual(log, ['ratio:FPT', 'fin:FPT', 'cash:FPT', 'inc:FPT', 'div:FPT', 'lh:FPT', 'ov:FPT']);
+  assert.deepEqual(log, ['ratio:FPT', 'fin:FPT', 'cash:FPT', 'inc:FPT', 'bal:FPT', 'div:FPT', 'lh:FPT', 'ov:FPT']);
   assert.equal(r.loaded, 1);
   assert.deepEqual(r.failed, []);
   assert.equal(r.f.FPT.at, NOW);

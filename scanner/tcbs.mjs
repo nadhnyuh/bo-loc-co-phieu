@@ -102,6 +102,8 @@ export function createTcbsClient(mcp) {
     finRatio(t, bank) { return call(bank ? 'getFinancialRatioForBank' : 'getFinancialRatioForNonBank', { ticker: t, yearly: 0, fromYear: histYear() }); },
     cashFlow(t) { return call('getCashFlowForNonBank', { ticker: t, yearly: 0, fromYear: year() }); },
     incomeStatement(t, bank) { return call(bank ? 'getIncomeStatementForBank' : 'getIncomeStatementForNonBank', { ticker: t, yearly: 0, fromYear: histYear() }); },
+    // Non-bank only, for ROIC: the newest quarter and the one 4 back. Two years back, because until April the newest quarter is last year's Q4.
+    balanceSheet(t) { return call('getBalanceSheetForNonBank', { ticker: t, yearly: 0, fromYear: new Date().getFullYear() - 2 }); },
     dividends(t) { return call('getDividendPaymentHistories', { ticker: t, size: 40 }); },
     largeHolders(t) { return call('getLargeShareHolders', { ticker: t, size: 20 }); },
     foreignVal(exchange, industry) { return call('getMarketForeignVal', { exchange, industry }); },
