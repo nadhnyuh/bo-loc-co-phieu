@@ -259,4 +259,4 @@ Việc tiếp theo:
 - [x] Điện thoại: chọn bộ lọc mẫu thì khối điều kiện gập lại, bấm vào mới mở.
 - [x] ROIC theo quý (8 quý) và tab ROIC cạnh ROE ở tab Mã. Công thức đã rà lại, giữ nguyên.
 - [x] Test: 1050 unit, 67 kịch bản trình duyệt đạt trên hai bản Chromium.
-- [ ] Chờ chủ dự án duyệt gộp `main`. Tab ROIC chỉ có số sau lượt quét cơ bản kế tiếp (thứ Bảy 26/12, hoặc chạy tay).
+- [x] Chủ dự án duyệt gộp `main` và chạy tay một lượt quét cơ bản 23/12 (tab ROIC cần lượt này mới có số).

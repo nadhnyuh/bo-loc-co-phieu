@@ -1655,7 +1655,7 @@ try {
 
     ['detail panel: the Back button closes it and stays on the tab; its actions keep the history clean', async () => {
       const { page, done } = await newPage({ hash: '#theo-doi', viewport: { width: 390, height: 844 } });
-      await unlock(page);
+      await unlockOk(page); // a lookup before the data is in only shows a message
       await page.locator('#tabs [data-tab="loc"]').click();
       await page.locator('#lookup').fill('BBB');
       await page.locator('#lookup-form button').click();
