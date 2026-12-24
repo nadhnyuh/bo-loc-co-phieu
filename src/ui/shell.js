@@ -4,9 +4,10 @@ import { TABS, parseRoute, routeHash, placeName } from './tabs.js';
 import { quotesOf } from '../dash/stats.js';
 import { riskFlags, MAX_FLAGS } from '../dash/flags.js';
 import { passingSets } from '../screener/near.js';
+import { tabAlerts } from '../dash/alerts.js';
 import { h } from './view.js';
 import { scroller } from './scroller.js';
-import { PERSONAL_KEY, loadPersonal, writePersonal, toggleWatch, badCopies, dropBadCopies } from './personal.js';
+import { PERSONAL_KEY, loadPersonal, writePersonal, toggleWatch, restoreWatch, badCopies, dropBadCopies } from './personal.js';
 import { RECENT_KEY, addRecent, around, readRecent } from '../dash/trail.js';
 import { mount as mountTicker } from './dash-ticker.js';
 import { mount as mountWatch } from './dash-watch.js';
@@ -14,6 +15,8 @@ import { mount as mountPortfolio } from './dash-portfolio.js';
 import { mount as mountSector } from './dash-sector.js';
 
 const TOAST_MS = 4000;
+const UNDO_MS = 8000; // longer: a button has to be reached
+const ALERT_TEXT = { 'theo-doi': 'mã chạm mức báo', 'danh-muc': 'mã chạm cắt lỗ hoặc mục tiêu' };
 const $ = (id) => document.getElementById(id);
 
 // getDataset() -> dataset | null; filterIndustry(id) narrows the filter tab; onTab(tab) runs after every tab change.
@@ -54,12 +57,14 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
     go('ma', t, opts);
     if (same) scroller().scrollTop = 0;
   };
-  function message(text) {
+  // action: { label, run }, one button in the message, e.g. to undo a deletion
+  function message(text, action = null) {
     const el = $('toast');
-    el.textContent = text;
+    const hide = () => { clearTimeout(toastTimer); el.hidden = true; };
+    el.replaceChildren(text, ...(action ? [h('button', { type: 'button', onclick: () => { hide(); action.run(); } }, action.label)] : []));
     el.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.hidden = true; }, TOAST_MS);
+    toastTimer = setTimeout(hide, action ? UNDO_MS : TOAST_MS);
   }
   const ctx = {
     dataset: getDataset,
@@ -89,6 +94,7 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
       personal = data;
       onPersonalSaved();
       draw();
+      drawAlerts();
       return true;
     },
     // Where the private data lives, as the closing line of the two private tabs.
@@ -99,7 +105,10 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
     toggleWatch(t) {
       const w = personal.watch.find((x) => x.t === t);
       if (w && (w.note || w.above !== null || w.below !== null) && !window.confirm(`Bỏ theo dõi ${t}? Ghi chú và mức báo sẽ mất.`)) return false;
-      return ctx.savePersonal(toggleWatch(personal, t));
+      const index = personal.watch.indexOf(w);
+      if (!ctx.savePersonal(toggleWatch(personal, t))) return false;
+      if (w) message(`Đã bỏ theo dõi ${t}.`, { label: 'Hoàn tác', run: () => ctx.savePersonal(restoreWatch(personal, w, index)) });
+      return true;
     },
     // from: { name, list }, the list the ticker was picked from
     openTicker(t, from = null, opts) { trail = from; goTicker(t, opts); },
@@ -161,6 +170,15 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
     box.hidden = kids.length === 0 || (unsaved === null && !['theo-doi', 'danh-muc'].includes(route.tab));
   }
 
+  // A number on the two private tabs: entries that reached a price the user set.
+  function drawAlerts() {
+    const counts = tabAlerts(personal, ctx.quotes());
+    for (const a of $('tabs').children) {
+      const n = counts[a.dataset.tab] ?? 0;
+      a.querySelector('.tab-n')?.remove();
+      if (n) a.append(h('b', { class: 'tab-n' }, n > 99 ? '99+' : String(n), h('span', { class: 'sr-only' }, ` ${ALERT_TEXT[a.dataset.tab]}`)));
+    }
+  }
   function draw() {
     drawnFor = getDataset();
     views[route.tab]?.render(route.arg);
@@ -209,6 +227,7 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
     ({ data: personal, unsaved } = load());
     drawNote();
     draw();
+    drawAlerts();
   }
   // Another browser tab of this page changed the private data: show that, so neither overwrites the other with old data.
   addEventListener('storage', (e) => {
@@ -225,7 +244,7 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
     reloadPersonal, // a sync changed the private data
     refreshNote: drawNote,
     // After a (re)load: redraws the open tab only when the data changed.
-    refresh() { if (getDataset() !== drawnFor) draw(); },
+    refresh() { if (getDataset() !== drawnFor) draw(); drawAlerts(); },
     presetsChanged() { if (route.tab === 'theo-doi') draw(); },
   };
 }

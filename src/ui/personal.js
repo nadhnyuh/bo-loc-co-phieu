@@ -150,6 +150,14 @@ export function toggleWatch(data, t) {
   return { ...data, watch };
 }
 
+// Puts back an entry that was just removed, note and alert prices included. Followed again meanwhile: nothing changes.
+export function restoreWatch(data, entry, index) {
+  if (hasWatch(data, entry.t)) return data;
+  const watch = [...data.watch];
+  watch.splice(index, 0, entry);
+  return { ...data, watch };
+}
+
 // Only note, above and below can change; an invalid value leaves that field as it was.
 export function updateWatch(data, t, patch) {
   const key = ticker(t);

@@ -61,6 +61,8 @@ h1,h2,h3{text-wrap:balance}
 .tabs{display:flex}
 .tabs a{display:flex;align-items:center;justify-content:center;gap:var(--s2);color:var(--muted);text-decoration:none;font-weight:600;min-height:var(--tap)}
 .tabs a[aria-current]{color:var(--accent)}
+.tabs a{position:relative}
+.tab-n{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--panel);font-size:11px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
 @media (max-width:999px){
   .tabs{position:absolute;left:0;right:0;bottom:0;z-index:4;height:var(--bar);background:var(--panel);border-top:1px solid var(--line);padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
   .tabs a{flex:1 1 0;min-width:0;flex-direction:column;gap:2px;font-size:11px;line-height:1.2;white-space:nowrap}
@@ -74,6 +76,7 @@ h1,h2,h3{text-wrap:balance}
   .tabs a{padding:0 18px;border-radius:999px;font-size:14px}
   .tabs svg{width:18px;height:18px}
   .tabs a:hover{color:var(--ink)}
+  .tab-n{top:0;left:auto;right:4px}
   .tabs a[aria-current]{background:var(--accent-soft);color:var(--accent)}
 }
 
@@ -419,6 +422,8 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
 .lock .row{margin-top:var(--s2)}
 :is(.lock,#journal) .row input{flex:1 1 200px;width:auto}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom) - var(--vv-shift,0px));z-index:6;margin:0;max-width:min(480px,calc(100vw - 32px));width:max-content;padding:var(--s3) var(--s4);border-radius:14px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;box-shadow:var(--sheet-shadow)}
+.toast button{margin:-10px -8px -10px 12px;padding:0 8px;min-height:var(--tap);border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 @media (max-width:520px){
   .top-in,main,footer{padding-left:var(--s3);padding-right:var(--s3)}
