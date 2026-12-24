@@ -78,7 +78,7 @@ minervini (Xu hướng mạnh), cross50 (Vừa cắt MA50), rsiOversold (RSI qu�
 
 ## 5. Giao diện (`index.html`, `styles.css`, `src/ui/`)
 
-Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu trang và thanh tab ở đáy đứng yên, chỉ nội dung giữa cuộn (`#page`, `src/ui/scroller.js`; bù phần lệch sau khi đóng bàn phím: `src/ui/viewport-shift.js`); bấm lại tab đang mở để về đầu; máy tính: ở đầu trang, tab Lọc chia 2 cột. Giá trong mọi tab là giá đóng cửa phiên gần nhất, không phải trực tiếp.
+Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Số nhỏ trên tab Theo dõi, Danh mục là số mã đã chạm mức báo, cắt lỗ hoặc chốt lời bạn đặt (`src/dash/alerts.js`). Xoá mã hoặc lệnh xong có nút "Hoàn tác" trong 8 giây. Điện thoại: đầu trang và thanh tab ở đáy đứng yên, chỉ nội dung giữa cuộn (`#page`, `src/ui/scroller.js`; bù phần lệch sau khi đóng bàn phím: `src/ui/viewport-shift.js`); bấm lại tab đang mở để về đầu; máy tính: ở đầu trang, tab Lọc chia 2 cột. Giá trong mọi tab là giá đóng cửa phiên gần nhất, không phải trực tiếp.
 
 ### Tab Lọc
 
@@ -91,7 +91,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Bảng kết quả: cột giá trị từng điều kiện, cột Mã cố định khi kéo ngang, ghi chú dòng (PEG, khối ngoại…).
 - Bộ lọc đã lưu: chưa lưu / Cập nhật / Lưu mới / Hoàn tác; sửa được cả bộ mẫu (có dấu •, "Khôi phục bản gốc"); điều kiện hỏng chỉ bỏ riêng nó; xoá nhanh (tất cả / đang tắt / theo nhóm).
 - Nút ± đổi dấu cho ô % (bàn phím iPhone không có dấu trừ); ô tiền hiểu kiểu vi-VN "1.500".
-- Tra mã (ô "Mã cần soi", nút "Soi theo bộ lọc" ở tab Lọc): xem mã đạt hay trượt từng điều kiện và mở chi tiết bất kỳ mã đã quét (chỉ số cơ bản, sở hữu, cổ tức theo năm, khối ngoại 5/20/60 phiên).
+- Tra mã (ô "Mã cần soi", nút "Soi theo bộ lọc" ở tab Lọc; gõ mã hoặc tên công ty, nhiều kết quả thì hiện danh sách để chọn): xem mã đạt hay trượt từng điều kiện và mở chi tiết bất kỳ mã đã quét (chỉ số cơ bản, sở hữu, cổ tức theo năm, khối ngoại 5/20/60 phiên).
 - Dòng VN-Index ghi đang dưới/trên MA20, MA50, MA200 (đường chưa đủ phiên thì bỏ). Màu chỉ theo MA50 và MA200: trên cả hai xanh, dưới cả hai đỏ, còn lại vàng (`renderMarket` ở `src/ui/view.js`).
 - Bảng khối ngoại theo sàn/ngành dưới dải VN-Index, chọn n phiên.
 - Nhận xét theo luật từng mã (`src/screener/comment.js`): kéo căng, quá mua, thanh khoản thấp, cắt lỗ tham khảo.
@@ -103,6 +103,8 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Bảng chi tiết: nút mã trước/sau theo thứ tự đang xếp (`src/dash/trail.js`); phần đầu bảng (tên mã, chuyển mã, hai nút) ghim lại khi lướt.
 
 ### Tab Mã (`src/dash/ticker.js`, `src/ui/dash-ticker.js`)
+- Tra theo mã hoặc tên công ty, không cần gõ dấu (`searchTickers`): ra một mã thì mở luôn, nhiều mã thì hiện tối đa 6 để chọn.
+- Hàng "Đi nhanh tới mục" nhảy thẳng tới thẻ cần xem. Thẻ "Mã cùng ngành" (gập) liệt kê tối đa 8 mã, có nút "Lọc trong ngành này".
 - Mã trước/sau theo danh sách vừa mở (kết quả lọc, theo dõi, danh mục, ngành, nhật ký); hàng "Vừa xem" tối đa 9 mã, chỉ lưu trên máy, xoá được.
 - Ô tra mã, "Vừa xem", tên mã đang xem và nút chuyển mã ghim ở đầu khi lướt (màn hình thấp dưới 480 px thì không ghim). Mở mã nào cũng bắt đầu từ đầu trang; nút Quay lại về đúng chỗ đang đọc.
 - Nút "‹ Theo dõi / Lọc / Danh mục / Ngành / <mã trước>" trong phần ghim: về nơi đã mở mã, danh sách giữ chỗ cuộn cũ; còn nguyên khi chuyển mã trước/sau và tải lại trang. Mở trang thẳng bằng địa chỉ thì không có nút.
@@ -123,7 +125,8 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Nhãn "Lọt N bộ lọc" và tên các bộ đang lọt (bộ mẫu đang hiện + bộ tự lưu); bộ cần nến tuần/tháng mà chưa tải thì ghi "Chưa xét".
 - Vuốt một dòng sang trái để hiện "Xóa"; chỉ hỏi lại khi mã có ghi chú hoặc mức báo. Dùng chuột thì "Bỏ theo dõi" vẫn nằm trong chi tiết dòng.
 - Mức báo trên/dưới so với giá đóng cửa; mã chạm mức lên đầu. Chỉ báo trong trang.
-- Xếp theo mã, % ngày, % 20 phiên hoặc RSI; mỗi dòng hiện đúng số đang xếp, bấm lại thì đảo chiều.
+- Dòng "Còn 3,2% lên 50.000" cho biết giá còn cách mức báo gần nhất bao xa.
+- Xếp theo mã, % ngày, % 20 phiên, RSI hoặc "Gần mức" (gần mức báo nhất lên trước); mỗi dòng hiện đúng số đang xếp, bấm lại thì đảo chiều.
 
 ### Tab Danh mục (`src/dash/portfolio.js`, `src/ui/dash-portfolio.js`)
 - Đã có mã thì form thêm ẩn, mở bằng "Thêm cổ phiếu" hoặc "Mua thêm", đóng khi lưu hoặc "Huỷ". "Phí và sao lưu" (tự mở khi phí nhập sai) và "Cách tính và lưu ý" gập sẵn.
@@ -137,7 +140,8 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Điện thoại: đầu tra
 - Dưới kết quả tính có dòng "Nếu kẹt sàn 3 phiên…" (`floorLoss`): lỗ ước tính theo biên độ HOSE 7%, HNX 10%, UPCoM 15%; không biết sàn thì tính 7% và ghi rõ.
 - Tỉ trọng theo mã/ngành, nhãn "Tập trung" khi một mã > 30% hoặc một ngành > 50%; tổng lãi/lỗ nếu mọi cắt lỗ bị chạm (báo rõ số lô chưa đặt).
 - Mỗi mã một dòng: "Mua thêm" tính giá vốn bình quân theo số lượng, "Các lần mua" giữ lịch sử. Lô cùng mã lưu từ bản cũ tự gộp khi đọc; cắt lỗ/chốt lời khác nhau thì lấy của lô mới nhất.
-- Bán hết/một phần, thống kê lệnh đã bán (tỉ lệ thắng, lãi/lỗ trung bình, kỳ vọng). Dưới 30 lệnh thì ghi mẫu còn nhỏ.
+- Nhắc sao lưu (`src/dash/backup.js`): có từ 3 mục mà chưa xuất file lần nào, hoặc quá 30 ngày; "Để sau" thì im 14 ngày; đang bật đồng bộ thì không nhắc.
+- Bán hết/một phần, thống kê lệnh đã bán theo tất cả, năm nay hoặc 90 ngày (tỉ lệ thắng, lãi/lỗ trung bình, kỳ vọng). Dưới 30 lệnh thì ghi mẫu còn nhỏ.
 - Xuất/nhập file sao lưu (gồm cả Theo dõi). Dữ liệu nằm trên máy (`src/ui/personal.js`), muốn thì bật đồng bộ có mã hoá (`src/ui/personal-sync.js`, `docs/van-hanh.md` mục 11); mục bị hỏng được cất riêng ở `bo-loc:personal:bad…` và có nút tải về.
 
 ### Tab Ngành (`src/dash/sector.js`, `src/ui/dash-sector.js`)

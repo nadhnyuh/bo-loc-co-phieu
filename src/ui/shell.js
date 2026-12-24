@@ -19,6 +19,14 @@ const UNDO_MS = 8000; // longer: a button has to be reached
 const ALERT_TEXT = { 'theo-doi': 'mã chạm mức báo', 'danh-muc': 'mã chạm cắt lỗ hoặc mục tiêu' };
 const $ = (id) => document.getElementById(id);
 
+// Ask the browser not to clear this site's storage when space runs low. Some browsers refuse; nothing depends on the answer.
+let askedToKeep = false;
+function keepStorage() {
+  if (askedToKeep) return;
+  askedToKeep = true;
+  try { navigator.storage?.persist?.()?.catch?.(() => {}); } catch { /* not offered here */ }
+}
+
 // getDataset() -> dataset | null; filterIndustry(id) narrows the filter tab; onTab(tab) runs after every tab change.
 // getPresets() -> the filter sets on show, [{ name, base, conditions }].
 // `persistent` false: the browser blocks storage, so nothing survives a reload.
@@ -92,6 +100,7 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
       if (unsaved !== null) { message('Chưa lưu được: hãy tải bản gốc ở khung vàng phía trên trước.'); return false; }
       try { writePersonal(store, data); } catch (e) { message(e.message); return false; }
       personal = data;
+      keepStorage();
       onPersonalSaved();
       draw();
       drawAlerts();

@@ -133,6 +133,7 @@ button.chip:hover{background:var(--accent-soft);color:var(--accent)}
 .seg button[aria-pressed="true"]{background:var(--panel);color:var(--accent);box-shadow:0 1px 3px rgba(15,40,35,.14)}
 .dash>.seg{background:var(--line)}
 .seg-wrap{flex-wrap:wrap}
+@media (max-width:600px){.seg-wrap button{padding:0 9px}}
 .scroll+.seg-wrap{margin-top:var(--s3)}
 .form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:var(--s3);align-items:end;margin:0}
 #tab-danh-muc .form,.watch-more .form{align-items:start}
@@ -551,6 +552,15 @@ p.steps-at{margin:0}
 .recent-list{flex:1 1 0;min-width:0;display:flex;gap:var(--s2);overflow-x:auto;scrollbar-width:none;padding:3px}
 .recent-list::-webkit-scrollbar{display:none}
 .recent-list .chip,.recent>.btn{flex:none}
+.matches{flex:1 1 100%;min-width:0;margin-top:var(--s2)}
+.matches .sub{margin:0 0 var(--s2)}
+.chip.match{max-width:100%;text-align:left}
+.chip.match span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
+.jump{display:flex;gap:var(--s2);overflow-x:auto;scrollbar-width:none;padding:3px;margin:0 0 var(--s3)}
+.jump::-webkit-scrollbar{display:none}
+.jump .chip{flex:none}
+[data-sec]:focus{outline:none}
+.same-ind .me :is(th,td){background:var(--hover)}
 #results:focus{outline:none}
 #btn-copy{margin-left:auto}
 #jump{display:none}

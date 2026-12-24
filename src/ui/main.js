@@ -22,6 +22,7 @@ import { mountJump } from './jump.js';
 import { createPresetCounts } from './preset-counts.js';
 import { around } from '../dash/trail.js';
 import { hasWatch } from './personal.js';
+import { searchTickers } from '../dash/ticker.js';
 import { watchViewportShift } from './viewport-shift.js';
 import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { scroller } from './scroller.js';
@@ -29,7 +30,7 @@ import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty, canonical 
 import {
   h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket, renderForeign, foreignRows, industryNames,
   condColumns, addTree, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
-  removeConds, tickerForeignRows, describeCondition,
+  removeConds, tickerForeignRows, describeCondition, matchList,
 } from './view.js';
 
 const STORE_KEY = 'tcbs-screener:v1'; // localStorage key of the current filter
@@ -466,19 +467,31 @@ function dismissDetail() {
 }
 // "Tra mã": open any scanned ticker's detail, whether or not it passes the current filter.
 function fillLookup() {
-  $('lookup-list').replaceChildren(...(dataset?.stocks ?? []).filter((s) => s.d).map((s) => h('option', { value: s.t })));
+  $('lookup-list').replaceChildren(...(dataset?.stocks ?? []).filter((s) => s.d).map((s) => h('option', { value: s.t, label: s.f?.name ? `${s.t} · ${s.f.name}` : null })));
 }
 function lookup(e) {
   e.preventDefault();
   const err = $('lookup-err');
   const fail = (m) => { err.textContent = m; err.hidden = false; };
   err.hidden = true;
+  closeMatches();
   const t = $('lookup').value.trim().toUpperCase();
   if (!t) return;
   if (!dataset) { fail('Mở khoá dữ liệu trước khi tra mã'); return; }
-  if (!dataset.stocks.some((s) => s.t === t && s.d)) { fail(`Không có mã ${t} trong dữ liệu đã quét`); return; }
-  $('lookup').blur(); // close the phone keyboard before the panel opens
-  pick(t);
+  const found = searchTickers(dataset, t);
+  const open = (ticker) => {
+    closeMatches();
+    $('lookup').blur(); // close the phone keyboard before the panel opens
+    pick(ticker);
+  };
+  if (found.stock) { open(found.stock.t); return; }
+  if (found.total === 0) { fail(`Không có mã ${t} trong dữ liệu đã quét`); return; }
+  $('lookup-matches').replaceChildren(...matchList(found, open));
+  $('lookup-matches').hidden = false;
+}
+function closeMatches() {
+  $('lookup-matches').hidden = true;
+  $('lookup-matches').replaceChildren();
 }
 function closeDetail() {
   const t = selected;
@@ -679,6 +692,7 @@ function buildStaticUi() {
   buildPresetTools();
   $('lock-form').addEventListener('submit', unlock);
   $('lookup-form').addEventListener('submit', lookup);
+  $('lookup').addEventListener('input', () => { closeMatches(); $('lookup-err').hidden = true; }); // both were about another search
   watchViewportShift();
   const setTheme = (t) => { document.documentElement.dataset.theme = t; paintChrome(); try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ } };
   paintChrome();

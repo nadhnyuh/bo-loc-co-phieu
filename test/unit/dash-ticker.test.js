@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { peerMedians, peerGap, returnsVsIndex, cumulative, quarterLabels, growthBars, hasQuarters, averagePe, peakProfitNote } from '../../src/dash/ticker.js';
+import { peerMedians, peerGap, returnsVsIndex, cumulative, quarterLabels, growthBars, hasQuarters, averagePe, peakProfitNote, searchTickers, industryPeers } from '../../src/dash/ticker.js';
 import { mount, tone, gapText, peerRows, findStock } from '../../src/ui/dash-ticker.js';
 import { quotesOf } from '../../src/dash/stats.js';
 import { emptyPersonal, toggleWatch, hasWatch } from '../../src/ui/personal.js';
@@ -202,7 +202,7 @@ test('one ticker: sections in order, data stays text, follow, growth choice is k
   const { el, view, mine } = tab(ds);
   view.render('fpt');
   sound(el);
-  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Nhận xét', 'Tăng trưởng và ROE theo quý', 'Định giá so với ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
+  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Nhận xét', 'Tăng trưởng và ROE theo quý', 'Định giá so với ngành', 'Mã cùng ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
   assert.match(el.textContent, /<b>x<\/b>/);
   assert.match(el.textContent, /Trung vị tính trên 4 mã cùng ngành đã quét, gồm cả FPT/);
   assert.doesNotMatch(el.textContent, /Chưa có giá phiên mới/);
@@ -401,4 +401,63 @@ test('a bank gets the bank chart and never the margin card; old bank data keeps 
   sound(el);
   assert.ok(titles(el).includes('Chỉ số ngân hàng'));
   assert.equal(button(el, 'Bao phủ'), undefined);
+});
+
+test('searchTickers: a ticker wins, then tickers and name words that start with the text, largest first', () => {
+  const named = (t, name, mc) => stock(t, { mc, f: fund({ name }) });
+  const ds = data([named('AAA', 'CTCP Thép Đông Á', 3e12), named('AAB', 'CTCP Thép Miền Nam', 9e12), named('THE', 'CTCP Cảng Xanh', 1e12), named('CCC', 'Ngân hàng Đại Dương', null), stock('DDD', { f: undefined })]);
+  const find = (q, n) => { const r = searchTickers(ds, q, n); return [r.stock?.t ?? null, r.matches.map((s) => s.t), r.total]; };
+  assert.deepEqual(find(' the '), ['THE', ['THE'], 1]); // a full ticker is never a name search
+  assert.deepEqual(find('thép'), [null, ['AAB', 'AAA'], 2]);
+  assert.deepEqual(find('dong a'), ['AAA', ['AAA'], 1]); // no accents needed
+  assert.deepEqual(find('ĐẠI DƯƠNG'), ['CCC', ['CCC'], 1]);
+  assert.deepEqual(find('xan'), [null, ['THE'], 1]); // short text: offered, not opened
+  assert.deepEqual(find('AA'), [null, ['AAB', 'AAA'], 2]);
+  assert.deepEqual(find('ctcp', 2), [null, ['AAB', 'AAA'], 3]);
+  for (const q of ['', ' ', 'a', 'hep', 'zzzz', null]) assert.deepEqual(find(q), [null, [], 0]);
+  assert.deepEqual(searchTickers(null, 'AAA'), { stock: null, matches: [], total: 0 });
+});
+
+test('industryPeers: by market cap, the viewed stock always listed with its real rank', () => {
+  const ds = data([...'ABCDE'].map((c, i) => stock(c.repeat(3), { mc: c === 'B' ? null : (i + 1) * 1e12 })).concat(stock('XXX', { f: fund({ indId: '1' }) })));
+  const get = (t, n) => { const r = industryPeers(ds, ds.stocks.find((s) => s.t === t), n); return [r.total, r.list.map((x) => `${x.rank}${x.stock.t}`)]; };
+  assert.deepEqual(get('EEE', 3), [5, ['1EEE', '2DDD', '3CCC']]);
+  assert.deepEqual(get('BBB', 3), [5, ['1EEE', '2DDD', '5BBB']]);
+  assert.deepEqual(get('XXX', 3), [1, ['1XXX']]);
+  assert.deepEqual(industryPeers(ds, stock('NEW', { f: undefined })), { total: 0, list: [] });
+});
+
+test('search box: several companies are offered as buttons, a clear one opens, an unknown one is an error', () => {
+  const ds = data([stock('AAA', { f: fund({ name: 'Thép Một <i>' }) }), stock('BBB', { f: fund({ name: 'Thép Hai' }) })]);
+  const { el, view, opened } = tab(ds);
+  view.render();
+  const input = el.all((n) => n.attrs.id === 'ticker-q')[0];
+  const box = el.all((n) => n.className === 'matches')[0];
+  const submit = (q) => { input.value = q; el.all((n) => n.tag === 'form')[0].on.submit({ preventDefault() {} }); };
+  submit('thep');
+  assert.equal(box.hidden, false);
+  assert.match(box.textContent, /Có 2 mã khớp, chọn một mã:/);
+  assert.match(box.textContent, /AAAThép Một <i>/); // text, not markup
+  box.all((n) => n.tag === 'button')[1].on.click();
+  assert.equal(opened.length, 1);
+  assert.equal(box.hidden, true);
+  submit('thep mot');
+  assert.equal(opened.length, 2);
+  submit('khong co');
+  assert.equal(opened.length, 2);
+  assert.match(el.all((n) => n.attrs.id === 'ticker-err')[0].textContent, /Không có mã KHONG CO trong dữ liệu/);
+});
+
+test('jump row: one button per section that is on the page', () => {
+  const ds = data([stock('AAA'), stock('BBB', { f: undefined })]);
+  const { el, view } = tab(ds);
+  const keys = () => [el.all((n) => n.attrs['data-jump']).map((n) => n.attrs['data-jump']), el.all((n) => n.attrs['data-sec']).map((n) => n.attrs['data-sec'])];
+  view.render('AAA');
+  let [buttons, sections] = keys();
+  assert.deepEqual(buttons, sections);
+  assert.ok(buttons.includes('dinh-gia') && !buttons.includes('ngan-hang') && !buttons.includes('cung-nganh')); // no other stock in the industry
+  view.render('BBB');
+  [buttons, sections] = keys();
+  assert.deepEqual(buttons, ['gia', 'nhan-xet', 'co-ban', 'khoi-ngoai']);
+  assert.deepEqual(sections, buttons);
 });

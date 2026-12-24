@@ -1558,7 +1558,7 @@ try {
       page.on('dialog', (d) => { asked.push(d.message()); return accept ? d.accept() : d.dismiss(); });
       await unlock(page);
       const tab = page.locator('#tab-danh-muc');
-      await tab.locator('input[name="t"]').waitFor();
+      await tab.getByRole('button', { name: 'Thêm cổ phiếu', exact: true }).click();
       const day = (i) => fx.dataset.stocks[0].d.date.at(i);
       const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:personal:v1')).positions[0]);
       const rows = tab.locator('.pf-buy');
@@ -1698,7 +1698,7 @@ try {
       page.on('dialog', (d) => d.accept());
       await unlock(page);
       const tab = page.locator('#tab-danh-muc');
-      await tab.locator('input[name="t"]').waitFor();
+      await tab.getByRole('button', { name: 'Thêm cổ phiếu', exact: true }).click();
       const day = fx.dataset.stocks[0].d.date.at(-10);
       const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:personal:v1')));
       await tab.locator('input[name="t"]').fill('aaa');
@@ -2316,6 +2316,7 @@ try {
       const labels = ['Dòng tiền âm', 'Ít lãi cốt lõi'];
       const tab = page.locator('#tab-danh-muc');
       const put = { t: 'BBB', qty: '100', cost: fmtNum(quotesOf(fx.dataset).get('BBB').price), date: fx.dataset.stocks[0].d.date.at(-5) };
+      await tab.getByRole('button', { name: 'Thêm cổ phiếu', exact: true }).click();
       for (const [k, v] of Object.entries(put)) await tab.locator(`input[name="${k}"]`).first().fill(v);
       await tab.getByRole('button', { name: 'Thêm vào danh mục' }).click();
       for (const x of labels) await page.locator('#tab-danh-muc .chip.warn', { hasText: x }).first().waitFor();
@@ -2577,7 +2578,8 @@ try {
       const cdp = await page.context().newCDPSession(page);
       const swipe = async (t) => {
         await slide(t).waitFor(); // after a reload the row is in the page before its tab shows
-        const box = await slide(t).boundingBox();
+        let box = null; // null while the tab is being redrawn with the data that just arrived
+        for (let i = 0; !box && i < 40; i += 1) { box = await slide(t).boundingBox(); if (!box) await page.waitForTimeout(50); }
         const finger = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ x, y: box.y + box.height / 2 }] });
         await finger('touchStart', box.x + box.width - 30);
         for (let x = box.width - 60; x >= 60; x -= 30) await finger('touchMove', box.x + x);
@@ -2702,6 +2704,232 @@ try {
       // settlement day of the newest buy: 12:59, then 13:00
       assert.deepEqual(await arriving(`${second}T05:59:00Z`), { AAA: [['Hàng về chiều nay'], 1], BBB: none, CCC: none });
       assert.deepEqual(await arriving(`${second}T06:00:00Z`), { AAA: none, BBB: none, CCC: none });
+      await done();
+    }],
+    ['Theo doi: the ticker has a 44px tap target; distance to a level, then a hit with a tab badge that survives a reload', async () => {
+      const { page, done } = await newPage({ hash: '#theo-doi', viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      const tab = page.locator('#tab-theo-doi');
+      await tab.locator('[data-key="add"]').fill('AAA');
+      await tab.locator('[data-key="add-btn"]').click();
+      const go = tab.locator('.tkr-go');
+      await go.waitFor();
+      await go.scrollIntoViewIfNeeded();
+      // height of the unbroken strip, through the middle of the ticker, where a tap lands on it
+      const reach = await go.evaluate((b) => {
+        const r = b.getBoundingClientRect();
+        let run = 0; let best = 0;
+        for (let y = r.top - 30; y <= r.bottom + 30; y += 0.25) {
+          const hit = document.elementFromPoint(r.left + r.width / 2, y);
+          run = hit && b.contains(hit) ? run + 0.25 : 0;
+          best = Math.max(best, run);
+        }
+        return best;
+      });
+      assert.ok(reach >= 43.5, `tap target ${reach}px high`);
+
+      const price = quotesOf(fx.dataset).get('AAA').price;
+      const [over, under] = [Math.round(price * 1.1), Math.round(price * 0.9)];
+      await tab.locator('[data-key="row:AAA"]').click();
+      const above = tab.locator('[data-key="above:AAA"]');
+      const badge = page.locator('#tabs [data-tab="theo-doi"] .tab-n');
+      await above.fill(String(over));
+      await above.blur();
+      const near = await tab.locator('.watch-near').textContent();
+      assert.match(near, /Còn \d+,\d% lên [\d.]+/);
+      assert.ok(near.endsWith(`lên ${fmtNum(over)}`), near);
+      assert.deepEqual([await tab.locator('.chip.good').count(), await badge.count()], [0, 0]);
+
+      await above.fill(String(under));
+      await above.blur();
+      await tab.locator('.chip.good').waitFor();
+      assert.equal(await tab.locator('.watch-near').count(), 0);
+      const number = () => badge.evaluate((b) => b.firstChild.textContent);
+      assert.equal(await number(), '1');
+      await page.reload();
+      if (await page.locator('#pass').isVisible()) await unlock(page);
+      await tab.locator('.chip.good').waitFor();
+      await badge.waitFor();
+      assert.equal(await number(), '1');
+      await done();
+    }],
+
+    ['Theo doi: "Gan muc bao" sorts near to far, a second press turns it round', async () => {
+      const { page, done } = await newPage({ hash: '#theo-doi', viewport: { width: 390, height: 844 } });
+      const level = (t, k) => Math.round(quotesOf(fx.dataset).get(t).price * k);
+      const entry = (t, above) => ({ t, note: '', above, below: null, addedAt: 1 });
+      const data = cleanPersonal({ ...emptyPersonal(), watch: [entry('AAA', level('AAA', 1.2)), entry('BBB', level('BBB', 1.02))] }).data;
+      await page.evaluate((x) => localStorage.setItem('bo-loc:personal:v1', JSON.stringify(x)), data);
+      await page.reload();
+      await unlockOk(page);
+      const tab = page.locator('#tab-theo-doi');
+      const order = () => tab.locator('.rowi .tkr').allTextContents();
+      const sort = tab.locator('[data-key="sort:near"]');
+      await tab.locator('.watch-near').first().waitFor();
+      assert.deepEqual(await order(), ['AAA', 'BBB']);
+      await sort.click();
+      assert.match(await sort.getAttribute('aria-label'), /gần đến xa/);
+      assert.deepEqual(await order(), ['BBB', 'AAA']);
+      await sort.click();
+      assert.match(await sort.getAttribute('aria-label'), /xa đến gần/);
+      assert.deepEqual(await order(), ['AAA', 'BBB']);
+      await done();
+    }],
+
+    ['Theo doi: unfollow, then "Hoan tac" brings the ticker back with its note and alert levels', async () => {
+      const { page, done } = await newPage({ hash: '#theo-doi', viewport: { width: 390, height: 844 } });
+      page.on('dialog', (d) => d.accept());
+      const data = cleanPersonal({ ...emptyPersonal(), watch: [
+        { t: 'AAA', note: 'chờ nền', above: 61000, below: 45000, addedAt: 1 }, { t: 'BBB', note: '', above: null, below: null, addedAt: 2 },
+      ] }).data;
+      await page.evaluate((x) => localStorage.setItem('bo-loc:personal:v1', JSON.stringify(x)), data);
+      await page.reload();
+      await unlockOk(page);
+      const tab = page.locator('#tab-theo-doi');
+      const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:personal:v1')).watch);
+      await tab.locator('[data-key="row:AAA"]').click();
+      await tab.locator('[data-key="del:AAA"]').click();
+      await tab.locator('[data-key="row:AAA"]').waitFor({ state: 'detached' });
+      assert.deepEqual((await saved()).map((w) => w.t), ['BBB']);
+      await page.locator('#toast button', { hasText: 'Hoàn tác' }).click();
+      await tab.locator('[data-key="row:AAA"]').waitFor();
+      assert.deepEqual(await saved(), data.watch);
+      await tab.locator('[data-key="row:AAA"]').click();
+      const field = (k) => tab.locator(`[data-key="${k}:AAA"]`).inputValue();
+      assert.deepEqual([await field('note'), await field('above'), await field('below')], ['chờ nền', '61.000', '45.000']);
+      await done();
+    }],
+
+    ['Danh muc: empty shows no add form until asked; a removed position comes back with "Hoan tac"', async () => {
+      const { page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 390, height: 844 } });
+      page.on('dialog', (d) => d.accept());
+      await unlockOk(page);
+      const tab = page.locator('#tab-danh-muc');
+      await tab.getByText('Danh mục đang trống').waitFor();
+      assert.equal(await tab.locator('.pf-add').isVisible(), false);
+      await tab.getByRole('button', { name: 'Thêm cổ phiếu', exact: true }).click();
+      await tab.locator('.pf-add').waitFor({ state: 'visible' });
+      assert.equal(await page.evaluate(() => document.activeElement.name), 't');
+
+      const day = fx.dataset.stocks[0].d.date.at(-10);
+      const lot = (id, t) => ({ id, t, qty: 100, cost: 20000, date: day, stop: null, target: null, note: id });
+      const data = cleanPersonal({ ...emptyPersonal(), positions: [lot('p1', 'AAA'), lot('p2', 'BBB')] }).data;
+      await page.evaluate((x) => localStorage.setItem('bo-loc:personal:v1', JSON.stringify(x)), data);
+      await page.reload();
+      if (await page.locator('#pass').isVisible()) await unlock(page);
+      const item = tab.locator('.pf-item', { has: page.locator('.tkr', { hasText: 'AAA' }) });
+      const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:personal:v1')).positions);
+      await item.locator('.rowi').click();
+      await item.getByRole('button', { name: 'Xoá cả mã' }).click();
+      await item.waitFor({ state: 'detached' });
+      assert.equal(await tab.locator('.pf-item').count(), 1);
+      await page.locator('#toast button', { hasText: 'Hoàn tác' }).click();
+      await item.waitFor();
+      assert.equal(await tab.locator('.pf-item').count(), 2);
+      assert.deepEqual(await saved(), data.positions);
+      await done();
+    }],
+
+    ['Danh muc: backup reminder from 3 entries, "De sau" holds across a reload, the last export date is shown', async () => {
+      const { page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 390, height: 844 } });
+      const day = fx.dataset.stocks[0].d.date.at(-10);
+      const lot = (t) => ({ id: t, t, qty: 100, cost: 20000, date: day, stop: null, target: null, note: '' });
+      const tab = page.locator('#tab-danh-muc');
+      const card = tab.locator('.pf-backup');
+      const last = tab.locator('.pf-set .pf-last');
+      const open = async (tickers) => {
+        if (tickers) await page.evaluate((x) => localStorage.setItem('bo-loc:personal:v1', JSON.stringify(x)), cleanPersonal({ ...emptyPersonal(), positions: tickers.map(lot) }).data);
+        await page.reload();
+        if (await page.locator('#pass').isVisible()) await unlock(page);
+        await tab.locator('.pf-item').first().waitFor();
+      };
+      await unlockOk(page);
+      await open(['AAA', 'BBB']);
+      assert.equal(await card.isVisible(), false, 'two entries are not worth a reminder');
+      await open(['AAA', 'BBB', 'CCC']);
+      await card.waitFor({ state: 'visible' });
+      assert.match(await last.textContent(), /Sao lưu gần nhất: chưa có/);
+      await card.getByRole('button', { name: 'Để sau' }).click();
+      await card.waitFor({ state: 'hidden' });
+      await open();
+      assert.equal(await tab.locator('.pf-item').count(), 3);
+      assert.equal(await card.isVisible(), false);
+      await tab.locator('.pf-set > summary').click();
+      const [file] = await Promise.all([page.waitForEvent('download'), tab.locator('.pf-set').getByRole('button', { name: 'Xuất file sao lưu' }).click()]);
+      assert.equal(JSON.parse(await readFile(await file.path(), 'utf8')).positions.length, 3);
+      assert.match(await last.textContent(), /Sao lưu gần nhất: \d{2}\/\d{2}\/\d{4}/);
+      await done();
+    }],
+
+    ['Danh muc: the period buttons over sold trades appear from 5 trades', async () => {
+      const { page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 390, height: 844 } });
+      const [bought, sold] = [fx.dataset.stocks[0].d.date.at(-10), fx.dataset.stocks[0].d.date.at(-5)];
+      const trade = (i) => ({ id: `s${i}`, t: 'AAA', qty: 100, cost: 20000, sell: 21000, date: bought, sellDate: sold, note: '' });
+      const tab = page.locator('#tab-danh-muc');
+      const open = async (n) => {
+        const data = cleanPersonal({ ...emptyPersonal(), trades: Array.from({ length: n }, (_, i) => trade(i)) }).data;
+        await page.evaluate((x) => localStorage.setItem('bo-loc:personal:v1', JSON.stringify(x)), data);
+        await page.reload();
+        if (await page.locator('#pass').isVisible()) await unlock(page);
+        await tab.getByText('Đã bán', { exact: true }).waitFor();
+      };
+      await unlockOk(page);
+      await open(4);
+      assert.equal(await tab.locator('.pf-period').count(), 0);
+      await open(5);
+      assert.equal(await tab.locator('.pf-period button').count(), 3);
+      await done();
+    }],
+
+    ['Ma: search by company name, the jump row and the same-industry card, no sideways overflow at 320 px', async () => {
+      const { page, done } = await newPage({ hash: '#ma/AAA', viewport: { width: 320, height: 740 } });
+      await unlockOk(page);
+      const tab = page.locator('#tab-ma');
+      const flat = async (at) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `sideways overflow: ${at}`);
+      await tab.locator('#ticker-q').fill('cong ty');
+      await tab.locator('#ticker-q').press('Enter');
+      await tab.locator('.matches .chip.match').first().waitFor();
+      assert.match(await tab.locator('.matches').textContent(), /mã khớp, chọn một mã/);
+      await flat('matches');
+
+      // the jump closes the list, opens the folded card and leaves its title under the pinned block
+      await tab.locator('[data-jump="cung-nganh"]').click();
+      assert.equal(await tab.locator('.matches').isVisible(), false);
+      const card = tab.locator('[data-sec="cung-nganh"]');
+      await card.locator('.same-ind').waitFor();
+      await page.waitForFunction(() => {
+        const top = document.querySelector('[data-sec="cung-nganh"]').getBoundingClientRect().top;
+        return top >= document.querySelector('#tab-ma .ma-top').getBoundingClientRect().bottom - 1 && top < innerHeight / 2;
+      });
+      await flat('same industry');
+      const peer = card.locator('.tkr-go').first();
+      const t = (await peer.textContent()).trim();
+      await peer.click();
+      await page.waitForFunction((x) => location.hash === `#ma/${x}`, t);
+
+      await tab.locator('#ticker-q').fill('cong ty');
+      await tab.locator('#ticker-q').press('Enter');
+      await tab.locator('.chip.match', { hasText: 'BBB' }).click();
+      await page.waitForFunction(() => location.hash === '#ma/BBB');
+      assert.equal(await tab.locator('#ticker-q').inputValue(), '');
+      await done();
+    }],
+
+    ['Loc: the lookup takes a company name; typing again closes the old list', async () => {
+      const { page, done } = await newPage({ viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      const list = page.locator('#lookup-matches');
+      await page.locator('#lookup').fill('cong ty');
+      await page.locator('#lookup').press('Enter');
+      await list.locator('.chip.match').first().waitFor();
+      await page.locator('#lookup').press('x');
+      assert.equal(await list.isVisible(), false);
+      await page.locator('#lookup').fill('cong ty');
+      await page.locator('#lookup').press('Enter');
+      await list.locator('.chip.match', { hasText: 'BBB' }).click();
+      await page.locator('#detail').waitFor({ state: 'visible' });
+      assert.match(await page.locator('#detail').textContent(), /BBB/);
+      assert.equal(await list.isVisible(), false);
       await done();
     }],
   ];

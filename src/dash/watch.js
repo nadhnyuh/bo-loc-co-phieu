@@ -1,7 +1,7 @@
 // Rows and input parsing of the "Theo dõi" tab. Pure: no DOM.
 import { fin } from './stats.js';
 
-export const WATCH_SORTS = [['t', 'Mã'], ['chgPct', '% ngày'], ['c20', '% 20 phiên'], ['rsi', 'RSI'], ['near', 'Gần mức báo']];
+export const WATCH_SORTS = [['t', 'Mã'], ['chgPct', '% ngày'], ['c20', '% 20 phiên'], ['rsi', 'RSI'], ['near', 'Gần mức']];
 
 const isHit = (r) => r.hitAbove || r.hitBelow;
 

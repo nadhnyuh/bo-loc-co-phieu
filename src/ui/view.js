@@ -760,3 +760,11 @@ export function industrySummary(opts, base) {
   if (joined.length > 24) joined = `${joined.slice(0, 24)}…`;
   return `Ngành: ${joined}${names.length >= 2 ? ` (${names.length})` : ''}`;
 }
+
+// Companies that fit a typed name: a line and one button each. Empty when there is nothing to choose from.
+export function matchList({ matches, total }, onpick) {
+  if (matches.length === 0) return [];
+  const more = total > matches.length ? `Có ${total} mã khớp, đây là ${matches.length} mã vốn hoá lớn nhất. Gõ thêm chữ để thu hẹp.` : total === 1 ? 'Có phải mã này không?' : `Có ${total} mã khớp, chọn một mã:`;
+  return [h('p', { class: 'sub' }, more), h('div', { class: 'chips' },
+    matches.map((s) => h('button', { class: 'chip match', type: 'button', onclick: () => onpick(s.t) }, h('b', null, s.t), s.f?.name ? h('span', null, s.f.name) : null)))];
+}

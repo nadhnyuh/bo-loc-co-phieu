@@ -117,9 +117,10 @@
         </div>
         <p class="ind-note" id="ind-note" hidden><span></span><button class="btn" id="btn-ind-off" type="button">Bỏ lọc ngành</button></p>
         <form class="row lookup" id="lookup-form" role="search" aria-label="Soi một mã theo bộ lọc">
-          <input type="text" id="lookup" list="lookup-list" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="Mã, vd FPT" aria-label="Mã cần soi đạt hay trượt từng điều kiện của bộ lọc">
+          <input type="text" id="lookup" list="lookup-list" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="Mã hoặc tên" aria-label="Mã cần soi đạt hay trượt từng điều kiện của bộ lọc">
           <button class="btn" type="submit">Soi theo bộ lọc</button>
           <p class="field-err" id="lookup-err" role="alert" hidden></p>
+          <div class="matches" id="lookup-matches" role="status" hidden></div>
         </form>
         <details class="score-filter" id="score-filter">
           <summary><b>Lọc theo điểm</b> <span class="sub" id="score-sum"></span></summary>

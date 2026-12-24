@@ -81,7 +81,7 @@ Sau đó trả lời ngắn bằng tiếng Việt:
 Không commit, không đẩy gì, không chạy workflow. Không hỏi tôi mật khẩu hay token.
 ```
 
-Trả lời đúng: từ 1106 unit và 76 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
+Trả lời đúng: từ 1123 unit và 84 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
 
 **AG2. Giao việc mới** (nó đưa kế hoạch, bạn xem, đồng ý thì bấm **Proceed**)
 
@@ -218,8 +218,11 @@ Test unit nằm ở `test/unit/`. Cột cuối là file test cần gửi kèm ho
 | Cờ rủi ro ở Lọc, Danh mục, Mã | `src/ui/view.js`, `dash-portfolio.js`, `dash-ticker.js` | `src/dash/flags.js` | `goi-b` |
 | Mã: câu nhận xét, giá trần, "kéo căng" | `src/ui/dash-ticker.js` | `src/screener/comment.js` | `comment`, `exchange-move` |
 | Biểu đồ | `src/ui/charts.js` | `src/indicators/indicators.js` | `charts`, `indicators` |
-| **Theo dõi** (kể cả vuốt để xóa) | `src/ui/dash-watch.js` | `src/dash/watch.js` | `dash-watch` |
+| Mã: tra theo tên công ty, "Đi nhanh tới mục", "Mã cùng ngành" | `src/ui/dash-ticker.js`, `matchList` trong `src/ui/view.js` | `searchTickers`, `industryPeers` trong `src/dash/ticker.js` | `dash-ticker` |
+| Số trên tab, thông báo có nút "Hoàn tác" | `src/ui/shell.js` (`drawAlerts`, `message`) | `src/dash/alerts.js` | `alerts` |
+| **Theo dõi** (kể cả vuốt để xóa, "Gần mức") | `src/ui/dash-watch.js` | `src/dash/watch.js` | `dash-watch` |
 | **Danh mục**: phí, lãi/lỗ, tỷ trọng, bán, lệnh đã đóng, "Hàng về" | `src/ui/dash-portfolio.js` | `src/dash/portfolio.js` | `dash-portfolio` |
+| Danh mục: nhắc sao lưu | `src/ui/dash-portfolio.js` | `src/dash/backup.js` | `backup` |
 | Danh mục: lưu trên máy, đồng bộ riêng | `src/ui/personal.js`, `src/ui/personal-sync.js` | cùng file | `personal`, `personal-sync` |
 | **Ngành**: bảng ngành | `src/ui/dash-sector.js` | `src/dash/sector.js` | `dash-sector` |
 | Ngành: P/E thị trường, tỷ lệ mã trên MA, thẻ "Dòng tiền" | `src/ui/dash-sector.js` | `src/dash/market.js` | `market` |
@@ -273,6 +276,8 @@ Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt 
 Đợt `chi-so-nganh` (đã duyệt gộp `main` 23/12): trung vị ngành tính cả mã đang xem; thẻ "Biên lợi nhuận, tồn kho và phải thu theo quý"; nợ vay ròng/vốn chủ; biểu đồ 8 quý và 2 chỉ số mới cho ngân hàng. Số mới chỉ có sau một lượt quét cơ bản (`scan.yml`, `mode=fund`). Khi xem trên iPhone: mở hai mã cùng ngành, trung vị phải giống nhau; đối chiếu dự phòng/lợi nhuận và xoá nợ của một ngân hàng với TCBS.
 
 Đợt `gap-gon` (đã duyệt gộp `main` 23/12): gập bớt phần ít xem ở tab Mã, Danh mục, Ngành; chỉ giao diện. Muốn đổi ô nào luôn hiện ở "Chỉ số cơ bản" thì sửa `KEY_TILES` trong `src/ui/dash-ticker.js`. Lùi lại bản trước: `5e54918`.
+
+Đợt `ux-trua` (gộp `main` 24/12): tra theo tên công ty, "Mã cùng ngành", "Đi nhanh tới mục", số trên tab, "Hoàn tác", "Gần mức", nhắc sao lưu, thống kê theo khoảng thời gian; chỉ giao diện. Lùi lại bản trước: `6d6575c`. Cố ý không làm: xem khi mất mạng (service worker, dễ kẹt bản cũ và khó gỡ), vuốt ngang để chuyển mã (đụng cử chỉ quay lại của iPhone), lịch sự kiện/cổ tức sắp tới (máy quét không lấy dữ liệu này).
 
 ### E4. Lỗi nhỏ đã biết, không gấp
 

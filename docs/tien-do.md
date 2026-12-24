@@ -3,7 +3,7 @@
 Cập nhật sau mỗi bước lớn. Nhánh làm việc: `phase3-github-scanner`.
 Tài liệu gốc: thiết kế `docs/superpowers/specs/2026-12-16-phase3-github-scanner-design.md`, kế hoạch `docs/superpowers/plans/2026-12-16-phase3-github-scanner.md` (20 task).
 
-Cập nhật lần cuối: 23/12/2026 (mục mới nhất ở cuối file).
+Cập nhật lần cuối: 24/12/2026 (mục mới nhất ở cuối file).
 
 ## Quyết định đã chốt
 
@@ -312,4 +312,14 @@ Việc tiếp theo:
 - [x] Test: 1106 unit, 76 kịch bản trình duyệt đạt.
 - [x] Chủ dự án đã duyệt gộp `main`. Không cần quét lại.
 - [x] Lượt quét cơ bản của đợt `chi-so-nganh`: 397/397 mã, 0 lỗi.
+- [ ] Chưa kiểm: iPhone thật và số liệu thật.
+
+## Cập nhật 24/12 — Đợt `ux-trua`
+
+- [x] Lọc, Mã: tra theo tên công ty. Mã: hàng "Đi nhanh tới mục", thẻ "Mã cùng ngành".
+- [x] Theo dõi: còn bao nhiêu % tới mức báo, xếp theo "Gần mức", vùng bấm chữ mã rộng hơn.
+- [x] Danh mục: nhắc sao lưu, thống kê theo khoảng thời gian, màn hình lúc chưa có mã.
+- [x] Chung: số trên tab khi có mã chạm mức, nút "Hoàn tác" sau khi xoá, xin trình duyệt giữ dữ liệu.
+- [x] Test: 1123 unit, 84 kịch bản trình duyệt đạt.
+- [x] Chủ dự án giao tự quyết gộp `main`. Không cần quét lại.
 - [ ] Chưa kiểm: iPhone thật và số liệu thật.

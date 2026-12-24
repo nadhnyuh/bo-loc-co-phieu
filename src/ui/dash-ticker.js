@@ -1,9 +1,9 @@
 // "Mã" tab: one stock on one page. Drawing only; the numbers come from ../dash/ticker.js and ../dash/stats.js.
-import { h, stepBar, fundRows, isBank, ownershipRows, divYearRows, tickerForeignRows } from './view.js';
+import { h, stepBar, fundRows, isBank, ownershipRows, divYearRows, tickerForeignRows, matchList } from './view.js';
 import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf } from '../dash/stats.js';
-import { peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
+import { searchTickers, industryPeers, usableMetric, peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
 import { scoreTicker } from '../dash/score.js';
 import { riskFlags } from '../dash/flags.js';
 import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
@@ -112,26 +112,43 @@ export function mount(el, ctx) {
   error.hidden = true;
   const input = h('input', {
     type: 'text', id: 'ticker-q', list: 'lookup-list', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
-    maxlength: 10, placeholder: 'Ví dụ FPT', 'aria-describedby': 'ticker-err', oninput: () => { error.hidden = true; error.textContent = ''; },
+    maxlength: 40, placeholder: 'Mã hoặc tên', 'aria-describedby': 'ticker-err', oninput: () => clearSearch(),
   });
   const backBtn = h('button', { class: 'btn ma-back', type: 'button', hidden: true, onclick: () => ctx.back() });
   const form = h('form', { class: 'form ticker-form', onsubmit: search }, backBtn,
     h('label', { class: 'fld' }, h('span', null, 'Tra mã'), input), h('button', { class: 'btn primary', type: 'submit' }, 'Xem'));
+  const matchBox = h('div', { class: 'matches', role: 'status', hidden: true });
   const recentBox = h('div', { class: 'recent' });
   const body = h('div', { class: 'ticker-body' });
   const stepBox = h('div');
   // Lookup, recent tickers and the step bar stay at the top while the page below scrolls.
-  el.replaceChildren(h('div', { class: 'ma-top' }, h('div', { class: 'card' }, form, error, recentBox, stepBox)), body);
+  el.replaceChildren(h('div', { class: 'ma-top' }, h('div', { class: 'card' }, form, error, matchBox, recentBox, stepBox)), body);
 
+  function clearSearch() {
+    error.hidden = true;
+    error.textContent = '';
+    matchBox.hidden = true;
+    matchBox.replaceChildren();
+  }
   function search(e) {
     e.preventDefault();
-    const { stock, error: message } = findStock(ctx.dataset(), input.value);
-    error.textContent = message ?? '';
-    error.hidden = !message;
-    if (!stock) return;
+    clearSearch();
+    const dataset = ctx.dataset();
+    const found = searchTickers(dataset, input.value);
+    if (found.stock) { openFound(found.stock.t); return; }
+    if (found.total > 0) {
+      matchBox.replaceChildren(...matchList(found, openFound));
+      matchBox.hidden = false;
+      return;
+    }
+    error.textContent = findStock(dataset, input.value).error;
+    error.hidden = false;
+  }
+  function openFound(t) {
+    clearSearch();
     input.value = '';
     input.blur?.(); // close the phone keyboard before the page changes
-    ctx.openTicker(stock.t);
+    ctx.openTicker(t);
   }
 
   // The tickers looked at lately on this device, without the open one.
@@ -270,6 +287,24 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
         `Cần ít nhất ${MIN_PEERS} mã có số. Trung vị bỏ qua P/E, P/B, EV/EBITDA, PEG không dương. Cao hay thấp hơn ngành chưa nói lên đắt hay rẻ.`));
   }
 
+  // Same industry, largest first. An order by size, not a ranking of quality.
+  function sameIndustryCard(stock, dataset) {
+    const { total, list } = industryPeers(dataset, stock);
+    if (total < 2) return null;
+    const names = list.map((x) => x.stock.t);
+    const own = list.find((x) => x.stock.t === stock.t);
+    const num = (s, m, digits = 1) => h('td', null, usableMetric(m, s.f[m]) ? fmtNum(s.f[m], digits) : DASH);
+    return foldCard('peers', 'Mã cùng ngành', `${stock.f.ind ? `${stock.f.ind}: ` : ''}${total} mã, ${stock.t} đứng thứ ${own.rank} về vốn hoá`,
+      h('div', { class: 'scroll' }, h('table', { class: 'peers same-ind' },
+        h('thead', null, h('tr', null, ['Mã', 'Vốn hoá (tỉ)', 'P/E', 'P/B', 'ROE %'].map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, list.map(({ stock: s }) => h('tr', s.t === stock.t ? { class: 'me' } : null,
+          h('th', { scope: 'row' }, s.t === stock.t ? h('b', null, s.t)
+            : h('button', { class: 'tkr-go', type: 'button', 'aria-label': `Mở trang phân tích ${s.t}`, onclick: () => ctx.openTicker(s.t, { name: 'Mã cùng ngành', list: names }) }, s.t)),
+          h('td', null, fin(s.mc) ? fmtNum(s.mc / 1e9) : DASH), num(s, 'pe'), num(s, 'pb', 2), num(s, 'roe')))))),
+      foot(`${total > list.length ? `${list.length} mã: lớn nhất ngành theo vốn hoá, luôn kèm ${stock.t}. ` : 'Xếp theo vốn hoá. '}P/E, P/B không dương thì bỏ trống. Thứ tự này không nói mã nào tốt hơn.`),
+      total > list.length ? h('button', { class: 'btn', type: 'button', onclick: () => ctx.filterIndustry(stock.f.indId, stock.f.ind) }, 'Lọc trong ngành này') : null);
+  }
+
   function foreignCard(stock) {
     const series = cumulative(stock.fgn);
     if (series.length === 0) return card('Khối ngoại', foot('Chưa có số liệu khối ngoại.'));
@@ -283,6 +318,23 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
   // A card that shows its title and one line, and opens on tap.
   const foldCard = (key, title, line, ...kids) => half(h('section', { class: 'card fold-card' },
     fold(key, 'fold-box', h('summary', null, h('h3', { class: 'card-h' }, title), h('span', { class: 'sub' }, line)), ...kids)));
+
+  // Buttons that scroll to a section further down; a folded one opens first.
+  const at = (key, el) => { el?.setAttribute('data-sec', key); return el; };
+  function jumpRow(sections) {
+    const go = (key) => {
+      clearSearch(); // a match list left open would cover the section
+      const target = el.querySelector(`[data-sec="${key}"]`);
+      if (!target) return;
+      const folded = target.querySelector('.fold-box');
+      if (folded) folded.open = true;
+      target.setAttribute('tabindex', '-1');
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+    };
+    return h('div', { class: 'jump', role: 'group', 'aria-label': 'Đi nhanh tới mục' },
+      sections.map(([key, label]) => h('button', { class: 'chip', type: 'button', 'data-jump': key, onclick: () => go(key) }, label)));
+  }
 
   function fundCards(stock, session) {
     const d = stock.d;
@@ -342,22 +394,35 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const session = dataset.session?.date ?? null;
     const q = ctx.quotes().get(stock.t) ?? quoteOf(stock, session);
     const bars = Math.min(250, stock.d.close.length);
+    const [figures, owners, dividends] = stock.f ? fundCards(stock, session) : [];
+    // [key, button, card]: a card this stock does not have gets no button.
+    const sections = [
+      ['gia', 'Giá', card(`Giá ${bars} phiên`, priceChart(stock.d, { bars: 250, mas: [20, 50, 200], label: `Giá ${stock.t}` }),
+        foot('Chạm hoặc rê ngang để xem từng phiên. Trên bàn phím dùng phím ← →. KL là khối lượng.'))],
+      ['nhan-xet', 'Nhận xét', notesCard(stock, dataset)],
+      ...(stock.f ? [
+        ['ngan-hang', 'Ngân hàng', bankCard(stock, dataset)],
+        ['tang-truong', 'Tăng trưởng', half(growthCard(stock.f))],
+        ['bien-lai', 'Biên lãi', marginCard(stock.f)],
+        ['dinh-gia', 'Định giá', half(peersCard(stock, dataset))],
+        ['cung-nganh', 'Cùng ngành', sameIndustryCard(stock, dataset)],
+      ] : [['co-ban', 'Cơ bản', card('Số liệu cơ bản', foot('Chưa có số liệu cơ bản của mã này.'))]]),
+      ['khoi-ngoai', 'Khối ngoại', foreignCard(stock)],
+      ['co-ban', 'Cơ bản', figures], ['so-huu', 'Sở hữu', owners], ['co-tuc', 'Cổ tức', dividends],
+    ].filter(([, , el]) => el);
     return [
       header(stock, q),
+      jumpRow(sections),
       returns(stock, dataset.market),
-      foot('Số lớn là mức tăng giảm của mã sau 5, 20, 60 phiên (khoảng 1 tuần, 1 tháng, 3 tháng). Dòng dưới là hơn hay kém VN-Index trong cùng thời gian. Ví dụ mã tăng 2%, VN-Index giảm 2,3% thì mã hơn 4,3 điểm %.'),
-      card(`Giá ${bars} phiên`, priceChart(stock.d, { bars: 250, mas: [20, 50, 200], label: `Giá ${stock.t}` }),
-        foot('Chạm hoặc rê ngang để xem từng phiên. Trên bàn phím dùng phím ← →. KL là khối lượng.')),
-      notesCard(stock, dataset),
-      ...(stock.f ? [bankCard(stock, dataset), half(growthCard(stock.f)), marginCard(stock.f), half(peersCard(stock, dataset))] : [card('Số liệu cơ bản', foot('Chưa có số liệu cơ bản của mã này.'))]),
-      foreignCard(stock),
-      ...(stock.f ? fundCards(stock, session) : []),
+      fold('returns', 'fold', h('summary', null, 'Cách đọc'),
+        foot('Số lớn là mức tăng giảm của mã sau 5, 20, 60 phiên (khoảng 1 tuần, 1 tháng, 3 tháng). Dòng dưới là hơn hay kém VN-Index trong cùng thời gian. Ví dụ mã tăng 2%, VN-Index giảm 2,3% thì mã hơn 4,3 điểm %.')),
+      ...sections.map(([key, , el]) => at(key, el)),
     ];
   }
 
   function render(arg) {
     const dataset = ctx.dataset();
-    if (arg !== shownArg) { shownArg = arg; error.hidden = true; error.textContent = ''; } // the message was about another search
+    if (arg !== shownArg) { shownArg = arg; clearSearch(); } // the message was about another search
     const focusKey = document.activeElement?.getAttribute?.('data-key');
     const { stock, error: message } = arg ? findStock(dataset, arg) : {};
     let kids;

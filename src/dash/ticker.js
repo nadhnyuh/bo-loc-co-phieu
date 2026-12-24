@@ -1,6 +1,7 @@
 // Numbers of the "Mã" tab. Pure: no DOM, no network. Anything that cannot be computed is null, never 0.
 import { fin, median, pctChange, vsIndex } from './stats.js';
 import { fmtNum } from '../shared/format.js';
+import { normName } from '../shared/state-own.js';
 
 export const MIN_PEERS = 4; // fewer finite values than this: no industry median (the viewed stock counts: itself and 3 others)
 // A zero or negative multiple means a loss or negative equity, not a low valuation.
@@ -24,6 +25,37 @@ export function peerGap(metric, value, med) {
   if (!usableMetric(metric, value) || !usableMetric(metric, med)) return null;
   if (!POSITIVE_ONLY.has(metric)) return { diff: value - med, points: true };
   return { diff: (value / med - 1) * 100, points: false };
+}
+
+// Largest first; a stock without a market cap goes last, then by ticker.
+const byCap = (a, b) => (fin(b.mc) ? b.mc : -1) - (fin(a.mc) ? a.mc : -1) || (a.t < b.t ? -1 : 1);
+
+// Typed text -> { stock } when it is a ticker, or { matches, total }: tickers that start with it, or company names with a word that starts with it.
+// `stock` is also set when a text of 4 or more characters fits one company only; a shorter one may be a mistyped ticker.
+export function searchTickers(dataset, raw, limit = 6) {
+  const typed = String(raw ?? '').trim();
+  const t = typed.toUpperCase();
+  const known = (dataset?.stocks ?? []).filter((s) => s.d);
+  const exact = known.find((s) => s.t === t);
+  if (exact) return { stock: exact, matches: [exact], total: 1 };
+  const q = normName(typed);
+  if (q.length < 2) return { stock: null, matches: [], total: 0 };
+  const found = known.filter((s) => s.t.startsWith(t) || ` ${normName(s.f?.name)}`.includes(` ${q}`)).sort(byCap);
+  return { stock: found.length === 1 && q.length >= 4 ? found[0] : null, matches: found.slice(0, limit), total: found.length };
+}
+
+// The largest companies of the viewed stock's industry. The viewed one is always listed, last if it is not among them.
+// -> { total, list: [{ stock, rank }] }, rank by market cap from 1
+export function industryPeers(dataset, stock, limit = 8) {
+  const indId = stock?.f?.indId;
+  if (!indId) return { total: 0, list: [] };
+  const all = dataset.stocks.filter((s) => s.d && s.f?.indId === indId).sort(byCap).map((s, i) => ({ stock: s, rank: i + 1 }));
+  const list = all.slice(0, limit);
+  if (!list.some((x) => x.stock.t === stock.t)) {
+    const own = all.find((x) => x.stock.t === stock.t);
+    if (own) list[list.length === limit ? limit - 1 : list.length] = own;
+  }
+  return { total: all.length, list };
 }
 
 export const RETURN_SESSIONS = [5, 20, 60];
