@@ -21,8 +21,8 @@ GitHub tự chạy theo lịch sau (giờ Việt Nam):
 
 | Giờ | Ngày | Việc |
 |---|---|---|
-| 15:47 | Thứ 2 đến thứ 6 | Quét giá ngày, tuần, tháng |
-| 19:07 | Thứ 2 đến thứ 6 | Chạy bù. Nếu 15:47 đã đủ dữ liệu của phiên đã đóng cửa thì chỉ gia hạn mã đăng nhập |
+| 15:05 | Thứ 2 đến thứ 6 | Quét giá ngày, tuần, tháng (lịch GitHub đặt 14:07 vì hay khởi động trễ, máy chờ tới 15:05 mới quét) |
+| 19:07 | Thứ 2 đến thứ 6 | Chạy bù. Nếu 15:05 đã đủ dữ liệu của phiên đã đóng cửa thì chỉ gia hạn mã đăng nhập |
 | 09:23 | Thứ 7 | Quét chỉ số cơ bản (P/E, ROE...) |
 | 09:23 | Chủ nhật | Quét cơ bản bù nếu chưa đủ; nếu đã đủ thì chỉ gia hạn mã đăng nhập |
 
@@ -61,7 +61,7 @@ Dấu hiệu: Telegram báo "Mất kết nối TCBS" hoặc "Mã gia hạn TCBS 
 
 1. Mở trang `login.html`.
 2. Bấm "Đăng nhập TCBS" và làm theo hai bước trên trang.
-3. Mỗi lần đăng nhập, trang tạo một bộ mã TCBS mới. Hãy cập nhật **cả ba** secret `TCBS_CLIENT_ID`, `TCBS_CLIENT_SECRET`, `TCBS_REFRESH_TOKEN` (Settings → Secrets and variables → Actions → biểu tượng bút chì cạnh tên secret → dán → Update secret), kể cả khi trông giống cũ. **Không** đổi `TOKEN_KEY`. Sửa xong cả ba rồi mới chạy, và tránh sửa đúng lúc 15:47 hoặc 19:07.
+3. Mỗi lần đăng nhập, trang tạo một bộ mã TCBS mới. Hãy cập nhật **cả ba** secret `TCBS_CLIENT_ID`, `TCBS_CLIENT_SECRET`, `TCBS_REFRESH_TOKEN` (Settings → Secrets and variables → Actions → biểu tượng bút chì cạnh tên secret → dán → Update secret), kể cả khi trông giống cũ. **Không** đổi `TOKEN_KEY`. Sửa xong cả ba rồi mới chạy, và tránh sửa đúng lúc 15:05 hoặc 19:07.
 4. Vào **Actions → Quet co phieu → Run workflow** (file `scan.yml`; đừng chọn "Thu ket noi TCBS (ban thu)", đó là workflow thử cũ), chọn mode `daily`, bấm chạy. (Riêng lần chạy đầu tiên của cả dự án, dùng `all`.)
 
 Giải thích: mã gia hạn sống khoảng 7 ngày tính từ lần gia hạn gần nhất. Mỗi lượt chạy (kể cả thứ 7, chủ nhật, ngày lễ) tự gia hạn và kéo dài thêm. Nếu hơn khoảng 7 ngày không có lượt nào chạy (ví dụ GitHub tắt lịch), mã chết và bạn phải đăng nhập lại như trên.
@@ -86,7 +86,7 @@ Hậu quả (theo đúng cách mã đang làm):
 
 Vào **Actions → Quet co phieu → Run workflow** (file `scan.yml`; đừng chọn "Thu ket noi TCBS (ban thu)", đó là workflow thử cũ), chọn mode:
 
-- `daily`: quét giá ngày, tuần, tháng (như lượt 15:47). Telegram chỉ nhắn khi có sự cố.
+- `daily`: quét giá ngày, tuần, tháng (như lượt 15:05). Telegram chỉ nhắn khi có sự cố.
 - `fund`: chỉ quét chỉ số cơ bản. Cần đã có dữ liệu giá từ trước.
 - `all`: quét giá và quét cơ bản. Lâu nhất (tối đa 5 giờ). Dùng cho lần chạy đầu tiên và sau khi đổi mật khẩu.
 
@@ -107,7 +107,7 @@ Tick từng ô khi xong.
 - [ ] Trang bộ lọc mở được trên điện thoại bằng mật khẩu.
 
 **Ba phiên giao dịch liên tiếp**
-- [ ] Phiên 1: có lượt 15:47, ngày dữ liệu trên trang đã đổi.
+- [ ] Phiên 1: có lượt 15:05, ngày dữ liệu trên trang đã đổi.
 - [ ] Phiên 2: như trên.
 - [ ] Phiên 3: như trên.
 

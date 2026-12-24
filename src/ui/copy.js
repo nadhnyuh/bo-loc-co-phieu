@@ -29,7 +29,7 @@ export function freshnessLabel(manifest) {
   return t;
 }
 
-// The scans run at 15:47 ICT with a 19:07 catch-up; by 20:30 the day's session should be packaged.
+// The scans run at 15:05 ICT with a 19:07 catch-up; by 20:30 the day's session should be packaged.
 const CUTOFF_MIN = 20 * 60 + 30;
 const ICT = 7 * 3600 * 1000;
 const isWeekday = (ms) => { const d = new Date(ms).getUTCDay(); return d >= 1 && d <= 5; };
@@ -48,7 +48,7 @@ export function isStale(manifest, nowMs) {
   if (!manifest?.session) return false;
   const expected = expectedSession(nowMs);
   if (manifest.session < expected) {
-    // A holiday run (15:47 / 19:07 ICT, after the close) recorded that TCBS had no newer session than ours:
+    // A holiday run (15:05 / 19:07 ICT, after the close) recorded that TCBS had no newer session than ours:
     // good if that check was made on or after the day whose session is expected now.
     const confirmed = Number.isFinite(manifest.checkedAt) && manifest.checkedSession === manifest.session
       && new Date(manifest.checkedAt + ICT).toISOString().slice(0, 10) >= expected;

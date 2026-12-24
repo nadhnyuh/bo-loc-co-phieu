@@ -7,7 +7,7 @@ Cập nhật khi thêm/đổi tính năng. Cập nhật lần cuối: 24/12/2026
 
 | Dữ liệu | Khi nào | Ghi chú |
 |---|---|---|
-| Nến Ngày/Tuần/Tháng, 750 phiên (3 × 250) | 15:47 thứ 2–6, bù 19:07 | ~400 mã HOSE/HNX/UPCOM |
+| Nến Ngày/Tuần/Tháng, 750 phiên (3 × 250) | 15:05 thứ 2–6, bù 19:07 | ~400 mã HOSE/HNX/UPCOM |
 | Chỉ số cơ bản, ~24 quý tỷ số + KQKD, cổ đông lớn, cổ tức 40 dòng, tên/ngành | thứ 7 9:23, bù chủ nhật | chỉ số mới chỉ có sau lượt `fund` kế tiếp |
 | Khối ngoại từng mã (`fgn`, tối đa 60 phiên) và theo sàn/ngành | lượt ngày | ước tính = KL ròng × giá đóng cửa |
 | Gói dữ liệu | mỗi lượt | `*.bin` AES-GCM (PBKDF2 600k) trên nhánh `data`; mật khẩu sai → dừng, không ghi đè |

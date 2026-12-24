@@ -50,7 +50,7 @@ Không có bước build. Node ES modules thuần, không framework.
 
 ## 4. Workflow và secret
 
-- Lịch (giờ VN): 15:47 thứ 2–6 quét nến; 19:07 quét bù; 9:23 thứ 7 quét cơ bản; 9:23 chủ nhật bù cơ bản nếu thiếu.
+- Lịch (giờ VN): 15:05 thứ 2–6 quét nến (cron đặt 14:07 vì GitHub hay trễ 35–50 phút, bước chờ trong `scan.yml` giữ tới 15:05); 19:07 quét bù; 9:23 thứ 7 quét cơ bản; 9:23 chủ nhật bù cơ bản nếu thiếu.
 - Chạy tay: Actions → "Quet co phieu" → `mode` = `daily` / `fund` / `all`; `rotate_data` = đổi mật khẩu gói.
 - Secret (chỉ tên, **không bao giờ** ghi giá trị vào repo/log/chat): `DATA_PASSPHRASE`, `TCBS_CLIENT_ID`, `TCBS_CLIENT_SECRET`, `TCBS_REFRESH_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TOKEN_KEY`.
 - Mã TCBS tự gia hạn mỗi lượt. Gia hạn hỏng → chủ dự án đăng nhập lại ở `login.html`, cập nhật 3 secret TCBS. Không đổi `TOKEN_KEY`.
@@ -99,6 +99,7 @@ Không làm: tổng điểm, xếp "Top mã", giá mục tiêu, xác suất th�
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
+- **24/12/2026** (nhánh `quet-15h`, chủ dự án yêu cầu quét từ 15h) — Lượt chính bắt đầu quét 15:05 thay vì khoảng 16:30. GitHub khởi động lịch trễ 35–50 phút mỗi ngày, nên cron đặt 14:07 và `scan.yml` chờ tới 15:05. Đổi giờ thì sửa đủ: `scan.yml` (3 chỗ cron, giờ chờ), `CRON_MAIN` và `MAIN_START` trong `scanner/schedule.mjs`. Chưa đo số liệu TCBS lúc 15:05 đã chốt hẳn chưa; lượt 19:07 không quét lại nếu lượt chính đã đủ mã.
 - **24/12/2026** (nhánh `diem-9`) — Sửa theo bản chấm điểm độc lập. Lọc: vốn chủ âm không còn lọt điều kiện ROE, nợ/vốn chủ; EV/EBITDA âm không tính là rẻ; cột RS lên trước, nút "Tất cả bộ mẫu". Danh mục: nhắc cổ tức đã qua mà chưa ghi, bấm mới điền, không giới hạn đợt cũ bao lâu. Mã bị loại vì số âm hay vốn chủ âm thì ghi rõ lý do. Tab Mã: phần ghim thấp hơn. Kết quả lọc vài mã có thể đổi; không cần quét lại.
 - **24/12/2026** (nhánh `ux-trua`, chủ dự án giao tự quyết gộp vào `main`) — Tra mã theo tên công ty (tab Mã và ô "Soi theo bộ lọc"); tab Mã thêm hàng "Đi nhanh tới mục" và thẻ "Mã cùng ngành"; số trên tab Theo dõi/Danh mục khi có mã chạm mức; Theo dõi ghi còn bao nhiêu % tới mức báo; nút "Hoàn tác" sau khi xoá; Danh mục có thống kê theo khoảng thời gian và nhắc sao lưu. Chỉ giao diện: không đổi điểm, điều kiện hay máy quét, không cần quét lại.
 - **23/12/2026** (nhánh `gap-gon`, chủ dự án đã duyệt gộp vào `main`) — Gập gọn tab Mã (8 ô chỉ số chính, ngân hàng 6 ô, còn lại trong "Xem thêm"; Sở hữu, Cổ tức gập), Danh mục (form thêm mở bằng nút, có "Huỷ"; "Phí và sao lưu", "Cách tính và lưu ý" gập), Ngành (lời giải thích vào "Cách đọc"). Ô "Tra mã" ở Lọc đổi thành "Soi theo bộ lọc". Chỉ giao diện: không đổi số liệu, điểm hay điều kiện, không cần quét lại.

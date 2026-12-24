@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { main } from '../../scanner/run.mjs';
+import { CRON_MAIN as CRON_THAT } from '../../scanner/schedule.mjs';
 import { keepalive } from '../../scanner/keepalive.mjs';
 import { AS, RESOURCE } from '../../scanner/tcbs.mjs';
 import { save, fingerprint } from '../../scanner/token-store.mjs';
@@ -18,7 +19,7 @@ import { makeFakeGit } from '../helpers/fake-git.mjs';
 const NOW = Date.parse('2026-12-16T09:00:00Z'); // 16:00 VN, phien da dong
 const NOW_BACKUP = Date.parse('2026-12-16T12:10:00Z'); // 19:10 VN
 const SESSION = '2026-12-16';
-const CRON_MAIN = '47 8 * * 1-5';
+const CRON_MAIN = '7 7 * * 1-5';
 const CRON_BACKUP = '7 12 * * 1-5';
 const CRON_FUND = '23 2 * * 6';
 const noSleep = async () => {};
@@ -389,7 +390,7 @@ test('tom tat chay ($GITHUB_STEP_SUMMARY): dung gio / tre, so dem, khong co bi m
   const t = await setup();
   try {
     const file = path.join(t.g.tmp('sum'), 'summary.md');
-    const r = await t.run({ env: { GITHUB_EVENT_NAME: 'schedule', SCAN_CRON: CRON_MAIN, GITHUB_STEP_SUMMARY: file }, nowMs: NOW });
+    const r = await t.run({ env: { GITHUB_EVENT_NAME: 'schedule', SCAN_CRON: CRON_MAIN, GITHUB_STEP_SUMMARY: file }, nowMs: Date.parse('2026-12-16T08:06:00Z') });
     assert.equal(r.code, 0);
     const s = fs.readFileSync(file, 'utf8');
     assert.match(s, /Đúng giờ/);
@@ -459,7 +460,12 @@ test('workflow: da xoa spike; scan.yml dat KEEPALIVE_BRANCH chi khi theo lich, t
   assert.equal(scan.split("KEEPALIVE_BRANCH: ${{ github.event_name == 'schedule' && github.ref_name || '' }}").length, 3);
   assert.equal(scan.split('continue-on-error: true').length, 3);
   assert.equal(scan.split('TESTS_OUTCOME: ${{ steps.test.outcome }}').length, 3);
-  assert.equal(scan.split("if: ${{ always() && steps.test.outcome != 'cancelled' }}").length, 3);
+  assert.equal(scan.split("if: ${{ always() && steps.test.outcome != 'cancelled' }}").length, 2);
+  assert.equal(scan.split("if: ${{ always() && steps.test.outcome != 'cancelled' && steps.test.outcome != 'skipped' }}").length, 2);
+  // Luot chinh: lich trong yml, dieu kien job, buoc cho va schedule.mjs phai cung mot cron; cho xong moi lay code, toi 15:05 VN.
+  assert.equal(scan.split(`'${CRON_MAIN}'`).length, 4);
+  assert.equal(CRON_MAIN, CRON_THAT);
+  assert.ok(scan.indexOf("date -u -d '08:05'") > 0 && scan.indexOf("date -u -d '08:05'") < scan.indexOf('uses: actions/checkout'));
   // no bare always() / !cancelled() condition anywhere
   for (const l of scan.split('\n').filter((x) => /^\s*if:/.test(x))) {
     assert.ok(!/if:\s*(\$\{\{\s*)?(always\(\)|!cancelled\(\))\s*(\}\})?\s*$/.test(l), l);

@@ -3,24 +3,24 @@ import assert from 'node:assert/strict';
 import { planRun } from '../../scanner/schedule.mjs';
 
 const DAY = 86400000;
-const MAIN = '47 8 * * 1-5';
+const MAIN = '7 7 * * 1-5';
 const BACKUP = '7 12 * * 1-5';
 const at = (iso, h, m) => Date.parse(`${iso}T00:00:00Z`) + (h * 60 + m) * 60000;
 const TODAY = '2026-12-16'; // thu tu
 const full = { session: TODAY, universe: 450, loaded: 450, closed: true };
 
 test('chinh: phien = hom nay -> doDaily, dung gio', () => {
-  const p = planRun({ event: 'schedule', cron: MAIN, nowMs: at(TODAY, 8, 55), manifest: null, sessionIso: TODAY, today: TODAY });
+  const p = planRun({ event: 'schedule', cron: MAIN, nowMs: at(TODAY, 8, 6), manifest: null, sessionIso: TODAY, today: TODAY });
   assert.equal(p.doDaily, true);
   assert.equal(p.renewOnly, false);
   assert.equal(p.catchUp, false);
   assert.equal(p.late, false);
 });
 
-test('late: bat dau tre hon 30 phut so voi gio cron', () => {
+test('late: luot chinh tinh tu 15:05 VN (gio quet that), khong tu gio cron dat som', () => {
   const base = { event: 'schedule', cron: MAIN, manifest: null, sessionIso: TODAY, today: TODAY };
-  assert.equal(planRun({ ...base, nowMs: at(TODAY, 9, 17) }).late, false);
-  assert.equal(planRun({ ...base, nowMs: at(TODAY, 9, 18) }).late, true);
+  assert.equal(planRun({ ...base, nowMs: at(TODAY, 8, 35) }).late, false);
+  assert.equal(planRun({ ...base, nowMs: at(TODAY, 8, 36) }).late, true);
 });
 
 test('bu: phien du -> chi gia han', () => {

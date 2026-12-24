@@ -10,7 +10,7 @@ Cập nhật lần cuối: 24/12/2026 (mục mới nhất ở cuối file).
 - Chạy trên GitHub Actions của repo công khai này, trang lọc trên GitHub Pages, báo sự cố qua Telegram (từ 22/12 không gửi kết quả bộ lọc). Không cần mở laptop.
 - Nguồn dữ liệu duy nhất: TCBS. Đã bỏ Vietcap.
 - Dữ liệu trên nhánh `data` được mã hóa bằng mật khẩu (AES-GCM, khóa từ PBKDF2 600k vòng). Mã hóa chỉ giảm rủi ro, không thay cho việc đọc điều khoản TCBS (điều khoản **chưa được kiểm**). Chia sẻ mật khẩu cho bạn bè là rủi ro của chủ dự án.
-- Lịch quét: 15:47, quét bù 19:07 nếu thiếu dữ liệu.
+- Lịch quét: 15:05, quét bù 19:07 nếu thiếu dữ liệu.
 - Giá hiển thị kiểu vi-VN: 48.350.
 - Mục tiêu bộ lọc mẫu: kỳ vọng dương — tỉ lệ thắng khoảng 45–60%, lãi trung bình ≥ 1,5 lần lỗ trung bình (thay cho mục tiêu thắng 80%, không thực tế).
 - Mã Telegram nằm trong secret `TELEGRAM_BOT_TOKEN`. Mã cũ đã thu hồi.

@@ -19,7 +19,7 @@ File này thay cho lịch sử trò chuyện giữa chủ dự án và các AI t
 | Chạy bằng GitHub Actions + Pages, không cần máy tính hay AI | Dùng được trên điện thoại, không tốn tiền, vẫn chạy khi không còn gói AI nào |
 | Chỉ lấy dữ liệu từ TCBS | Các nguồn khác từng thử đã bỏ. API chính thức của TCBS chỉ có giá và khối lượng, cần Smart OTP, và khoá của nó đặt được lệnh nên rủi ro cao |
 | Dữ liệu phải mã hoá, mở bằng mật khẩu | Repo công khai; chủ dự án muốn khoá dữ liệu vì điều khoản TCBS (điều khoản **chưa ai kiểm kỹ**) |
-| Quét 15:47, quét bù 19:07 | Giá đã chốt; lượt sau bù khi lượt đầu thiếu |
+| Quét 15:05, quét bù 19:07 | Giá đã chốt; lượt sau bù khi lượt đầu thiếu |
 | Mục tiêu bộ mẫu là **kỳ vọng dương**: thắng khoảng 45–60%, lãi trung bình từ 1,5 lần lỗ trung bình | Mục tiêu ban đầu là thắng 80%, không thực tế nên đã đổi |
 | Ba điểm riêng (định giá, chất lượng, kỹ thuật) kèm lý do, **không cộng thành tổng** | Tổng điểm che mất chỗ yếu và dễ bị hiểu thành lời khuyên mua |
 | Chấm điểm bằng quy tắc viết sẵn, không gắn AI vào trang | Giải thích được từng điểm, không tốn phí, không cần khoá API |

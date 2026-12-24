@@ -28,7 +28,7 @@ test('isStale: not stale before 20:30 ICT the next trading day, stale after, wee
 
 test('isStale: an open session that was never finalised', () => {
   const open = { session: '2026-12-16', closed: false, scannedAt: ict(2026, 12, 16, 11, 0) };
-  assert.equal(isStale(open, ict(2026, 12, 16, 15, 30)), false); // the 15:47 scan is about to finalise it
+  assert.equal(isStale(open, ict(2026, 12, 16, 15, 30)), false); // the 15:05 scan is about to finalise it
   assert.equal(isStale(open, ict(2026, 12, 16, 21, 0)), true);
   assert.equal(isStale(open, ict(2026, 12, 17, 10, 0)), true);
 });

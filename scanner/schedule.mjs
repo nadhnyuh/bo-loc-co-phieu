@@ -1,6 +1,7 @@
 // Ke hoach cho moi luot chay (spec 7.1). Ham thuan: khong I/O, thoi gian do nowMs truyen vao.
-// Gio cron tinh theo UTC: 47 8 = 15:47 VN, 7 12 = 19:07 VN.
-export const CRON_MAIN = '47 8 * * 1-5';
+// Gio cron tinh theo UTC: 7 7 = 14:07 VN (dat som vi GitHub hay tre, scan.yml cho toi 15:05 moi quet), 7 12 = 19:07 VN.
+export const CRON_MAIN = '7 7 * * 1-5';
+const MAIN_START = '5 8'; // 15:05 VN: gio quet that cua luot chinh, moc de tinh tre
 export const CRON_BACKUP = '7 12 * * 1-5';
 export const CRON_FUND = '23 2 * * 6';
 export const CRON_FUND_BACKUP = '23 2 * * 0';
@@ -17,7 +18,7 @@ const plan = (reason, o = {}) => ({
 
 // Gio bat dau theo lich (ms) cua cron trong ngay UTC cua nowMs; null neu cron khong co gio co dinh.
 function scheduledMs(cron, nowMs) {
-  const [min, hour] = String(cron || '').trim().split(/\s+/);
+  const [min, hour] = (String(cron || '').trim() === CRON_MAIN ? MAIN_START : String(cron || '').trim()).split(/\s+/);
   if (!/^\d+$/.test(min ?? '') || !/^\d+$/.test(hour ?? '')) return null;
   const day = Math.floor(nowMs / DAY_MS) * DAY_MS;
   return day + Number(hour) * 3600000 + Number(min) * MIN_MS;

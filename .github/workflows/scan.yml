@@ -1,7 +1,8 @@
 name: Quet co phieu
 on:
   schedule:
-    - cron: '47 8 * * 1-5'   # 15:47 VN, thu 2-6: quet nen D/W/M
+    # GitHub thuong khoi dong tre 35-50 phut: dat som 14:07 VN, buoc "cho" giu toi 15:05 roi moi quet nen D/W/M.
+    - cron: '7 7 * * 1-5'
     - cron: '7 12 * * 1-5'   # 19:07 VN, thu 2-6: bu
     - cron: '23 2 * * 6'     # 9:23 thu 7: chi so co ban
     - cron: '23 2 * * 0'     # 9:23 chu nhat: co ban bu (neu chua du)
@@ -25,10 +26,15 @@ concurrency:
   cancel-in-progress: false
 jobs:
   scan-daily:
-    if: ${{ (github.event_name == 'schedule' && (github.event.schedule == '47 8 * * 1-5' || github.event.schedule == '7 12 * * 1-5')) || (github.event_name == 'workflow_dispatch' && inputs.mode == 'daily') }}
+    if: ${{ (github.event_name == 'schedule' && (github.event.schedule == '7 7 * * 1-5' || github.event.schedule == '7 12 * * 1-5')) || (github.event_name == 'workflow_dispatch' && inputs.mode == 'daily') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240 # cho toi da 58 phut + quet toi da 170 phut
     steps:
+      - name: Cho dong cua (15:05 VN)
+        if: ${{ github.event.schedule == '7 7 * * 1-5' }}
+        run: |
+          s=$(( $(date -u -d '08:05' +%s) - $(date -u +%s) ))
+          if [ "$s" -gt 0 ]; then echo "cho $s giay"; sleep "$s"; fi
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
@@ -41,7 +47,8 @@ jobs:
       - run: node scanner/run.mjs
         # always() keeps this step alive on Cancel (no kill between token renew and push);
         # but a Cancel during the test step (outcome cancelled) still skips run.mjs.
-        if: ${{ always() && steps.test.outcome != 'cancelled' }}
+        # Huy luc dang cho thi test bi bo qua (skipped): khong quet khi san chua dong cua.
+        if: ${{ always() && steps.test.outcome != 'cancelled' && steps.test.outcome != 'skipped' }}
         env:
           TESTS_OUTCOME: ${{ steps.test.outcome }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}

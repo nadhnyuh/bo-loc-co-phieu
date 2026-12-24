@@ -59,7 +59,7 @@ Chủ nhật máy quét chỉ quét cơ bản bù khi tuần này chưa đủ; �
 
 Repo công khai không có hoạt động 60 ngày thì GitHub tắt lịch chạy. Mã làm hai việc (`scanner/keepalive.mjs`), chỉ trong lượt chạy theo lịch:
 - Commit cuối trên `main` cũ hơn 45 ngày: tự tạo một commit rỗng "Giữ lịch chạy". Chưa chắc GitHub tính commit này là hoạt động.
-- Commit cuối của người (không phải bot) cũ hơn 50 ngày: Telegram nhắc, và chỉ nhắc ở lượt 15:47 các ngày thường. Nội dung: "Để GitHub không tắt lịch chạy: vào repo trên GitHub, sửa một dòng bất kỳ trong README rồi lưu (Commit directly to the main branch)."
+- Commit cuối của người (không phải bot) cũ hơn 50 ngày: Telegram nhắc, và chỉ nhắc ở lượt 15:05 các ngày thường. Nội dung: "Để GitHub không tắt lịch chạy: vào repo trên GitHub, sửa một dòng bất kỳ trong README rồi lưu (Commit directly to the main branch)."
 
 Bạn làm gì: sửa một dòng bất kỳ trong README trên điện thoại (qua giao diện web GitHub) và lưu, chọn "Commit directly to the main branch". Cách này chắc chắn được tính.
 
