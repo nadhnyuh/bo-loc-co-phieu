@@ -7,7 +7,7 @@ import { peerMedians, usableMetric, returnsVsIndex, MIN_PEERS } from './ticker.j
 import { sma, avgTradedValue } from '../indicators/indicators.js';
 import { STRETCH_MA20_PCT } from '../screener/comment.js';
 import { PEAK, CORE_PCT, kindOf, peakRatio, steadyProfit } from './flags.js';
-import { divYield, listedSince } from '../shared/fund.js';
+import { divYield, listedSince, negativeEquity } from '../shared/fund.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
 export const NO_SCORE = 'Chưa đủ dữ liệu';
@@ -73,7 +73,6 @@ function lossOf(f) {
   if (fin(year) && year < 0) return `Lỗ ${money(-year)} trong 4 quý gần nhất`;
   return (fin(f.netProfit) && f.netProfit < 0) || (fin(f.pe) && f.pe < 0) ? 'Đang lỗ' : null;
 }
-const negativeEquity = (f) => [f.pb, f.de, f.debtEq].some((x) => fin(x) && x < 0);
 
 function multiple(f, metric, name, digits, med) {
   if (!usableMetric(metric, f[metric])) return miss(name, fin(f[metric]) ? NOT_POSITIVE : NO_DATA);

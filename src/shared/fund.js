@@ -57,6 +57,9 @@ function windowSum(rows, sessionIso, firstBarIso, days) {
   return sum;
 }
 
+// Equity below zero: ROE and every ratio over equity then has a sign that says nothing (a loss over a deficit is a "high" ROE).
+export const negativeEquity = (f) => [f?.pb, f?.de, f?.debtEq].some((x) => Number.isFinite(x) && x < 0);
+
 export function divYield(div, lastClose, sessionIso, firstBarIso = null) {
   const px = num(lastClose);
   if (px === null || px <= 0) return null;

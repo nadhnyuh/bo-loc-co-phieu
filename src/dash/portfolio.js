@@ -161,6 +161,32 @@ export function dividendLevel(level, { cash, pct }) {
   return moved > 0 ? moved : null;
 }
 
+// Past dividends TCBS lists for the stock that this position was entitled to and nobody recorded or dismissed: a hint, never applied by itself.
+// `f`: the stock's fundamentals (div: cash as a fraction of the 10,000 par value, divShare: new shares per share held).
+// A dividend recorded within a few days of the listed date is taken as the same one (the dates of two sources can differ).
+// -> [{ date, cash, pct }], oldest first.
+export const PENDING_DIV_DAYS = 180;
+const SAME_DIV_DAYS = 7;
+const daysApart = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
+export function pendingDividends(p, f, session) {
+  if (!isDay(session)) return [];
+  const byDate = new Map();
+  const add = (rows, key, scale) => {
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (!isDay(r?.date) || !positive(r.pct) || r.date > session || daysApart(r.date, session) > PENDING_DIV_DAYS) continue;
+      const d = byDate.get(r.date) ?? { date: r.date, cash: null, pct: null };
+      d[key] = cents((d[key] ?? 0) + r.pct * scale);
+      byDate.set(r.date, d);
+    }
+  };
+  add(f?.div, 'cash', 10000);
+  add(f?.divShare, 'pct', 100);
+  const known = (d) => p.divs?.some((x) => x.date === d.date || (!byDate.has(x.date) && daysApart(x.date, d.date) <= SAME_DIV_DAYS)) || p.skipDivs?.includes(d.date);
+  const held = (d) => p.date < d.date && p.qty > sum(buysOf(p).filter((b) => b.date >= d.date), (b) => b.qty);
+  return [...byDate.values()].filter((d) => held(d) && !known(d)).sort((a, b) => a.date.localeCompare(b.date));
+}
+export const skipDividends = (p, dates) => ({ ...p, skipDivs: [...new Set([...(p.skipDivs ?? []), ...dates])].slice(-MAX_DIVS) });
+
 // `div`: { date: the ex-date, cash: đồng per share before tax, pct: new shares per 100 held, tax: % withheld from the cash }.
 // The cash received after tax lowers the cost, new shares spread it over more shares; money put in minus cash received is unchanged.
 // -> { position, eligible, added, received }. After a partial sale the oldest shares count as sold, as in valuePosition.

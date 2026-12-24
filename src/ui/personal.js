@@ -47,10 +47,12 @@ function cleanPosition(p) {
     .slice(-MAX_BUYS).map((b) => ({ date: b.date, qty: b.qty, cost: b.cost }));
   const divs = (Array.isArray(p.divs) ? p.divs : []).filter((d) => isDay(d?.date) && (positive(d.cash) || positive(d.pct)))
     .slice(-MAX_DIVS).map((d) => ({ date: d.date, cash: amount(d.cash), pct: amount(d.pct), tax: rate(d.tax) }));
+  const skipDivs = (Array.isArray(p.skipDivs) ? p.skipDivs : []).filter(isDay).slice(-MAX_DIVS); // dividends the owner chose not to record
   return {
     id: p.id, t, qty: p.qty, cost: p.cost, date: p.date, stop: p.stop ?? null, target: p.target ?? null, note: note(p.note),
     ...(buys.length > 1 ? { buys } : {}),
     ...(divs.length ? { divs } : {}),
+    ...(skipDivs.length ? { skipDivs } : {}),
   };
 }
 function cleanTrade(x) {

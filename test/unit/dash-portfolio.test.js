@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   valuePosition, summarize, sellPosition, tradeResult, tradeStats, parseVnNumber, parseFeePct, formatVnInput,
   looksLikeThousands, readPositionForm, readSellForm, isDay, addBuy, editPosition, mergeLots, removeBuy, MAX_BUYS,
-  applyDividend, dividendLevel, readDividendForm, MAX_DIVS, settleDay, pendingLots, restorePosition, restoreTrade, restoreBuy, tradesIn,
+  applyDividend, pendingDividends, skipDividends, PENDING_DIV_DAYS, dividendLevel, readDividendForm, MAX_DIVS, settleDay, pendingLots, restorePosition, restoreTrade, restoreBuy, tradesIn,
 } from '../../src/dash/portfolio.js';
 import { mount } from '../../src/ui/dash-portfolio.js';
 
@@ -622,4 +622,30 @@ test('man hinh: nhac sao luu tu 3 muc; De sau thi an; muc phi ghi ngay sao luu; 
     s.press('Tất cả', find(s.el, 'pf-period')[0]);
     assert.match(textOf(s.el), /Số lệnh5/);
   } finally { delete globalThis.localStorage; }
+});
+
+// ---- pendingDividends ----
+test('co tuc chua ghi: chi nhac dot sau ngay mua, da qua ngay, chua ghi va chua bo qua; don vi dong/cp va %', () => {
+  const p = freeze(pos({ date: '2026-11-02', qty: 100 }));
+  const f = { div: [{ date: '2026-12-10', pct: 0.15 }, { date: '2026-11-02', pct: 0.1 }, { date: '2026-12-30', pct: 0.1 }], divShare: [{ date: '2026-12-10', pct: 0.1 }, { date: '2026-11-20', pct: 0.05 }] };
+  const list = pendingDividends(p, f, '2026-12-24');
+  assert.deepEqual(list, [{ date: '2026-11-20', cash: null, pct: 5 }, { date: '2026-12-10', cash: 1500, pct: 10 }]);
+  // Filling the form with it and saving removes it from the list; a date a few days off is the same dividend.
+  const after = applyDividend(p, list[1]).position;
+  assert.deepEqual(pendingDividends(after, f, '2026-12-24').map((d) => d.date), ['2026-11-20']);
+  assert.deepEqual(pendingDividends({ ...p, divs: [{ date: '2026-12-08', cash: 1500, pct: null, tax: 5 }] }, f, '2026-12-24').map((d) => d.date), ['2026-11-20']);
+  assert.deepEqual(pendingDividends(skipDividends(p, ['2026-11-20', '2026-12-10']), f, '2026-12-24'), []);
+  // Two listed dividends a few days apart are two: recording one keeps the other.
+  const near = { div: [{ date: '2026-12-10', pct: 0.1 }, { date: '2026-12-14', pct: 0.05 }] };
+  assert.deepEqual(pendingDividends({ ...p, divs: [{ date: '2026-12-10', cash: 1000, pct: null, tax: 5 }] }, near, '2026-12-24').map((d) => d.date), ['2026-12-14']);
+  assert.deepEqual(skipDividends(skipDividends(p, ['2026-11-20']), ['2026-11-20']).skipDivs, ['2026-11-20']);
+});
+test('co tuc chua ghi: du lieu thieu, hong hoac qua cu thi khong nhac; phan mua truoc da ban het cung khong', () => {
+  const p = pos({ date: '2020-01-02', qty: 100 });
+  for (const f of [undefined, null, {}, { div: 'x', divShare: null }, { div: [null, { date: '31/12/26', pct: 1 }, { date: '2026-12-10', pct: 0 }] }]) assert.deepEqual(pendingDividends(p, f, '2026-12-24'), []);
+  assert.deepEqual(pendingDividends(p, { div: [{ date: '2026-12-10', pct: 0.1 }] }, undefined), []);
+  const old = new Date(Date.parse('2026-12-24') - (PENDING_DIV_DAYS + 1) * 86400000).toISOString().slice(0, 10);
+  assert.deepEqual(pendingDividends(p, { div: [{ date: old, pct: 0.1 }] }, '2026-12-24'), []);
+  const sold = { ...p, buys: [{ date: '2020-01-02', qty: 50, cost: 1e4 }, { date: '2026-12-15', qty: 100, cost: 1e4 }] };
+  assert.deepEqual(pendingDividends(sold, { div: [{ date: '2026-12-10', pct: 0.1 }] }, '2026-12-24'), []);
 });

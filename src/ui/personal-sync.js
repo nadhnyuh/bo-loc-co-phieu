@@ -27,7 +27,7 @@ const fail = (code) => Object.assign(new Error(code), { code });
 // ---- three-way merge (pure) ----
 // Fields that only make sense together are merged as one group.
 const WATCH_GROUPS = [['note'], ['above'], ['below']];
-const LOT_GROUPS = [['qty', 'cost', 'date', 'buys', 'divs'], ['stop'], ['target'], ['note']];
+const LOT_GROUPS = [['qty', 'cost', 'date', 'buys', 'divs'], ['skipDivs'], ['stop'], ['target'], ['note']];
 const TRADE_GROUPS = [['t', 'qty', 'cost', 'sell', 'date', 'sellDate', 'feePct', 'sellPct', 'note']];
 const pick = (x, keys) => JSON.stringify(keys.map((k) => x[k] ?? null));
 const same = (a, b, groups) => groups.every((g) => pick(a, g) === pick(b, g));
@@ -55,6 +55,10 @@ function mergeList({ base, local, remote, keyOf, groups, label, whole, localNewe
       for (const g of groups) {
         const [pl, pr] = [pick(l, g), pick(r, g)];
         if (pl === pr) continue;
+        if (g[0] === 'skipDivs') { // dismissals only ever add up, so both devices' are kept and nothing can conflict
+          merged.skipDivs = [...new Set([...(l.skipDivs ?? []), ...(r.skipDivs ?? [])])].sort();
+          continue;
+        }
         const known = b ? pick(b, g) : null;
         let takeRemote = known === pl;
         if (!b && blank(l, g) !== blank(r, g)) takeRemote = blank(l, g); // no history: a filled field beats an empty one

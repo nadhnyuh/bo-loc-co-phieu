@@ -181,8 +181,9 @@ function fakeJournal(dataset) {
 
 // opts.passphrase, opts.omit (tickers left out of the package: lets a second package differ from the first);
 // opts.stale (tickers without a candle of the package session: halted, or moving to another exchange);
+// opts.divs ({ ticker: dividend rows as TCBS sends them } instead of the usual ones);
 // opts.journalPass: write journal.bin with another passphrase and salt, as after a passphrase change; null = no journal.bin.
-export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], journalPass = passphrase, stale = [] } = {}) {
+export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], journalPass = passphrase, stale = [], divs = {} } = {}) {
   const spec = SPEC.filter((s) => !omit.includes(s.t));
   const by = new Map(spec.map((s) => [s.t, s]));
   const end = lastWeekday();
@@ -208,7 +209,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], jou
     getBalanceSheetForNonBank: (a) => (by.get(a.ticker).fund ? { result: balFor() } : { result: [] }),
     getIncomeStatementForBank: (a) => ({ result: incFor(a.ticker, true) }),
     getCashFlowForNonBank: (a) => (by.get(a.ticker).fund ? cashFor(a.ticker) : { result: [] }),
-    getDividendPaymentHistories: (a) => ({ listDividendPaymentHis: dividendsFor(a.ticker, new Date(end).getUTCFullYear()) }),
+    getDividendPaymentHistories: (a) => ({ listDividendPaymentHis: divs[a.ticker] ?? dividendsFor(a.ticker, new Date(end).getUTCFullYear()) }),
     getLargeShareHolders: (a) => ({ listShareHolder: HOLDERS[a.ticker] ?? [] }),
     getTickerOverview: (a) => OVERVIEW[a.ticker] ?? {},
     getMarketForeignVal: (a) => foreignPayload(a),

@@ -715,6 +715,17 @@ function openPreset(p) {
 function pickPreset(p) {
   foldFilter();
   openPreset(p);
+  // The long list folds away again, so the results are close; the chosen set stays in sight.
+  if ($('presets').classList.contains('all')) {
+    showAllSets(false);
+    $('presets').querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+// The one row of built-in sets, or the same buttons wrapped so every name and count is readable. Not remembered.
+function showAllSets(on) {
+  $('presets').classList.toggle('all', on);
+  $('btn-allsets').setAttribute('aria-expanded', String(on));
+  $('btn-allsets').textContent = on ? 'Thu gọn' : 'Tất cả bộ mẫu';
 }
 function showOpened() {
   syncBaseInputs();
@@ -876,6 +887,7 @@ function refreshPresetUi() { if (followStored()) { showOpened(); presetMsg(TOOK_
 function shownSets() { const all = listPresets(safeStore); return [...shownBuiltins(all), ...all.filter((p) => !p.builtIn)]; }
 
 function buildPresetTools() {
+  $('btn-allsets').addEventListener('click', () => showAllSets(!$('presets').classList.contains('all')));
   $('btn-save').addEventListener('click', () => {
     saveAsNew('');
   });

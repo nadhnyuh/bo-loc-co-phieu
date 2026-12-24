@@ -432,7 +432,11 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       kids = page(stock, dataset);
       ctx.seen(stock.t);
     }
-    else kids = [empty(message ? 'Không tìm thấy mã' : 'Chọn một mã', message ?? 'Gõ mã vào ô trên, hoặc chọn mã bên dưới nếu có.'), ...pickers()];
+    else {
+      const lists = pickers().filter(Boolean);
+      const hint = lists.length ? 'Gõ mã vào ô trên, hoặc chọn mã bên dưới.' : 'Gõ mã vào ô trên.';
+      kids = [empty(message ? 'Không tìm thấy mã' : 'Chọn một mã', message ?? hint), ...lists];
+    }
     drawRecent(stock?.t, dataset);
     const place = arg ? ctx.backName() : null;
     backBtn.hidden = !place;

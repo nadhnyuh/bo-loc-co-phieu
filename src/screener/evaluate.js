@@ -7,7 +7,7 @@ import {
 } from '../indicators/indicators.js';
 import { rankReturns } from './rank.js';
 import { sumLast } from '../shared/foreign.js';
-import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
+import { divYield, shareDiv, listedSince, closedDivYear, negativeEquity } from '../shared/fund.js';
 import { barsNeeded, validateCondition, withDefaults, unitsNeeded, UNITS_BY_TYPE, maNeed, maLabel, maLines, FUND_N } from './model.js';
 
 // One scope rule for the screen, the page and the journal: exchange, then industry.
@@ -197,6 +197,10 @@ const seriesOf = (stock, unit) => (unit === 'W' ? stock.w : unit === 'M' ? stock
 // ctx = { market, session }: without it every condition behaves exactly as in phase 2b.
 // opts.withValue: return { pass, missing, value } with the number the condition compared (or null);
 // without it the shared frozen PASS/FAIL/MISSING objects, so a screen allocates nothing.
+// A loss makes these multiples negative, and a negative number would pass every "at most" filter.
+const POSITIVE_ONLY = new Set(['pe', 'pb', 'corePe', 'evEbitda']);
+// With equity below zero these ratios are not "low debt" or "high return".
+const OVER_EQUITY = new Set(['roe', 'roeQ', 'de', 'debtEq']);
 export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   const wv = opts.withValue === true;
   const c = withDefaults(raw);
@@ -234,6 +238,7 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   if (c.type === 'fund' && FUND_N[c.metric]) {
     const vals = growthValues(stock.f, c, ctx);
     if (!vals) return miss(wv);
+    if (OVER_EQUITY.has(c.metric) && negativeEquity(stock.f)) return res(false, wv, Math.min(...vals));
     return res(vals.every((v) => inRange(v, c)), wv, Math.min(...vals));
   }
   if (c.type === 'fund') {
@@ -245,7 +250,8 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
     // Hardly any debt, so no interest to cover: TCBS leaves the ratio empty and the safest companies would drop out.
     if (c.metric === 'ebitInt' && !fin(v) && fin(c.min) && !fin(c.max) && debtFree(stock.f)) return res(true, wv, null);
     if (!fin(v)) return miss(wv);
-    if ((c.metric === 'pe' || c.metric === 'pb' || c.metric === 'corePe') && v <= 0) return res(false, wv, v);
+    if (POSITIVE_ONLY.has(c.metric) && v <= 0) return res(false, wv, v);
+    if (OVER_EQUITY.has(c.metric) && negativeEquity(stock.f)) return res(false, wv, v);
     if (fin(c.min) && v < c.min) return res(false, wv, v);
     if (fin(c.max) && v > c.max) return res(false, wv, v);
     return res(true, wv, v);

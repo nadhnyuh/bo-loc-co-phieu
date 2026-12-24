@@ -124,12 +124,14 @@ test('fund editor: metric select, blank ends, bank note', () => {
   assert.equal(rowNote(c), null);
 });
 
-test('table columns: Ngành after Mã, no fund columns, condition columns appended', () => {
+test('table columns: price, move and RS first, then the condition and score columns, the rest after', () => {
   const cols = tableColumns('MA50');
-  assert.deepEqual(cols.slice(0, 3).map(([k]) => k), ['t', 'ind', 'ex']);
+  assert.deepEqual(cols.map(([k]) => k), ['t', 'price', 'chgPct', 'rs', 'rsi', 'maPct', 'tb20Bn', 'ind', 'ex']);
   assert.ok(!cols.some(([, l]) => l === 'P/E'));
   const cc = condColumns([{ id: 'a', on: true, type: 'fund', metric: 'npl', min: null, max: 2 }]);
-  assert.deepEqual(tableColumns('MA50', cc).at(-1), ['c:a', 'Nợ xấu %']);
+  const full = tableColumns('MA50', cc, [['technical', 'Kỹ thuật']]).map(([k]) => k);
+  assert.deepEqual(full.slice(3, 7), ['rs', 'c:a', 's:technical', 'rsi']);
+  assert.deepEqual(tableColumns('MA50', cc).find(([k]) => k === 'c:a'), ['c:a', 'Nợ xấu %']);
 });
 test('condColumns skips off/invalid, RSI/RS/VN-Index and the %so MA condition; dedupes labels', () => {
   const conds = [
@@ -287,7 +289,7 @@ test('renderTable Ngành cell: text and title are the industry; unknown shows ch
     { ...base, t: 'AAA', name: 'Công ty AAA', ind: 'Công nghệ Thông tin' },
     { ...base, t: 'BBB', name: 'Công ty BBB', ind: null },
   ], { key: 'rs', dir: 'desc' }, 'MA50', () => {}, () => {}, []);
-  const [a, b] = table.tBodies[0].children[0].children.map((tr) => tr.children[1]);
+  const [a, b] = table.tBodies[0].children[0].children.map((tr) => tr.children.at(-2));
   assert.equal(a.attrs.class, undefined); assert.equal(a.className, 'ind');
   assert.equal(a.children[0].text, 'Công nghệ Thông tin');
   assert.equal(a.attrs.title, 'Công nghệ Thông tin');

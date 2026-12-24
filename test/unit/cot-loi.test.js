@@ -117,3 +117,17 @@ test('view: nhan, ghi chu ngan hang, cau dieu kien va dong chi tiet', () => {
   assert.equal(rows['Tỉ trọng LN cốt lõi %'], '66,4');
   assert.equal(rows['P/E cốt lõi'], '7,9');
 });
+
+test('von chu am: ROE, no/von chu, no vay/von chu khong lot bo loc; EV/EBITDA am khong tinh la re', () => {
+  const f = { de: -6, debtEq: -3, roe: 45, q: { roe: [45, 44, 43, 42] } };
+  for (const c of [fc('de', { min: null, max: 1 }), fc('debtEq', { min: null, max: 1 }), fc('roe', { min: 15, max: null }), fc('roe', { min: null, max: 60 })]) {
+    const r = ev(c, f);
+    assert.deepEqual([c.metric, r.pass, r.missing], [c.metric, false, false]);
+  }
+  assert.equal(ev(fc('roe', { min: 15, max: null }), { pb: -0.4, roe: 45 }).pass, false);
+  assert.equal(ev(fc('roe', { min: 15, max: null }), { pb: 1.2, de: 0.5, roe: 45 }).pass, true);
+  assert.equal(ev(fc('de', { min: null, max: 1 }), { de: 0 }).pass, true);
+  assert.equal(ev(fc('evEbitda', { min: null, max: 12 }), { evEbitda: -4 }).pass, false);
+  assert.equal(ev(fc('evEbitda', { min: null, max: 12 }), { evEbitda: -4 }).missing, false);
+  assert.equal(ev(fc('evEbitda', { min: null, max: 12 }), { evEbitda: 8 }).pass, true);
+});

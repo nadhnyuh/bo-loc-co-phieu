@@ -3,7 +3,7 @@ import { groupWhileTyping } from './number-input.js';
 import { h } from './view.js';
 import { newPid, exportPersonal, importPersonal, updateWatch, MAX_NOTE, DEFAULT_FEE, DEFAULT_SELL } from './personal.js';
 import {
-  valuePosition, pendingLots, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, readSizeForm, applyDividend, dividendLevel, readDividendForm, DIVIDEND_TAX_PCT, positionSize, floorLoss, FLOOR_DAYS, parseVnNumber, parseFeePct,
+  valuePosition, pendingLots, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, readSizeForm, applyDividend, pendingDividends, skipDividends, dividendLevel, readDividendForm, DIVIDEND_TAX_PCT, positionSize, floorLoss, FLOOR_DAYS, parseVnNumber, parseFeePct,
   formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT, EXIT_SHARE_PCT, LOT,
   restorePosition, restoreTrade, restoreBuy, tradesIn,
 } from '../dash/portfolio.js';
@@ -414,6 +414,36 @@ export function mount(el, ctx) {
   // Rounded up: 1.2 sessions of selling takes 2 sessions.
   const exitText = (v) => (!fin(v.exitDays) ? null
     : `Bán hết trong ${v.exitDays <= 1 ? '1 phiên' : `khoảng ${fmtNum(Math.ceil(v.exitDays))} phiên`}, nếu mỗi phiên chỉ bán tối đa ${EXIT_SHARE_PCT}% giá trị khớp trung bình 20 phiên.`);
+  // Ex-dates TCBS lists since the purchase that are not in the position yet. Only a suggestion: the owner checks the form and saves it.
+  function unrecorded(p) {
+    const data = ctx.dataset();
+    return pendingDividends(p, data?.stocks?.find((s) => s.t === p.t)?.f, data?.session?.date);
+  }
+  function fillDividend(p, d) {
+    open.set(p.id, 'divi');
+    draw();
+    const form = forms.get(`divi:${p.id}`);
+    form.reset({ date: d.date, cash: formatVnInput(d.cash), pct: formatVnInput(d.pct), tax: formatVnInput(DIVIDEND_TAX_PCT) });
+    form.show();
+    form.focus('date');
+  }
+  function skipDividend(p, d) {
+    const data = ctx.personal();
+    if (!ctx.savePersonal({ ...data, positions: data.positions.map((x) => (x.id === p.id ? skipDividends(x, [d.date]) : x)) })) return;
+    draw(`row:${p.id}`);
+    ctx.message(`Đã bỏ qua đợt cổ tức ${fmtDate(d.date)} của ${p.t}.`);
+  }
+  function dividendHint(p) {
+    const list = unrecorded(p);
+    if (!list.length) return null;
+    return h('div', { class: 'pf-warn pf-hint' },
+      h('p', null, 'TCBS có ghi cổ tức sau ngày bạn mua mà ở đây chưa ghi. Giá thường giảm theo cổ tức, nên lãi/lỗ và mức cắt lỗ có thể đang lệch.'),
+      list.map((d) => h('div', { class: 'pf-buy' },
+        h('p', null, `${fmtDate(d.date)}: ${divText(d)}`),
+        button('Điền vào ô', () => fillDividend(p, d), '', { 'aria-label': `Điền đợt cổ tức ${fmtDate(d.date)} vào ô ghi`, 'data-key': `fill:${p.id}:${d.date}` }),
+        button('Bỏ qua', () => skipDividend(p, d), 'ghost', { 'aria-label': `Bỏ qua đợt cổ tức ${fmtDate(d.date)}`, 'data-key': `skip:${p.id}:${d.date}` }))),
+      h('p', { class: 'foot' }, 'Đối chiếu thông báo của công ty chứng khoán trước khi ghi. Nếu giá vốn bạn nhập đã trừ cổ tức rồi thì bấm Bỏ qua. TCBS có thể thiếu đợt.'));
+  }
   function lotInfo(p, v) {
     const mode = open.get(p.id);
     const toggle = (name, text, first = 'qty') => button(text, () => {
@@ -422,6 +452,7 @@ export function mount(el, ctx) {
       if (mode !== name) forms.get(`${name}:${p.id}`)?.focus(first);
     }, '', { 'aria-expanded': String(mode === name), 'data-key': `${name}:${p.id}` });
     return h('div', { class: 'pf-more' },
+      dividendHint(p),
       h('div', { class: 'kpis' },
         kpi('Lãi/lỗ trong phiên', signed(v.dayPnl), v.boughtInSession ? (p.buys ? 'phần mới mua tính từ giá mua' : 'tính từ giá vốn') : null),
         kpi('Giá trị', fmtNum(v.value), fin(v.pnl) ? ['bán lúc này: ', whole(`${signed(v.pnl)} đ`)] : null, true),
@@ -455,6 +486,7 @@ export function mount(el, ctx) {
     const chips = [
       v.stopHit ? chip('bad', 'Chạm cắt lỗ') : null,
       v.targetHit ? chip('good', 'Chạm chốt lời') : null,
+      unrecorded(p).length ? chip('warn', 'Có cổ tức chưa ghi') : null,
       p.stop === null ? chip('warn', 'Chưa đặt cắt lỗ') : null,
       ...pendingOf(p, ctx).map((x) => chip('', x.qty === p.qty ? `Hàng về ${arrival(x.date)}` : `${money(x.qty)} cp về ${arrival(x.date)}`)),
       v.exitDays > 1 ? chip('warn', `Cần ${fmtNum(Math.ceil(v.exitDays))} phiên để bán hết`) : null,

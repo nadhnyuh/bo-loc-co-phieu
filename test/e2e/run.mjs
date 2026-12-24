@@ -538,7 +538,6 @@ try {
         const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('#tbl td.tk').getBoundingClientRect().width]);
         assert.ok(w[0] <= 360, `scrollWidth ${w[0]} > 360`);
         assert.ok(w[1] <= 110, `the sticky ticker column takes ${w[1]} px`);
-        if (process.env.E2E_SHOT) await page.locator('.scroll').screenshot({ path: process.env.E2E_SHOT });
         await done();
       } finally { dataDir = keep; }
     }],
@@ -1691,6 +1690,48 @@ try {
       await done();
     }],
 
+    ['Danh muc: a past dividend not recorded yet is pointed out, one tap fills the form, the other dismisses it', async () => {
+      const day = (i) => fx.dataset.stocks[0].d.date.at(i);
+      const row = (i, issueMethod, pct) => ({ cashYear: 2026, issueMethod, cashDividendPercentage: pct, exerciseDate: day(i).replace(/^..(..)-(..)-(..)$/, '$3/$2/$1') });
+      const dir = join(tmp, 'data-divs');
+      await makeFixture(dir, { divs: { BBB: [row(-6, 'cash', 0.1), row(-6, 'share', 0.1), row(-2, 'cash', 0.05), row(-20, 'cash', 0.2)] } });
+      dataDir = dir;
+      const { page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 360, height: 780 } });
+      const one = (t) => ({ id: `p-${t}`, t, qty: 1000, cost: 20000, date: day(-10), stop: 18000, target: null, note: '' });
+      await page.evaluate((x) => localStorage.setItem('bo-loc:personal:v1', JSON.stringify(x)),
+        cleanPersonal({ v: 1, trades: [], settings: {}, watch: [], positions: [one('AAA'), one('BBB')] }).data);
+      await page.reload();
+      await unlock(page);
+      const tab = page.locator('#tab-danh-muc');
+      const lot = () => page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:personal:v1')).positions.find((p) => p.t === 'BBB'));
+      const item = tab.locator('.pf-item').filter({ hasText: 'BBB' });
+      const flag = tab.getByText('Có cổ tức chưa ghi', { exact: true });
+      await flag.waitFor();
+      assert.equal(await flag.count(), 1, 'AAA has nothing new');
+      await item.locator('.rowi').click();
+      const hint = item.locator('.pf-hint');
+      const fill = hint.getByRole('button', { name: /^Điền đợt/ });
+      assert.equal(await fill.count(), 2, 'the one before the purchase is not listed');
+      assert.match(await hint.textContent(), /1\.000 đ\/cp \+ 10% cổ phiếu/);
+      const before = await lot();
+      await fill.first().click();
+      const field = (k) => item.locator(`input[name="${k}"]`);
+      assert.deepEqual([await field('date').inputValue(), await field('cash').inputValue(), await field('pct').inputValue(), await field('tax').inputValue()], [day(-6), '1.000', '10', '5']);
+      assert.match(await item.locator('.pf-preview').textContent(), /1\.000 → 1\.100/);
+      assert.deepEqual(await lot(), before, 'filling in saves nothing');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
+      for (const b of await hint.getByRole('button').all()) assert.ok((await b.boundingBox()).height >= 44);
+      await item.getByRole('button', { name: 'Ghi cổ tức' }).click();
+      await item.getByRole('button', { name: 'Hoàn tác cổ tức vừa ghi' }).waitFor();
+      assert.equal((await lot()).qty, 1100);
+      assert.equal(await fill.count(), 1, 'the recorded one is gone from the hint');
+      await hint.getByRole('button', { name: /^Bỏ qua/ }).click();
+      await hint.waitFor({ state: 'detached' });
+      assert.deepEqual([(await lot()).skipDivs, (await lot()).qty], [[day(-2)], 1100]);
+      assert.equal(await flag.count(), 0);
+      await done();
+    }],
+
     ['Danh muc: totals equal Node, partial sale, backup round trip, private data stays out of filters and Gist', async () => {
       const { ctx, page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 390, height: 844 } });
       const gh = fakeGithub();
@@ -2125,7 +2166,8 @@ try {
         told += exp.noData; if (exp.rows.length && exp.dropped + exp.noData) cut += 1;
       }
       assert.ok(told > 0 && cut > 0, 'the fixture must have both cases, or the scenario proves nothing');
-      assert.deepEqual((await heads()).slice(-3), ['Điểm định giá', 'Điểm chất lượng', 'Điểm kỹ thuật']);
+      const at = (await heads()).indexOf('RSI'); // the score columns sit right before it, after the condition columns
+      assert.deepEqual((await heads()).slice(at - 3, at), ['Điểm định giá', 'Điểm chất lượng', 'Điểm kỹ thuật']);
       await page.locator('#tbl thead button[data-sort="s:technical"]').click();
       assert.equal(await page.locator('#tbl thead th[aria-sort="descending"]').textContent(), 'Điểm kỹ thuật');
       assert.equal(await saved(), savedBefore);
@@ -2931,6 +2973,50 @@ try {
       await page.locator('#detail').waitFor({ state: 'visible' });
       assert.match(await page.locator('#detail').textContent(), /BBB/);
       assert.equal(await list.isVisible(), false);
+      await done();
+    }],
+    ['Loc at 390 and 320 px: the ticker, price, day move and RS are on screen without a sideways swipe, chips under a ticker or not', async () => {
+      for (const [width, keys] of [[390, ['t', 'price', 'chgPct', 'rs']], [320, ['t', 'price', 'chgPct']]]) {
+        const { page, done } = await newPage({ folds: false, viewport: { width, height: 844 } });
+        await unlockOk(page);
+        await page.locator('#tbl td.tk .chip').first().waitFor();
+        const cut = await page.locator('#tbl').evaluate((table, want) => {
+          const view = table.closest('.scroll').getBoundingClientRect();
+          return want.filter((k) => table.querySelector(`th button[data-sort="${k}"]`).parentElement.getBoundingClientRect().right > view.right + 0.5);
+        }, keys);
+        assert.deepEqual(cut, [], `cut at ${width} px`);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width);
+        await done();
+      }
+    }],
+    ['Loc: every built-in set can be laid out at once and picking one folds them back; the pinned block of tab Ma stays low', async () => {
+      const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      const sets = page.locator('#presets [data-preset]');
+      const offScreen = () => sets.evaluateAll((l) => l.filter((b) => b.getBoundingClientRect().right > innerWidth).length);
+      const count = await sets.count();
+      const rowHeight = () => page.locator('#presets').evaluate((el) => el.getBoundingClientRect().height);
+      assert.ok(await offScreen() > 0, 'folded: one row that swipes');
+      const all = page.locator('#btn-allsets');
+      assert.equal(await all.getAttribute('aria-expanded'), 'false');
+      await all.click();
+      assert.equal(await all.getAttribute('aria-expanded'), 'true');
+      assert.equal(await all.textContent(), 'Thu gọn');
+      assert.equal(await offScreen(), 0);
+      assert.equal(await sets.count(), count, 'the same buttons, not a copy');
+      await sets.last().click();
+      await page.waitForFunction(() => document.querySelector('#btn-allsets').getAttribute('aria-expanded') === 'false');
+      assert.ok(await rowHeight() < 60, 'one row again');
+      await page.evaluate(() => { location.hash = '#ma'; });
+      await page.locator('#tab-ma').getByText('Gõ mã vào ô trên.', { exact: true }).waitFor();
+      for (const t of ['AAA', 'BBB']) {
+        await page.evaluate((x) => { location.hash = `#ma/${x}`; }, t);
+        await page.waitForFunction((x) => document.querySelector('#tab-ma h2')?.textContent.includes(x), t);
+      }
+      const box = (sel) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().height);
+      assert.ok(await box('.ma-top') <= 130);
+      for (const sel of ['.recent-list .chip', '.recent > .btn']) assert.ok(await box(sel) >= 40, sel);
+      assert.ok(await box('.ma-top .btn.primary') >= 44);
       await done();
     }],
   ];

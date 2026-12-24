@@ -570,19 +570,21 @@ export const resolveSort = (sort, condCols, scoreCols = []) =>
   (sort.key.startsWith('c:') && !condCols.some((c) => c.key === sort.key))
   || (sort.key.startsWith('s:') && !scoreCols.some(([k]) => `s:${k}` === sort.key)) ? { key: 'rs', dir: 'desc' } : sort;
 
+// What a phone shows first: price, move and rank, then the columns the owner filtered on; the rest is a swipe away.
 export const tableColumns = (maLabel, condCols = [], scoreCols = []) => [
-  ['t', 'Mã'], ['ind', 'Ngành'], ['ex', 'Sàn'], ['price', 'Giá'], ['chgPct', '%ngày'], ['rsi', 'RSI'],
-  ['maPct', `%so ${maLabel}`], ['rs', 'RS'], ['tb20Bn', 'GTGD TB20 (tỷ)'],
+  ['t', 'Mã'], ['price', 'Giá'], ['chgPct', '%ngày'], ['rs', 'RS'],
   ...condCols.map((c) => [c.key, c.label]),
   ...scoreCols.map(([k, label]) => [`s:${k}`, `Điểm ${label.toLowerCase()}`]),
+  ['rsi', 'RSI'], ['maPct', `%so ${maLabel}`], ['tb20Bn', 'GTGD TB20 (tỷ)'], ['ind', 'Ngành'], ['ex', 'Sàn'],
 ];
+const TEXT_COLS = new Set(['ind', 'ex']); // words, read from the left
 export const EMPTY_ROWS_TEXT = 'Không có mã nào khớp — thử nới điều kiện.';
 // emptyText: shown as a single row when there are no rows (pass it only once data is loaded).
 export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols = [], emptyText = null, scoreCols = []) {
   const cols = tableColumns(maLabel, condCols, scoreCols);
   const tr = h('tr');
   for (const [k, label] of cols) {
-    const th = h('th', { scope: 'col', 'aria-sort': sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
+    const th = h('th', { scope: 'col', class: TEXT_COLS.has(k) ? 'txt' : null, 'aria-sort': sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
       h('button', { type: 'button', 'data-sort': k, onclick: () => onSort(k) }, label));
     tr.append(th);
   }
@@ -599,12 +601,11 @@ export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols
     // The whole row is a tap target for a finger; the button stays the one for the keyboard. Dragging to select text opens nothing.
     const onRow = (e) => { if (!e.target.closest('button') && !String(getSelection() ?? '')) onPick(r.t); };
     frag.append(h('tr', { 'data-t': r.t, onclick: onRow },
-      tk, h('td', { class: 'ind', title: r.ind || null }, r.ind ?? 'chưa rõ'),
-      h('td', null, r.ex), h('td', null, fmtNum(r.price)),
-      h('td', { class: cls(r.chgPct) }, fmtPct(r.chgPct)), h('td', null, fmtNum(r.rsi, 1)),
-      h('td', { class: cls(r.maPct) }, fmtPct(r.maPct)), h('td', null, fmtNum(r.rs)), h('td', null, fmtNum(r.tb20Bn, 1)),
+      tk, h('td', null, fmtNum(r.price)), h('td', { class: cls(r.chgPct) }, fmtPct(r.chgPct)), h('td', null, fmtNum(r.rs)),
       ...condCols.map((col) => h('td', null, formatCondValue(col.cond, r.cv?.[col.id]))),
-      ...scoreCols.map(([k]) => h('td', null, fmtNum(r.score?.[k]?.score ?? null, 1)))));
+      ...scoreCols.map(([k]) => h('td', null, fmtNum(r.score?.[k]?.score ?? null, 1))),
+      h('td', null, fmtNum(r.rsi, 1)), h('td', { class: cls(r.maPct) }, fmtPct(r.maPct)), h('td', null, fmtNum(r.tb20Bn, 1)),
+      h('td', { class: 'ind', title: r.ind || null }, r.ind ?? 'chưa rõ'), h('td', { class: 'txt' }, r.ex)));
   }
   table.tBodies[0].replaceChildren(frag);
 }

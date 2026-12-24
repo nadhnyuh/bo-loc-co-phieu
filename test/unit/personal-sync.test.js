@@ -435,3 +435,10 @@ test('mergePersonal: co tuc ghi tren mot may di cung so luong va gia von sang ma
   const back = mergePersonal(done, base, clone(done), { localNewer: false });
   assert.deepEqual([back.data.positions, back.conflicts], [base.positions, []]);
 });
+
+test('mergePersonal: "Bo qua" co tuc o hai may thi gop lai, khong hoi', () => {
+  const base = data({ positions: [pos('AAA', { skipDivs: ['2026-12-03'] })] });
+  const at = (...skipDivs) => data({ positions: [pos('AAA', { skipDivs })] });
+  const r = mergePersonal(base, at('2026-12-03', '2026-12-09'), at('2026-12-03', '2026-12-05'), { localNewer: true });
+  assert.deepEqual([r.data.positions[0].skipDivs, r.conflicts], [['2026-12-03', '2026-12-05', '2026-12-09'], []]);
+});

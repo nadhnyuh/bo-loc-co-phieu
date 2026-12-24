@@ -158,3 +158,11 @@ test('co tuc da ghi: giu khi doc lai va sao luu, bo dong hong, khong co thi khon
   assert.deepEqual(importPersonal(exportPersonal(data)).data.positions, data.positions);
   for (const divs of [undefined, [], 'x', [7]]) assert.equal('divs' in cleanPersonal(wrap(divs)).data.positions[0], false);
 });
+
+test('co tuc bo qua khong nhac nua: giu khi doc lai va sao luu, bo dong hong, khong co thi khong them truong', () => {
+  const wrap = (skipDivs) => ({ v: 1, watch: [], trades: [], settings: {}, positions: [pos({ skipDivs })] });
+  const { data } = cleanPersonal(wrap(['2026-12-10', 'x', 5, '2026-02-31']));
+  assert.deepEqual(data.positions[0].skipDivs, ['2026-12-10']);
+  assert.deepEqual(importPersonal(exportPersonal(data)).data.positions, data.positions);
+  for (const skip of [undefined, [], 'x', [7]]) assert.equal('skipDivs' in cleanPersonal(wrap(skip)).data.positions[0], false);
+});
