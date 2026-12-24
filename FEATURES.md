@@ -103,7 +103,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Số nhỏ trên tab Theo d
 - Bảng chi tiết: nút mã trước/sau theo thứ tự đang xếp (`src/dash/trail.js`); phần đầu bảng (tên mã, chuyển mã, hai nút) ghim lại khi lướt.
 
 ### Tab Mã (`src/dash/ticker.js`, `src/ui/dash-ticker.js`)
-- Tra theo mã hoặc tên công ty, không cần gõ dấu (`searchTickers`): ra một mã thì mở luôn, nhiều mã thì hiện tối đa 6 để chọn.
+- Tra theo mã hoặc tên công ty, không cần gõ dấu (`searchTickers`): khớp đúng mã, hoặc từ 4 ký tự mà chỉ ra một công ty thì mở luôn; còn lại hiện tối đa 6 mã để chọn.
 - Hàng "Đi nhanh tới mục" nhảy thẳng tới thẻ cần xem. Thẻ "Mã cùng ngành" (gập) liệt kê tối đa 8 mã, có nút "Lọc trong ngành này".
 - Mã trước/sau theo danh sách vừa mở (kết quả lọc, theo dõi, danh mục, ngành, nhật ký); hàng "Vừa xem" tối đa 9 mã, chỉ lưu trên máy, xoá được.
 - Ô tra mã, "Vừa xem", tên mã đang xem và nút chuyển mã ghim ở đầu khi lướt (màn hình thấp dưới 480 px thì không ghim). Mở mã nào cũng bắt đầu từ đầu trang; nút Quay lại về đúng chỗ đang đọc.
