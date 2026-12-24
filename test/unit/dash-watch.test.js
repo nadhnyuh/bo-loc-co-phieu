@@ -50,3 +50,24 @@ test('flip turns the order round; missing numbers stay last and alerts stay firs
   assert.equal(order(watchRows(list, quotes, { sort: 'c20', flip: true })), 'AAA,BBB,CCC,ZZZ');
   assert.equal(order(watchRows([w('AAA'), w('CCC', { above: 1 })], quotes, { sort: 'chgPct', flip: true })), 'CCC,AAA');
 });
+
+test('near: closest level not reached yet, in % of the price', () => {
+  const near = (o, t = 'AAA') => watchRows([w(t, o)], quotes)[0].near; // AAA trades at 10000
+  assert.deepEqual(near({ above: 11000 }), { side: 'above', level: 11000, pct: 10 });
+  assert.deepEqual(near({ below: 9500 }), { side: 'below', level: 9500, pct: 5 });
+  assert.equal(near({ above: 11000, below: 9500 }).side, 'below');
+  assert.equal(near({ above: 10200, below: 9500 }).side, 'above');
+  assert.equal(near({}), null);
+  assert.equal(near({ above: 1, below: 1 }, 'ZZZ'), null); // no quote
+  assert.equal(watchRows([w('AAA', { above: 11000 })], new Map([['AAA', { t: 'AAA', price: null }]]))[0].near, null);
+  for (const hit of [{ above: 10000 }, { below: 10000 }, { above: 9000, below: 8000 }, { above: 12000, below: 10500 }]) assert.equal(near(hit), null, JSON.stringify(hit));
+});
+
+test('near sort: smallest distance first, flip reverses, rows without it last, alerts still first', () => {
+  const list = [w('AAA', { above: 12000 }), w('BBB', { below: 19800 }), w('CCC'), w('ZZZ', { above: 5 })]; // 20%, 1%
+  assert.equal(order(watchRows(list, quotes, { sort: 'near' })), 'BBB,AAA,CCC,ZZZ');
+  assert.equal(order(watchRows(list, quotes, { sort: 'near', flip: true })), 'AAA,BBB,CCC,ZZZ');
+  const hit = [w('AAA', { above: 12000 }), w('CCC', { above: 30000 })];
+  assert.equal(order(watchRows(hit, quotes, { sort: 'near' })), 'CCC,AAA');
+  assert.equal(order(watchRows(hit, quotes, { sort: 'near', flip: true })), 'CCC,AAA');
+});

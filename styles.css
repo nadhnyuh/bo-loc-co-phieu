@@ -171,6 +171,7 @@ button.rowi:hover .tkr,button.rowi:hover .sec-name{color:var(--accent)}
 .watch-item+.watch-item,.sec-item+.sec-item,.pf-item+.pf-item,.rows>.rowi+.rowi{border-top:1px solid var(--line)}
 .watch-chips,.pf-chips{display:flex;flex-wrap:wrap;gap:4px}
 .watch-chips:empty,.pf-chips:empty{display:none}
+.watch-near{color:var(--muted);font-size:var(--fs-xs);line-height:1.6;font-variant-numeric:tabular-nums}
 .watch-sets{margin:0;font-size:14px;overflow-wrap:anywhere}
 .watch-more,.pf-more,.sec-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4);padding:var(--s2) 0 var(--s5)}
 .watch-actions,.pf-actions{display:flex;flex-wrap:wrap;gap:var(--s2)}
@@ -423,7 +424,6 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
 :is(.lock,#journal) .row input{flex:1 1 200px;width:auto}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom) - var(--vv-shift,0px));z-index:6;margin:0;max-width:min(480px,calc(100vw - 32px));width:max-content;padding:var(--s3) var(--s4);border-radius:14px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;box-shadow:var(--sheet-shadow)}
 .toast button{margin:-10px -8px -10px 12px;padding:0 8px;min-height:var(--tap);border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 @media (max-width:520px){
   .top-in,main,footer{padding-left:var(--s3);padding-right:var(--s3)}
@@ -447,7 +447,15 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
 .pf-divi>.foot,.pf-divi>:first-child{grid-column:1/-1}
 @media (min-width:1000px){.pf-divi>:first-child{grid-column:auto}}
 .pf-more>.foot+.foot{margin-top:calc(var(--s1) - var(--s4))}
-.pf-set .pf-actions{margin-top:var(--s3)}
+.pf-set .pf-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));margin-top:var(--s3)}
+.pf-set .form>.btn{grid-column:1/-1;justify-self:stretch;width:100%}
+.pf-h{margin:var(--s3) 0 var(--s2);font-size:var(--fs-md);font-weight:600}
+.pf-set .form+.foot{margin-top:var(--s3)}
+.pf-set .pf-actions+.pf-h{padding-top:var(--s3);border-top:1px solid var(--line)}
+.pf-last{margin:0}
+.pf-backup p{margin:0 0 var(--s3);font-size:var(--fs-sm)}
+.seg.pf-period{margin-bottom:var(--s3)}
+.pf-period button{flex:1 1 0}
 .rows+.pf-actions{margin-top:var(--s3)}
 .pf-weight{padding:var(--s2) 0}
 .pf-weight+.card-h{margin-top:var(--s4)}
@@ -581,5 +589,5 @@ p.steps-at{margin:0}
 @media (hover:hover) and (pointer:fine){.swipe{overflow:hidden}}
 .row-more{position:absolute;inset:0;border:0;padding:0;background:transparent;border-radius:var(--radius-sm);cursor:pointer}
 .tkr-go{position:relative;z-index:1;border:0;padding:0;background:transparent;color:var(--accent);font:inherit;font-weight:700;cursor:pointer}
-.tkr-go::after{content:'';position:absolute;inset:-11px -24px -11px -8px}
+.tkr-go::after{content:'';position:absolute;inset:-10px -24px -12px -8px} /* 44px high; up stops at the row padding, which clips */
 .tkr-go:hover{text-decoration:underline}

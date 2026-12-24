@@ -176,7 +176,7 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
     for (const a of $('tabs').children) {
       const n = counts[a.dataset.tab] ?? 0;
       a.querySelector('.tab-n')?.remove();
-      if (n) a.append(h('b', { class: 'tab-n' }, n > 99 ? '99+' : String(n), h('span', { class: 'sr-only' }, ` ${ALERT_TEXT[a.dataset.tab]}`)));
+      if (n) a.append(h('b', { class: 'tab-n' }, n > 99 ? '99+' : String(n), h('span', { class: 'sr' }, ` ${ALERT_TEXT[a.dataset.tab]}`)));
     }
   }
   function draw() {

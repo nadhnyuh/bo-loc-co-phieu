@@ -127,6 +127,26 @@ export function editPosition(p, patch) {
   return next;
 }
 
+// ---- undo ---- put back only what was deleted, into the data as it is now. -> new data, or null when that is no longer safe.
+const insertAt = (list, index, item) => { const next = [...list]; next.splice(index, 0, item); return next; };
+const sortedJson = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
+
+// The same id or ticker is held again: putting the old one back would double it.
+export function restorePosition(data, position, index) {
+  if (data.positions.some((p) => p.id === position.id || p.t === position.t)) return null;
+  return { ...data, positions: insertAt(data.positions, index, position) };
+}
+export function restoreTrade(data, trade, index) {
+  if (data.trades.some((x) => x.id === trade.id)) return null;
+  return { ...data, trades: insertAt(data.trades, index, trade) };
+}
+// A deleted purchase: the old position comes back only while it is still exactly what the deletion left (`after`).
+export function restoreBuy(data, before, after) {
+  const now = data.positions.find((p) => p.id === after.id);
+  if (!now || sortedJson(now) !== sortedJson(after)) return null;
+  return { ...data, positions: data.positions.map((p) => (p === now ? before : p)) };
+}
+
 // ---- dividends ---- cash and / or bonus shares, for the shares bought before the ex-date.
 export const MAX_DIVS = 40;
 export const MAX_SHARE_PCT = 1000; // 100% = one new share per share held, also a 1:2 split
@@ -307,6 +327,14 @@ export function tradeStats(trades) {
     avgWinPct: mean(wins.map((r) => r.pnlPct)), avgLossPct: mean(losses.map((r) => r.pnlPct)),
     expectancyPct: mean(done.map((r) => r.pnlPct)), total: sum(done, (r) => r.pnl),
   };
+}
+
+// Sold trades by sale date: 'year' = this calendar year, '90d' = today and the 89 days before; anything else = all.
+export function tradesIn(trades, period, today) {
+  let from = null;
+  if (period === 'year') from = `${today.slice(0, 4)}-01-01`;
+  if (period === '90d') from = new Date(Date.parse(`${today}T00:00:00Z`) - 89 * 864e5).toISOString().slice(0, 10);
+  return from === null ? trades : trades.filter((x) => x.sellDate >= from && x.sellDate <= today);
 }
 
 // Loss when the price falls by the daily limit for 3 sessions right after buying and can only be sold then. Fees and tax included.

@@ -43,6 +43,8 @@ export function mount(el, ctx) {
       r.hitAbove ? h('span', { class: 'chip good' }, 'Chạm mức trên') : null,
       r.hitBelow ? h('span', { class: 'chip bad' }, 'Chạm mức dưới') : null,
       !r.missing && r.stale ? h('span', { class: 'chip warn' }, 'Chưa có giá phiên mới') : null,
+      // Never "0,0%": a level not reached yet is at least a little away.
+      r.near ? h('span', { class: 'watch-near' }, `Còn ${fmtNum(Math.max(r.near.pct, 0.1), 1)}% ${r.near.side === 'above' ? 'lên' : 'xuống'} ${fmtNum(r.near.level)}`) : null,
       n ? h('span', { class: 'chip' }, `Lọt ${n} bộ lọc`) : null,
     ].filter(Boolean);
   }
@@ -199,22 +201,22 @@ export function mount(el, ctx) {
     passing = ctx.passing();
     const rows = watchRows(ctx.personal().watch, ctx.quotes(), { sort, flip });
     shownOrder = rows.filter((r) => !r.missing).map((r) => r.t);
-    const down = (sort === 't') === flip; // big to small, or Z to A
+    const down = (sort === 't' || sort === 'near') === flip; // big to small, far to near, or Z to A
+    const ends = sort === 't' ? ['A đến Z', 'Z đến A'] : sort === 'near' ? ['gần đến xa', 'xa đến gần'] : ['thấp đến cao', 'cao đến thấp'];
     return [
       h('div', { class: 'card' }, addForm(), addError ? h('p', { class: 'err', role: 'alert' }, addError) : null),
       rows.length === 0
         ? h('div', { class: 'empty' }, h('h3', null, 'Chưa theo dõi mã nào'),
           h('p', null, 'Gõ mã vào ô trên rồi bấm "Thêm".'))
         : [h('div', null, h('p', { class: 'seg-label' }, 'Xếp theo'),
-        h('div', { class: 'seg', role: 'group', 'aria-label': 'Xếp theo' }, WATCH_SORTS.map(([k, label]) => h('button', {
+        h('div', { class: 'seg seg-wrap', role: 'group', 'aria-label': 'Xếp theo' }, WATCH_SORTS.map(([k, label]) => h('button', {
           type: 'button', 'aria-pressed': String(sort === k), 'data-key': `sort:${k}`,
-          'aria-label': sort === k ? `${label}, ${k === 't' ? (down ? 'Z đến A' : 'A đến Z') : (down ? 'cao đến thấp' : 'thấp đến cao')}` : null,
+          'aria-label': sort === k ? `${label}, ${ends[Number(down)]}` : null,
           onclick: () => { flip = sort === k ? !flip : false; sort = k; render(); },
         }, sort === k ? `${label} ${down ? '↓' : '↑'}` : label)))),
         h('div', { class: 'card rows' }, rows.map(item))],
-      rows.length > 1 ? h('p', { class: 'foot' }, 'Bấm lần nữa vào nút đang chọn để đảo chiều. Mã chạm mức báo luôn đứng đầu.') : null,
       rows.some((r) => passing?.names.has(r.t)) ? h('p', { class: 'foot' }, 'Nhiều bộ lọc dùng chung điều kiện xu hướng, nên lọt nhiều bộ không có nghĩa là chắc chắn hơn.') : null,
-      h('p', { class: 'foot' }, 'Vuốt một mã sang trái để xóa. Mức báo so với giá đóng cửa gần nhất, chỉ báo trong trang này.'),
+      rows.length ? h('p', { class: 'foot' }, 'Vuốt mã sang trái để xóa. Mức báo so với giá đóng cửa gần nhất, chỉ hiện trong trang này.') : null,
       ctx.storageNote('Danh sách'),
     ].flat().filter(Boolean);
   }

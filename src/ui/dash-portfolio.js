@@ -5,15 +5,20 @@ import { newPid, exportPersonal, importPersonal, updateWatch, MAX_NOTE, DEFAULT_
 import {
   valuePosition, pendingLots, summarize, sellPosition, addBuy, removeBuy, editPosition, tradeResult, tradeStats, readPositionForm, readSellForm, readSizeForm, applyDividend, dividendLevel, readDividendForm, DIVIDEND_TAX_PCT, positionSize, floorLoss, FLOOR_DAYS, parseVnNumber, parseFeePct,
   formatVnInput, looksLikeThousands, TICKER_LIMIT_PCT, INDUSTRY_LIMIT_PCT, MIN_TRADES, MAX_FEE_PCT, EXIT_SHARE_PCT, LOT,
+  restorePosition, restoreTrade, restoreBuy, tradesIn,
 } from '../dash/portfolio.js';
+import { BACKUP_KEY, readBackup, backupDue, exported, snoozed } from '../dash/backup.js';
 import { fin } from '../dash/stats.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
 const FIRST_TRADES = 20;
+const PERIODS = [['all', 'Tất cả'], ['year', 'Năm nay'], ['90d', '90 ngày']];
+const PERIOD_MIN_TRADES = 5;
 const UNIT_ERROR = 'Nhập theo đồng, ví dụ 48350.';
 const PRICE_NAMES = { entry: 'Giá mua', cost: 'Giá vốn', stop: 'Cắt lỗ', target: 'Chốt lời', price: 'Giá bán' };
 
-const today = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10); // Indochina time
+const dayOf = (ms) => new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10); // Indochina time
+const today = () => dayOf(Date.now());
 const pendingOf = (p, ctx) => pendingLots(p, ctx.dataset()?.market?.vnindex?.date ?? [], Date.now());
 const arrival = (day) => (day === today() ? 'chiều nay' : `chiều ${fmtDate(day).slice(0, 5)}`);
 const money = (x) => fmtNum(x, Number.isInteger(x) ? 0 : 2);
@@ -103,6 +108,8 @@ export function mount(el, ctx) {
   const openBuys = new Set(); // lot ids whose purchase list is unfolded
   const undoable = new Map(); // lot id -> the last dividend applied on this page, to take it back
   let allTrades = false;
+  let period = 'all'; // of the sold trades
+  let unwritten = null; // backup times that storage refused: kept for this page only
   let adding = false; // the add form was asked for, or is being used
 
   const quotes = () => ctx.quotes() ?? new Map();
@@ -337,7 +344,22 @@ export function mount(el, ctx) {
   function removeLot(p) {
     if (!window.confirm(`Xoá ${p.t} (${money(p.qty)} cp) khỏi danh mục? Không ghi vào lệnh đã bán.`)) return;
     const data = ctx.personal();
-    if (ctx.savePersonal({ ...data, positions: data.positions.filter((x) => x.id !== p.id) })) draw();
+    const index = data.positions.findIndex((x) => x.id === p.id);
+    const gone = data.positions[index];
+    if (!ctx.savePersonal({ ...data, positions: data.positions.filter((x) => x.id !== p.id) })) return;
+    draw();
+    if (gone) offerUndo(`Đã xoá ${gone.t} khỏi danh mục.`, (current) => restorePosition(current, gone, index), `Không hoàn tác được: danh mục đã có lại ${gone.t}.`);
+  }
+  // Undo works on the data as it is at that moment: a sync or another edit may have changed it since the deletion.
+  function offerUndo(text, restore, refusal) {
+    ctx.message(text, {
+      label: 'Hoàn tác',
+      run() {
+        const next = restore(ctx.personal());
+        if (!next) ctx.message(refusal);
+        else if (ctx.savePersonal(next)) draw();
+      },
+    });
   }
   function removeLine(id, line) {
     const what = `lần mua ngày ${fmtDate(line.date)}: ${money(line.qty)} cp giá ${price(line.cost)}`;
@@ -361,9 +383,11 @@ export function mount(el, ctx) {
     const now = without();
     if (!now) return;
     const data = ctx.personal();
+    const before = data.positions.find((p) => p.id === id);
     if (!ctx.savePersonal({ ...data, positions: data.positions.map((p) => (p.id === id ? now.position : p)) })) return;
     draw(now.position.buys ? `buys:${id}` : `row:${id}`);
-    ctx.message(`Đã xoá ${what}. ${now.position.t} còn ${money(now.position.qty)} cp, giá vốn ${price(now.position.cost)}.`);
+    offerUndo(`Đã xoá ${what}. ${now.position.t} còn ${money(now.position.qty)} cp, giá vốn ${price(now.position.cost)}.`,
+      (current) => restoreBuy(current, before, now.position), `Không còn hoàn tác được: ${now.position.t} đã thay đổi sau khi xoá.`);
   }
   // The add form is folded away while something is held: shown before scrolling to it.
   function openAdd() {
@@ -461,7 +485,13 @@ export function mount(el, ctx) {
     const ids = new Set(positions.map((p) => p.id));
     for (const id of [...open.keys()]) if (!ids.has(id)) open.delete(id);
     for (const key of [...forms.keys()]) if (!ids.has(key.slice(key.indexOf(':') + 1))) forms.delete(key);
-    const goAdd = () => { openAdd(); addCard.scrollIntoView({ block: 'start' }); addForm.focus('t'); };
+    const goAdd = () => {
+      openAdd();
+      if (!ctx.personal().positions.length) draw(); // the form takes the empty card's place
+      addCard.scrollIntoView({ block: 'start' });
+      addForm.focus('t');
+    };
+    holdings.hidden = !positions.length && adding;
     if (!positions.length) {
       holdings.replaceChildren(h('div', { class: 'empty' }, h('h3', null, 'Danh mục đang trống'),
         h('p', null, 'Thêm cổ phiếu đang giữ, hoặc nhập file sao lưu.'), button('Thêm cổ phiếu', goAdd, 'primary', { 'data-key': 'add' })));
@@ -499,7 +529,11 @@ export function mount(el, ctx) {
   function removeTrade(x) {
     if (!window.confirm(`Xoá lệnh bán ${money(x.qty)} ${x.t} ngày ${fmtDate(x.sellDate)}? Cổ phiếu không quay lại danh mục.`)) return;
     const data = ctx.personal();
-    if (ctx.savePersonal({ ...data, trades: data.trades.filter((y) => y.id !== x.id) })) draw();
+    const index = data.trades.findIndex((y) => y.id === x.id);
+    const gone = data.trades[index];
+    if (!ctx.savePersonal({ ...data, trades: data.trades.filter((y) => y.id !== x.id) })) return;
+    draw();
+    if (gone) offerUndo(`Đã xoá lệnh bán ${gone.t}.`, (current) => restoreTrade(current, gone, index), 'Không hoàn tác được: lệnh bán này đã có lại.');
   }
   function tradeRow(x) {
     const r = tradeResult(x);
@@ -513,15 +547,23 @@ export function mount(el, ctx) {
       h('span', { class: 'end' }, h('span', { class: cls('num', tone(pct)) }, pct), h('span', { class: cls('sub', tone(amount)) }, amount),
         button('Xoá', () => removeTrade(x), 'ghost', { 'aria-label': `Xoá lệnh bán ${x.t} ngày ${fmtDate(x.sellDate)}`, 'data-key': `trade:${x.id}` })));
   }
+  const periodBar = () => h('div', { class: 'seg pf-period', role: 'group', 'aria-label': 'Khoảng thời gian' },
+    PERIODS.map(([id, name]) => h('button', {
+      type: 'button', 'aria-pressed': String(period === id), 'data-key': `period:${id}`,
+      onclick: () => { period = id; allTrades = false; draw(); },
+    }, name)));
   function drawSold() {
     const { trades } = ctx.personal();
-    const stats = tradeStats(trades);
     sold.hidden = trades.length === 0;
     if (sold.hidden) return;
-    const list = trades.map((x, i) => [x, i]).sort(([a, i], [b, j]) => b.sellDate.localeCompare(a.sellDate) || j - i).map(([x]) => x);
+    const choose = trades.length >= PERIOD_MIN_TRADES; // with fewer, everything is shown
+    const picked = choose ? tradesIn(trades, period, today()) : trades;
+    const stats = tradeStats(picked);
+    const list = picked.map((x, i) => [x, i]).sort(([a, i], [b, j]) => b.sellDate.localeCompare(a.sellDate) || j - i).map(([x]) => x);
     const shown = allTrades ? list : list.slice(0, FIRST_TRADES);
     sold.replaceChildren(...[
       title('Đã bán'),
+      choose ? periodBar() : null,
       stats ? h('div', { class: 'kpis' },
         kpi('Số lệnh', fmtNum(stats.count), `${fmtNum(stats.wins)} thắng · ${fmtNum(stats.losses)} thua${stats.even ? ` · ${fmtNum(stats.even)} hoà` : ''}`, true),
         kpi('Tỉ lệ thắng', `${fmtNum(stats.winRate)}%`, null, true),
@@ -530,7 +572,7 @@ export function mount(el, ctx) {
         kpi('Kỳ vọng mỗi lệnh', fmtPct(stats.expectancyPct, 2), 'trung bình % lãi/lỗ'),
         kpi('Tổng lãi/lỗ', signed(stats.total, short), `${signed(stats.total)} đ sau phí và thuế`)) : null,
       stats && stats.count < MIN_TRADES ? h('p', { class: 'foot' }, `Mới có ${fmtNum(stats.count)} lệnh. Mẫu còn nhỏ, dưới ${MIN_TRADES} lệnh chưa kết luận được.`) : null,
-      h('div', { class: 'rows' }, shown.map(tradeRow)),
+      list.length ? h('div', { class: 'rows' }, shown.map(tradeRow)) : h('p', { class: 'foot' }, 'Không có lệnh bán nào trong khoảng này.'),
       list.length > shown.length ? button(`Xem thêm ${fmtNum(list.length - shown.length)} lệnh`, () => { allTrades = true; draw(); }, 'ghost') : null,
     ].filter(Boolean));
   }
@@ -636,11 +678,37 @@ export function mount(el, ctx) {
     draw();
     ctx.message('Đã lưu phí. Lệnh đã bán giữ phí cũ.');
   }
+  // Backup times only, no private data. Storage may be blocked.
+  function backupState() {
+    if (unwritten) return unwritten;
+    try { return readBackup(globalThis.localStorage.getItem(BACKUP_KEY)); } catch { return readBackup(null); }
+  }
+  function saveBackupState(state) {
+    try { globalThis.localStorage.setItem(BACKUP_KEY, JSON.stringify(state)); unwritten = null; } catch { unwritten = state; }
+  }
+  const backupCard = h('div', { class: 'card pf-backup' });
+  const lastBackup = h('p', { class: 'foot pf-last' });
+  function drawBackup() {
+    const { watch, positions, trades } = ctx.personal();
+    const state = backupState();
+    lastBackup.textContent = `Sao lưu gần nhất: ${state.at === null ? 'chưa có' : fmtDate(dayOf(state.at))}`;
+    const due = backupDue({ entries: watch.length + positions.length + trades.length, syncOn: ctx.syncOn(), state, now: Date.now() });
+    backupCard.hidden = !due;
+    if (!due) { backupCard.replaceChildren(); return; }
+    backupCard.replaceChildren(
+      h('p', null, due.kind === 'never' ? 'Danh mục và Theo dõi chỉ nằm trên máy này, chưa sao lưu lần nào.'
+        : `Danh mục và Theo dõi chỉ nằm trên máy này. Lần sao lưu gần nhất: ${fmtNum(due.days)} ngày trước.`),
+      h('div', { class: 'pf-actions' },
+        button('Xuất file sao lưu', exportFile, 'primary', { 'data-key': 'backup-export' }),
+        button('Để sau', () => { saveBackupState(snoozed(backupState(), Date.now())); draw(); }, 'ghost', { 'data-key': 'backup-later' })));
+  }
   function exportFile() {
     const url = URL.createObjectURL(new Blob([exportPersonal(ctx.personal())], { type: 'application/json' }));
     const a = h('a', { href: url, download: `danh-muc-${today()}.json` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveBackupState(exported(Date.now()));
+    draw();
     ctx.message('Đã xuất file sao lưu. File chứa danh mục, cất nơi riêng tư.');
   }
   async function importFile(e) {
@@ -668,9 +736,11 @@ export function mount(el, ctx) {
   }
   const fileInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: importFile });
   // Built once, so a redraw leaves it as the person left it.
-  const settings = h('details', { class: 'fold pf-set' }, h('summary', null, 'Phí và sao lưu'), feeForm.node,
+  const part = (text) => h('div', { class: 'pf-h', role: 'heading', 'aria-level': '3' }, text);
+  const settings = h('details', { class: 'fold pf-set' }, h('summary', null, 'Phí và sao lưu'), part('Phí'), feeForm.node,
     h('p', { class: 'foot' }, `Miễn phí môi giới thì mua ${fmtNum(DEFAULT_FEE, 2)}% (phí sở), bán ${fmtNum(DEFAULT_SELL, 2)}% (phí sở ${fmtNum(DEFAULT_FEE, 2)}% và thuế 0,1%).`),
     h('div', { class: 'pf-actions' }, button('Dùng mức miễn phí môi giới', () => saveFees({ feePct: DEFAULT_FEE, sellPct: DEFAULT_SELL }), '', { 'data-key': 'free-fee' })),
+    part('Sao lưu'), lastBackup,
     h('div', { class: 'pf-actions' }, button('Xuất file sao lưu', exportFile), button('Nhập file sao lưu', () => fileInput.click()), fileInput));
   const setCard = h('div', { class: 'card' }, settings);
 
@@ -692,18 +762,22 @@ export function mount(el, ctx) {
       ctx.storageNote('Danh mục'), howTo);
   }
 
+  let formOnTop = false;
   // `focus`: data-key of the control to focus after redrawing; by default the focused control keeps the focus.
   function draw(focus = null) {
-    const cards = [totals, holdings, weights, sold, sizeCard, addCard, setCard, foot];
-    if (cards.some((c) => c.parentNode !== el)) el.replaceChildren(...cards);
     const active = el.contains(document.activeElement) ? document.activeElement : null;
     const key = focus ?? active?.getAttribute('data-key') ?? null;
     const caret = active?.selectionStart ?? null; // null for date inputs and buttons
     const { positions } = ctx.personal();
+    // Nothing held: the form sits where the empty card is. It is not moved back while someone is in it.
+    formOnTop = positions.length === 0 || (formOnTop && adding && addCard.contains(active));
+    const cards = formOnTop ? [totals, backupCard, holdings, addCard, weights, sold, sizeCard, setCard, foot]
+      : [totals, backupCard, holdings, weights, sold, sizeCard, addCard, setCard, foot];
+    if (cards.some((c, i) => el.children[i] !== c)) el.replaceChildren(...cards);
     const sum = summarize(positions, quotes(), fees());
     drawTotals(sum);
-    addCard.hidden = positions.length > 0 && !adding;
-    cancelAdd.hidden = positions.length === 0;
+    addCard.hidden = !adding;
+    drawBackup();
     drawHoldings(sum);
     drawWeights(sum);
     drawSold();

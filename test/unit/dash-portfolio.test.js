@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   valuePosition, summarize, sellPosition, tradeResult, tradeStats, parseVnNumber, parseFeePct, formatVnInput,
   looksLikeThousands, readPositionForm, readSellForm, isDay, addBuy, editPosition, mergeLots, removeBuy, MAX_BUYS,
-  applyDividend, dividendLevel, readDividendForm, MAX_DIVS, settleDay, pendingLots,
+  applyDividend, dividendLevel, readDividendForm, MAX_DIVS, settleDay, pendingLots, restorePosition, restoreTrade, restoreBuy, tradesIn,
 } from '../../src/dash/portfolio.js';
 import { mount } from '../../src/ui/dash-portfolio.js';
 
@@ -461,24 +461,32 @@ function screenTab(positions = []) {
   fakeDom();
   const el = document.createElement('div');
   const state = { data: { v: 1, watch: [], positions, trades: [], settings: { feePct: 0.5 } } };
-  const tab = mount(el, {
+  const ctx = {
     dataset: () => null, quotes: () => null, personal: () => state.data,
     savePersonal: (d) => { state.data = d; return true; },
     message() {}, storageNote: () => document.createElement('p'), syncOn: () => false, openTicker() {},
-  });
+  };
+  const tab = mount(el, ctx);
   tab.render();
   const card = () => find(el, 'pf-add')[0];
   const form = () => card().children.find((n) => n.tag === 'form');
   const input = (name) => all(form()).find((n) => n.attrs.name === name);
   const press = (text, root = el) => all(root).find((n) => n.tag === 'button' && textOf(n) === text).fire('click');
   const type = (name, value) => { input(name).focus(); input(name).value = value; input(name).fire('input'); };
-  return { el, state, tab, card, form, input, press, type };
+  return { el, ctx, state, tab, card, form, input, press, type };
 }
 const held = () => pos({ t: 'AAA' });
 
-test('man hinh: chua co gi thi bieu mau them hien san; them xong thi gap lai', () => {
+test('man hinh: chua co gi thi chi hien khung trong; bam nut mo bieu mau; them xong thi gap lai', () => {
   const s = screenTab();
+  assert.equal(s.card().hidden, true);
+  s.press('Thêm cổ phiếu');
   assert.equal(s.card().hidden, false);
+  assert.equal(document.activeElement, s.input('t'));
+  s.press('Huỷ');
+  assert.equal(s.card().hidden, true);
+  assert.equal(textOf(document.activeElement), 'Thêm cổ phiếu');
+  s.press('Thêm cổ phiếu');
   s.type('t', 'BBB'); s.type('qty', '100'); s.type('cost', '20.000');
   s.input('date').value = '2026-01-05';
   s.form().fire('submit');
@@ -536,4 +544,82 @@ test('man hinh: phi va sao luu, cach tinh nam trong muc gap; canh bao gia o ngoa
   all(set).find((n) => n.attrs.name === 'sell').value = '9';
   all(set).find((n) => n.tag === 'form').fire('submit');
   assert.equal(set.open, true, 'an error inside the fold opens it');
+});
+
+// ---- undo and period ----
+const stored = (positions = [], trades = []) => ({ v: 1, watch: [], positions, trades, settings: { feePct: 0 } });
+
+test('hoan tac xoa ma, xoa lenh: ve dung cho cu vao du lieu hien tai; id hoac ma da co lai thi thoi', () => {
+  const [a, b, c] = ['AAA', 'BBB', 'CCC'].map((t) => pos({ id: t, t }));
+  const now = freeze(stored([a, c]));
+  assert.deepEqual(restorePosition(now, b, 1).positions, [a, b, c]);
+  assert.deepEqual(restorePosition(now, b, 9).positions, [a, c, b]);
+  assert.equal(restorePosition(now, pos({ id: 'AAA', t: 'DDD' }), 0), null);
+  assert.equal(restorePosition(now, pos({ id: 'moi', t: 'AAA' }), 0), null);
+  const [x, y] = [trade({ id: '1' }), trade({ id: '2' })];
+  assert.deepEqual(restoreTrade(freeze(stored([], [y])), x, 0).trades, [x, y]);
+  assert.equal(restoreTrade(stored([], [x]), x, 0), null);
+});
+
+test('hoan tac xoa lan mua: chi khi ma con nguyen nhu sau luc xoa', () => {
+  const before = freeze(addBuy(pos(), pos({ qty: 100, cost: 60000, date: S })));
+  const after = freeze(removeBuy(before, before.buys[1]).position);
+  const other = pos({ id: 'b', t: 'BBB' });
+  assert.deepEqual(restoreBuy(stored([other, after]), before, after).positions, [other, before]);
+  const reordered = Object.fromEntries(Object.entries(after).reverse()); // as re-read from storage
+  assert.deepEqual(restoreBuy(stored([reordered]), before, after).positions, [before]);
+  assert.equal(restoreBuy(stored([{ ...after, stop: 1 }]), before, after), null);
+  assert.equal(restoreBuy(stored([other]), before, after), null);
+});
+
+test('tradesIn: tat ca, nam nay, 90 ngay tinh ca hom nay', () => {
+  const list = freeze(['2025-12-31', '2026-01-01', '2026-09-25', '2026-09-26', '2026-12-24', '2026-12-25'].map((sellDate, i) => trade({ id: String(i), sellDate })));
+  const days = (p, today = '2026-12-24') => tradesIn(list, p, today).map((x) => x.sellDate);
+  assert.equal(tradesIn(list, 'all', '2026-12-24'), list);
+  assert.equal(tradesIn(list, 'la', '2026-12-24'), list);
+  assert.deepEqual(days('year'), ['2026-01-01', '2026-09-25', '2026-09-26', '2026-12-24']);
+  assert.deepEqual(days('90d'), ['2026-09-26', '2026-12-24']);
+  assert.deepEqual(days('year', '2027-01-01'), []);
+  assert.deepEqual(tradesIn([], 'year', '2026-12-24'), []);
+});
+
+test('man hinh: xoa roi Hoan tac; da co lai ma do thi khong them', () => {
+  const s = screenTab([held()]);
+  const toasts = [];
+  s.ctx.message = (text, action) => toasts.push({ text, action });
+  find(s.el, 'rowi')[0].fire('click');
+  s.press('Xoá cả mã');
+  assert.equal(s.state.data.positions.length, 0);
+  assert.equal(toasts.at(-1).action.label, 'Hoàn tác');
+  s.state.data = { ...s.state.data, watch: [{ t: 'CCC' }] }; // changed meanwhile: stays
+  toasts.at(-1).action.run();
+  assert.deepEqual([s.state.data.positions, s.state.data.watch.length], [[held()], 1]);
+  toasts[0].action.run(); // again: nothing doubles
+  assert.equal(s.state.data.positions.length, 1);
+  assert.match(toasts.at(-1).text, /Không hoàn tác được/);
+});
+
+test('man hinh: nhac sao luu tu 3 muc; De sau thi an; muc phi ghi ngay sao luu; loc lenh tu 5 lenh', () => {
+  const kept = new Map();
+  globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  try {
+    const s = screenTab([held()]);
+    const card = () => find(s.el, 'pf-backup')[0];
+    assert.equal(card().hidden, true);
+    assert.equal(find(s.el, 'pf-last')[0].textContent, 'Sao lưu gần nhất: chưa có');
+    s.state.data = { ...s.state.data, trades: [1, 2, 3, 4].map((i) => trade({ id: String(i), sellDate: '2020-01-01' })) };
+    s.tab.render();
+    assert.equal(card().hidden, false);
+    assert.match(textOf(card()), /chưa sao lưu lần nào/);
+    assert.equal(find(s.el, 'pf-period').length, 0);
+    s.press('Để sau');
+    assert.equal(card().hidden, true);
+    assert.deepEqual([...kept.keys()], ['bo-loc:backup:v1']);
+    s.state.data = { ...s.state.data, trades: [...s.state.data.trades, trade({ id: '5', sellDate: '2020-01-01' })] };
+    s.tab.render();
+    s.press('90 ngày', find(s.el, 'pf-period')[0]);
+    assert.match(textOf(s.el), /Không có lệnh bán nào trong khoảng này/);
+    s.press('Tất cả', find(s.el, 'pf-period')[0]);
+    assert.match(textOf(s.el), /Số lệnh5/);
+  } finally { delete globalThis.localStorage; }
 });
