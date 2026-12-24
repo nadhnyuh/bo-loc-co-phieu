@@ -1,7 +1,7 @@
 # FEATURES — danh sách tính năng
 
 Ngắn gọn: tính năng gì, tính thế nào, nằm ở đâu. Chi tiết và lý do ở `docs/tien-do.md`. Quy tắc sửa ở `HANDOVER.md`.
-Cập nhật khi thêm/đổi tính năng. Cập nhật lần cuối: 22/12/2026.
+Cập nhật khi thêm/đổi tính năng. Cập nhật lần cuối: 24/12/2026.
 
 ## 1. Dữ liệu (máy quét, `scanner/`)
 
@@ -88,7 +88,9 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Số nhỏ trên tab Theo d
 - "Lọc theo điểm" (`src/dash/score-filter.js`): mỗi điểm định giá/chất lượng/kỹ thuật chọn từ 6, từ 7,5, không có tiêu chí yếu, hoặc đạt mọi tiêu chí. Số tiêu chí khác nhau theo ngành nên không lọc theo "8/8" cố định; mã chấm được dưới 75% số tiêu chí thì không lọt.
 - Lọc theo sàn, GTGD tối thiểu, ngành (tối đa 30); "+ Thêm điều kiện" mở cây thư mục (Kỹ thuật / Chỉ số cơ bản, có nhóm con / Thị trường, `addTree` ở `src/ui/view.js`); điều kiện đang có cũng gập được theo nhóm, điều kiện đang lỗi thì luôn hiện.
 - "Mã chỉ trượt 1 điều kiện" (`src/screener/near.js`, `src/ui/near-ui.js`): bỏ điều kiện nào thì thêm những mã nào, kèm giá trị hiện tại; tự mở khi kết quả là 0 mã, nhớ lựa chọn đóng/mở trong lần xem. Chỉ để hiểu vì sao ít mã, không phải gợi ý nới ngưỡng.
-- Bảng kết quả: cột giá trị từng điều kiện, cột Mã cố định khi kéo ngang, ghi chú dòng (PEG, khối ngoại…).
+- Vốn chủ âm thì ROE, nợ/vốn chủ, nợ vay/vốn chủ coi là không đạt; P/E, P/B, P/E cốt lõi, EV/EBITDA từ 0 trở xuống không tính là "rẻ" (`POSITIVE_ONLY`, `OVER_EQUITY` trong `src/screener/evaluate.js`).
+- Nút "Tất cả bộ mẫu" / "Thu gọn" dưới hàng bộ mẫu: xem hết một lượt; chọn xong tự gom lại. Màn hình rộng không có nút này.
+- Bảng kết quả: thứ tự cột Mã, Giá, % ngày, RS, rồi giá trị từng điều kiện, điểm, RSI, % so MA, GTGD, Ngành, Sàn; cột Mã cố định khi kéo ngang, ghi chú dòng (PEG, khối ngoại…).
 - Bộ lọc đã lưu: chưa lưu / Cập nhật / Lưu mới / Hoàn tác; sửa được cả bộ mẫu (có dấu •, "Khôi phục bản gốc"); điều kiện hỏng chỉ bỏ riêng nó; xoá nhanh (tất cả / đang tắt / theo nhóm).
 - Nút ± đổi dấu cho ô % (bàn phím iPhone không có dấu trừ); ô tiền hiểu kiểu vi-VN "1.500".
 - Tra mã (ô "Mã cần soi", nút "Soi theo bộ lọc" ở tab Lọc; gõ mã hoặc tên công ty, nhiều kết quả thì hiện danh sách để chọn): xem mã đạt hay trượt từng điều kiện và mở chi tiết bất kỳ mã đã quét (chỉ số cơ bản, sở hữu, cổ tức theo năm, khối ngoại 5/20/60 phiên).
@@ -132,6 +134,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Số nhỏ trên tab Theo d
 - Đã có mã thì form thêm ẩn, mở bằng "Thêm cổ phiếu" hoặc "Mua thêm", đóng khi lưu hoặc "Huỷ". "Phí và sao lưu" (tự mở khi phí nhập sai) và "Cách tính và lưu ý" gập sẵn.
 - Ô số tiền, giá, số lượng tự thêm dấu chấm khi gõ (1000 → 1.000); mức báo giá ở Theo dõi cũng vậy. Ô % không đổi.
 - Mở mã → "Cổ tức" (`applyDividend`): tiền mặt (đồng/cp, trừ thuế mặc định 5%) làm giảm giá vốn, cổ phiếu (%) làm tăng số lượng và giảm giá vốn; chỉ tính cp mua trước ngày không hưởng quyền, cp lẻ bỏ. Có thể chỉnh luôn cắt lỗ, chốt lời, mức báo. Xem trước rồi mới lưu, có xác nhận khi trùng ngày hoặc số tiền quá nhỏ, "Hoàn tác" tới khi tải lại trang. Lịch sử giữ 40 lần (`divs`).
+- "Có cổ tức chưa ghi" (`pendingDividends`): đợt trong danh sách TCBS đã qua ngày không hưởng quyền, bạn có cổ phiếu mua trước ngày đó mà chưa ghi thì hiện ô nhắc. "Điền vào ô" chỉ điền sẵn form, bạn xem rồi mới lưu; "Bỏ qua" thì không nhắc lại đợt đó. Không tự ghi. TCBS thiếu đợt nào thì không nhắc được đợt đó.
 - Mở mã → "Các lần mua": xoá từng dòng nhập sai; khối lượng, giá vốn, ngày mua đầu tính lại, lệnh đã bán giữ nguyên. Không xoá được nếu số còn lại ≤ 0. Có lần bán xen giữa, hoặc danh sách đã bị cắt ở 50 dòng, thì giá vốn là ước tính. "Xoá cả mã" xoá toàn bộ vị thế.
 - "Lãi/lỗ tạm tính" = SL × giá − SL × vốn × (1 + phí mua), cùng cách tính với TCBS. "Bán hết lúc này" trừ thêm phí và thuế bán. Mặc định mua 0,03%, bán 0,13% (gồm thuế 0,1%), sửa được từng chiều; mức đã lưu từ trước giữ nguyên tới khi đổi. % trong phiên so với giá trị hôm trước cộng vốn mua trong phiên.
 - Nhãn "Hàng về" cho cổ phiếu vừa mua: bán được từ 13:00 ngày T+2, chỉ đếm ngày giao dịch (`pendingLots`). Ngày chưa có trong dữ liệu giá thì đoán theo thứ Hai đến thứ Sáu, chưa trừ ngày nghỉ lễ.

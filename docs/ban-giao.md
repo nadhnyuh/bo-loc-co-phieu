@@ -81,7 +81,7 @@ Sau đó trả lời ngắn bằng tiếng Việt:
 Không commit, không đẩy gì, không chạy workflow. Không hỏi tôi mật khẩu hay token.
 ```
 
-Trả lời đúng: từ 1123 unit và 84 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
+Trả lời đúng: từ 1128 unit và 87 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
 
 **AG2. Giao việc mới** (nó đưa kế hoạch, bạn xem, đồng ý thì bấm **Proceed**)
 
@@ -202,6 +202,7 @@ Test unit nằm ở `test/unit/`. Cột cuối là file test cần gửi kèm ho
 |---|---|---|---|
 | **Lọc**: bộ mẫu, tên, ghi chú điểm yếu | `src/ui/main.js` | `src/screener/model.js` (`PRESETS`) | `model`, `compat2b`, `compat3b` |
 | Lọc: ô nhập điều kiện, câu mô tả, tên cột | `src/ui/view.js` | `src/screener/model.js` | `view`, `model` |
+| Danh mục: ô nhắc "Có cổ tức chưa ghi" | `src/ui/dash-portfolio.js` | `pendingDividends`, `skipDividends` trong `src/dash/portfolio.js`; `skipDivs` trong `src/ui/personal.js`, `personal-sync.js` | `dash-portfolio`, `personal`, `personal-sync` |
 | Lọc: khối điều kiện gập lại khi chọn bộ mẫu | `src/ui/main.js` (`foldFilter`, `pickPreset`) | | `run.mjs` (e2e) |
 | Lọc: điều kiện "n quý liên tiếp", "n năm" (EPS, ROE, ROIC, FCF cộng dồn…) | `src/ui/view.js` (nhãn, ghi chú) | `src/screener/model.js` (`FUND_N`), `evaluate.js` | `model`, `cot-loi`, `roic` |
 | Lọc: mã đạt hay không đạt | `src/ui/main.js` | `src/screener/evaluate.js` (`evalCondition`, `screen`) | `evaluate` |
@@ -278,6 +279,8 @@ Không còn mục nào. Bốn thay đổi bộ mẫu (ẩn hai bộ, ô "Chặt 
 Đợt `gap-gon` (đã duyệt gộp `main` 23/12): gập bớt phần ít xem ở tab Mã, Danh mục, Ngành; chỉ giao diện. Muốn đổi ô nào luôn hiện ở "Chỉ số cơ bản" thì sửa `KEY_TILES` trong `src/ui/dash-ticker.js`. Lùi lại bản trước: `5e54918`.
 
 Đợt `ux-trua` (gộp `main` 24/12): tra theo tên công ty, "Mã cùng ngành", "Đi nhanh tới mục", số trên tab, "Hoàn tác", "Gần mức", nhắc sao lưu, thống kê theo khoảng thời gian; chỉ giao diện. Lùi lại bản trước: `6d6575c`. Cố ý không làm: xem khi mất mạng (service worker, dễ kẹt bản cũ và khó gỡ), vuốt ngang để chuyển mã (đụng cử chỉ quay lại của iPhone), lịch sự kiện/cổ tức sắp tới (máy quét không lấy dữ liệu này).
+
+Đợt `diem-9` (24/12): sửa theo bản chấm điểm độc lập: vốn chủ âm trong bộ lọc, ô nhắc cổ tức chưa ghi, thứ tự cột kết quả, nút "Tất cả bộ mẫu", phần ghim tab Mã thấp hơn. Không cần quét lại. Hàng "Vừa xem" giữ ghim theo yêu cầu của chủ dự án. Lùi lại bản trước: `60ee18b`.
 
 ### E4. Lỗi nhỏ đã biết, không gấp
 
