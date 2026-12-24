@@ -616,7 +616,7 @@ export const detailTitle = (d) => [d.t, d.ex, d.name, d.ind].filter(Boolean).joi
 export function refusedNote(c, value) {
   if (!fin(value) || (fin(c.min) && value < c.min) || (fin(c.max) && value > c.max)) return '';
   if (c.type === 'fund' && POSITIVE_ONLY.has(c.metric) && value <= 0) return ' (số âm, không xét)';
-  return OVER_EQUITY.has(c.metric) && (c.type === 'fund' || !fin(c.max)) ? ' (vốn chủ âm, không xét)' : '';
+  return OVER_EQUITY.has(c.metric) && !(FUND_N[c.metric] && fin(c.max)) ? ' (vốn chủ âm, không xét)' : '';
 }
 export const checkText = (c, value, pass = true) =>
   describeCondition(c) + (fin(value) ? ` · hiện ${formatCondValue(c, value)}${condUnit(c)}${pass ? '' : refusedNote(c, value)}` : '');

@@ -172,6 +172,8 @@ test('a value inside the range but refused says why; an ordinary miss does not',
   assert.equal(refusedNote(f('roe', 15, null), 45), ' (vốn chủ âm, không xét)');
   assert.equal(refusedNote(f('roe', 15, null), 9), '');
   assert.equal(refusedNote(f('debtEq', null, 1), 1.8), '');
+  assert.equal(refusedNote({ ...f('roeQ', 10, null), n: 4 }, 12), ' (vốn chủ âm, không xét)');
+  assert.equal(refusedNote({ ...f('roeQ', 10, 25), n: 4 }, 12), ''); // another quarter may be the one above 25
   assert.equal(refusedNote(f('debtEq', null, 1), null), '');
   assert.ok(checkText(f('debtEq', null, 1), -3, false).endsWith(' (vốn chủ âm, không xét)'));
   assert.ok(!checkText(f('debtEq', null, 1), 0.5).includes('không xét'));
