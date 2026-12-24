@@ -2905,7 +2905,8 @@ try {
       const peer = card.locator('.tkr-go').first();
       const t = (await peer.textContent()).trim();
       await peer.click();
-      await page.waitForFunction((x) => location.hash === `#ma/${x}`, t);
+      // the address changes a moment before the page is drawn, and drawing another ticker closes an open list
+      await page.waitForFunction((x) => location.hash === `#ma/${x}` && document.querySelector('#tab-ma .steps-t')?.textContent === x, t);
 
       await tab.locator('#ticker-q').fill('cong ty');
       await tab.locator('#ticker-q').press('Enter');
