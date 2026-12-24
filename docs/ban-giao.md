@@ -81,7 +81,7 @@ Sau đó trả lời ngắn bằng tiếng Việt:
 Không commit, không đẩy gì, không chạy workflow. Không hỏi tôi mật khẩu hay token.
 ```
 
-Trả lời đúng: từ 1128 unit và 87 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
+Trả lời đúng: từ 1129 unit và 87 e2e, 0 hỏng; code ở `main`, dữ liệu ở `data`.
 
 **AG2. Giao việc mới** (nó đưa kế hoạch, bạn xem, đồng ý thì bấm **Proceed**)
 

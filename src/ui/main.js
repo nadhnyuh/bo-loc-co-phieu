@@ -512,7 +512,7 @@ function renderSelected() {
   ctx.rsn = rsnContext(dataset.stocks, state.conditions.filter((c) => c.on && !validateCondition(c)));
   const checks = state.conditions.filter((c) => c.on && !validateCondition(c)).map((c) => {
     const r = evalCondition(c, stock, ctx, { withValue: true });
-    return { text: checkText(c, r.value), state: r.missing ? 'miss' : r.pass ? 'pass' : 'fail' };
+    return { text: checkText(c, r.value, r.pass), state: r.missing ? 'miss' : r.pass ? 'pass' : 'fail' };
   });
   // Fundamentals show whenever the stock has them, whatever conditions are on (Tra mã opens any ticker).
   const fund = stock.f

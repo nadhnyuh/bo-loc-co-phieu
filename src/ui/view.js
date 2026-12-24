@@ -1,7 +1,7 @@
 // DOM rendering helpers. Connector data only ever reaches the DOM through textContent.
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { UNITS_BY_TYPE, FUND_GROUPS, FUND_HIDDEN, FUND_N, clampN, withDefaults, fundDefaults, validateCondition, maLabel, maLines } from '../screener/model.js';
-import { maCondOf } from '../screener/evaluate.js';
+import { maCondOf, POSITIVE_ONLY, OVER_EQUITY } from '../screener/evaluate.js';
 import { FOOTNOTE } from '../screener/comment.js';
 import { sumLast, FOREIGN_KEEP, FOREIGN_DEFAULT_N, TICKER_FOREIGN_KEEP } from '../shared/foreign.js';
 
@@ -611,8 +611,15 @@ export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols
 }
 
 export const detailTitle = (d) => [d.t, d.ex, d.name, d.ind].filter(Boolean).join(' · ');
-export const checkText = (c, value) =>
-  describeCondition(c) + (fin(value) ? ` · hiện ${formatCondValue(c, value)}${condUnit(c)}` : '');
+// Why a value that looks inside the limits still failed (evalCondition refuses it), '' when the number explains itself.
+// Several quarters show only the lowest one, so with an upper limit the reason stays unsaid rather than guessed.
+export function refusedNote(c, value) {
+  if (!fin(value) || (fin(c.min) && value < c.min) || (fin(c.max) && value > c.max)) return '';
+  if (c.type === 'fund' && POSITIVE_ONLY.has(c.metric) && value <= 0) return ' (số âm, không xét)';
+  return OVER_EQUITY.has(c.metric) && (c.type === 'fund' || !fin(c.max)) ? ' (vốn chủ âm, không xét)' : '';
+}
+export const checkText = (c, value, pass = true) =>
+  describeCondition(c) + (fin(value) ? ` · hiện ${formatCondValue(c, value)}${condUnit(c)}${pass ? '' : refusedNote(c, value)}` : '');
 
 // Foreign net of one ticker for 5 / 20 / 60 sessions: [{ n, sum }], sessions it has too few of are left out.
 export function tickerForeignRows(series) {

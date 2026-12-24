@@ -427,11 +427,11 @@ export function mount(el, ctx) {
     form.show();
     form.focus('date');
   }
-  function skipDividend(p, d) {
+  function skipDividend(p, list) {
     const data = ctx.personal();
-    if (!ctx.savePersonal({ ...data, positions: data.positions.map((x) => (x.id === p.id ? skipDividends(x, [d.date]) : x)) })) return;
+    if (!ctx.savePersonal({ ...data, positions: data.positions.map((x) => (x.id === p.id ? skipDividends(x, list.map((d) => d.date)) : x)) })) return;
     draw(`row:${p.id}`);
-    ctx.message(`Đã bỏ qua đợt cổ tức ${fmtDate(d.date)} của ${p.t}.`);
+    ctx.message(list.length > 1 ? `Đã bỏ qua ${list.length} đợt cổ tức của ${p.t}.` : `Đã bỏ qua đợt cổ tức ${fmtDate(list[0].date)} của ${p.t}.`);
   }
   function dividendHint(p) {
     const list = unrecorded(p);
@@ -441,7 +441,8 @@ export function mount(el, ctx) {
       list.map((d) => h('div', { class: 'pf-buy' },
         h('p', null, `${fmtDate(d.date)}: ${divText(d)}`),
         button('Điền vào ô', () => fillDividend(p, d), '', { 'aria-label': `Điền đợt cổ tức ${fmtDate(d.date)} vào ô ghi`, 'data-key': `fill:${p.id}:${d.date}` }),
-        button('Bỏ qua', () => skipDividend(p, d), 'ghost', { 'aria-label': `Bỏ qua đợt cổ tức ${fmtDate(d.date)}`, 'data-key': `skip:${p.id}:${d.date}` }))),
+        button('Bỏ qua', () => skipDividend(p, [d]), 'ghost', { 'aria-label': `Bỏ qua đợt cổ tức ${fmtDate(d.date)}`, 'data-key': `skip:${p.id}:${d.date}` }))),
+      list.length > 1 ? button(`Bỏ qua cả ${list.length} đợt`, () => skipDividend(p, list), 'ghost', { 'data-key': `skipall:${p.id}` }) : null,
       h('p', { class: 'foot' }, 'Đối chiếu thông báo của công ty chứng khoán trước khi ghi. Nếu giá vốn bạn nhập đã trừ cổ tức rồi thì bấm Bỏ qua. TCBS có thể thiếu đợt.'));
   }
   function lotInfo(p, v) {

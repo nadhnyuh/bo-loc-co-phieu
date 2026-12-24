@@ -2,7 +2,7 @@
 
 Dành cho bất kỳ trợ lý AI hay người nào tiếp quản. **Đọc `AGENTS.md` trước**; file này là phần chi tiết, tra mục nào cần mục đó. Tính năng: `FEATURES.md`. Vì sao quyết như vậy: `docs/quyet-dinh.md`. **Bản đồ "thấy gì trên trang → mở file nào", việc còn lại và câu lệnh giao việc: `docs/ban-giao.md`.** Lịch sử chi tiết ở `docs/tien-do.md`, vận hành ở `docs/van-hanh.md`, **khi có gì hỏng: `docs/cuu-ho.md`**.
 
-Cập nhật lần cuối: 23/12/2026.
+Cập nhật lần cuối: 24/12/2026.
 
 ## 1. Dự án là gì
 
@@ -20,7 +20,7 @@ TCBS API → scanner (Actions) → nhánh data (*.bin AES-GCM) → index.html (P
 ## 2. Lệnh
 
 ```bash
-npm test                      # node --test test/unit/*.test.js (24/12/2026: 1128 pass / 0 fail)
+npm test                      # node --test test/unit/*.test.js (24/12/2026: 1129 pass / 0 fail)
 npm run e2e -- --trace off    # Playwright, test/e2e/run.mjs (24/12/2026: 87/87)
 E2E_SHARD=1/4 npm run e2e     # chỉ chạy 1/4 số kịch bản; mở 4 tiến trình 1/4…4/4 cùng lúc cho nhanh
 ```
@@ -99,7 +99,7 @@ Không làm: tổng điểm, xếp "Top mã", giá mục tiêu, xác suất th�
 
 ## 8. Nhật ký bàn giao (mới nhất ở trên, mỗi thay đổi 1–3 dòng)
 
-- **24/12/2026** (nhánh `diem-9`) — Sửa theo bản chấm điểm độc lập. Lọc: vốn chủ âm không còn lọt điều kiện ROE, nợ/vốn chủ; EV/EBITDA âm không tính là rẻ; cột RS lên trước, nút "Tất cả bộ mẫu". Danh mục: nhắc cổ tức đã qua mà chưa ghi, bấm mới điền. Tab Mã: phần ghim thấp hơn. Kết quả lọc vài mã có thể đổi; không cần quét lại.
+- **24/12/2026** (nhánh `diem-9`) — Sửa theo bản chấm điểm độc lập. Lọc: vốn chủ âm không còn lọt điều kiện ROE, nợ/vốn chủ; EV/EBITDA âm không tính là rẻ; cột RS lên trước, nút "Tất cả bộ mẫu". Danh mục: nhắc cổ tức đã qua mà chưa ghi, bấm mới điền, không giới hạn đợt cũ bao lâu. Mã bị loại vì số âm hay vốn chủ âm thì ghi rõ lý do. Tab Mã: phần ghim thấp hơn. Kết quả lọc vài mã có thể đổi; không cần quét lại.
 - **24/12/2026** (nhánh `ux-trua`, chủ dự án giao tự quyết gộp vào `main`) — Tra mã theo tên công ty (tab Mã và ô "Soi theo bộ lọc"); tab Mã thêm hàng "Đi nhanh tới mục" và thẻ "Mã cùng ngành"; số trên tab Theo dõi/Danh mục khi có mã chạm mức; Theo dõi ghi còn bao nhiêu % tới mức báo; nút "Hoàn tác" sau khi xoá; Danh mục có thống kê theo khoảng thời gian và nhắc sao lưu. Chỉ giao diện: không đổi điểm, điều kiện hay máy quét, không cần quét lại.
 - **23/12/2026** (nhánh `gap-gon`, chủ dự án đã duyệt gộp vào `main`) — Gập gọn tab Mã (8 ô chỉ số chính, ngân hàng 6 ô, còn lại trong "Xem thêm"; Sở hữu, Cổ tức gập), Danh mục (form thêm mở bằng nút, có "Huỷ"; "Phí và sao lưu", "Cách tính và lưu ý" gập), Ngành (lời giải thích vào "Cách đọc"). Ô "Tra mã" ở Lọc đổi thành "Soi theo bộ lọc". Chỉ giao diện: không đổi số liệu, điểm hay điều kiện, không cần quét lại.
 - **23/12/2026** (nhánh `chi-so-nganh`, chủ dự án đã duyệt gộp vào `main`) — Trung vị ngành tính cả mã đang xem (trước bỏ ra nên mỗi mã thấy một số khác), cần ≥ 4 mã; điểm định giá/chất lượng vài mã có thể xê dịch. Thêm biểu đồ 8 quý biên lợi nhuận, tồn kho, phải thu, chỉ số ngân hàng; thêm nợ vay ròng/vốn chủ, dự phòng/lợi nhuận, xoá nợ. Số mới cần một lượt quét `mode=fund`; dữ liệu cũ vẫn mở bình thường.

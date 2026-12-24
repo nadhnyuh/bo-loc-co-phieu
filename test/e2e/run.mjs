@@ -1694,20 +1694,27 @@ try {
       const day = (i) => fx.dataset.stocks[0].d.date.at(i);
       const row = (i, issueMethod, pct) => ({ cashYear: 2026, issueMethod, cashDividendPercentage: pct, exerciseDate: day(i).replace(/^..(..)-(..)-(..)$/, '$3/$2/$1') });
       const dir = join(tmp, 'data-divs');
-      await makeFixture(dir, { divs: { BBB: [row(-6, 'cash', 0.1), row(-6, 'share', 0.1), row(-2, 'cash', 0.05), row(-20, 'cash', 0.2)] } });
+      await makeFixture(dir, { divs: { BBB: [row(-6, 'cash', 0.1), row(-6, 'share', 0.1), row(-2, 'cash', 0.05), row(-20, 'cash', 0.2)], CCC: [row(-150, 'cash', 0.1), row(-2, 'cash', 0.05)] } });
       dataDir = dir;
       const { page, done } = await newPage({ hash: '#danh-muc', viewport: { width: 360, height: 780 } });
       const one = (t) => ({ id: `p-${t}`, t, qty: 1000, cost: 20000, date: day(-10), stop: 18000, target: null, note: '' });
       await page.evaluate((x) => localStorage.setItem('bo-loc:personal:v1', JSON.stringify(x)),
-        cleanPersonal({ v: 1, trades: [], settings: {}, watch: [], positions: [one('AAA'), one('BBB')] }).data);
+        cleanPersonal({ v: 1, trades: [], settings: {}, watch: [], positions: [one('AAA'), one('BBB'), { ...one('CCC'), date: day(-160) }] }).data);
       await page.reload();
       await unlock(page);
       const tab = page.locator('#tab-danh-muc');
       const lot = () => page.evaluate(() => JSON.parse(localStorage.getItem('bo-loc:personal:v1')).positions.find((p) => p.t === 'BBB'));
       const item = tab.locator('.pf-item').filter({ hasText: 'BBB' });
       const flag = tab.getByText('Có cổ tức chưa ghi', { exact: true });
-      await flag.waitFor();
-      assert.equal(await flag.count(), 1, 'AAA has nothing new');
+      await flag.first().waitFor();
+      assert.equal(await flag.count(), 2, 'AAA has nothing new');
+      // an old buy: the dividend of months ago is listed too, and all can be dismissed at once
+      const old = tab.locator('.pf-item').filter({ hasText: 'CCC' });
+      await old.locator('.rowi').click();
+      assert.equal(await old.getByRole('button', { name: /^Điền đợt/ }).count(), 2);
+      await old.getByRole('button', { name: 'Bỏ qua cả 2 đợt' }).click();
+      await old.locator('.pf-hint').waitFor({ state: 'detached' });
+      assert.equal(await flag.count(), 1);
       await item.locator('.rowi').click();
       const hint = item.locator('.pf-hint');
       const fill = hint.getByRole('button', { name: /^Điền đợt/ });

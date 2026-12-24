@@ -165,7 +165,7 @@ export function dividendLevel(level, { cash, pct }) {
 // `f`: the stock's fundamentals (div: cash as a fraction of the 10,000 par value, divShare: new shares per share held).
 // A dividend recorded within a few days of the listed date is taken as the same one (the dates of two sources can differ).
 // -> [{ date, cash, pct }], oldest first.
-export const PENDING_DIV_DAYS = 180;
+// No age limit: a buy entered today may be years old, and a missed dividend keeps skewing its cost until it is dealt with.
 const SAME_DIV_DAYS = 7;
 const daysApart = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
 export function pendingDividends(p, f, session) {
@@ -173,7 +173,7 @@ export function pendingDividends(p, f, session) {
   const byDate = new Map();
   const add = (rows, key, scale) => {
     for (const r of Array.isArray(rows) ? rows : []) {
-      if (!isDay(r?.date) || !positive(r.pct) || r.date > session || daysApart(r.date, session) > PENDING_DIV_DAYS) continue;
+      if (!isDay(r?.date) || !positive(r.pct) || r.date > session) continue;
       const d = byDate.get(r.date) ?? { date: r.date, cash: null, pct: null };
       d[key] = cents((d[key] ?? 0) + r.pct * scale);
       byDate.set(r.date, d);

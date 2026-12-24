@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fmtNum } from '../../src/shared/format.js';
+import { nearLabel } from '../../src/ui/near-ui.js';
+import { refusedNote } from '../../src/ui/view.js';
 import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, renderTable, condColumns, condLabel, sortValue, resolveSort, detailTitle, checkText, industryOptions, industrySummary, addTypeGroups, parseAddValue } from '../../src/ui/view.js';
 
 test('describeCondition formats numbers the Vietnamese way', () => {
@@ -162,6 +164,19 @@ test('detailTitle drops missing parts; checkText appends the value', () => {
   const npl = { type: 'fund', metric: 'npl', min: null, max: 2 };
   assert.ok(checkText(npl, 1.8).endsWith(' · hiện ' + fmtNum(1.8, 1) + '%'));
   assert.equal(checkText(npl, null), describeCondition(npl));
+});
+test('a value inside the range but refused says why; an ordinary miss does not', () => {
+  const f = (metric, min, max) => ({ type: 'fund', metric, min, max });
+  assert.equal(refusedNote(f('debtEq', null, 1), -3), ' (vốn chủ âm, không xét)');
+  assert.equal(refusedNote(f('evEbitda', null, 10), -4), ' (số âm, không xét)');
+  assert.equal(refusedNote(f('roe', 15, null), 45), ' (vốn chủ âm, không xét)');
+  assert.equal(refusedNote(f('roe', 15, null), 9), '');
+  assert.equal(refusedNote(f('debtEq', null, 1), 1.8), '');
+  assert.equal(refusedNote(f('debtEq', null, 1), null), '');
+  assert.ok(checkText(f('debtEq', null, 1), -3, false).endsWith(' (vốn chủ âm, không xét)'));
+  assert.ok(!checkText(f('debtEq', null, 1), 0.5).includes('không xét'));
+  assert.ok(nearLabel(f('debtEq', null, 1), { t: 'AAA', value: -3 }).endsWith(' (vốn chủ âm, không xét)'));
+  assert.equal(nearLabel(f('debtEq', null, 1), { t: 'AAA', value: null }), 'AAA');
 });
 
 test('fund detail rows show dashes for nulls and ICT date', () => {

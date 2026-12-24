@@ -198,9 +198,9 @@ const seriesOf = (stock, unit) => (unit === 'W' ? stock.w : unit === 'M' ? stock
 // opts.withValue: return { pass, missing, value } with the number the condition compared (or null);
 // without it the shared frozen PASS/FAIL/MISSING objects, so a screen allocates nothing.
 // A loss makes these multiples negative, and a negative number would pass every "at most" filter.
-const POSITIVE_ONLY = new Set(['pe', 'pb', 'corePe', 'evEbitda']);
+export const POSITIVE_ONLY = new Set(['pe', 'pb', 'corePe', 'evEbitda']);
 // With equity below zero these ratios are not "low debt" or "high return".
-const OVER_EQUITY = new Set(['roe', 'roeQ', 'de', 'debtEq']);
+export const OVER_EQUITY = new Set(['roe', 'roeQ', 'de', 'debtEq']);
 export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   const wv = opts.withValue === true;
   const c = withDefaults(raw);

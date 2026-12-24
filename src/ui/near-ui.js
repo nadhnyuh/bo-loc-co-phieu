@@ -1,11 +1,11 @@
 // "Mã chỉ trượt 1 điều kiện": the fold under the results that says which condition stops the most stocks, and which ones.
 // Computed only while the fold is open. Draws from src/screener/near.js; the score filter plays no part here.
 import { nearMiss } from '../screener/near.js';
-import { h, describeCondition, formatCondValue, condUnit } from './view.js';
+import { h, describeCondition, formatCondValue, condUnit, refusedNote } from './view.js';
 
 const SHOWN = 30; // per condition, strongest RS first
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
-export const nearLabel = (cond, s) => (fin(s.value) ? `${s.t} · ${formatCondValue(cond, s.value)}${condUnit(cond)}` : s.t);
+export const nearLabel = (cond, s) => (fin(s.value) ? `${s.t} · ${formatCondValue(cond, s.value)}${condUnit(cond)}${refusedNote(cond, s.value)}` : s.t);
 
 export function mountNear({ box, sum, body, pick }) {
   let chosen = null; // the user's own open/close, kept for the session; null = follow the results
