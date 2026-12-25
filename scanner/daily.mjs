@@ -186,13 +186,23 @@ export async function runDaily({
   const fv = fatal || aborted ? { foreign: null, ok: 0, total: 0 } : await fetchForeign({ client, sleep, clock, deadlineMs });
 
   // 6. Khoi ngoai theo ma: luot rieng, loi o day khong lam ma bi failed hay complete=false.
+  const lastBarYmd = (d) => {
+    const m = hasBars(d) ? /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d.date.at(-1))) : null;
+    return m ? Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3]) : null;
+  };
   const tf = fatal || aborted
     ? { map: new Map(), ok: 0, total: 0 }
     : await fetchTickerForeign({
       client, sleep, clock, deadlineMs, concurrency,
       tickers: universeRows.map((r) => r.t).filter((t) => have.get(t).d),
       dOf: (t) => have.get(t).d,
-      reuse: (t) => { const f = prevBy.get(t)?.fgn; return Array.isArray(f) && f.length > 0 ? f : null; },
+      reuse: (t) => {
+        const f = prevBy.get(t)?.fgn;
+        if (!Array.isArray(f) || f.length === 0) return null;
+        const need = lastBarYmd(have.get(t).d);
+        const got = f.at(-1)?.[0];
+        return need !== null && typeof got === 'number' && got >= need ? f : null;
+      },
     });
 
   const isFull = (s) => Boolean(s.d && s.w && s.m);
@@ -201,7 +211,9 @@ export async function runDaily({
     // Ma chua hoi duoc (loi mang, het gio): van dong goi nen cu de khong mat ma, nhung khong tinh la da tai.
     const got = have.get(r.t);
     const h = !isFull(got) && recent(r.t) && (moving.has(r.t) || !got.d) ? prevAll.get(r.t) : got;
-    const f = tf.map.get(r.t);
+    // Khong lay duoc khoi ngoai moi (het gio, loi mang): giu lai chuoi cu cua phien truoc thay vi xoa trang.
+    const prevFgn = prevAll.get(r.t)?.fgn;
+    const f = tf.map.get(r.t) ?? (Array.isArray(prevFgn) && prevFgn.length > 0 ? prevFgn : null);
     return { t: r.t, ex: r.ex, avgrs: r.avgrs ?? null, mc: Number.isFinite(r.mc) ? r.mc : null, d: h.d ?? null, w: h.w ?? null, m: h.m ?? null, ...(f ? { fgn: f } : {}) };
   });
   const universe = stocks.length;

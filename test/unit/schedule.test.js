@@ -57,6 +57,14 @@ test('bu: du ma nhung nhieu ma chua co nen cua phien nay (fresh) -> quet bu; goi
   assert.equal(planRun({ ...base, manifest: full }).renewOnly, true);
 });
 
+test('bu: nen du nhung khoi ngoai theo ma thieu (< 98%) -> quet bu; du 98% hoac goi cu khong co fgnOk -> chi gia han', () => {
+  const base = { event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), sessionIso: TODAY, today: TODAY };
+  assert.equal(planRun({ ...base, manifest: { ...full, fgnOk: 101, fgnTotal: 398 } }).catchUp, true);
+  assert.equal(planRun({ ...base, manifest: { ...full, fgnOk: 0, fgnTotal: 398 } }).catchUp, true);
+  assert.equal(planRun({ ...base, manifest: { ...full, fgnOk: 441, fgnTotal: 450 } }).renewOnly, true);
+  assert.equal(planRun({ ...base, manifest: full }).renewOnly, true);
+});
+
 test('bu: manifest cua phien cu hoac thieu -> quet bu', () => {
   const base = { event: 'schedule', cron: BACKUP, nowMs: at(TODAY, 12, 9), sessionIso: TODAY, today: TODAY };
   assert.equal(planRun({ ...base, manifest: { ...full, session: '2026-12-15' } }).catchUp, true);

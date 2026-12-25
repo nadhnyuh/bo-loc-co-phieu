@@ -55,6 +55,10 @@ async function setup({ refreshTokens = ['seed-rt'], onCandle, fixtures: extra = 
     getBalanceSheetForNonBank: () => ({ result: [] }),
     getIncomeStatementForBank: () => ({ result: [{ year: 2026, quarter: 4, totalOperationIncome: 900, shareHolderIncome: 50 }] }),
     getDividendPaymentHistories: () => ({ listDividendPaymentHis: [] }),
+    getVolumeAndForeign: () => {
+      const [y, m, d] = state.end.split('-');
+      return { listVolumeForeignInfoDto: [{ dateReport: `${d}/${m}/${y}`, netForeignVol: 100000 }] };
+    },
     ...extra,
   };
   const fake = await startFakeTcbs({ fixtures, refreshTokens });
@@ -874,5 +878,46 @@ test('nhat ky tin hieu loi: quet va ghi goi van chay, exit 0, co tin bao', async
     assert.equal(t.manifest().session, '2026-12-17');
     assert.equal(r.text.slice(n).filter((x) => /nhật ký tín hiệu/.test(x)).length, 1);
     assert.ok(r.lines.some((l) => l.startsWith('::warning::journal_failed')));
+  } finally { await t.close(); }
+});
+
+test('khoi ngoai thieu o luot chinh: giu so phien truoc, luot bu chi goi bu cac ma thieu', async () => {
+  const drop = new Set();
+  const t = await setup({ fixtures: {
+    getVolumeAndForeign: (a) => {
+      if (drop.has(a.ticker)) return { listVolumeForeignInfoDto: [] };
+      const [y, m, d] = t.state.end.split('-');
+      return { listVolumeForeignInfoDto: [{ dateReport: `${d}/${m}/${y}`, netForeignVol: 100000 }] };
+    },
+  } });
+  try {
+    // Phien 16/12: du 6/6 ma co khoi ngoai.
+    await t.run({ env: DAILY });
+    assert.deepEqual([t.manifest().fgnOk, t.manifest().fgnTotal], [6, 6]);
+    // Phien 17/12: 3 ma cuoi khong lay duoc khoi ngoai moi -> van giu so 16/12, khong xoa trang.
+    t.state.end = '2026-12-17';
+    for (const k of ['DDD', 'EEE', 'FFF']) drop.add(k);
+    const day2Main = Date.parse('2026-12-17T08:10:00Z');
+    const r1 = await t.run({ env: { GITHUB_EVENT_NAME: 'schedule', SCAN_CRON: CRON_MAIN }, nowMs: day2Main });
+    assert.equal(r1.code, 0);
+    assert.deepEqual([t.manifest().fgnOk, t.manifest().fgnTotal], [3, 6]);
+    const pkg1 = await pkgOf(t);
+    assert.equal(pkg1.files.d.stocks.find((s) => s.t === 'AAA').fgn.at(-1)[0], 20261217);
+    assert.equal(pkg1.files.d.stocks.find((s) => s.t === 'FFF').fgn.at(-1)[0], 20261216);
+    // Luot bu 19:07: thay fgnOk 3/6 < 98% -> chay bu, chi goi lai 3 ma thieu.
+    drop.clear();
+    const before = t.fake.calls.length;
+    const day2Backup = Date.parse('2026-12-17T12:10:00Z');
+    const r2 = await t.run({ env: { GITHUB_EVENT_NAME: 'schedule', SCAN_CRON: CRON_BACKUP }, nowMs: day2Backup });
+    assert.equal(r2.code, 0);
+    assert.ok(r2.lines.includes('plan: backup_catch_up'));
+    const vfNew = t.fake.calls.slice(before).filter((c) => c.tool === 'getVolumeAndForeign').map((c) => c.args.ticker).sort();
+    assert.deepEqual(vfNew, ['DDD', 'EEE', 'FFF']);
+    assert.deepEqual([t.manifest().fgnOk, t.manifest().fgnTotal], [6, 6]);
+    const pkg2 = await pkgOf(t);
+    assert.equal(pkg2.files.d.stocks.find((s) => s.t === 'FFF').fgn.at(-1)[0], 20261217);
+    // Luot bu tiep theo: da du -> chi gia han ma.
+    const r3 = await t.run({ env: { GITHUB_EVENT_NAME: 'schedule', SCAN_CRON: CRON_BACKUP }, nowMs: day2Backup + 60000 });
+    assert.ok(r3.lines.includes('plan: backup_already_done'));
   } finally { await t.close(); }
 });

@@ -28,7 +28,8 @@ function scheduledMs(cron, nowMs) {
 // thieu nhieu thi luot bu hoi lai cac ma do, vi nen co the chi ve tre.
 const isComplete = (m, today) => Boolean(m) && m.session === today && m.closed !== false
   && Number(m.universe) > 0 && Number(m.loaded) / Number(m.universe) >= COMPLETE_RATIO
-  && (!Number.isFinite(m.fresh) || m.fresh / Number(m.universe) >= COMPLETE_RATIO);
+  && (!Number.isFinite(m.fresh) || m.fresh / Number(m.universe) >= COMPLETE_RATIO)
+  && (!(Number.isFinite(m.fgnOk) && Number.isFinite(m.fgnTotal) && m.fgnTotal > 0) || m.fgnOk / Number(m.fgnTotal) >= COMPLETE_RATIO);
 
 // event: 'schedule' | 'workflow_dispatch'; cron: chuoi cron cua lich (khi event=schedule);
 // mode: daily | fund | all (khi dispatch); manifest: manifest nhanh data hoac null;

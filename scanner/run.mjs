@@ -300,7 +300,7 @@ export async function main({
         } else if (daily.universe > 0) {
           changed.d = packStocks(daily.stocks, ['d'], daily.market);
           changed.wm = packStocks(daily.stocks, ['w', 'm']);
-          Object.assign(mf, { session: daily.session.date, closed: daily.session.closed, scannedAt: nowMs, universe: daily.universe, loaded: daily.loaded, fresh: daily.fresh });
+          Object.assign(mf, { session: daily.session.date, closed: daily.session.closed, scannedAt: nowMs, universe: daily.universe, loaded: daily.loaded, fresh: daily.fresh, fgnOk: daily.tickerForeignOk, fgnTotal: daily.tickerForeignTotal });
           note(`Nến ngày: ${daily.loaded}/${daily.universe} mã đủ D/W/M (phiên ${fmtDate(daily.session.date)}${daily.session.closed ? '' : ', chưa đóng'})`);
         } else { log('::error::daily_empty_universe'); fail(); daily = null; }
       }

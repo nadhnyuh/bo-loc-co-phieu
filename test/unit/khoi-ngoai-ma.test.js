@@ -272,3 +272,45 @@ test('daily: client khong co volumeForeign -> khong loi', async () => {
     assert.equal(r.tickerForeignOk, 0);
   } finally { await fake.close(); }
 });
+
+test('daily: loi hoac het gio o luot khoi ngoai giu lai fgn phien truoc, nhung khong dem vao tickerForeignOk', async () => {
+  const { fake, client } = await setup();
+  try {
+    const prevFgn = [[20261214, 5], [20261215, -3]];
+    const r0 = await runDaily({ client, nowMs: NOW, sleep: noSleep });
+    const prev = { session: '2026-12-15', stocks: r0.stocks.map((s) => ({ ...s, fgn: prevFgn })) };
+    // Phien moi 16/12: AAA lay duoc moi, BBB loi, CCC rong -> BBB va CCC giu fgn cu 15/12, ok chi dem AAA (1/3).
+    const bad = { ...client, snapshot: client.snapshot, candles: client.candles, foreignVal: client.foreignVal, async volumeForeign(t) {
+      if (t === 'BBB') throw Object.assign(new Error('boom'), { code: 'tool_error' });
+      if (t === 'CCC') return { listVolumeForeignInfoDto: [] };
+      return client.volumeForeign(t);
+    } };
+    const r1 = await runDaily({ client: bad, prev, nowMs: NOW, sleep: noSleep });
+    assert.equal(r1.tickerForeignOk, 1);
+    assert.equal(r1.tickerForeignTotal, 3);
+    assert.deepEqual(r1.stocks.find((s) => s.t === 'AAA').fgn, [[20261215, 11], [20261216, -22]]);
+    assert.deepEqual(r1.stocks.find((s) => s.t === 'BBB').fgn, prevFgn);
+    assert.deepEqual(r1.stocks.find((s) => s.t === 'CCC').fgn, prevFgn);
+    // Luot bu cung phien 16/12: AAA da co fgn 16/12 nen khong goi lai; BBB va CCC chi co fgn 15/12 nen duoc goi bu.
+    const before = vfCalls(fake).length;
+    const r2 = await runDaily({ client, prev: { session: r1.session.date, stocks: r1.stocks }, nowMs: NOW, sleep: noSleep });
+    assert.equal(r2.tickerForeignOk, 3);
+    assert.deepEqual(vfCalls(fake).slice(before).map((c) => c.args.ticker).sort(), ['BBB', 'CCC']);
+    assert.deepEqual(r2.stocks.find((s) => s.t === 'BBB').fgn, [[20261215, 11], [20261216, -22]]);
+  } finally { await fake.close(); }
+});
+
+test('daily: het gio truoc luot khoi ngoai van giu lai fgn cu cua prev', async () => {
+  const { fake, client } = await setup();
+  try {
+    const prevFgn = [[20261215, 7]];
+    const r0 = await runDaily({ client, nowMs: NOW, sleep: noSleep });
+    const prev = { session: '2026-12-15', stocks: r0.stocks.map((s) => ({ ...s, fgn: prevFgn })) };
+    let t = 0;
+    const clock = () => t;
+    const c2 = { ...client, snapshot: client.snapshot, foreignVal: client.foreignVal, async candles(...a) { const r = await client.candles(...a); t = 1000; return r; } };
+    const r = await runDaily({ client: c2, prev, nowMs: NOW, sleep: noSleep, clock, deadlineMs: 500, concurrency: 1 });
+    assert.equal(r.tickerForeignOk, 0);
+    assert.ok(r.stocks.every((s) => s.fgn?.[0]?.[0] === 20261215 && s.fgn?.[0]?.[1] === 7));
+  } finally { await fake.close(); }
+});
