@@ -57,7 +57,7 @@ Thứ tự trong code là thứ tự cố định, chỉ thêm vào cuối.
 | Ngân hàng | npl, coverage, nim, cir, ldr, loanGrowth |
 
 Công thức đáng nhớ:
-- **PEG** = P/E ÷ `cagr.eps[2]` (tăng trưởng kép EPS 3 năm), chỉ tính khi cả hai > 0. Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ).
+- **PEG** = P/E ÷ `cagr.eps[2]` (tăng trưởng kép EPS 3 năm; số EPS của TCBS chia theo số cổ phiếu hiện tại nên gần bằng tăng trưởng LNST, chưa tính pha loãng), chỉ tính khi cả hai > 0. Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ). Ô "EPS kép 3 năm" đã bỏ khỏi thẻ Chỉ số cơ bản (chỉ giữ "LNST kép 3 năm"); điều kiện lọc `epsCagr` vẫn giữ kèm ghi chú.
 - **Tỷ suất cổ tức** = tổng cổ tức tiền mặt 365 ngày gần nhất ÷ giá đóng cửa (bỏ dòng trước ngày niêm yết).
 - **LN cốt lõi** (phi ngân hàng) = tổng 4 quý (LN từ HĐKD − |chi phí lãi vay|); `coreShare` = core / LN trước thuế × 100; `corePe` = P/E × LN trước thuế / core.
 - **ROIC %** (`roicOf`, không có cho ngân hàng, chứng khoán, bảo hiểm) = LN hoạt động 4 quý × (1 − thuế suất) ÷ bình quân đầu và cuối kỳ của (vốn chủ + nợ vay ngắn hạn + nợ vay dài hạn). Thuế suất = 1 − LN sau thuế / LN trước thuế, giữ trong 0–50%; không tính được thì lấy 20%. **Không trừ tiền mặt**, nên công ty giữ nhiều tiền ra thấp hơn. Mức mặc định ≥ 12% là quy ước. Quanh lúc bán công ty con, vốn đầu kỳ và cuối kỳ không cùng phạm vi nên số kém tin cậy.

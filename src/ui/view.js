@@ -184,7 +184,8 @@ const FCF_YEARS_NOTE = 'FCF (dòng tiền tự do) = dòng tiền kinh doanh tr�
 const CORE_NOTE = 'LN cốt lõi = LN gộp − chi phí bán hàng, quản lý − lãi vay (trước thuế, không tính thu nhập tài chính, công ty liên kết, thu nhập khác)';
 const ROIC_NOTE = 'ROIC = LN hoạt động 4 quý sau thuế / vốn đầu tư bình quân (vốn chủ + nợ vay). Mình không trừ tiền mặt, nên công ty giữ nhiều tiền sẽ ra thấp hơn thực lực. Công ty chứng khoán, bảo hiểm cũng không có số liệu này';
 const ROIC_Q_NOTE = 'Mỗi quý tính ROIC trên 4 quý liền trước nó, nên quý cạnh nhau chồng số liệu: đặt 4 quý là nhìn lại gần 2 năm. Quý nào thiếu số liệu thì không đạt. Công ty chứng khoán, bảo hiểm cũng không có số liệu này';
-const PEG_NOTE = 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (%/năm). Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ), nên hai số có thể lệch nhau';
+const PEG_NOTE = 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (%/năm; số EPS của TCBS chia theo số cổ phiếu hiện tại nên gần bằng tăng trưởng LNST, chưa tính pha loãng). Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ), nên hai số có thể lệch nhau';
+const EPS_CAGR_NOTE = 'Số EPS của TCBS chia theo số cổ phiếu hiện tại, nên gần bằng TT kép LNST';
 const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
 const FOREIGN_NET_NOTE = `Ước tính = KL ròng khối ngoại × giá đóng cửa từng phiên. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
 const FOREIGN_PCT_NOTE = `Ước tính = KN ròng (KL ròng × giá đóng cửa) chia tổng GTGD cùng n phiên. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
@@ -194,6 +195,7 @@ export function rowNote(c) {
   if (c.type === 'foreignPct') return FOREIGN_PCT_NOTE;
   if (c.type !== 'fund') return null;
   if (c.metric === 'peg') return PEG_NOTE;
+  if (c.metric === 'epsCagr') return EPS_CAGR_NOTE;
   const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
   const kind = FUND_N[c.metric]?.kind;
   const note = c.metric === 'roicQ' ? `${LOWEST_NOTE}. ${ROIC_Q_NOTE}` : c.metric === 'fcfYears' ? FCF_YEARS_NOTE : kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : kind === 'a' ? YEARS_NOTE
@@ -643,7 +645,7 @@ export function fundRows(fund) {
     ['Nợ xấu %', fmtNum(f.npl, 1)], ['Bao phủ nợ xấu %', fmtNum(f.coverage)], ['NIM %', fmtNum(f.nim, 1)], ['CIR %', fmtNum(f.cir, 1)],
     ['LDR %', fmtNum(f.ldr, 1)], ['TT tín dụng %', fmtNum(f.loanGrowth, 1)],
     ['Dự phòng/LN trước dự phòng %', fmtNum(f.provRate, 1)], ['Xoá nợ %', fmtNum(f.writeoff, 1)],
-    ['EPS kép 3 năm %/năm', grown3('eps')], ['LNST kép 3 năm %/năm', grown3('profit')],
+    ['LNST kép 3 năm %/năm', grown3('profit')],
     ['TT LN 5 năm %/năm', fmtNum(f.growth5y, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)], ['PEG', fmtNum(f.peg, 2)], ['Cổ tức %', fmtNum(f.divYield, 1)],
     ['EPS', fmtNum(f.eps)], ['LN sau thuế 4 quý (tỉ)', fmtNum(f.netProfit)], ['Thu nhập hoạt động 4 quý (tỉ)', fmtNum(f.revenue)], ['Vốn hoá (tỉ)', fmtNum(bn)],
   ];
@@ -655,7 +657,7 @@ export function fundRows(fund) {
     ['EV/EBITDA', fmtNum(f.evEbitda, 1)], ['PEG', fmtNum(f.peg, 2)], ['ROA %', fmtNum(f.roa, 1)], ['ROIC %', fmtNum(f.roic, 1)], ['TT EPS %', fmtNum(f.epsGrowth, 1)],
     ['LN cốt lõi 4 quý (tỉ)', fmtNum(f.coreProfit)], ['Tỉ trọng LN cốt lõi %', fmtNum(f.coreShare, 1)], ['P/E cốt lõi', fmtNum(f.corePe, 1)],
     ['Dòng tiền KD 4 quý (tỉ)', fmtNum(f.cfo)], ['FCF 4 quý (tỉ)', fmtNum(f.fcf)], ['Dòng tiền KD/LN', fmtNum(f.cfoProfit, 2)],
-    ['EPS kép 3 năm %/năm', grown3('eps')], ['LNST kép 3 năm %/năm', grown3('profit')], ['Doanh thu kép 3 năm %/năm', grown3('revenue')],
+    ['LNST kép 3 năm %/năm', grown3('profit')], ['Doanh thu kép 3 năm %/năm', grown3('revenue')],
   ];
 }
 // "Nhà nước (ước tính)" block of the detail panel: the total, the matching holders (names as plain text) and the caveat.
@@ -734,7 +736,7 @@ export function renderDetail(el, d, onClose) {
       h('p', { class: 'foot' }, FOOTNOTE)] : []),
     ...(d.fund ? [h('h3', { class: 'fund-h' }, `Chỉ số cơ bản${d.fund.f?.at != null ? ` · cập nhật ${ictDate(d.fund.f.at)}` : ''}`),
       h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v))),
-      h('p', { class: 'foot' }, 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm; TT EPS % = EPS quý mới nhất so cùng kỳ.'),
+      h('p', { class: 'foot' }, 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (gần bằng LNST kép 3 năm, chưa tính pha loãng); TT EPS % = EPS quý mới nhất so cùng kỳ.'),
       ...ownBlock(d.fund.f, kv), ...divBlock(d.fund.f, d.fund.year, d.fund.closedYear)] : [])));
   el.hidden = false;
 }

@@ -101,10 +101,11 @@ test('view: nhan PEG, don vi lan, mo ta, danh sach them, trang chi tiet', () => 
   assert.ok(addTypeGroups().find((g) => g.label === 'Cơ bản · Định giá').items.some(([v]) => v === 'fund:peg'));
 });
 
-test('view: rowNote giai thich PEG khac TT EPS %, cac chi so khac khong doi', () => {
-  const PEG_NOTE = 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (%/năm). Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ), nên hai số có thể lệch nhau';
+test('view: rowNote giai thich PEG khac TT EPS % va luu y EPS TCBS, cac chi so khac khong doi', () => {
+  const PEG_NOTE = 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (%/năm; số EPS của TCBS chia theo số cổ phiếu hiện tại nên gần bằng tăng trưởng LNST, chưa tính pha loãng). Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ), nên hai số có thể lệch nhau';
   const note = rowNote({ type: 'fund', metric: 'peg', op: '<=', value: 1 });
   assert.equal(note, PEG_NOTE);
   assert.ok(note.includes('tăng trưởng kép EPS 3 năm'));
+  assert.ok(note.includes('chưa tính pha loãng'));
   assert.equal(rowNote({ type: 'fund', metric: 'pe', op: '<=', value: 15 }), null);
 });

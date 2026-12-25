@@ -39,8 +39,8 @@ const roundTo = (v, digits) => (fin(v) ? Math.round(v * 10 ** digits) / 10 ** di
 const DASH = '—';
 // Tiles of "Chỉ số cơ bản" that stay in view: what no other card of the page shows. The rest sits in the fold.
 const KEY_TILES = {
-  bank: ['Vốn hoá (tỉ)', 'Cổ tức %', 'LN sau thuế 4 quý (tỉ)', 'Thu nhập hoạt động 4 quý (tỉ)', 'EPS kép 3 năm %/năm', 'LNST kép 3 năm %/năm'],
-  other: ['Vốn hoá (tỉ)', 'Cổ tức %', 'LN sau thuế 4 quý (tỉ)', 'Doanh thu 4 quý (tỉ)', 'Nợ/Vốn chủ', 'Nợ vay ròng/Vốn chủ', 'EPS kép 3 năm %/năm', 'Dòng tiền KD/LN'],
+  bank: ['Vốn hoá (tỉ)', 'Cổ tức %', 'LN sau thuế 4 quý (tỉ)', 'Thu nhập hoạt động 4 quý (tỉ)', 'LNST kép 3 năm %/năm'],
+  other: ['Vốn hoá (tỉ)', 'Cổ tức %', 'LN sau thuế 4 quý (tỉ)', 'Doanh thu 4 quý (tỉ)', 'Nợ/Vốn chủ', 'Nợ vay ròng/Vốn chủ', 'LNST kép 3 năm %/năm', 'Dòng tiền KD/LN'],
 };
 
 // Colour follows the shown number: something that rounds to 0,0 has none.
@@ -353,7 +353,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       card('Chỉ số cơ bản', tiles(keys.map((k) => rows.find(([l]) => l === k))),
         foot(f.at != null && fin(f.at) ? `Cập nhật ${ictDate(f.at)}. ` : 'Chưa rõ ngày cập nhật. ', bank || f.netDebtEq == null ? null : 'Nợ vay ròng = nợ vay − tiền − đầu tư ngắn hạn; số âm là tiền nhiều hơn nợ vay.'),
         fold('more', 'fold', h('summary', null, `Xem thêm ${more.length} chỉ số`), tiles(more),
-          foot('PEG = P/E ÷ tăng trưởng kép EPS 3 năm. TT EPS % = EPS quý mới nhất so cùng kỳ.'))),
+          foot('PEG = P/E ÷ tăng trưởng kép EPS 3 năm (gần bằng LNST kép 3 năm, chưa tính pha loãng). TT EPS % = EPS quý mới nhất so cùng kỳ.'))),
       foldCard('own', 'Sở hữu', `Nhà nước ${own.total} · Nước ngoài ${own.foreign}`, h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', own.total), kv('Nước ngoài', own.foreign)),
         own.holders.length ? h('ul', { class: 'own' }, own.holders.map((x) => h('li', null, x))) : null, foot(own.note)),
       foldCard('div', 'Cổ tức', `Tiền mặt 12 tháng ${cash} · Cổ phiếu 3 năm ${shares}`,

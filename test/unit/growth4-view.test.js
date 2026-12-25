@@ -89,11 +89,13 @@ test('condLabel/condUnit/formatCondValue: cot ket qua ghi thap nhat n quy', () =
   assert.deepEqual(cols.map((c) => c.label), ['TT EPS cùng kỳ, thấp nhất 4 quý %', 'TT EPS cùng kỳ, thấp nhất 2 quý %', 'ROE %']);
 });
 
-test('rowNote: ghi chu thap nhat n quy; nam khong ghi chu; gm/nm them ghi chu ngan hang; metric cu giu nguyen', () => {
+test('rowNote: ghi chu thap nhat n quy; epsCagr co ghi chu TCBS; cac metric nam khac khong ghi chu; gm/nm them ghi chu ngan hang; metric cu giu nguyen', () => {
   assert.equal(rowNote(fc('epsQ')), 'Cột kết quả hiện giá trị thấp nhất trong n quý');
   assert.match(rowNote(fc('gmQ')), /^Cột kết quả hiện giá trị thấp nhất trong n quý\. Ngân hàng không có số liệu này/);
   assert.match(rowNote(fc('nmQ')), /Ngân hàng không có số liệu này/);
-  assert.equal(rowNote(fc('epsCagr')), null);
+  assert.equal(rowNote(fc('epsCagr')), 'Số EPS của TCBS chia theo số cổ phiếu hiện tại, nên gần bằng TT kép LNST');
+  assert.equal(rowNote(fc('profitCagr')), null);
+  assert.equal(rowNote(fc('revenueCagr')), null);
   assert.equal(rowNote(fc('roe')), null);
   assert.equal(rowNote(fc('de')), 'Ngân hàng không có số liệu này — sẽ tính là thiếu dữ liệu');
 });

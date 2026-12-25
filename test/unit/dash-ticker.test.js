@@ -236,11 +236,14 @@ test('basic figures keep a few tiles in view, ownership and dividends show one l
   const folds = (box) => box.all((n) => n.tag === 'details');
   const tiles = (n) => n.kids.find((k) => k.className === 'kv fund').kids.length;
   const summary = (d) => d.kids[0].textContent;
-  for (const [t, shown, rest] of [['FPT', 8, 18], ['BNK', 6, 8]]) {
+  for (const [t, shown, rest] of [['FPT', 8, 17], ['BNK', 5, 8]]) {
     view.render(t); sound(el);
     const basic = cardOf('Chỉ số cơ bản');
     const [more] = folds(basic);
     assert.deepEqual([tiles(basic), tiles(more), summary(more)], [shown, rest, `Xem thêm ${rest} chỉ số`], t);
+    assert.ok(!basic.textContent.includes('EPS kép 3 năm'), t);
+    assert.ok(basic.textContent.includes('LNST kép 3 năm'), t);
+    assert.ok(more.textContent.includes('chưa tính pha loãng'), t);
   }
   view.render('FPT');
   const own = () => folds(cardOf('Sở hữu'))[0];
