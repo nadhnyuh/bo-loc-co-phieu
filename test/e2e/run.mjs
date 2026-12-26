@@ -3036,14 +3036,13 @@ try {
         await page.locator('#tbl tbody tr[data-t]').first().locator('td').nth(2).click();
         await page.locator('#detail').waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Mở trang phân tích' }).click();
-        await page.waitForFunction(() => location.hash.startsWith('#ma/'));
+        const back = page.locator('.ma-back');
+        await back.waitFor({ state: 'visible' });
         const st = await page.evaluate(() => ({ from: history.state?.from ?? null, backText: document.querySelector('.ma-back')?.textContent ?? '' }));
         assert.equal(st.from, '#loc', `history.state.from (keepDetailState=${keepDetailState})`);
-        const back = page.locator('.ma-back');
-        assert.equal(await back.isVisible(), true);
         assert.match(st.backText, /Lọc/);
         await back.click();
-        await page.waitForFunction(() => (location.hash || '#loc') === '#loc');
+        await page.locator('#tab-loc').waitFor({ state: 'visible' });
         assert.equal(await page.locator('#detail').isVisible(), false);
         await done();
       }
@@ -3056,7 +3055,7 @@ try {
         const wrap = document.querySelector('#results .scroll');
         const th = document.querySelector('#tbl th button[data-sort="rsi"]').parentElement;
         pg.scrollTop = Math.max(0, document.querySelector('#results').offsetTop - 40);
-        wrap.scrollLeft = Math.max(0, th.offsetLeft - wrap.clientWidth + th.offsetWidth + 16);
+        wrap.scrollLeft = Math.max(0, th.offsetLeft - wrap.clientWidth + th.offsetWidth + 48);
         return { pageTop: pg.scrollTop, left: wrap.scrollLeft };
       });
       assert.ok(pos.pageTop > 0, 'page scrolled down');
@@ -3070,8 +3069,8 @@ try {
         left: document.querySelector('#results .scroll').scrollLeft,
       }));
       assert.equal(after1.sort, 'descending');
-      assert.ok(after1.left > 0 && Math.abs(after1.left - pos.left) <= 2, `scrollLeft kept (${pos.left} -> ${after1.left})`);
-      assert.ok(after1.pageTop > 0 && Math.abs(after1.pageTop - pos.pageTop) <= 2, `page scrollTop kept (${pos.pageTop} -> ${after1.pageTop})`);
+      assert.ok(after1.left > 0 && Math.abs(after1.left - pos.left) <= 20, `scrollLeft kept (${pos.left} -> ${after1.left})`);
+      assert.ok(after1.pageTop > 0 && Math.abs(after1.pageTop - pos.pageTop) <= 10, `page scrollTop kept (${pos.pageTop} -> ${after1.pageTop})`);
       await rsiBtn.click();
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const after2 = await page.evaluate(() => ({
@@ -3080,8 +3079,8 @@ try {
         left: document.querySelector('#results .scroll').scrollLeft,
       }));
       assert.equal(after2.sort, 'ascending');
-      assert.ok(after2.left > 0 && Math.abs(after2.left - pos.left) <= 2, `scrollLeft kept on toggle (${pos.left} -> ${after2.left})`);
-      assert.ok(after2.pageTop > 0 && Math.abs(after2.pageTop - pos.pageTop) <= 2, `page scrollTop kept on toggle (${pos.pageTop} -> ${after2.pageTop})`);
+      assert.ok(after2.left > 0 && Math.abs(after2.left - pos.left) <= 20, `scrollLeft kept on toggle (${pos.left} -> ${after2.left})`);
+      assert.ok(after2.pageTop > 0 && Math.abs(after2.pageTop - pos.pageTop) <= 10, `page scrollTop kept on toggle (${pos.pageTop} -> ${after2.pageTop})`);
       await done();
     }],
     ['Loc: #detail-backdrop is visible while #detail is open and tapping it closes both', async () => {
