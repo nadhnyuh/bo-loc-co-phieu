@@ -598,16 +598,28 @@ export const tableColumns = (maLabel, condCols = [], scoreCols = []) => [
 ];
 const TEXT_COLS = new Set(['ind', 'ex']); // words, read from the left
 export const EMPTY_ROWS_TEXT = 'Không có mã nào khớp — thử nới điều kiện.';
+const headCache = new WeakMap();
 // emptyText: shown as a single row when there are no rows (pass it only once data is loaded).
 export function renderTable(table, rows, sort, maLabel, onSort, onPick, condCols = [], emptyText = null, scoreCols = []) {
   const cols = tableColumns(maLabel, condCols, scoreCols);
-  const tr = h('tr');
-  for (const [k, label] of cols) {
-    const th = h('th', { scope: 'col', class: TEXT_COLS.has(k) ? 'txt' : null, 'aria-sort': sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
-      h('button', { type: 'button', 'data-sort': k, onclick: () => onSort(k) }, label));
-    tr.append(th);
+  const sig = cols.map(([k, label]) => `${k}\0${label}`).join('\n');
+  const sortAttr = (k) => (sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+  const cached = headCache.get(table.tHead);
+  if (cached && cached.sig === sig && table.tHead.children?.[0] === cached.tr) {
+    cached.onSort = onSort;
+    for (let i = 0; i < cols.length; i++) cached.ths[i].setAttribute('aria-sort', sortAttr(cols[i][0]));
+  } else {
+    const tr = h('tr');
+    const entry = { sig, tr, ths: [], onSort };
+    for (const [k, label] of cols) {
+      const th = h('th', { scope: 'col', class: TEXT_COLS.has(k) ? 'txt' : null, 'aria-sort': sortAttr(k) },
+        h('button', { type: 'button', 'data-sort': k, onclick: () => entry.onSort(k) }, label));
+      entry.ths.push(th);
+      tr.append(th);
+    }
+    table.tHead.replaceChildren(tr);
+    headCache.set(table.tHead, entry);
   }
-  table.tHead.replaceChildren(tr);
 
   const frag = document.createDocumentFragment();
   const cls = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : '');

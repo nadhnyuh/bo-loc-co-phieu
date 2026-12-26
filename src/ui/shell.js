@@ -212,7 +212,7 @@ export function createShell({ getDataset, getPresets, getJournal = () => null, s
   const here = () => location.hash || '#loc'; // the page opens without a hash
   let at = here();
   // Each history entry remembers the address before it. An entry without a state is new; one that Back or a reload brings up keeps its own.
-  const mark = (from) => { if (!history.state) history.replaceState({ from }, ''); };
+  const mark = (from) => { if (!history.state || !('from' in history.state)) history.replaceState({ ...history.state, from }, ''); };
   mark(null);
   addEventListener('hashchange', () => {
     scrolls.set(at, scroller().scrollTop);

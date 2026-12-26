@@ -131,7 +131,7 @@ function applyResult(r, wm) {
   if (r.status === 'ok' && wm && !haveWM) wmUnavailable = true;
 }
 
-async function doLoad() {
+async function doLoad(fromButton = false) {
   if (loading) return;
   loading = true;
   $('btn-reload').disabled = true;
@@ -149,15 +149,21 @@ async function doLoad() {
     if (r.status === 'locked') {
       showMsg(null);
       $('btn-forget').hidden = !(await loader.hasKey());
-      showLock(statusCopy('locked'));
+      const text = statusCopy('locked');
+      showLock(text);
+      if (fromButton && text && scroller().scrollTop > 0) shell?.message(text);
     } else {
-      showMsg(statusCopy(r.status, Boolean(dataset)), true);
+      const text = statusCopy(r.status, Boolean(dataset));
+      showMsg(text, true);
+      if (fromButton && text && scroller().scrollTop > 0) shell?.message(text);
       hideLock();
       $('btn-forget').hidden = false;
     }
   } catch (err) {
     showMsg(null);
-    showError(`Không tải được dữ liệu (${err?.code || 'lỗi'}) — thử lại sau.`);
+    const text = `Không tải được dữ liệu (${err?.code || 'lỗi'}) — thử lại sau.`;
+    showError(text);
+    if (fromButton && text && scroller().scrollTop > 0) shell?.message(text);
   } finally {
     loading = false;
     $('btn-reload').disabled = false;
@@ -373,8 +379,15 @@ function render() {
   updateJump(readable ? shownOrder.length : null);
   if (countedOn?.dataset !== dataset || countedOn?.wm !== dataset?.hasWM) { countedOn = { dataset, wm: dataset?.hasWM }; refreshCounts(); }
   renderTable($('tbl'), inOrder, sort, maLabel, (k) => {
+    const wrap = $('tbl')?.parentElement;
+    const left = wrap?.scrollLeft ?? 0;
+    const top = wrap?.scrollTop ?? 0;
+    const pageTop = scroller().scrollTop;
     sort = { key: k, dir: sort.key === k ? (sort.dir === 'asc' ? 'desc' : 'asc') : (k === 't' || k === 'ex' || k === 'ind' ? 'asc' : 'desc') };
     render();
+    if (wrap) { wrap.scrollLeft = left; wrap.scrollTop = top; }
+    scroller().scrollTop = pageTop;
+    $('tbl')?.querySelector(`button[data-sort="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
   }, pick, condCols, dataset ? (byScore && res.rows.length ? EMPTY_SCORE_TEXT : EMPTY_ROWS_TEXT) : null, scoreCols);
   updateNear({ ok: Boolean(dataset) && !invalid.length && !baseMsg && !noEx, dataset, conditions: state.conditions, base: state.base, rows: res?.rows.length ?? 0 });
   renderNotes(res, byScore, since);
@@ -431,8 +444,10 @@ function renderIndustryPicker() {
       }), it.gone ? it.name : `${it.name} (${it.count})`));
   }
   if (opts.unknown > 0) kids.push(h('p', { class: 'hint' }, `Chưa rõ ngành: ${opts.unknown} mã (luôn được giữ khi lọc ngành)`));
+  const listTop = list.scrollTop;
   list.replaceChildren(...kids);
-  if (focusId) (focusId === 'all' ? $('ind-all') : list.querySelector(`[data-ind="${focusId}"]`))?.focus();
+  list.scrollTop = listTop;
+  if (focusId) (focusId === 'all' ? $('ind-all') : list.querySelector(`[data-ind="${focusId}"]`))?.focus({ preventScroll: true });
 }
 
 // ---------- detail ----------
@@ -497,13 +512,14 @@ function closeDetail() {
   const t = selected;
   selected = null;
   $('detail').hidden = true;
+  if ($('detail-backdrop')) $('detail-backdrop').hidden = true;
   // Rows may have been re-rendered since the panel opened: find the ticker button again.
-  if (t) document.querySelector(`tr[data-t="${CSS.escape(t)}"] .tk button`)?.focus();
+  if (t) document.querySelector(`tr[data-t="${CSS.escape(t)}"] .tk button`)?.focus({ preventScroll: true });
 }
 function renderSelected() {
   const el = $('detail');
   const stock = selected && dataset ? dataset.stocks.find((s) => s.t === selected) : null;
-  if (!stock || !stock.d) { el.hidden = true; return; }
+  if (!stock || !stock.d) { el.hidden = true; if ($('detail-backdrop')) $('detail-backdrop').hidden = true; return; }
   const d = stock.d;
   const bars = Math.min(250, d.close.length);
   const ma = {};
@@ -532,10 +548,11 @@ function renderSelected() {
     actions: [
       ['Mở trang phân tích', () => { const t = stock.t; const replace = detailEntry; closeDetail(); detailEntry = false; shell.ctx.openTicker(t, RESULTS(), { replace }); }],
       [hasWatch(shell.ctx.personal(), stock.t) ? '★ Đang theo dõi' : '☆ Theo dõi',
-        () => { if (shell.ctx.toggleWatch(stock.t)) { renderSelected(); el.querySelector('.dacts .btn:last-child')?.focus(); } }],
+        () => { if (shell.ctx.toggleWatch(stock.t)) { const top = el.scrollTop; renderSelected(); el.scrollTop = top; el.querySelector('.dacts .btn:last-child')?.focus({ preventScroll: true }); } }],
     ],
     step: steps && { ...steps, name: RESULTS().name, go: stepDetail },
   }, dismissDetail);
+  if ($('detail-backdrop')) $('detail-backdrop').hidden = el.hidden;
 }
 
 // ---------- conditions editor ----------
@@ -684,8 +701,9 @@ function buildStaticUi() {
   $('btn-reload').addEventListener('click', async () => {
     if (!(await loader.hasKey())) { showLock(); scroller().scrollTop = 0; $('pass').focus(); return; }
     wmUnavailable = false;
-    doLoad();
+    doLoad(true);
   });
+  $('detail-backdrop')?.addEventListener('click', dismissDetail);
   $('btn-forget').addEventListener('click', forget);
   mountScoreFilter();
   $('btn-ind-off').addEventListener('click', () => setIndustries([]));

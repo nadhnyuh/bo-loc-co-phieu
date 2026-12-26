@@ -493,3 +493,34 @@ test('renderTable: zero rows shows one message row (only when emptyText is given
   renderTable(table, [], { key: 'rs', dir: 'desc' }, 'MA50', () => {}, () => {}, []);
   assert.equal(table.tBodies[0].children[0].children.length, 0);
 });
+
+test('renderTable: reuses tHead tr/th/button when columns are unchanged and only updates aria-sort', () => {
+  fakeDom();
+  const table = { tHead: document.createElement('thead'), tBodies: [document.createElement('tbody')] };
+  const base = { ex: 'HOSE', price: 1, chgPct: 0, rsi: 50, maPct: 0, rs: 80, tb20Bn: 5 };
+  const rows = [{ ...base, t: 'AAA' }];
+  renderTable(table, rows, { key: 'rs', dir: 'desc' }, 'MA50', () => {}, () => {}, []);
+  const tr1 = table.tHead.children[0];
+  const ths1 = tr1.children.slice();
+  const btns1 = ths1.map((th) => th.children[0]);
+  const rsIdx = ths1.findIndex((th) => th.children[0].attrs['data-sort'] === 'rs');
+  const priceIdx = ths1.findIndex((th) => th.children[0].attrs['data-sort'] === 'price');
+  assert.equal(ths1[rsIdx].attrs['aria-sort'], 'descending');
+  assert.equal(ths1[priceIdx].attrs['aria-sort'], 'none');
+
+  renderTable(table, rows, { key: 'price', dir: 'asc' }, 'MA50', () => {}, () => {}, []);
+  const tr2 = table.tHead.children[0];
+  assert.equal(tr2, tr1);
+  assert.equal(tr2.children.length, ths1.length);
+  for (let i = 0; i < ths1.length; i++) {
+    assert.equal(tr2.children[i], ths1[i]);
+    assert.equal(tr2.children[i].children[0], btns1[i]);
+  }
+  assert.equal(ths1[rsIdx].attrs['aria-sort'], 'none');
+  assert.equal(ths1[priceIdx].attrs['aria-sort'], 'ascending');
+
+  // Changing column label (e.g. maLabel) rebuilds the header.
+  renderTable(table, rows, { key: 'price', dir: 'asc' }, 'MA20', () => {}, () => {}, []);
+  assert.notEqual(table.tHead.children[0], tr1);
+});
+

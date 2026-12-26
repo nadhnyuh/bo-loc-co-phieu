@@ -121,8 +121,8 @@ export function mount(el, ctx) {
   const recentBox = h('div', { class: 'recent' });
   const body = h('div', { class: 'ticker-body' });
   const stepBox = h('div');
-  // Lookup, recent tickers and the step bar stay at the top while the page below scrolls.
-  el.replaceChildren(h('div', { class: 'ma-top' }, h('div', { class: 'card' }, form, error, matchBox, recentBox, stepBox)), body);
+  // Lookup and the step bar stay at the top while recent tickers and the page below scroll.
+  el.replaceChildren(h('div', { class: 'ma-top' }, h('div', { class: 'card' }, form, error, matchBox, stepBox)), recentBox, body);
 
   function clearSearch() {
     error.hidden = true;
@@ -158,7 +158,7 @@ export function mount(el, ctx) {
     recentBox.hidden = list.length === 0;
     recentBox.replaceChildren(h('span', { class: 'sub' }, 'Vừa xem'),
       h('div', { class: 'recent-list' }, list.map((t) => h('button', { class: 'chip', type: 'button', onclick: () => ctx.openTicker(t) }, t))),
-      h('button', { class: 'btn ghost', type: 'button', 'aria-label': 'Xoá danh sách vừa xem', onclick: () => { ctx.forgetRecent(); recentBox.hidden = true; input.focus(); } }, 'Xoá'));
+      h('button', { class: 'btn ghost', type: 'button', 'aria-label': 'Xoá danh sách vừa xem', onclick: () => { ctx.forgetRecent(); recentBox.hidden = true; } }, 'Xoá'));
   }
 
   // ---- no ticker ----

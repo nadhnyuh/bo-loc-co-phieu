@@ -3026,6 +3026,94 @@ try {
       assert.ok(await box('.ma-top .btn.primary') >= 44);
       await done();
     }],
+    ['Loc -> detail -> Ma: history.state.from is #loc and back works, even when history.state starts as { detail: true }', async () => {
+      for (const keepDetailState of [false, true]) {
+        const init = keepDetailState ? () => {
+          addEventListener('hashchange', () => { if (!history.state) history.replaceState({ detail: true }, ''); });
+        } : null;
+        const { page, done } = await newPage({ folds: false, init, viewport: { width: 390, height: 844 } });
+        await unlockOk(page);
+        await page.locator('#tbl tbody tr[data-t]').first().locator('td').nth(2).click();
+        await page.locator('#detail').waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Mở trang phân tích' }).click();
+        await page.waitForFunction(() => location.hash.startsWith('#ma/'));
+        const st = await page.evaluate(() => ({ from: history.state?.from ?? null, backText: document.querySelector('.ma-back')?.textContent ?? '' }));
+        assert.equal(st.from, '#loc', `history.state.from (keepDetailState=${keepDetailState})`);
+        const back = page.locator('.ma-back');
+        assert.equal(await back.isVisible(), true);
+        assert.match(st.backText, /Lọc/);
+        await back.click();
+        await page.waitForFunction(() => (location.hash || '#loc') === '#loc');
+        assert.equal(await page.locator('#detail').isVisible(), false);
+        await done();
+      }
+    }],
+    ['Loc at 390 px: sorting RSI keeps horizontal and page scroll positions and updates aria-sort', async () => {
+      const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      const pos = await page.evaluate(() => {
+        const pg = document.querySelector('#page');
+        const wrap = document.querySelector('#results .scroll');
+        const th = document.querySelector('#tbl th button[data-sort="rsi"]').parentElement;
+        pg.scrollTop = Math.max(0, document.querySelector('#results').offsetTop - 40);
+        wrap.scrollLeft = Math.max(0, th.offsetLeft - wrap.clientWidth + th.offsetWidth + 16);
+        return { pageTop: pg.scrollTop, left: wrap.scrollLeft };
+      });
+      assert.ok(pos.pageTop > 0, 'page scrolled down');
+      assert.ok(pos.left > 0, 'table scrolled horizontally to RSI');
+      const rsiBtn = page.locator('#tbl th button[data-sort="rsi"]');
+      await rsiBtn.click();
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const after1 = await page.evaluate(() => ({
+        sort: document.querySelector('#tbl th button[data-sort="rsi"]').parentElement.getAttribute('aria-sort'),
+        pageTop: document.querySelector('#page').scrollTop,
+        left: document.querySelector('#results .scroll').scrollLeft,
+      }));
+      assert.equal(after1.sort, 'descending');
+      assert.ok(after1.left > 0 && Math.abs(after1.left - pos.left) <= 2, `scrollLeft kept (${pos.left} -> ${after1.left})`);
+      assert.ok(after1.pageTop > 0 && Math.abs(after1.pageTop - pos.pageTop) <= 2, `page scrollTop kept (${pos.pageTop} -> ${after1.pageTop})`);
+      await rsiBtn.click();
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const after2 = await page.evaluate(() => ({
+        sort: document.querySelector('#tbl th button[data-sort="rsi"]').parentElement.getAttribute('aria-sort'),
+        pageTop: document.querySelector('#page').scrollTop,
+        left: document.querySelector('#results .scroll').scrollLeft,
+      }));
+      assert.equal(after2.sort, 'ascending');
+      assert.ok(after2.left > 0 && Math.abs(after2.left - pos.left) <= 2, `scrollLeft kept on toggle (${pos.left} -> ${after2.left})`);
+      assert.ok(after2.pageTop > 0 && Math.abs(after2.pageTop - pos.pageTop) <= 2, `page scrollTop kept on toggle (${pos.pageTop} -> ${after2.pageTop})`);
+      await done();
+    }],
+    ['Loc: #detail-backdrop is visible while #detail is open and tapping it closes both', async () => {
+      const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      await page.locator('#tbl tbody tr[data-t]').first().locator('td').nth(2).click();
+      await page.locator('#detail').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#detail-backdrop').isVisible(), true);
+      await page.locator('#detail-backdrop').click({ position: { x: 20, y: 20 } });
+      await page.locator('#detail').waitFor({ state: 'hidden' });
+      assert.equal(await page.locator('#detail-backdrop').isVisible(), false);
+      await done();
+    }],
+    ['Ma: .recent sits outside .ma-top and clearing recent tickers does not focus #ticker-q', async () => {
+      const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      for (const t of ['AAA', 'BBB']) {
+        await page.evaluate((x) => { location.hash = `#ma/${x}`; }, t);
+        await page.waitForFunction((x) => document.querySelector('#tab-ma h2')?.textContent.includes(x), t);
+      }
+      await page.locator('.recent').waitFor({ state: 'visible' });
+      const placement = await page.evaluate(() => ({
+        inTop: Boolean(document.querySelector('.ma-top .recent')),
+        directChild: Boolean(document.querySelector('#tab-ma > .recent')),
+      }));
+      assert.equal(placement.inTop, false, '.recent must not sit inside .ma-top');
+      assert.equal(placement.directChild, true, '.recent must be a direct child of #tab-ma');
+      await page.getByRole('button', { name: 'Xoá danh sách vừa xem' }).click();
+      await page.locator('.recent').waitFor({ state: 'hidden' });
+      assert.notEqual(await page.evaluate(() => document.activeElement?.id ?? ''), 'ticker-q');
+      await done();
+    }],
   ];
 
   // E2E_SHARD=2/4 runs every 4th scenario starting with the 2nd, so several processes can share the suite.

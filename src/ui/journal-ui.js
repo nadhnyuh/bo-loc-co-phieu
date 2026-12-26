@@ -6,6 +6,7 @@ import { tone } from './dash-ticker.js';
 import { HORIZONS, enoughSessions, sessionList, sessionView, journalStats } from '../dash/journal.js';
 import { fin } from '../dash/stats.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
+import { scroller } from './scroller.js';
 
 const MESSAGES = {
   loading: 'Đang tải nhật ký…',
@@ -155,6 +156,8 @@ export function mountJournal({ box, body, load, ctx }) {
     return () => { try { fn(); } catch { fill(body, message('broken')); } };
   }
   const draw = guard(() => {
+    const s = typeof getComputedStyle === 'function' ? scroller() : null;
+    const y = s?.scrollTop;
     const at = body.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     if (!journal) {
       const wrong = status === 'wrong_pass';
@@ -166,7 +169,8 @@ export function mountJournal({ box, body, load, ctx }) {
     if (days.length === 0) { fill(body, message('empty')); return; }
     if (!days.includes(session)) [session] = days;
     fill(body, status !== 'ok' && p('hint', NOT_FRESH), sessionCard(days), statsCard());
-    if (at) body.querySelector(`[data-key="${at}"]`)?.focus();
+    if (s && y !== undefined) s.scrollTop = y;
+    if (at) body.querySelector(`[data-key="${at}"]`)?.focus?.({ preventScroll: true });
   });
 
   async function refetch(opts) {
