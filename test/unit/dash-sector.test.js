@@ -300,3 +300,180 @@ test('the long explanations are in "Cách đọc" folds that stay open across re
   tab.render();
   assert.deepEqual(folds().map((d) => d.attrs.open), [undefined, undefined, undefined]);
 });
+
+function fakeSvgDom() {
+  fakeDom();
+  const baseCreate = globalThis.document.createElement;
+  const withScroll = (tag) => {
+    const n = baseCreate(tag);
+    n.scrollCalls = [];
+    n.scrollIntoView = (opts) => { n.scrollCalls.push(opts); };
+    n.focus = () => {};
+    const setAttr = n.setAttribute.bind(n);
+    n.setAttribute = (k, v) => { setAttr(k, v); if (k === 'class') n.className = v; };
+    return n;
+  };
+  globalThis.document.createElement = withScroll;
+  globalThis.document.createElementNS = (_ns, tag) => withScroll(tag);
+}
+
+const makeDates = (n) => Array.from({ length: n }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10));
+
+test('summaryCard chips are buttons that open the matching sector detail and scroll to it', () => {
+  fakeSvgDom();
+  const prevMM = globalThis.matchMedia;
+  delete globalThis.matchMedia;
+  try {
+    const el = document.createElement('div');
+    const stocks = [
+      ...['A1', 'A2', 'A3'].map((t) => S(t, 'A', 5, 5)),
+      ...['B1', 'B2', 'B3'].map((t) => S(t, 'B', -5, -5)),
+    ];
+    mount(el, { dataset: () => DS(stocks), openTicker() {}, filterIndustry() {} }).render();
+    const chips = find(el, 'sec-chip-btn');
+    assert.equal(chips.length, 2);
+    const chipB = chips.find((c) => textOf(c) === 'Ngành B');
+    assert.equal(chipB.tag, 'button');
+    assert.equal(chipB.attrs['aria-label'], 'Mở chi tiết ngành Ngành B');
+    chipB.on.click();
+    const rows = find(el, 'sec-row');
+    assert.equal(rows[1].attrs['aria-expanded'], 'true');
+    assert.equal(rows[0].attrs['aria-expanded'], 'false');
+    assert.deepEqual(rows[1].scrollCalls, [{ block: 'start', behavior: 'smooth' }]);
+
+    globalThis.matchMedia = () => ({ matches: true });
+    const chipA = find(el, 'sec-chip-btn').find((c) => textOf(c) === 'Ngành A');
+    chipA.on.click();
+    assert.deepEqual(find(el, 'sec-row')[0].scrollCalls, [{ block: 'start', behavior: 'auto' }]);
+  } finally {
+    if (prevMM === undefined) delete globalThis.matchMedia;
+    else globalThis.matchMedia = prevMM;
+  }
+});
+
+test('rrgCard: renders timeframe switch, chart, selection summary, opens sector detail, and folds guide', () => {
+  fakeSvgDom();
+  const el = document.createElement('div');
+  const n = 70;
+  const date = makeDates(n);
+  const ixClose = date.map((_, i) => 1000 + Math.sin(i / 5) * 10);
+  const mk = (t, indId, ind, fn) => ({
+    t,
+    f: { indId, ind },
+    d: { date, close: date.map((_, i) => fn(i)), volume: date.map(() => 1e5) },
+  });
+  const stocks = [
+    ...['L1', 'L2', 'L3'].map((t) => mk(t, 'L', 'Thép', (i) => 100 + i * 1.2 + Math.sin(i / 4) * 3)),
+    ...['W1', 'W2', 'W3'].map((t) => mk(t, 'W', 'Dệt may', (i) => 150 - i * 0.8 + Math.cos(i / 4) * 3)),
+  ];
+  const dataset = { stocks, market: { vnindex: { date, close: ixClose } }, session: { date: date.at(-1), closed: true } };
+  mount(el, { dataset: () => dataset, openTicker() {}, filterIndustry() {} }).render();
+
+  const card = () => find(el, 'rrg')[0];
+  assert.ok(card(), 'rrg card rendered');
+  assert.match(textOf(card()), /^Biểu đồ RRG ngành/);
+  assert.match(textOf(card()), /Chạm vào một chấm ngành để xem vệt di chuyển và mở nhanh\./);
+  assert.equal(find(card(), 'rrg-pick').length, 0);
+  const rrgFold = find(card(), 'fold')[0];
+  assert.ok(rrgFold, 'has howTo fold');
+  assert.match(textOf(rrgFold), /Dẫn sóng.*Hạ nhiệt.*Suy yếu.*Tăng nhiệt/);
+
+  // Clicking a dot selects it and displays summary bar with phase, RS-Ratio, RS-Momentum and detail button.
+  const hits = find(card(), 'rrg-hit');
+  assert.equal(hits.length, 2);
+  const steelId = 'L';
+  const hitL = hits.find((node) => node.attrs['data-id'] === steelId);
+  assert.ok(hitL);
+  hitL.on.click();
+  const pick = find(card(), 'rrg-pick')[0];
+  assert.ok(pick, 'rrg-pick shown after selecting');
+  assert.match(textOf(pick), /Thép/);
+  assert.match(textOf(pick), /Dẫn sóng|Tăng nhiệt|Hạ nhiệt|Suy yếu/);
+  assert.match(textOf(pick), /RS-Ratio .* · RS-Momentum /);
+
+  // Clicking "Xem chi tiết ngành" expands that sector row and scrolls to it.
+  const openBtn = find(pick, 'btn')[0];
+  assert.equal(textOf(openBtn), 'Xem chi tiết ngành');
+  openBtn.on.click();
+  const rowL = find(el, 'sec-row').find((r) => textOf(r).includes('Thép'));
+  assert.equal(rowL.attrs['aria-expanded'], 'true');
+  assert.equal(rowL.scrollCalls.length, 1);
+
+  // Clicking same dot again clears selection.
+  find(card(), 'rrg-hit').find((node) => node.attrs['data-id'] === steelId).on.click();
+  assert.equal(find(card(), 'rrg-pick').length, 0);
+
+  // Switching to Tuần with only 70 daily bars keeps the timeframe toggle accessible.
+  const tfBar = find(card(), 'seg')[0];
+  assert.equal(textOf(tfBar), 'NgàyTuần');
+  tfBar.children[1].on.click();
+  assert.equal(find(card(), 'seg')[0].children[1].attrs['aria-pressed'], 'true');
+  assert.match(textOf(card()), /Chưa đủ dữ liệu để vẽ biểu đồ RRG\./);
+});
+
+test('foreignCard: empty state, 1/5/20 switch, net total, buys/sells, openTicker, footnote, and text safety', () => {
+  fakeDom();
+  const el = document.createElement('div');
+  const calls = [];
+  const fgnRow = (dates, vals) => dates.map((d, i) => [d, vals[i]]);
+  const d5 = [20260116, 20260117, 20260118, 20260119, 20260120];
+  let dataset = DS([S('A1', 'A', 1, 1)]);
+  const tab = mount(el, { dataset: () => dataset, openTicker: (t, ctx) => calls.push({ t, ctx }), filterIndustry() {} });
+  tab.render();
+  const card = () => find(el, 'fgn')[0];
+  assert.ok(card(), 'foreign card rendered');
+  assert.match(textOf(card()), /Chưa có số liệu khối ngoại theo mã\./);
+  assert.equal(find(card(), 'fgn-grid').length, 0);
+
+  // Dataset with per-stock foreign data (plus one stale stock at 20260119 and an HTML-like industry name).
+  const stocks = [
+    { ...S('AAA', 'A', 1, 1), f: { indId: 'A', ind: '<b>Bank</b>' }, fgn: fgnRow(d5, [1, 2, 3, 4, 15]) },       // 1p: +15, 5p: +25
+    { ...S('BBB', 'A', 1, 1), f: { indId: 'A', ind: 'Thép' }, fgn: fgnRow(d5, [10, 10, 10, 10, 5]) },          // 1p: +5, 5p: +45
+    { ...S('CCC', 'A', 1, 1), f: { indId: 'A', ind: null }, fgn: fgnRow(d5, [-2, -2, -2, -2, -12]) },          // 1p: -12, 5p: -20
+    { ...S('OLD', 'A', 1, 1), f: { indId: 'A', ind: 'Dầu khí' }, fgn: fgnRow([20260115, 20260116, 20260117, 20260118, 20260119], [-10, -10, -10, -10, -10]) }, // stale for 1p, included in 5p
+    { ...S('NOF', 'A', 1, 1) },
+  ];
+  dataset = { stocks, session: { date: '2026-01-20', closed: true }, market: { vnindex: series(closes()) } };
+  tab.render();
+
+  assert.equal(el.children[2], card(), 'placed right after flowCard in overview');
+  assert.match(textOf(card()), /Tổng ròng \(3 mã\): \+8,0 tỉ/);
+  assert.match(textOf(card()), /Ước tính = KL ròng × giá đóng cửa trên 3\/5 mã đang quét, không phải toàn sàn\. Chưa có dữ liệu tự doanh\./);
+  assert.equal(all(card()).some((n) => n.tag === 'b'), false, 'industry name stays text');
+
+  const grid = find(card(), 'fgn-grid')[0];
+  assert.ok(grid);
+  const cols = find(grid, 'fgn-col');
+  assert.equal(cols.length, 2);
+  assert.match(textOf(cols[0]), /Mua ròng nhiều nhất/);
+  assert.match(textOf(cols[1]), /Bán ròng nhiều nhất/);
+  const buyBtns = find(cols[0], 'fgn-row');
+  const sellBtns = find(cols[1], 'fgn-row');
+  assert.equal(buyBtns.length, 2);
+  assert.equal(textOf(buyBtns[0]), 'AAA<b>Bank</b>+15,0 tỉ');
+  assert.equal(sellBtns.length, 1);
+  assert.equal(textOf(sellBtns[0]), 'CCC−12,0 tỉ');
+
+  buyBtns[0].on.click();
+  sellBtns[0].on.click();
+  assert.deepEqual(calls, [
+    { t: 'AAA', ctx: { name: 'Khối ngoại mua ròng', list: ['AAA', 'BBB'] } },
+    { t: 'CCC', ctx: { name: 'Khối ngoại bán ròng', list: ['CCC'] } },
+  ]);
+
+  // Switch to 5 phiên: OLD is included (-50), BBB moves above AAA (+45 vs +25), net = 25+45-20-50 = 0.
+  find(card(), 'seg')[0].children[1].on.click();
+  assert.equal(find(card(), 'seg')[0].children[1].attrs['aria-pressed'], 'true');
+  assert.match(textOf(card()), /Tổng ròng \(4 mã\): 0,0 tỉ/);
+  const buy5 = find(find(card(), 'fgn-col')[0], 'fgn-row');
+  const sell5 = find(find(card(), 'fgn-col')[1], 'fgn-row');
+  assert.match(textOf(buy5[0]), /^BBB.*\+45,0 tỉ$/);
+  assert.match(textOf(sell5[0]), /^OLD.*−50,0 tỉ$/);
+
+  // Switch back to 1 phiên when session date matches no stock: shows empty line AND keeps period switch.
+  dataset.session.date = '2026-01-21';
+  find(card(), 'seg')[0].children[0].on.click();
+  assert.match(textOf(card()), /Chưa có số liệu khối ngoại theo mã\./);
+  assert.equal(find(card(), 'seg').length, 1);
+});
+

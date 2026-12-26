@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { peerMedians, peerGap, returnsVsIndex, cumulative, quarterLabels, growthBars, hasQuarters, averagePe, peakProfitNote, searchTickers, industryPeers } from '../../src/dash/ticker.js';
+import { peerMedians, peerGap, returnsVsIndex, cumulative, quarterLabels, growthBars, hasQuarters, averagePe, peakProfitNote, searchTickers, industryPeers, filterSortPeers, tickerFlow } from '../../src/dash/ticker.js';
 import { mount, tone, gapText, peerRows, findStock } from '../../src/ui/dash-ticker.js';
 import { quotesOf } from '../../src/dash/stats.js';
 import { emptyPersonal, toggleWatch, hasWatch } from '../../src/ui/personal.js';
@@ -202,7 +202,7 @@ test('one ticker: sections in order, data stays text, follow, growth choice is k
   const { el, view, mine } = tab(ds);
   view.render('fpt');
   sound(el);
-  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Nhận xét', 'Tăng trưởng và ROE theo quý', 'Định giá so với ngành', 'Mã cùng ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
+  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Nhận xét', 'Nhịp giao dịch', 'Sức mạnh tương đối (RRG)', 'Tăng trưởng và ROE theo quý', 'Định giá so với ngành', 'Mã cùng ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
   assert.match(el.textContent, /<b>x<\/b>/);
   assert.match(el.textContent, /Trung vị tính trên 4 mã cùng ngành đã quét, gồm cả FPT/);
   assert.doesNotMatch(el.textContent, /Chưa có giá phiên mới/);
@@ -421,13 +421,13 @@ test('searchTickers: a ticker wins, then tickers and name words that start with 
   assert.deepEqual(searchTickers(null, 'AAA'), { stock: null, matches: [], total: 0 });
 });
 
-test('industryPeers: by market cap, the viewed stock always listed with its real rank', () => {
+test('industryPeers: by market cap, the viewed stock always listed with its real rank, and all holds full list', () => {
   const ds = data([...'ABCDE'].map((c, i) => stock(c.repeat(3), { mc: c === 'B' ? null : (i + 1) * 1e12 })).concat(stock('XXX', { f: fund({ indId: '1' }) })));
-  const get = (t, n) => { const r = industryPeers(ds, ds.stocks.find((s) => s.t === t), n); return [r.total, r.list.map((x) => `${x.rank}${x.stock.t}`)]; };
-  assert.deepEqual(get('EEE', 3), [5, ['1EEE', '2DDD', '3CCC']]);
-  assert.deepEqual(get('BBB', 3), [5, ['1EEE', '2DDD', '5BBB']]);
-  assert.deepEqual(get('XXX', 3), [1, ['1XXX']]);
-  assert.deepEqual(industryPeers(ds, stock('NEW', { f: undefined })), { total: 0, list: [] });
+  const get = (t, n) => { const r = industryPeers(ds, ds.stocks.find((s) => s.t === t), n); return [r.total, r.list.map((x) => `${x.rank}${x.stock.t}`), r.all.map((x) => `${x.rank}${x.stock.t}`)]; };
+  assert.deepEqual(get('EEE', 3), [5, ['1EEE', '2DDD', '3CCC'], ['1EEE', '2DDD', '3CCC', '4AAA', '5BBB']]);
+  assert.deepEqual(get('BBB', 3), [5, ['1EEE', '2DDD', '5BBB'], ['1EEE', '2DDD', '3CCC', '4AAA', '5BBB']]);
+  assert.deepEqual(get('XXX', 3), [1, ['1XXX'], ['1XXX']]);
+  assert.deepEqual(industryPeers(ds, stock('NEW', { f: undefined })), { total: 0, list: [], all: [] });
 });
 
 test('search box: several companies are offered as buttons, a clear one opens, an unknown one is an error', () => {
@@ -461,6 +461,259 @@ test('jump row: one button per section that is on the page', () => {
   assert.ok(buttons.includes('dinh-gia') && !buttons.includes('ngan-hang') && !buttons.includes('cung-nganh')); // no other stock in the industry
   view.render('BBB');
   [buttons, sections] = keys();
-  assert.deepEqual(buttons, ['gia', 'nhan-xet', 'co-ban', 'khoi-ngoai']);
+  assert.deepEqual(buttons, ['gia', 'nhan-xet', 'nhip-gd', 'rrg', 'co-ban', 'khoi-ngoai']);
   assert.deepEqual(sections, buttons);
 });
+
+test('filterSortPeers: filters by maxPe, maxPb, minRoe, sorts without mutating, keeps unusable values last and breaks ties by ticker', () => {
+  const peer = (t, mc, f, rank) => ({ stock: { t, mc, f }, rank });
+  const all = [
+    peer('BBB', 5e12, { pe: 12, pb: 1.5, roe: 15 }, 1),
+    peer('AAA', 5e12, { pe: 8, pb: 2.0, roe: 25 }, 2),
+    peer('CCC', 3e12, { pe: -5, pb: 0, roe: 20 }, 3), // negative P/E and zero P/B are unusable
+    peer('DDD', null, { pe: 8, pb: 1.0, roe: null }, 4), // null mc and null roe are unusable
+    peer('EEE', 0, { pe: null, pb: null, roe: -3 }, 5), // mc 0 is unusable; negative ROE is usable
+  ];
+  const snap = all.map((x) => x.stock.t);
+  const names = (arr) => arr.map((x) => x.stock.t);
+
+  // Default: mc desc, tie broken by ticker asc, unusable mc (null, 0) last
+  assert.deepEqual(names(filterSortPeers(all)), ['AAA', 'BBB', 'CCC', 'DDD', 'EEE']);
+  assert.deepEqual(names(filterSortPeers(all, { sortKey: 'mc', sortDir: 'asc' })), ['CCC', 'AAA', 'BBB', 'DDD', 'EEE']);
+  // P/E asc/desc: negative and null always last, ties (AAA=8, DDD=8) by ticker
+  assert.deepEqual(names(filterSortPeers(all, { sortKey: 'pe', sortDir: 'asc' })), ['AAA', 'DDD', 'BBB', 'CCC', 'EEE']);
+  assert.deepEqual(names(filterSortPeers(all, { sortKey: 'pe', sortDir: 'desc' })), ['BBB', 'AAA', 'DDD', 'CCC', 'EEE']);
+  // P/B asc/desc: zero and null always last
+  assert.deepEqual(names(filterSortPeers(all, { sortKey: 'pb', sortDir: 'asc' })), ['DDD', 'BBB', 'AAA', 'CCC', 'EEE']);
+  // ROE asc/desc: negative is usable, null always last
+  assert.deepEqual(names(filterSortPeers(all, { sortKey: 'roe', sortDir: 'asc' })), ['EEE', 'BBB', 'CCC', 'AAA', 'DDD']);
+  assert.deepEqual(names(filterSortPeers(all, { sortKey: 'roe', sortDir: 'desc' })), ['AAA', 'CCC', 'BBB', 'EEE', 'DDD']);
+  // Filters
+  assert.deepEqual(names(filterSortPeers(all, { maxPe: 10 })), ['AAA', 'DDD']);
+  assert.deepEqual(names(filterSortPeers(all, { maxPb: 1.5 })), ['BBB', 'DDD']);
+  assert.deepEqual(names(filterSortPeers(all, { minRoe: 20 })), ['AAA', 'CCC']);
+  assert.deepEqual(names(filterSortPeers(all, { maxPe: 12, maxPb: 1.5, minRoe: 15 })), ['BBB']);
+  // Original array not mutated
+  assert.deepEqual(all.map((x) => x.stock.t), snap);
+  assert.deepEqual(filterSortPeers(null), []);
+});
+
+test('tickerFlow: computes lastValue, avg20 (prior 20), ratio, vsAvg, flow5v20, up/down/flat split and tilt', () => {
+  // 21 bars: bar 0 = 100, bars 1..19 = 100 (flat), vol = 1000 each -> prior avg20 = 100000
+  // bar 20 (last) = 110 (up), vol = 2000 -> lastValue = 220000, ratio = 2.2, vsAvg = 120%
+  const close = Array(21).fill(100); close[20] = 110;
+  const volume = Array(21).fill(1000); volume[20] = 2000;
+  const date = days(21);
+  const f = tickerFlow({ d: { close, volume, date } });
+  assert.equal(f.date, date[20]);
+  assert.equal(f.lastValue, 220000);
+  assert.equal(f.avg20, 100000);
+  assert.ok(Math.abs(f.ratio - 2.2) < 1e-9);
+  assert.ok(Math.abs(f.vsAvg - 120) < 1e-9);
+  // flow5v20: last 5 = (4*100000 + 220000)/5 = 124000; last 20 = (19*100000 + 220000)/20 = 106000
+  assert.ok(Math.abs(f.flow5v20 - 124000 / 106000) < 1e-9);
+  assert.equal(f.upN, 1); assert.equal(f.downN, 0); assert.equal(f.flatN, 19);
+  assert.equal(f.upValue, 220000); assert.equal(f.downValue, 0); assert.equal(f.flatValue, 1900000);
+  const total = 2120000;
+  assert.ok(Math.abs(f.up - (220000 / total) * 100) < 1e-9);
+  assert.equal(f.down, 0);
+  assert.ok(Math.abs(f.flat - (1900000 / total) * 100) < 1e-9);
+  assert.equal(f.tilt, 'up'); // up - down > 10
+
+  // Tilt 'down' and 'even'
+  const cDown = Array(21).fill(100); cDown[20] = 90;
+  const vDown = Array(21).fill(1000); vDown[20] = 3000;
+  assert.equal(tickerFlow({ d: { close: cDown, volume: vDown, date } }).tilt, 'down');
+
+  const cEven = Array(21).fill(100); cEven[19] = 101; cEven[20] = 100;
+  assert.equal(tickerFlow({ d: { close: cEven, volume: Array(21).fill(1000), date } }).tilt, 'even');
+});
+
+test('tickerFlow: edge cases — missing candles, bad tail bar, zero volume', () => {
+  assert.equal(tickerFlow(null), null);
+  assert.equal(tickerFlow({ d: { close: Array(20).fill(100), volume: Array(20).fill(100), date: days(20) } }), null);
+  const badVol = Array(21).fill(100); badVol[5] = null;
+  assert.equal(tickerFlow({ d: { close: Array(21).fill(100), volume: badVol, date: days(21) } }), null);
+  // Zero volume across all bars: avg20 = 0, total = 0 -> ratio/vsAvg/flow5v20/up/down/flat/tilt all null
+  const z = tickerFlow({ d: { close: Array(21).fill(100), volume: Array(21).fill(0), date: days(21) } });
+  assert.equal(z.lastValue, 0);
+  assert.equal(z.avg20, 0);
+  assert.equal(z.ratio, null);
+  assert.equal(z.vsAvg, null);
+  assert.equal(z.flow5v20, null);
+  assert.equal(z.up, null);
+  assert.equal(z.down, null);
+  assert.equal(z.flat, null);
+  assert.equal(z.tilt, null);
+});
+
+const cardByTitle = (el, title) => el.all((n) => n.tag === 'section' && n.all((k) => k.tag === 'h3')[0]?.textContent === title)[0];
+
+test('sameIndustryCard: collapsed on ticker switch, shows all peers (>8), sorts by column, filters without losing input nodes, resets on switch', () => {
+  const specs = [
+    ['P01', 100e12, 18, 3.0, 22],
+    ['P02', 90e12, 9, 1.4, 18],
+    ['P03', 80e12, -5, 0, 12],
+    ['P04', 70e12, 12, 2.0, 28],
+    ['P05', 60e12, 7, 1.1, null],
+    ['P06', 50e12, 15, 2.5, -4],
+    ['P07', 40e12, 10, 1.2, 20],
+    ['P08', 30e12, 25, 4.0, 14],
+    ['P09', 20e12, 8, 1.5, 19],
+    ['P10', 10e12, null, 0.9, 16],
+  ];
+  const ds = data(specs.map(([t, mc, pe, pb, roe]) => stock(t, { mc, f: fund({ pe, pb, roe }) })));
+  const { el, view } = tab(ds);
+
+  view.render('P01');
+  sound(el);
+  const peersBox = () => cardByTitle(el, 'Mã cùng ngành');
+  const peersFold = () => peersBox().all((n) => n.tag === 'details')[0];
+  const rowTickers = () => peersBox().all((n) => n.tag === 'tbody')[0].all((n) => n.tag === 'tr').map((tr) => tr.all((n) => n.tag === 'th')[0].textContent);
+  const sortThs = () => peersBox().all((n) => n.tag === 'thead')[0].all((n) => n.tag === 'th' && n.all((b) => b.tag === 'button').length > 0);
+  const sortBtn = (label) => peersBox().all((n) => n.tag === 'button' && n.className === 'sort-th' && n.textContent.startsWith(label))[0];
+  const filterInput = (label) => peersBox().all((n) => n.tag === 'input' && (n.attrs['aria-label'] ?? '').includes(label))[0];
+  const countText = () => peersBox().all((n) => n.className === 'sub peer-count')[0].textContent;
+
+  // Default collapsed, all 10 peers rendered, filter-industry button kept for >8 peers
+  assert.ok(!('open' in peersFold().attrs));
+  assert.equal(rowTickers().length, 10);
+  assert.equal(countText(), 'Hiện 10/10 mã');
+  assert.ok(button(peersBox(), 'Lọc trong ngành này'));
+  assert.equal(peersBox().all((n) => n.tag === 'tr' && n.className === 'me')[0].all((n) => n.tag === 'th')[0].textContent, 'P01');
+  assert.equal(sortThs()[0].attrs['aria-sort'], 'descending');
+  assert.match(sortBtn('Vốn hoá (tỉ)').textContent, /↓/);
+
+  // Open fold, then sort by P/E (defaults to asc, unusable P/E last), toggle to desc
+  peersFold().on.toggle({ currentTarget: { open: true } });
+  sortBtn('P/E').on.click();
+  assert.equal(sortThs()[1].attrs['aria-sort'], 'ascending');
+  assert.match(sortBtn('P/E').textContent, /↑/);
+  assert.deepEqual(rowTickers(), ['P05', 'P09', 'P02', 'P07', 'P04', 'P06', 'P01', 'P08', 'P03', 'P10']);
+  sortBtn('P/E').on.click();
+  assert.equal(sortThs()[1].attrs['aria-sort'], 'descending');
+  assert.match(sortBtn('P/E').textContent, /↓/);
+  assert.deepEqual(rowTickers(), ['P08', 'P01', 'P06', 'P04', 'P07', 'P02', 'P09', 'P05', 'P03', 'P10']);
+
+  // Switching to ROE defaults to desc
+  sortBtn('ROE %').on.click();
+  assert.equal(sortThs()[3].attrs['aria-sort'], 'descending');
+  assert.equal(rowTickers()[0], 'P04');
+  assert.equal(rowTickers().at(-1), 'P05'); // null ROE last
+
+  // Quick filters update tbody and count in place without replacing input nodes
+  const peIn = filterInput('P/E');
+  const pbIn = filterInput('P/B');
+  const roeIn = filterInput('ROE');
+  const clearBtn = button(peersBox(), 'Xoá lọc');
+  assert.equal(clearBtn.hidden, true);
+  peIn.value = '12';
+  peIn.on.input();
+  assert.equal(filterInput('P/E'), peIn, 'input node kept so focus is not lost');
+  assert.equal(clearBtn.hidden, false);
+  assert.equal(countText(), 'Hiện 5/10 mã');
+  assert.deepEqual(rowTickers(), ['P04', 'P07', 'P09', 'P02', 'P05']);
+  pbIn.value = '1.5';
+  pbIn.on.input();
+  roeIn.value = '19';
+  roeIn.on.input();
+  assert.equal(countText(), 'Hiện 2/10 mã');
+  assert.deepEqual(rowTickers(), ['P07', 'P09']);
+  clearBtn.on.click();
+  assert.equal(clearBtn.hidden, true);
+  assert.equal(peIn.value, '');
+  assert.equal(countText(), 'Hiện 10/10 mã');
+
+  // Re-apply filter and switch ticker: fold collapses, sort and filters reset
+  peIn.value = '10';
+  peIn.on.input();
+  view.render('P02');
+  assert.ok(!('open' in peersFold().attrs), 'fold always collapses on another ticker');
+  assert.equal(sortThs()[0].attrs['aria-sort'], 'descending');
+  assert.equal(filterInput('P/E').value, '');
+  assert.equal(countText(), 'Hiện 10/10 mã');
+  assert.equal(rowTickers()[0], 'P01');
+  assert.equal(peersBox().all((n) => n.tag === 'tr' && n.className === 'me')[0].all((n) => n.tag === 'th')[0].textContent, 'P02');
+});
+
+test('flowCard: shows trading pace KPIs, flow-bar and objective footnote; hidden without 21 bars; safe at zero volume', () => {
+  const close = Array(25).fill(10000); close[24] = 10500; close[23] = 9800;
+  const vol = Array(25).fill(100000); vol[24] = 200000;
+  const dActive = { date: days(25), open: close, high: close, low: close, close, volume: vol };
+  const dShort = candles(20);
+  const dZero = { date: days(25), open: Array(25).fill(10000), high: Array(25).fill(10000), low: Array(25).fill(10000), close: Array(25).fill(10000), volume: Array(25).fill(0) };
+  const ds = data([
+    stock('ACT', { d: dActive }),
+    stock('SHRT', { d: dShort }),
+    stock('ZERO', { d: dZero }),
+  ]);
+  const { el, view } = tab(ds);
+
+  view.render('ACT');
+  sound(el);
+  const fc = cardByTitle(el, 'Nhịp giao dịch');
+  assert.ok(fc);
+  assert.ok(el.all((n) => n.attrs['data-jump'] === 'nhip-gd').length === 1);
+  assert.match(fc.textContent, /Phiên này \/ TB20/);
+  assert.match(fc.textContent, /5 phiên \/ 20 phiên/);
+  assert.match(fc.textContent, /lần/);
+  assert.match(fc.textContent, /% GTGD phiên tăng/);
+  assert.match(fc.textContent, /GTGD ước tính \(giá đóng cửa × KL\)\. Đo mức độ sôi động giao dịch, không chứng minh tiền vào hay ra\./);
+  assert.ok(fc.all((n) => n.className === 'flow-bar').length === 1);
+  assert.ok(fc.all((n) => n.className.startsWith('flow-seg ')).length >= 2);
+
+  view.render('SHRT');
+  sound(el);
+  assert.equal(cardByTitle(el, 'Nhịp giao dịch'), undefined);
+  assert.equal(el.all((n) => n.attrs['data-jump'] === 'nhip-gd').length, 0);
+
+  view.render('ZERO');
+  sound(el);
+  assert.ok(cardByTitle(el, 'Nhịp giao dịch'));
+  assert.match(cardByTitle(el, 'Nhịp giao dịch').textContent, /—/);
+});
+
+test('rrgCard: shows phase chip, RS values, chart, sector comparison, help fold and toggles Ngày/Tuần', () => {
+  const n = 320;
+  const dsDays = days(n);
+  const ixClose = Array.from({ length: n }, (_, i) => 1200 + i * 0.5 + Math.sin(i / 8) * 15);
+  const makeClose = (amp, phase = 0) => Array.from({ length: n }, (_, i) => 10000 + i * (15 + amp) + Math.sin(i / 6 + phase) * 500);
+  const mk = (t, amp, phase = 0) => {
+    const close = makeClose(amp, phase);
+    return stock(t, { d: { date: dsDays, open: close, high: close, low: close, close, volume: close.map(() => 200000) } });
+  };
+  const ds = {
+    session: { date: SESSION, closed: true },
+    market: { vnindex: { date: dsDays, open: ixClose, high: ixClose, low: ixClose, close: ixClose, volume: ixClose.map(() => 1e6) } },
+    stocks: [mk('FPT', 10, 0), mk('AAA', 5, 0.2), mk('BBB', 4, 0.4), stock('SHRT', { d: candles(20) })],
+  };
+  const { el, view } = tab(ds);
+
+  view.render('FPT');
+  sound(el);
+  const rc = () => cardByTitle(el, 'Sức mạnh tương đối (RRG)');
+  assert.ok(rc());
+  assert.equal(el.all((n) => n.attrs['data-jump'] === 'rrg').length, 1);
+  assert.equal(button(rc(), 'Ngày').attrs['aria-pressed'], 'true');
+  assert.equal(button(rc(), 'Tuần').attrs['aria-pressed'], 'false');
+  assert.match(rc().textContent, /RS-Ratio/);
+  assert.match(rc().textContent, /RS-Momentum/);
+  assert.match(rc().textContent, /Dẫn sóng|Tăng nhiệt|Hạ nhiệt|Suy yếu/);
+  assert.ok(rc().all((n) => typeof n.className === 'string' && n.className.includes('rrg-wrap')).length === 1);
+  assert.match(rc().textContent, /Ngành Công nghệ/);
+  const help = rc().all((n) => n.tag === 'details')[0];
+  for (const word of ['Cách đọc', 'Dẫn sóng', 'Tăng nhiệt', 'Hạ nhiệt', 'Suy yếu']) assert.ok(help.textContent.includes(word), word);
+
+  button(rc(), 'Tuần').on.click();
+  sound(el);
+  assert.equal(button(rc(), 'Tuần').attrs['aria-pressed'], 'true');
+  assert.equal(button(rc(), 'Ngày').attrs['aria-pressed'], 'false');
+  assert.match(rc().textContent, /RS-Ratio/);
+
+  view.render('SHRT');
+  sound(el);
+  assert.equal(cardByTitle(el, 'Sức mạnh tương đối (RRG)'), undefined);
+  assert.equal(el.all((n) => n.attrs['data-jump'] === 'rrg').length, 0);
+});
+
+

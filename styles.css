@@ -650,3 +650,62 @@ p.steps-at{margin:0}
 .tkr-go{position:relative;z-index:1;border:0;padding:0;background:transparent;color:var(--accent);font:inherit;font-weight:700;cursor:pointer}
 .tkr-go::after{content:'';position:absolute;inset:-10px -16px -12px -8px} /* 44px high; up stops at the row padding, which clips */
 .tkr-go:hover{text-decoration:underline}
+
+/* ---- RRG chart (rrg-chart.js) ---- */
+.rrg-wrap{margin-top:var(--s2)}
+.rrg-q{opacity:.48}
+.rrg-q.lead{fill:var(--up-soft)}
+.rrg-q.improve{fill:var(--accent-soft)}
+.rrg-q.weaken{fill:var(--warn-soft)}
+.rrg-q.lag{fill:var(--down-soft)}
+.rrg-axis{stroke:var(--ctl);opacity:.75}
+.rrg-ql{font:600 11px var(--font);opacity:.9}
+.rrg-ql.lead{fill:var(--up)}
+.rrg-ql.improve{fill:var(--accent)}
+.rrg-ql.weaken{fill:var(--warn)}
+.rrg-ql.lag{fill:var(--down)}
+.rrg-ax{font:10px var(--num);fill:var(--muted)}
+.rrg-trail.lead,.rrg-pt.lead,.rrg-dot.lead{--rc:var(--up)}
+.rrg-trail.improve,.rrg-pt.improve,.rrg-dot.improve{--rc:var(--accent)}
+.rrg-trail.weaken,.rrg-pt.weaken,.rrg-dot.weaken{--rc:var(--warn)}
+.rrg-trail.lag,.rrg-pt.lag,.rrg-dot.lag{--rc:var(--down)}
+.rrg-trail{stroke:var(--rc);opacity:.85}
+.rrg-trail.secondary{opacity:.55}
+.rrg-pt{fill:var(--rc);opacity:.65}
+.rrg-dot{fill:var(--rc);stroke:var(--panel);stroke-width:1.5}
+.rrg-dot.dim{opacity:.25}
+.rrg-dot.active{stroke:var(--ink);stroke-width:2}
+.rrg-dot.secondary{opacity:.75}
+.rrg-lbl{font:600 11px var(--font);fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.rrg-lbl.secondary{font-weight:500;fill:var(--muted)}
+.rrg-hit{fill:transparent;cursor:pointer}
+.rrg-hit:focus-visible{stroke:var(--accent);stroke-width:2}
+.rrg-summary{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:var(--s2) 0 0}
+.rrg-pick{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2);margin-top:var(--s3);padding:var(--s2) var(--s3);border-radius:var(--radius-sm);background:var(--hover)}
+.rrg-pick-main{display:flex;align-items:center;gap:var(--s2);min-width:0}
+.rrg-pick-stats{font-variant-numeric:tabular-nums}
+
+/* ---- sector chips, foreign-by-stock & same-industry filter/sort ---- */
+.sec-chip-btn{border:0;cursor:pointer;min-height:36px;transition:transform .1s,filter .15s}
+.sec-chip-btn:hover{filter:brightness(.94)}
+.sec-chip-btn:active{transform:scale(.97)}
+.fgn-net{margin:var(--s3) 0 var(--s2);font-size:14px;font-variant-numeric:tabular-nums}
+.fgn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);margin-top:var(--s2)}
+@media (max-width:560px){.fgn-grid{grid-template-columns:minmax(0,1fr)}}
+.fgn-col .mkt-sub{margin:0 0 var(--s1)}
+.fgn-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);width:100%;min-height:40px;padding:6px var(--s2);border:0;border-top:1px solid var(--line);border-radius:8px;background:transparent;text-align:left;cursor:pointer;font-variant-numeric:tabular-nums}
+.fgn-row:first-of-type{border-top:0}
+.fgn-row:hover{background:var(--hover)}
+.fgn-row .main{display:flex;align-items:baseline;gap:var(--s2);min-width:0;overflow:hidden}
+.fgn-row .tkr{font-weight:700;color:var(--accent);flex:none}
+.fgn-row .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs)}
+.fgn-row .num{flex:none;font-weight:600;font-size:14px}
+.peer-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2);margin:var(--s2) 0;align-items:end}
+.peer-filters>.btn{grid-column:1/-1;justify-self:start;min-height:36px}
+.peer-flt{display:grid;gap:3px;min-width:0;font-size:var(--fs-xs);color:var(--muted)}
+.peer-flt input{min-height:38px;padding:0 8px;width:100%;font-size:15px}
+.peer-count{margin:0 0 var(--s2);font-size:var(--fs-xs)}
+.sort-th{border:0;background:transparent;padding:4px 0;font:inherit;font-weight:600;color:inherit;cursor:pointer;white-space:nowrap}
+.sort-th:hover{color:var(--accent)}
+.same-ind th[aria-sort] button::after{content:none}
+.scroll:has(>.same-ind){max-height:420px;overflow:auto}

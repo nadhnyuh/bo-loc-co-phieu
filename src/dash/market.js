@@ -1,5 +1,6 @@
 // Market-wide numbers of the "Ngành" tab and the signal journal. Pure: no DOM, no network.
 import { fin, median } from './stats.js';
+import { sumLast } from '../shared/foreign.js';
 
 // HNX merges into HOSE on 28/12/2026: both are counted so the number does not jump when stocks change exchange.
 const PE_EXCHANGES = new Set(['HOSE', 'HNX']);
@@ -157,4 +158,72 @@ function valuesOf(d, days) {
     if (i === t) value = d.close[i] * d.volume[i]; else before += d.close[i] * d.volume[i];
   }
   return { value, before, move: d.close[t] - d.close[t - 1] };
+}
+
+const MS_PER_DAY = 86400000;
+const FOREIGN_STALE_DAYS = 14;
+const ymdToMs = (ymd) => Date.UTC(Math.floor(ymd / 10000), Math.floor((ymd % 10000) / 100) - 1, ymd % 100);
+const ymdToIso = (ymd) => `${Math.floor(ymd / 10000)}-${String(Math.floor((ymd % 10000) / 100)).padStart(2, '0')}-${String(ymd % 100).padStart(2, '0')}`;
+const byTicker = (a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0);
+
+function isoToYmd(s) {
+  const m = typeof s === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return y * 10000 + mo * 100 + d;
+}
+
+// Per-stock foreign net buy/sell (billion VND), split into top net buys and top net sells.
+export function foreignByStock(stocks, { sessions = 1, session = null, limit = 10 } = {}) {
+  const list = stocks ?? [];
+  let maxYmd = null;
+  let hasFgn = false;
+  for (const s of list) {
+    if (!Array.isArray(s.fgn) || s.fgn.length === 0) continue;
+    hasFgn = true;
+    const ymd = s.fgn.at(-1)?.[0];
+    if (fin(ymd) && (maxYmd === null || ymd > maxYmd)) maxYmd = ymd;
+  }
+  const latestYmd = isoToYmd(session) ?? maxYmd;
+  if (!hasFgn || latestYmd === null) {
+    return { date: null, n: 0, total: list.length, net: null, buys: [], sells: [], buyCount: 0, sellCount: 0 };
+  }
+  const latestMs = ymdToMs(latestYmd);
+  const buys = [];
+  const sells = [];
+  let n = 0;
+  let net = 0;
+  for (const s of list) {
+    if (!Array.isArray(s.fgn) || s.fgn.length === 0) continue;
+    const last = s.fgn.at(-1);
+    if (!Array.isArray(last) || !fin(last[0])) continue;
+    let v;
+    if (sessions === 1) {
+      if (last[0] !== latestYmd) continue;
+      v = last[1];
+    } else {
+      if (latestMs - ymdToMs(last[0]) > FOREIGN_STALE_DAYS * MS_PER_DAY) continue;
+      v = sumLast(s.fgn, sessions);
+    }
+    if (!fin(v)) continue;
+    n += 1;
+    net += v;
+    const row = { t: s.t, ind: s.f?.ind ?? null, v };
+    if (v > 0) buys.push(row);
+    else if (v < 0) sells.push(row);
+  }
+  buys.sort((a, b) => b.v - a.v || byTicker(a, b));
+  sells.sort((a, b) => a.v - b.v || byTicker(a, b));
+  return {
+    date: ymdToIso(latestYmd),
+    n,
+    total: list.length,
+    net: n ? Math.round(net * 100) / 100 + 0 : null,
+    buys: buys.slice(0, limit),
+    sells: sells.slice(0, limit),
+    buyCount: buys.length,
+    sellCount: sells.length,
+  };
 }

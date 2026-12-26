@@ -3,7 +3,9 @@ import { h, stepBar, fundRows, isBank, ownershipRows, divYearRows, tickerForeign
 import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf } from '../dash/stats.js';
-import { searchTickers, industryPeers, usableMetric, peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
+import { searchTickers, industryPeers, filterSortPeers, tickerFlow, usableMetric, peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
+import { rrgForStock, rrgForSectors } from '../dash/rrg.js';
+import { rrgChart } from './rrg-chart.js';
 import { scoreTicker } from '../dash/score.js';
 import { riskFlags } from '../dash/flags.js';
 import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
@@ -107,6 +109,9 @@ export function mount(el, ctx) {
   let growth = 'profit'; // kept when another ticker is opened
   const opened = new Set(); // folds the reader opened: kept when the page is drawn again or another ticker is opened
   let shownArg; // address the page was last drawn for
+  let peerSort = { key: 'mc', dir: 'desc' };
+  let peerFilter = { maxPe: '', maxPb: '', minRoe: '' };
+  let rrgTf = 'd';
 
   const error = h('p', { class: 'err', role: 'alert', id: 'ticker-err' });
   error.hidden = true;
@@ -287,22 +292,153 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
         `Cần ít nhất ${MIN_PEERS} mã có số. Trung vị bỏ qua P/E, P/B, EV/EBITDA, PEG không dương. Cao hay thấp hơn ngành chưa nói lên đắt hay rẻ.`));
   }
 
-  // Same industry, largest first. An order by size, not a ranking of quality.
+  const PEER_SORT_COLS = [['mc', 'Vốn hoá (tỉ)', 'desc'], ['pe', 'P/E', 'asc'], ['pb', 'P/B', 'asc'], ['roe', 'ROE %', 'desc']];
+  const parseOpt = (raw) => {
+    const s = String(raw ?? '').trim().replace(',', '.');
+    if (!s) return null;
+    const n = Number(s);
+    return fin(n) ? n : null;
+  };
+  const RRG_CHIP = { lead: 'chip good', improve: 'chip', weaken: 'chip warn', lag: 'chip bad' };
+
+  // Same industry, all scanned tickers. An order by size (or chosen column), not a ranking of quality.
   function sameIndustryCard(stock, dataset) {
-    const { total, list } = industryPeers(dataset, stock);
+    const { total, list, all } = industryPeers(dataset, stock);
     if (total < 2) return null;
-    const names = list.map((x) => x.stock.t);
-    const own = list.find((x) => x.stock.t === stock.t);
+    const own = all.find((x) => x.stock.t === stock.t);
     const num = (s, m, digits = 1) => h('td', null, usableMetric(m, s.f[m]) ? fmtNum(s.f[m], digits) : DASH);
+    const tbody = h('tbody');
+    const countEl = h('p', { class: 'sub peer-count' });
+    const inputs = {};
+    const clearBtn = h('button', { class: 'btn ghost', type: 'button', hidden: true, onclick: () => {
+      peerFilter = { maxPe: '', maxPb: '', minRoe: '' };
+      for (const k of Object.keys(inputs)) inputs[k].value = '';
+      paint();
+    } }, 'Xoá lọc');
+    const ths = new Map();
+    const sortBtns = new Map();
+
+    const paint = () => {
+      const hasFilter = Object.values(peerFilter).some((v) => String(v).trim() !== '');
+      clearBtn.hidden = !hasFilter;
+      for (const [key, label] of PEER_SORT_COLS) {
+        const active = peerSort.key === key;
+        ths.get(key).setAttribute('aria-sort', active ? (peerSort.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+        sortBtns.get(key).textContent = active ? `${label} ${peerSort.dir === 'asc' ? '↑' : '↓'}` : label;
+      }
+      const shown = filterSortPeers(all, {
+        sortKey: peerSort.key,
+        sortDir: peerSort.dir,
+        maxPe: parseOpt(peerFilter.maxPe),
+        maxPb: parseOpt(peerFilter.maxPb),
+        minRoe: parseOpt(peerFilter.minRoe),
+      });
+      const names = shown.map((x) => x.stock.t);
+      countEl.textContent = `Hiện ${shown.length}/${all.length} mã`;
+      tbody.replaceChildren(...(shown.length ? shown.map(({ stock: s }) => h('tr', s.t === stock.t ? { class: 'me' } : null,
+        h('th', { scope: 'row' }, s.t === stock.t ? h('b', null, s.t)
+          : h('button', { class: 'tkr-go', type: 'button', 'aria-label': `Mở trang phân tích ${s.t}`, onclick: () => ctx.openTicker(s.t, { name: 'Mã cùng ngành', list: names }) }, s.t)),
+        h('td', null, fin(s.mc) ? fmtNum(s.mc / 1e9) : DASH), num(s, 'pe'), num(s, 'pb', 2), num(s, 'roe')))
+        : [h('tr', null, h('td', { colspan: 5, class: 'sub' }, 'Không có mã nào khớp bộ lọc.'))]));
+    };
+
+    const filterField = (key, label, aria) => {
+      const inp = h('input', {
+        type: 'number', inputmode: 'decimal', step: 'any', 'aria-label': aria, placeholder: '—',
+        oninput: () => { peerFilter[key] = inp.value; paint(); },
+      });
+      inp.value = peerFilter[key];
+      inputs[key] = inp;
+      return h('label', { class: 'peer-flt' }, h('span', null, label), inp);
+    };
+
+    const headCols = PEER_SORT_COLS.map(([key, label, defDir]) => {
+      const btn = h('button', { type: 'button', class: 'sort-th', onclick: () => {
+        peerSort = peerSort.key === key ? { key, dir: peerSort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: defDir };
+        paint();
+      } }, label);
+      const th = h('th', { scope: 'col' }, btn);
+      ths.set(key, th);
+      sortBtns.set(key, btn);
+      return th;
+    });
+
+    paint();
     return foldCard('peers', 'Mã cùng ngành', `${stock.f.ind ? `${stock.f.ind}: ` : ''}${total} mã, ${stock.t} đứng thứ ${own.rank} về vốn hoá`,
+      h('div', { class: 'peer-filters' },
+        filterField('maxPe', 'P/E ≤', 'Lọc P/E tối đa'),
+        filterField('maxPb', 'P/B ≤', 'Lọc P/B tối đa'),
+        filterField('minRoe', 'ROE ≥', 'Lọc ROE tối thiểu'),
+        clearBtn),
+      countEl,
       h('div', { class: 'scroll' }, h('table', { class: 'peers same-ind' },
-        h('thead', null, h('tr', null, ['Mã', 'Vốn hoá (tỉ)', 'P/E', 'P/B', 'ROE %'].map((x) => h('th', { scope: 'col' }, x)))),
-        h('tbody', null, list.map(({ stock: s }) => h('tr', s.t === stock.t ? { class: 'me' } : null,
-          h('th', { scope: 'row' }, s.t === stock.t ? h('b', null, s.t)
-            : h('button', { class: 'tkr-go', type: 'button', 'aria-label': `Mở trang phân tích ${s.t}`, onclick: () => ctx.openTicker(s.t, { name: 'Mã cùng ngành', list: names }) }, s.t)),
-          h('td', null, fin(s.mc) ? fmtNum(s.mc / 1e9) : DASH), num(s, 'pe'), num(s, 'pb', 2), num(s, 'roe')))))),
-      foot(`${total > list.length ? `${list.length} mã: lớn nhất ngành theo vốn hoá, luôn kèm ${stock.t}. ` : 'Xếp theo vốn hoá. '}P/E, P/B không dương thì bỏ trống. Thứ tự này không nói mã nào tốt hơn.`),
+        h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Mã'), ...headCols)),
+        tbody)),
+      foot('Bấm tiêu đề cột để đổi thứ tự. P/E, P/B không dương thì bỏ trống và xếp cuối. Thứ tự này không nói mã nào tốt hơn.'),
       total > list.length ? h('button', { class: 'btn', type: 'button', onclick: () => ctx.filterIndustry(stock.f.indId, stock.f.ind) }, 'Lọc trong ngành này') : null);
+  }
+
+  function flowCard(stock) {
+    const f = tickerFlow(stock);
+    if (!f) return null;
+    const segs = [['up', f.up], ['flat', f.flat], ['down', f.down]].filter(([, p]) => fin(p) && p > 0);
+    const pace = (v) => (fin(v) ? `${fmtNum(v, 2)} lần` : DASH);
+    const pct = (v) => (fin(v) ? `${fmtNum(v, 0)}%` : DASH);
+    return card('Nhịp giao dịch',
+      h('div', { class: 'kpis' },
+        h('div', { class: 'kpi' },
+          h('div', { class: 'k' }, 'Phiên này / TB20'),
+          h('div', { class: 'v' }, pace(f.ratio)),
+          h('div', { class: ['s', tone(f.vsAvg, 0)].filter(Boolean).join(' ') }, fin(f.vsAvg) ? `${fmtPct(f.vsAvg, 0)} so TB20` : DASH)),
+        h('div', { class: 'kpi' },
+          h('div', { class: 'k' }, '5 phiên / 20 phiên'),
+          h('div', { class: 'v' }, pace(f.flow5v20)),
+          h('div', { class: 's' }, 'So GTGD bình quân')),
+        h('div', { class: 'kpi' },
+          h('div', { class: 'k' }, '% GTGD phiên tăng / giảm'),
+          h('div', { class: 'v' }, fin(f.up) ? `${pct(f.up)} / ${pct(f.down)}` : DASH),
+          h('div', { class: 's' }, `${f.upN} phiên tăng · ${f.downN} phiên giảm${f.flatN ? ` · ${f.flatN} đứng` : ''}`))),
+      segs.length ? h('div', { class: 'flow-bar', 'aria-hidden': 'true' },
+        segs.map(([cls, p]) => h('span', { class: `flow-seg ${cls}`, style: `flex:${p} 1 0` }))) : null,
+      foot('GTGD ước tính (giá đóng cửa × KL). Đo mức độ sôi động giao dịch, không chứng minh tiền vào hay ra.'));
+  }
+
+  function rrgCard(stock, dataset) {
+    const ix = dataset.market?.vnindex;
+    const initial = rrgForStock(stock, ix, { timeframe: rrgTf, trail: 8 });
+    if (!initial && !rrgForStock(stock, ix, { timeframe: rrgTf === 'd' ? 'w' : 'd', trail: 8 })) return null;
+    const box = h('div', { class: 'rrg-box' });
+    const tfs = [['d', 'Ngày'], ['w', 'Tuần']];
+    const buttons = tfs.map(([k, label]) => h('button', { type: 'button', onclick: () => { rrgTf = k; paint(); } }, label));
+
+    const paint = (pre = null) => {
+      tfs.forEach(([k], i) => buttons[i].setAttribute('aria-pressed', String(k === rrgTf)));
+      const own = pre ?? rrgForStock(stock, ix, { timeframe: rrgTf, trail: 8 });
+      if (!own) {
+        box.replaceChildren(foot(`Chưa đủ dữ liệu khung ${rrgTf === 'w' ? 'tuần' : 'ngày'} để vẽ RRG.`));
+        return;
+      }
+      const items = [{ id: stock.t, name: stock.t, ...own }];
+      const sec = stock.f?.indId
+        ? rrgForSectors(dataset, { timeframe: rrgTf, trail: 5 }).find((x) => x.id === stock.f.indId)
+        : null;
+      if (sec) {
+        items.push({ id: `sec:${sec.id}`, name: sec.name, phase: sec.phase, label: sec.label, ratio: sec.ratio, mom: sec.mom, points: sec.points, secondary: true });
+      }
+      box.replaceChildren(
+        h('div', { class: 'rrg-summary' },
+          h('span', { class: RRG_CHIP[own.phase] ?? 'chip' }, own.label),
+          h('span', { class: 'sub' }, `RS-Ratio ${fmtNum(own.ratio, 2)} · RS-Momentum ${fmtNum(own.mom, 2)}`),
+          sec ? h('span', { class: 'sub' }, `Ngành ${sec.name}: ${sec.label}`) : null),
+        rrgChart(items, { single: true, label: `Biểu đồ RRG ${stock.t} so với VN-Index` }));
+    };
+
+    paint(initial);
+    return card('Sức mạnh tương đối (RRG)',
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Khung thời gian' }, buttons),
+      box,
+      fold('rrg-help', 'fold', h('summary', null, 'Cách đọc'),
+        foot('RRG so sánh xu hướng giá của mã với VN-Index theo 4 pha: Dẫn sóng (khoẻ hơn và còn mạnh lên), Hạ nhiệt (vẫn khoẻ hơn nhưng chậm lại), Suy yếu (yếu hơn và yếu thêm), Tăng nhiệt (yếu hơn nhưng đang bật lại). Đường nét đứt là ngành của mã (nếu đủ dữ liệu). Chỉ để quan sát, không phải lời khuyên mua bán.')));
   }
 
   function foreignCard(stock) {
@@ -400,6 +536,8 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       ['gia', 'Giá', card(`Giá ${bars} phiên`, priceChart(stock.d, { bars: 250, mas: [20, 50, 200], label: `Giá ${stock.t}` }),
         foot('Chạm hoặc rê ngang để xem từng phiên. Trên bàn phím dùng phím ← →. KL là khối lượng.'))],
       ['nhan-xet', 'Nhận xét', notesCard(stock, dataset)],
+      ['nhip-gd', 'Nhịp GD', flowCard(stock)],
+      ['rrg', 'RRG', rrgCard(stock, dataset)],
       ...(stock.f ? [
         ['ngan-hang', 'Ngân hàng', bankCard(stock, dataset)],
         ['tang-truong', 'Tăng trưởng', half(growthCard(stock.f))],
@@ -422,7 +560,13 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
 
   function render(arg) {
     const dataset = ctx.dataset();
-    if (arg !== shownArg) { shownArg = arg; clearSearch(); } // the message was about another search
+    if (arg !== shownArg) {
+      shownArg = arg;
+      clearSearch(); // the message was about another search
+      opened.delete('peers');
+      peerSort = { key: 'mc', dir: 'desc' };
+      peerFilter = { maxPe: '', maxPb: '', minRoe: '' };
+    }
     const focusKey = document.activeElement?.getAttribute?.('data-key');
     const { stock, error: message } = arg ? findStock(dataset, arg) : {};
     let kids;
