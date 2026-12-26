@@ -2,13 +2,18 @@
 import { h } from './view.js';
 import { sectorRows, sortSectors, unknownCount, GROUPS, WEIGHTS, FAR } from '../dash/sector.js';
 import { fin, changeSince, isStaleSeries } from '../dash/stats.js';
-import { marketPe, breadthMa, moneyFlow, recentFlow, flowStatus, FLOW_SESSIONS } from '../dash/market.js';
+import { marketPe, breadthMa, moneyFlow, recentFlow, flowStatus, foreignByStock, FLOW_SESSIONS } from '../dash/market.js';
+import { rrgForSectors, RRG_PHASES } from '../dash/rrg.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { shareChart } from './charts.js';
+import { rrgChart } from './rrg-chart.js';
 import { scroller } from './scroller.js';
 
 const HORIZONS = [1, 5, 20, 60];
 const MAS = [20, 50, 200];
+const FGN_WINS = [1, 5, 20];
+const RRG_TFS = [['d', 'Ngày'], ['w', 'Tuần']];
+const RRG_LABEL = Object.fromEntries(RRG_PHASES);
 const WEIGHT_NOTE = {
   med: 'Mã điển hình = trung vị: mỗi mã tính như nhau, một mã lớn không kéo lệch được cả ngành.',
   cap: 'Theo vốn hoá = mã càng lớn càng nặng, giống cách tính VN-Index. Vài mã lớn có thể quyết định cả ngành.',
@@ -40,6 +45,14 @@ export function mount(el, ctx) {
   let showAll = false;
   let ma = 50;
   let allFlows = false;
+  let fgnWin = 1;
+  let rrgTf = 'd';
+  let rrgPick = null;
+  const openSector = (id) => {
+    openId = id;
+    showAll = false;
+    draw(`r${id}`, { scrollTo: `r${id}` });
+  };
   const unfolded = new Set(); // "Cách đọc" blocks left open: every draw() builds them anew
   const howTo = (key, ...paragraphs) => h('details', {
     class: 'fold', open: unfolded.has(key),
@@ -136,6 +149,49 @@ export function mount(el, ctx) {
         f.sectors.some((r) => r.small) ? 'Ngành thường chiếm dưới 1% giá trị giao dịch xếp cuối, vì vài tỉ cũng làm số lần nhảy mạnh.' : null));
   };
 
+  // Per-stock foreign net buy/sell (estimated billion VND).
+  const foreignCard = (refs) => {
+    const { stocks, session } = ctx.dataset();
+    const hasFgn = (stocks ?? []).some((s) => Array.isArray(s.fgn) && s.fgn.length > 0);
+    const f = foreignByStock(stocks, { sessions: fgnWin, session: session?.date, limit: 8 });
+    const title = h('div', { class: 'card-h' }, f.date ? `Khối ngoại theo mã · ${fmtDate(f.date)}` : 'Khối ngoại theo mã');
+    if (!hasFgn) {
+      return h('div', { class: 'card fgn' }, title, h('p', { class: 'foot' }, 'Chưa có số liệu khối ngoại theo mã.'));
+    }
+    const bar = h('div', { class: 'seg', role: 'group', 'aria-label': 'Kỳ thống kê khối ngoại' },
+      FGN_WINS.map((n) => (refs[`fgn${n}`] = h('button', {
+        type: 'button', 'aria-pressed': String(n === fgnWin),
+        onclick: () => { fgnWin = n; draw(`fgn${n}`); },
+      }, `${n} phiên`))));
+    if (!f.n) {
+      return h('div', { class: 'card fgn' }, title, bar, h('p', { class: 'foot' }, 'Chưa có số liệu khối ngoại theo mã.'));
+    }
+    const netText = signed(f.net);
+    const col = (heading, items, cls, listName) => {
+      const list = items.map((x) => x.t);
+      return h('div', { class: 'fgn-col' },
+        h('h3', { class: 'mkt-sub' }, heading),
+        items.length
+          ? items.map((item) => h('button', {
+            type: 'button', class: 'fgn-row',
+            onclick: () => ctx.openTicker(item.t, { name: listName, list }),
+          },
+          h('span', { class: 'main' },
+            h('span', { class: 'tkr' }, item.t),
+            item.ind ? h('span', { class: 'sub' }, item.ind) : null),
+          h('span', { class: `num ${cls}` }, signed(item.v))))
+          : h('p', { class: 'foot' }, '—'));
+    };
+    return h('div', { class: 'card fgn' },
+      title,
+      bar,
+      h('p', { class: 'fgn-net' }, `Tổng ròng (${fmtNum(f.n)} mã): `, h('strong', { class: tone(netText) }, netText)),
+      h('div', { class: 'fgn-grid' },
+        col('Mua ròng nhiều nhất', f.buys, 'up', 'Khối ngoại mua ròng'),
+        col('Bán ròng nhiều nhất', f.sells, 'down', 'Khối ngoại bán ròng')),
+      h('p', { class: 'foot' }, `Ước tính = KL ròng × giá đóng cửa trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét, không phải toàn sàn. Chưa có dữ liệu tự doanh.`));
+  };
+
   const summaryCard = (rows) => {
     const unranked = rows.filter((r) => !r.group).length;
     return h('div', { class: 'card' },
@@ -144,11 +200,52 @@ export function mount(el, ctx) {
         const names = rows.filter((r) => r.group === key);
         return h('div', { class: 'sec-group' },
           h('span', { class: 'sec-glabel' }, label),
-          h('span', { class: 'sec-chips' }, names.length ? names.map((r) => h('span', { class: CHIP[key] }, r.name)) : '—'));
+          h('span', { class: 'sec-chips' }, names.length ? names.map((r) => h('button', {
+            type: 'button', class: `${CHIP[key]} sec-chip-btn`,
+            'aria-label': `Mở chi tiết ngành ${r.name}`,
+            onclick: () => openSector(r.id),
+          }, r.name)) : '—'));
       }),
       h('p', { class: 'foot' }, `Xét ${horizon} và ${FAR[horizon]} phiên.`),
       unranked ? h('p', { class: 'foot' }, `${fmtNum(unranked)} ngành chưa đủ số để xếp nhóm.`) : null,
       howTo('groups', `Dẫn dắt: hơn VN-Index cả hai. Đang lên: chỉ hơn ${horizon} phiên. Suy yếu: chỉ hơn ${FAR[horizon]} phiên. Tụt lại: thua cả hai.`));
+  };
+
+  const rrgCard = (dataset, refs) => {
+    const items = rrgForSectors(dataset, { timeframe: rrgTf, trail: 5 });
+    const title = h('div', { class: 'card-h' }, 'Biểu đồ RRG ngành');
+    if (!items.length && rrgTf === 'd') {
+      return h('div', { class: 'card rrg' }, title, rrgChart([]));
+    }
+    const tfBar = h('div', { class: 'seg', role: 'group', 'aria-label': 'Khung thời gian RRG' },
+      RRG_TFS.map(([tf, label]) => (refs[`rrg${tf}`] = h('button', {
+        type: 'button', 'aria-pressed': String(tf === rrgTf),
+        onclick: () => { rrgTf = tf; draw(`rrg${tf}`); },
+      }, label))));
+    const picked = rrgPick !== null ? items.find((x) => x.id === rrgPick) : null;
+    const below = picked
+      ? h('div', { class: 'rrg-pick' },
+        h('div', { class: 'rrg-pick-main' },
+          h('strong', { class: 'sec-name' }, picked.name),
+          picked.phase ? h('span', { class: CHIP[picked.phase] }, picked.label ?? RRG_LABEL[picked.phase] ?? '—') : null),
+        h('div', { class: 'rrg-pick-stats sub' },
+          `RS-Ratio ${fin(picked.ratio) ? fmtNum(picked.ratio, 2) : '—'} · RS-Momentum ${fin(picked.mom) ? fmtNum(picked.mom, 2) : '—'}`),
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => openSector(picked.id) }, 'Xem chi tiết ngành'))
+      : items.length
+        ? h('p', { class: 'foot' }, 'Chạm vào một chấm ngành để xem vệt di chuyển và mở nhanh.')
+        : null;
+    return h('div', { class: 'card rrg' },
+      title,
+      tfBar,
+      rrgChart(items, {
+        selectedId: picked?.id ?? null,
+        onSelect: (id) => { rrgPick = rrgPick === id ? null : id; draw(); },
+        label: 'Biểu đồ RRG các ngành',
+      }),
+      below,
+      howTo('rrg',
+        'Bản đồ RRG đặt sức mạnh ngành so với VN-Index quanh tâm 100: trục ngang là mức mạnh/yếu hiện tại (RS-Ratio), trục dọc là đà tăng/giảm tốc (RS-Momentum).',
+        'Bốn vùng gồm Dẫn sóng (trên phải: khoẻ và còn khoẻ thêm), Hạ nhiệt (dưới phải: khoẻ nhưng chậm lại), Suy yếu (dưới trái: yếu và chưa bật) và Tăng nhiệt (trên trái: đang yếu nhưng hồi lên).'));
   };
 
   const horizonBar = () => h('div', { class: 'seg', role: 'group', 'aria-label': 'Khoảng thời gian' },
@@ -220,7 +317,7 @@ export function mount(el, ctx) {
   };
 
   // `focus`: key of the control to give the keyboard focus back to after redrawing.
-  function draw(focus) {
+  function draw(focus, opts) {
     const s = typeof getComputedStyle === 'function' ? scroller() : null;
     const y = s?.scrollTop;
     const dataset = ctx.dataset();
@@ -230,7 +327,7 @@ export function mount(el, ctx) {
     }
     const rows = sectorRows(dataset);
     const refs = {};
-    const overview = [marketCard(refs), flowCard(refs)];
+    const overview = [marketCard(refs), flowCard(refs), foreignCard(refs)];
     if (!rows.length) {
       el.replaceChildren(...overview, empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
       if (s && y !== undefined) s.scrollTop = y;
@@ -250,6 +347,7 @@ export function mount(el, ctx) {
       bar,
       weights,
       summaryCard(sorted),
+      rrgCard(dataset, refs),
       h('div', { class: 'card' }, h('div', { class: 'rows' }, sorted.map((r) => item(r, max, refs)))),
       h('p', { class: 'foot' },
         `Tính trên ${fmtNum(dataset.stocks.length)} mã đang quét, chia theo ngành, không phải toàn thị trường.`,
@@ -257,6 +355,10 @@ export function mount(el, ctx) {
       howTo('list', WEIGHT_NOTE[weight]));
     if (s && y !== undefined) s.scrollTop = y;
     if (focus) refs[focus]?.focus?.({ preventScroll: true });
+    if (opts?.scrollTo) {
+      const behavior = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
+      refs[opts.scrollTo]?.scrollIntoView?.({ block: 'start', behavior });
+    }
   }
 
   return { render: () => draw() };

@@ -1,7 +1,7 @@
 // Market-wide numbers of the "Ngành" tab. All data is made up.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { marketPe, breadthMa, moneyFlow, recentFlow, flowStatus } from '../../src/dash/market.js';
+import { marketPe, breadthMa, moneyFlow, recentFlow, flowStatus, foreignByStock } from '../../src/dash/market.js';
 
 // mc in VND, profit of the 4 newest quarters in billion VND.
 const S = (t, mcBn, profit, o = {}) => ({ t, ex: o.ex ?? 'HOSE', mc: mcBn === null ? null : mcBn * 1e9, f: profit === undefined ? o.f : { yr: { profit: [profit, 1, 1] } } });
@@ -186,4 +186,125 @@ test('flowStatus: classifies market breadth and value concentration without advi
     tone: 'up', title: 'Phân hoá', sub: 'Giá trị dồn vào nhóm mã tăng',
   });
 });
+
+const F = (t, fgn, ind) => ({ t, f: ind ? { ind } : null, fgn });
+const fSeries = (vals, endDay = 20260420) => {
+  const end = Date.UTC(Math.floor(endDay / 10000), Math.floor((endDay % 10000) / 100) - 1, endDay % 100);
+  return vals.map((v, i) => {
+    const dt = new Date(end - (vals.length - 1 - i) * 86400000);
+    const ymd = dt.getUTCFullYear() * 10000 + (dt.getUTCMonth() + 1) * 100 + dt.getUTCDate();
+    return [ymd, v];
+  });
+};
+
+test('foreignByStock: 1 session only counts stocks matching latestYmd and rounds net', () => {
+  const r = foreignByStock([
+    F('AAA', [[20260419, 10], [20260420, 12.345]], 'Ngân hàng'),
+    F('BBB', [[20260419, 5], [20260420, -4.112]], 'Thép'),
+    F('OLD', [[20260419, 99]]), // stale by 1 day: skipped in 1-session mode
+    F('ZER', [[20260420, 0]]),
+  ]);
+  assert.equal(r.date, '2026-04-20');
+  assert.equal(r.n, 3);
+  assert.equal(r.total, 4);
+  assert.equal(r.net, 8.23);
+  assert.deepEqual(r.buys, [{ t: 'AAA', ind: 'Ngân hàng', v: 12.345 }]);
+  assert.deepEqual(r.sells, [{ t: 'BBB', ind: 'Thép', v: -4.112 }]);
+  assert.equal(r.buyCount, 1);
+  assert.equal(r.sellCount, 1);
+});
+
+test('foreignByStock: 5 sessions sums last 5 via sumLast and skips shorter series', () => {
+  const r = foreignByStock([
+    F('AAA', fSeries([100, 1, 2, 3, 4, 5]), 'Bank'),
+    F('BBB', fSeries([-2, -3, -1, 0, -4]), 'Tech'),
+    F('SHORT', fSeries([10, 20, 30, 40])), // only 4 sessions
+  ], { sessions: 5 });
+  assert.equal(r.date, '2026-04-20');
+  assert.equal(r.n, 2);
+  assert.equal(r.total, 3);
+  assert.equal(r.net, 5);
+  assert.deepEqual(r.buys, [{ t: 'AAA', ind: 'Bank', v: 15 }]);
+  assert.deepEqual(r.sells, [{ t: 'BBB', ind: 'Tech', v: -10 }]);
+});
+
+test('foreignByStock: 20 sessions sums last 20', () => {
+  const r = foreignByStock([
+    F('AAA', fSeries(Array.from({ length: 25 }, () => 1.5))),
+    F('BBB', fSeries(Array.from({ length: 20 }, () => -2))),
+  ], { sessions: 20 });
+  assert.equal(r.n, 2);
+  assert.equal(r.net, -10);
+  assert.deepEqual(r.buys, [{ t: 'AAA', ind: null, v: 30 }]);
+  assert.deepEqual(r.sells, [{ t: 'BBB', ind: null, v: -40 }]);
+});
+
+test('foreignByStock: multi-session skips stocks older than 14 calendar days, keeps exactly 14', () => {
+  const r = foreignByStock([
+    F('NOW', fSeries([1, 2, 3, 4, 5], 20260420)),
+    F('EDGE', fSeries([1, 1, 1, 1, 1], 20260406)), // exactly 14 days older -> kept
+    F('OLD', fSeries([9, 9, 9, 9, 9], 20260405)), // 15 days older -> skipped
+  ], { sessions: 5 });
+  assert.equal(r.date, '2026-04-20');
+  assert.equal(r.n, 2);
+  assert.equal(r.net, 20);
+  assert.deepEqual(r.buys.map((x) => x.t), ['NOW', 'EDGE']);
+});
+
+test('foreignByStock: missing fgn returns empty structure and non-finite values are skipped', () => {
+  const empty = { date: null, n: 0, total: 2, net: null, buys: [], sells: [], buyCount: 0, sellCount: 0 };
+  assert.deepEqual(foreignByStock([{ t: 'A' }, { t: 'B', fgn: [] }]), empty);
+  assert.deepEqual(foreignByStock(null), { ...empty, total: 0 });
+  const r = foreignByStock([
+    F('BAD1', [[20260420, NaN]]),
+    F('BAD2', [[20260420, Infinity]]),
+    F('OK', [[20260420, 5]]),
+  ]);
+  assert.equal(r.n, 1);
+  assert.equal(r.net, 5);
+  assert.deepEqual(r.buys, [{ t: 'OK', ind: null, v: 5 }]);
+});
+
+test('foreignByStock: limit caps buys/sells while preserving buyCount and sellCount', () => {
+  const r = foreignByStock([
+    F('B1', [[20260420, 10]]),
+    F('B2', [[20260420, 30]]),
+    F('B3', [[20260420, 20]]),
+    F('S1', [[20260420, -5]]),
+    F('S2', [[20260420, -25]]),
+    F('S3', [[20260420, -15]]),
+  ], { limit: 2 });
+  assert.equal(r.buyCount, 3);
+  assert.equal(r.sellCount, 3);
+  assert.deepEqual(r.buys.map((x) => x.t), ['B2', 'B3']);
+  assert.deepEqual(r.sells.map((x) => x.t), ['S2', 'S3']);
+  assert.equal(r.net, 15);
+});
+
+test('foreignByStock: ties sort alphabetically by ticker in both buys and sells', () => {
+  const r = foreignByStock([
+    F('VNM', [[20260420, 10]]),
+    F('ACB', [[20260420, 10]]),
+    F('FPT', [[20260420, 10]]),
+    F('SSI', [[20260420, -8]]),
+    F('BID', [[20260420, -8]]),
+  ]);
+  assert.deepEqual(r.buys.map((x) => x.t), ['ACB', 'FPT', 'VNM']);
+  assert.deepEqual(r.sells.map((x) => x.t), ['BID', 'SSI']);
+});
+
+test('foreignByStock: valid session overrides latestYmd; invalid session falls back to max ymd', () => {
+  const stocks = [
+    F('A', [[20260418, 5]]),
+    F('B', [[20260420, 10]]),
+  ];
+  const r = foreignByStock(stocks, { session: '2026-04-18' });
+  assert.equal(r.date, '2026-04-18');
+  assert.equal(r.n, 1);
+  assert.deepEqual(r.buys.map((x) => x.t), ['A']);
+  const fb = foreignByStock(stocks, { session: 'bad-date' });
+  assert.equal(fb.date, '2026-04-20');
+  assert.deepEqual(fb.buys.map((x) => x.t), ['B']);
+});
+
 

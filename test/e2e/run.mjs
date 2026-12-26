@@ -3113,6 +3113,45 @@ try {
       assert.notEqual(await page.evaluate(() => document.activeElement?.id ?? ''), 'ticker-q');
       await done();
     }],
+    ['Ma at 390 px: Nhịp giao dịch, RRG ngày/tuần, và Mã cùng ngành gập mặc định + xếp/lọc không tràn', async () => {
+      const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      await page.evaluate(() => { location.hash = '#ma/AAA'; });
+      await page.waitForSelector('[data-sec="rrg"] svg.rrg-svg');
+      assert.equal(await page.locator('[data-sec="nhip-gd"]').isVisible(), true);
+      await page.locator('[data-sec="rrg"] button', { hasText: 'Tuần' }).click();
+      await page.waitForSelector('[data-sec="rrg"] button[aria-pressed="true"]', { hasText: 'Tuần' });
+      const peerDetails = page.locator('[data-sec="cung-nganh"] details.fold-box');
+      if (await peerDetails.count()) {
+        assert.equal(await peerDetails.evaluate((d) => d.open), false, 'Mã cùng ngành starts collapsed');
+        await peerDetails.locator('summary').click();
+        await page.locator('[data-sec="cung-nganh"] .sort-th', { hasText: 'P/E' }).click();
+        assert.equal(await page.locator('[data-sec="cung-nganh"] th[aria-sort="ascending"]').count(), 1);
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(overflow <= 1, `no horizontal overflow at 390px (${overflow})`);
+      await done();
+    }],
+    ['Nganh at 390 px: bấm nhãn ngành mở chi tiết, Khối ngoại theo mã và RRG ngành không tràn', async () => {
+      const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      await page.click('a[href="#nganh"]');
+      await page.waitForSelector('.card.rrg svg.rrg-svg');
+      assert.equal(await page.locator('.card.fgn').isVisible(), true);
+      const chipBtn = page.locator('.sec-chip-btn').first();
+      if (await chipBtn.count()) {
+        await chipBtn.click();
+        assert.equal(await page.locator('.sec-row[aria-expanded="true"]').count(), 1);
+      }
+      const hit = page.locator('.card.rrg .rrg-hit').first();
+      if (await hit.count()) {
+        await hit.click();
+        assert.equal(await page.locator('.rrg-pick').isVisible(), true);
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(overflow <= 1, `no horizontal overflow at 390px (${overflow})`);
+      await done();
+    }],
   ];
 
   // E2E_SHARD=2/4 runs every 4th scenario starting with the 2nd, so several processes can share the suite.

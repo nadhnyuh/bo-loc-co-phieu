@@ -1,5 +1,6 @@
 // Numbers of the "Mã" tab. Pure: no DOM, no network. Anything that cannot be computed is null, never 0.
 import { fin, median, pctChange, vsIndex } from './stats.js';
+import { avgTradedValue } from '../indicators/indicators.js';
 import { fmtNum } from '../shared/format.js';
 import { normName } from '../shared/state-own.js';
 
@@ -45,17 +46,80 @@ export function searchTickers(dataset, raw, limit = 6) {
 }
 
 // The largest companies of the viewed stock's industry. The viewed one is always listed, last if it is not among them.
-// -> { total, list: [{ stock, rank }] }, rank by market cap from 1
+// -> { total, list: [{ stock, rank }], all: [{ stock, rank }] }, rank by market cap from 1
 export function industryPeers(dataset, stock, limit = 8) {
   const indId = stock?.f?.indId;
-  if (!indId) return { total: 0, list: [] };
+  if (!indId) return { total: 0, list: [], all: [] };
   const all = dataset.stocks.filter((s) => s.d && s.f?.indId === indId).sort(byCap).map((s, i) => ({ stock: s, rank: i + 1 }));
   const list = all.slice(0, limit);
   if (!list.some((x) => x.stock.t === stock.t)) {
     const own = all.find((x) => x.stock.t === stock.t);
     if (own) list[list.length === limit ? limit - 1 : list.length] = own;
   }
-  return { total: all.length, list };
+  return { total: all.length, list, all };
+}
+
+const PEER_SORT_KEYS = new Set(['mc', 'pe', 'pb', 'roe']);
+const peerVal = (s, key) => {
+  if (key === 'mc') return fin(s.mc) && s.mc > 0 ? s.mc : null;
+  if (key === 'roe') return fin(s.f?.roe) ? s.f.roe : null;
+  return usableMetric(key, s.f?.[key]) ? s.f[key] : null;
+};
+
+// Filter and sort peer entries [{ stock, rank }] without mutating the input. Unusable values always sort last.
+export function filterSortPeers(all, { sortKey = 'mc', sortDir = 'desc', maxPe = null, maxPb = null, minRoe = null } = {}) {
+  if (!Array.isArray(all)) return [];
+  const key = PEER_SORT_KEYS.has(sortKey) ? sortKey : 'mc';
+  const asc = sortDir === 'asc';
+  return all.filter(({ stock: s }) => {
+    if (fin(maxPe) && !(usableMetric('pe', s.f?.pe) && s.f.pe <= maxPe)) return false;
+    if (fin(maxPb) && !(usableMetric('pb', s.f?.pb) && s.f.pb <= maxPb)) return false;
+    if (fin(minRoe) && !(fin(s.f?.roe) && s.f.roe >= minRoe)) return false;
+    return true;
+  }).sort((a, b) => {
+    const va = peerVal(a.stock, key);
+    const vb = peerVal(b.stock, key);
+    if (va === null && vb === null) return a.stock.t < b.stock.t ? -1 : a.stock.t > b.stock.t ? 1 : 0;
+    if (va === null) return 1;
+    if (vb === null) return -1;
+    return (asc ? va - vb : vb - va) || (a.stock.t < b.stock.t ? -1 : a.stock.t > b.stock.t ? 1 : 0);
+  });
+}
+
+// Trading pace over the last `sessions` bars (objective: traded value and up/down/flat split, not money-flow labels).
+export function tickerFlow(stock, { sessions = 20 } = {}) {
+  const d = stock?.d;
+  if (!Array.isArray(d?.close) || !Array.isArray(d?.volume) || !Array.isArray(d?.date) || !(sessions > 0)) return null;
+  const { close, volume, date } = d;
+  const len = Math.min(close.length, volume.length, date.length);
+  if (len < sessions + 1) return null;
+  const start = len - sessions - 1;
+  for (let i = start; i < len; i++) {
+    if (!fin(close[i]) || !fin(volume[i]) || volume[i] < 0 || !date[i]) return null;
+  }
+  const last = len - 1;
+  const lastValue = close[last] * volume[last];
+  let prevSum = 0;
+  for (let i = start; i < last; i++) prevSum += close[i] * volume[i];
+  const avg20 = prevSum / sessions;
+  const ratio = avg20 > 0 ? lastValue / avg20 : null;
+  const vsAvg = ratio !== null ? (ratio - 1) * 100 : null;
+  const a5 = avgTradedValue(close, volume, 5);
+  const a20 = avgTradedValue(close, volume, 20);
+  const flow5v20 = fin(a5) && fin(a20) && a20 > 0 ? a5 / a20 : null;
+  let upValue = 0, downValue = 0, flatValue = 0, upN = 0, downN = 0, flatN = 0;
+  for (let i = len - sessions; i < len; i++) {
+    const tv = close[i] * volume[i];
+    if (close[i] > close[i - 1]) { upValue += tv; upN++; }
+    else if (close[i] < close[i - 1]) { downValue += tv; downN++; }
+    else { flatValue += tv; flatN++; }
+  }
+  const total = upValue + downValue + flatValue;
+  const up = total > 0 ? (upValue / total) * 100 : null;
+  const down = total > 0 ? (downValue / total) * 100 : null;
+  const flat = total > 0 ? (flatValue / total) * 100 : null;
+  const tilt = total > 0 ? (up - down >= 10 ? 'up' : down - up >= 10 ? 'down' : 'even') : null;
+  return { date: date[last], lastValue, avg20, ratio, vsAvg, flow5v20, upValue, downValue, flatValue, upN, downN, flatN, up, down, flat, tilt };
 }
 
 export const RETURN_SESSIONS = [5, 20, 60];
