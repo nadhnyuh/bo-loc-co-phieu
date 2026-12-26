@@ -298,6 +298,7 @@ td.good,.kv .good{color:var(--up)}td.bad,.kv .bad{color:var(--down)}
 #journal>.hint:first-child{margin-top:0}
 #journal>.field-err{margin-top:var(--s2)}
 #journal>.btn{margin-top:var(--s3);align-self:flex-start}
+.jr-sec{min-width:0}
 .jr-sec>.sec-title{margin:0 0 var(--s2)}
 .jr-stats{margin-top:var(--s5);padding-top:var(--s4);border-top:1px solid var(--line)}
 @media (max-width:999px){.jr-stats{order:-1;margin-top:0;padding-top:0;border-top:0}.jr-session{margin-top:var(--s5);padding-top:var(--s4);border-top:1px solid var(--line)}#journal>.hint{order:-2}}

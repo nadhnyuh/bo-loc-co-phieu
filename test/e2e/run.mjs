@@ -19,7 +19,7 @@ import { sectorRows } from '../../src/dash/sector.js';
 import { marketPe, breadthMa, moneyFlow, recentFlow } from '../../src/dash/market.js';
 import { scoreTicker } from '../../src/dash/score.js';
 import { filterByScore, normScoreFilter, createScorer } from '../../src/dash/score-filter.js';
-import { summarize, positionSize } from '../../src/dash/portfolio.js';
+import { summarize, positionSize, settleDay } from '../../src/dash/portfolio.js';
 import { cleanPersonal, emptyPersonal } from '../../src/ui/personal.js';
 import { nearMiss, passingSets } from '../../src/screener/near.js';
 import { shownBuiltins, listPresets } from '../../src/ui/presets.js';
@@ -2394,7 +2394,7 @@ try {
       const uncounted = () => page.evaluate(() => [...document.querySelectorAll('[data-preset]')].filter((x) => x.checkVisibility() && x.dataset.n === undefined).map((x) => x.dataset.preset).sort().join());
       const until = async (want) => { const end = Date.now() + 15000; while (await uncounted() !== want) { assert.ok(Date.now() < end, `uncounted: ${await uncounted()}, not ${want}`); await page.waitForTimeout(50); } };
       // Sets on weekly or monthly bars stay without a number until such a set is opened: the bars are a separate download.
-      await until('cycleTurn,tightBase');
+      await until('cycleTurn,tightBase,vcp');
       await page.locator('[data-preset="tightBase"]').click();
       await until('');
       let best = null;
@@ -2719,9 +2719,7 @@ try {
     ['Danh muc: "Hàng về" shows until 13:00 Indochina time on the second trading day after a purchase', async () => {
       const cal = fx.dataset.market.vnindex.date;
       const [old, prev, last] = [cal.at(-10), cal.at(-2), cal.at(-1)];
-      // Monday to Friday after the last session: holidays are unknown to the app too.
-      const after = (day, n) => { const d = new Date(`${day}T00:00:00Z`); while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() % 6) n -= 1; } return d.toISOString().slice(0, 10); };
-      const [first, second] = [after(last, 1), after(last, 2)]; // when the buys of `prev` and of `last` arrive
+      const [first, second] = [settleDay(prev, cal), settleDay(last, cal)]; // when the buys of `prev` and of `last` arrive
       const lot = (id, t, buys) => ({ id, t, qty: buys.reduce((s, b) => s + b.qty, 0), cost: 20000, date: buys[0].date, stop: null, target: null, note: '', buys });
       const buy = (date, qty) => ({ date, qty, cost: 20000 });
       const data = cleanPersonal({ v: 1, trades: [], settings: {}, watch: [], positions: [
