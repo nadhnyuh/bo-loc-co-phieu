@@ -99,11 +99,21 @@ test('chu nhat: fundAt 3 ngay truoc -> chi gia han ma; 7 ngay truoc hoac thieu -
 
 test('workflow_dispatch theo mode', () => {
   const base = { event: 'workflow_dispatch', nowMs: at(TODAY, 3, 0), manifest: null, today: TODAY };
-  const pick = (mode) => { const p = planRun({ ...base, mode }); return [p.doDaily, p.doFund]; };
-  assert.deepEqual(pick('daily'), [true, false]);
-  assert.deepEqual(pick('fund'), [false, true]);
-  assert.deepEqual(pick('all'), [true, true]);
+  const pick = (mode) => { const p = planRun({ ...base, mode }); return [p.doDaily, p.doFund, p.doForeign]; };
+  assert.deepEqual(pick('daily'), [true, false, false]);
+  assert.deepEqual(pick('foreign'), [false, false, true]);
+  assert.deepEqual(pick('fund'), [false, true, false]);
+  assert.deepEqual(pick('all'), [true, true, false]);
   assert.equal(planRun({ ...base, mode: 'x' }).renewOnly, true);
+});
+
+test('lich sang khoi ngoai 7h45: doForeign, tinh tre tu 07:45 VN, khong bi coi la ngay le khi phien moi nhat la hom qua', () => {
+  const base = { event: 'schedule', cron: '5 0 * * 2-6', manifest: full, sessionIso: '2026-12-15', today: TODAY };
+  const onTime = planRun({ ...base, nowMs: at(TODAY, 1, 15) }); // 08:15 VN = tre dung 30 phut -> chua late
+  assert.deepEqual([onTime.doForeign, onTime.doDaily, onTime.doFund, onTime.renewOnly, onTime.late, onTime.reason], [true, false, false, false, false, 'foreign_morning']);
+  const late = planRun({ ...base, nowMs: at(TODAY, 1, 16) }); // 08:16 VN -> late
+  assert.equal(late.late, true);
+  assert.equal(late.doForeign, true);
 });
 
 test('cron la hoac su kien la: chi gia han', () => {
