@@ -142,3 +142,43 @@ test('chi tiet: 0% khong co danh sach; thieu du lieu -> dau gach; van co ghi chu
   assert.match(textOf(el), /Nhà nước \(ước tính\)\|—/);
   assert.match(textOf(el), /Ước tính theo tên cổ đông lớn TCBS công bố/);
 });
+
+test('computeFund: orgOwn + orgHolders tu holders, bao gom nha nuoc, toi da 8', () => {
+  const f = computeFund({ ratio: { ticker: 'FPT' }, holders: HOLDERS }, 1);
+  assert.equal(f.orgOwn, 11.69); // SCIC 5.67% + FPT ticker 6.02% (Khac bi bo)
+  assert.equal(f.orgHolders[0].name, 'Trương Gia Bình');
+  assert.equal(f.orgHolders[1].pct, 5.67);
+
+  const many = Array.from({ length: 10 }, (_, i) => ({ ticker: '', name: `Quỹ Đầu tư ${i}${'z'.repeat(i === 9 ? 150 : 0)}`, ownPercent: (i + 1) / 100 }));
+  const fm = computeFund({ ratio: {}, holders: { listShareHolder: many } }, 1);
+  assert.equal(fm.orgHolders.length, 8);
+  assert.deepEqual(fm.orgHolders.map((h) => h.pct), [10, 9, 8, 7, 6, 5, 4, 3]);
+  assert.ok(fm.orgHolders.every((h) => h.name.length <= 100));
+  assert.equal(fm.orgOwn, 55);
+});
+
+test('computeFund: khong co du lieu -> orgOwn/orgHolders null', () => {
+  for (const holders of [undefined, null, {}, [], { listShareHolder: [] }, { listShareHolder: [{ name: 'Khác', ownPercent: 1 }] }]) {
+    const f = computeFund({ ratio: {}, holders }, 1);
+    assert.equal(f.orgOwn, null);
+    assert.equal(f.orgHolders, null);
+  }
+});
+
+test('chi tiet: hien "To chuc (uoc tinh)" va danh sach to chuc bang text node', () => {
+  fakeDom();
+  const el = document.createElement('div');
+  renderDetail(el, detail({
+    stateOwn: 5.67,
+    stateHolders: [{ name: 'SCIC', pct: 5.67 }],
+    orgOwn: 32.5,
+    orgHolders: [{ name: 'Dragon Capital <img src=x>', pct: 12.5 }, { name: 'SCIC', pct: 5.67 }],
+  }), () => {});
+  const t = textOf(el);
+  assert.match(t, /Sở hữu · Tổ chức 32,5%/);
+  assert.match(t, /Tổ chức \(ước tính\)\|32,5%/);
+  assert.match(t, /Tổ chức lớn/);
+  assert.match(t, /Dragon Capital <img src=x> — 12,5%/);
+  assert.match(t, /nhà nước\/nước ngoài/);
+});
+

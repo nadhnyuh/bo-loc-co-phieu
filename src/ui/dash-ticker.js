@@ -2,7 +2,7 @@
 import { h, stepBar, fundRows, isBank, ownershipRows, divYearRows, tickerForeignRows, matchList } from './view.js';
 import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
-import { fin, last, quoteOf } from '../dash/stats.js';
+import { fin, last, quoteOf, pricePosition } from '../dash/stats.js';
 import { searchTickers, industryPeers, filterSortPeers, tickerFlow, usableMetric, peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
 import { rrgForStock, rrgForSectors } from '../dash/rrg.js';
 import { rrgChart } from './rrg-chart.js';
@@ -490,8 +490,15 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
         foot(f.at != null && fin(f.at) ? `Cập nhật ${ictDate(f.at)}. ` : 'Chưa rõ ngày cập nhật. ', bank || f.netDebtEq == null ? null : 'Nợ vay ròng = nợ vay − tiền − đầu tư ngắn hạn; số âm là tiền nhiều hơn nợ vay.'),
         fold('more', 'fold', h('summary', null, `Xem thêm ${more.length} chỉ số`), tiles(more),
           foot('PEG = P/E ÷ tăng trưởng kép EPS 3 năm (gần bằng LNST kép 3 năm, chưa tính pha loãng). TT EPS % = EPS quý mới nhất so cùng kỳ.'))),
-      foldCard('own', 'Sở hữu', `Nhà nước ${own.total} · Nước ngoài ${own.foreign}`, h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', own.total), kv('Nước ngoài', own.foreign)),
-        own.holders.length ? h('ul', { class: 'own' }, own.holders.map((x) => h('li', null, x))) : null, foot(own.note)),
+      foldCard('own', 'Sở hữu', `Nhà nước ${own.total}${own.orgTotal !== null ? ` · Tổ chức ${own.orgTotal}` : ''} · Nước ngoài ${own.foreign}`,
+        h('div', { class: 'kv fund' },
+          kv('Nhà nước (ước tính)', own.total),
+          own.orgTotal !== null ? kv('Tổ chức (ước tính)', own.orgTotal) : null,
+          kv('Nước ngoài', own.foreign)),
+        own.holders.length ? h('ul', { class: 'own' }, own.holders.map((x) => h('li', null, x))) : null,
+        own.orgHolders.length ? h('h4', { class: 'fund-h' }, 'Tổ chức lớn') : null,
+        own.orgHolders.length ? h('ul', { class: 'own' }, own.orgHolders.map((x) => h('li', null, x))) : null,
+        foot(own.note)),
       foldCard('div', 'Cổ tức', `Tiền mặt 12 tháng ${cash} · Cổ phiếu 3 năm ${shares}`,
         h('div', { class: 'kv fund' }, kv('Tiền mặt 12 tháng / giá', cash),
           kv('Cổ phiếu 3 năm', shares)),
@@ -526,6 +533,21 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     return el;
   }
 
+  function pricePositionBox(stock, bars) {
+    const pos = pricePosition(stock);
+    if (!pos) return null;
+    const tile = (label, v) => h('div', { class: 'kpi' },
+      h('div', { class: 'k' }, label),
+      h('div', { class: ['v', tone(v)].filter(Boolean).join(' ') }, fmtPct(v)));
+    const hiLabel = pos.hasHistory ? 'Cách đỉnh lịch sử' : `Cách đỉnh ${bars} phiên`;
+    const loLabel = pos.hasHistory ? 'Cách đáy lịch sử' : `Cách đáy ${bars} phiên`;
+    return h('div', { class: 'price-pos' },
+      h('p', { class: 'sub price-pos-h' }, 'Ngắn hạn (so MA ngày)'),
+      h('div', { class: 'kpis' }, tile('MA20', pos.ma20Pct), tile('MA50', pos.ma50Pct), tile('MA200', pos.ma200Pct)),
+      h('p', { class: 'sub price-pos-h' }, pos.hasHistory ? 'Dài hạn & Lịch sử' : `Dài hạn & ${bars} phiên`),
+      h('div', { class: 'kpis' }, tile('MA200 tuần', pos.ma200wPct), tile(hiLabel, pos.fromHighPct), tile(loLabel, pos.fromLowPct)));
+  }
+
   function page(stock, dataset) {
     const session = dataset.session?.date ?? null;
     const q = ctx.quotes().get(stock.t) ?? quoteOf(stock, session);
@@ -534,6 +556,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     // [key, button, card]: a card this stock does not have gets no button.
     const sections = [
       ['gia', 'Giá', card(`Giá ${bars} phiên`, priceChart(stock.d, { bars: 250, mas: [20, 50, 200], label: `Giá ${stock.t}` }),
+        pricePositionBox(stock, bars),
         foot('Chạm hoặc rê ngang để xem từng phiên. Trên bàn phím dùng phím ← →. KL là khối lượng.'))],
       ['nhan-xet', 'Nhận xét', notesCard(stock, dataset)],
       ['nhip-gd', 'Nhịp GD', flowCard(stock)],

@@ -341,10 +341,26 @@ test('summaryCard chips are buttons that open the matching sector detail and scr
     assert.equal(rows[0].attrs['aria-expanded'], 'false');
     assert.deepEqual(rows[1].scrollCalls, [{ block: 'start', behavior: 'smooth' }]);
 
+    const backBtn = find(el, 'sec-back-btn')[0];
+    assert.ok(backBtn, 'back button shown when opened from summaryCard');
+    assert.equal(textOf(backBtn), '‹ Sức mạnh ngành');
+    assert.equal(backBtn.attrs['aria-label'], 'Quay lại Sức mạnh so VN-Index');
+    const summaryEl = find(el, 'card').find((c) => textOf(c).includes('Sức mạnh so VN-Index'));
+    backBtn.on.click();
+    assert.deepEqual(summaryEl.scrollCalls, [{ block: 'start', behavior: 'smooth' }]);
+
     globalThis.matchMedia = () => ({ matches: true });
     const chipA = find(el, 'sec-chip-btn').find((c) => textOf(c) === 'Ngành A');
     chipA.on.click();
     assert.deepEqual(find(el, 'sec-row')[0].scrollCalls, [{ block: 'start', behavior: 'auto' }]);
+    const summaryEl2 = find(el, 'card').find((c) => textOf(c).includes('Sức mạnh so VN-Index'));
+    find(el, 'sec-back-btn')[0].on.click();
+    assert.deepEqual(summaryEl2.scrollCalls, [{ block: 'start', behavior: 'auto' }]);
+
+    // Toggling the row manually hides the back button.
+    find(el, 'sec-row')[0].on.click();
+    find(el, 'sec-row')[0].on.click();
+    assert.equal(find(el, 'sec-back-btn').length, 0);
   } finally {
     if (prevMM === undefined) delete globalThis.matchMedia;
     else globalThis.matchMedia = prevMM;
@@ -437,7 +453,8 @@ test('foreignCard: empty state, 1/5/20 switch, net total, buys/sells, openTicker
   tab.render();
 
   assert.equal(el.children[2], card(), 'placed right after flowCard in overview');
-  assert.match(textOf(card()), /Tổng ròng \(3 mã\): \+8,0 tỉ/);
+  assert.equal(find(card(), 'fgn-net').length, 0, 'Tổng ròng line removed');
+  assert.doesNotMatch(textOf(card()), /Tổng ròng/);
   assert.match(textOf(card()), /Ước tính = KL ròng × giá đóng cửa trên 3\/5 mã đang quét, không phải toàn sàn\. Chưa có dữ liệu tự doanh\./);
   assert.equal(all(card()).some((n) => n.tag === 'b'), false, 'industry name stays text');
 
@@ -445,14 +462,22 @@ test('foreignCard: empty state, 1/5/20 switch, net total, buys/sells, openTicker
   assert.ok(grid);
   const cols = find(grid, 'fgn-col');
   assert.equal(cols.length, 2);
+  assert.ok(find(cols[0], 'fgn-h-up')[0], 'buy heading has fgn-h-up');
+  assert.ok(find(cols[0], 'fgn-h')[0], 'buy heading has fgn-h');
   assert.match(textOf(cols[0]), /Mua ròng nhiều nhất/);
+  assert.ok(find(cols[1], 'fgn-h-down')[0], 'sell heading has fgn-h-down');
+  assert.ok(find(cols[1], 'fgn-h')[0], 'sell heading has fgn-h');
   assert.match(textOf(cols[1]), /Bán ròng nhiều nhất/);
   const buyBtns = find(cols[0], 'fgn-row');
   const sellBtns = find(cols[1], 'fgn-row');
   assert.equal(buyBtns.length, 2);
   assert.equal(textOf(buyBtns[0]), 'AAA<b>Bank</b>+15,0 tỉ');
+  assert.equal(find(buyBtns[0], 'fgn-bar-track').length, 1);
+  assert.equal(find(buyBtns[0], 'fgn-bar-up')[0].attrs.style, 'width:100%');
+  assert.equal(find(buyBtns[1], 'fgn-bar-up')[0].attrs.style, 'width:33.3%');
   assert.equal(sellBtns.length, 1);
   assert.equal(textOf(sellBtns[0]), 'CCC−12,0 tỉ');
+  assert.equal(find(sellBtns[0], 'fgn-bar-down')[0].attrs.style, 'width:80%');
 
   buyBtns[0].on.click();
   sellBtns[0].on.click();
@@ -461,14 +486,16 @@ test('foreignCard: empty state, 1/5/20 switch, net total, buys/sells, openTicker
     { t: 'CCC', ctx: { name: 'Khối ngoại bán ròng', list: ['CCC'] } },
   ]);
 
-  // Switch to 5 phiên: OLD is included (-50), BBB moves above AAA (+45 vs +25), net = 25+45-20-50 = 0.
+  // Switch to 5 phiên: OLD is included (-50), BBB moves above AAA (+45 vs +25).
   find(card(), 'seg')[0].children[1].on.click();
   assert.equal(find(card(), 'seg')[0].children[1].attrs['aria-pressed'], 'true');
-  assert.match(textOf(card()), /Tổng ròng \(4 mã\): 0,0 tỉ/);
+  assert.equal(find(card(), 'fgn-net').length, 0);
   const buy5 = find(find(card(), 'fgn-col')[0], 'fgn-row');
   const sell5 = find(find(card(), 'fgn-col')[1], 'fgn-row');
   assert.match(textOf(buy5[0]), /^BBB.*\+45,0 tỉ$/);
+  assert.equal(find(buy5[0], 'fgn-bar-up')[0].attrs.style, 'width:90%');
   assert.match(textOf(sell5[0]), /^OLD.*−50,0 tỉ$/);
+  assert.equal(find(sell5[0], 'fgn-bar-down')[0].attrs.style, 'width:100%');
 
   // Switch back to 1 phiên when session date matches no stock: shows empty line AND keeps period switch.
   dataset.session.date = '2026-01-21';

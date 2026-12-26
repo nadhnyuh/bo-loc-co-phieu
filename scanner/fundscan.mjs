@@ -49,6 +49,8 @@ export async function runFund({
     // Same for the state-ownership estimate when the shareholder call failed or came back empty.
     rec.stateOwn ??= old?.stateOwn ?? null;
     rec.stateHolders ??= old?.stateHolders ?? null;
+    rec.orgOwn ??= old?.orgOwn ?? null;
+    rec.orgHolders ??= old?.orgHolders ?? null;
     f[t] = rec;
     return true;
   };

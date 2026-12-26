@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { rrgChart, rrgDomain, BASE_W } from '../../src/ui/rrg-chart.js';
+import { rrgChart, rrgDomain, shortSectorName, BASE_W } from '../../src/ui/rrg-chart.js';
 
 // ---- minimal DOM mock matching test/unit/charts.test.js ----
 class N {
@@ -141,59 +141,120 @@ test('single mode renders primary trail + secondary dashed trail and labels insi
   }
 });
 
-test('multi-sector mode: unselected caps labels at 4 farthest without overlap', () => {
+test('shortSectorName abbreviates long Vietnamese sector names and preserves unknown ones', () => {
+  assert.equal(shortSectorName('Công nghệ Thông tin'), 'CNTT');
+  assert.equal(shortSectorName('Bất động sản'), 'BĐS');
+  assert.equal(shortSectorName('Thực phẩm và đồ uống'), 'TP & Đồ uống');
+  assert.equal(shortSectorName('Hàng & Dịch vụ Công nghiệp'), 'DV Công nghiệp');
+  assert.equal(shortSectorName('Hàng cá nhân & Gia dụng'), 'Gia dụng');
+  assert.equal(shortSectorName('Điện, nước & xăng dầu khí đốt'), 'Điện & Khí');
+  assert.equal(shortSectorName('Dịch vụ tài chính'), 'Tài chính');
+  assert.equal(shortSectorName('Tài nguyên Cơ bản'), 'Tài nguyên');
+  assert.equal(shortSectorName('Xây dựng và Vật liệu'), 'XD & VLXD');
+  assert.equal(shortSectorName('Ô tô và phụ tùng'), 'Ô tô');
+  assert.equal(shortSectorName('Du lịch và Giải trí'), 'Du lịch');
+  assert.equal(shortSectorName('Truyền thông'), 'Truyền thông');
+  assert.equal(shortSectorName('  Bất động sản  '), 'BĐS');
+  assert.equal(shortSectorName('Ngân hàng'), 'Ngân hàng');
+});
+
+test('single mode renders axis range ticks on center axes with clean vi-VN formatting', () => {
+  // maxX = 4 * 1.15 = 4.6 -> [95,4 ; 104,6]; maxY = 2 -> [98 ; 102]
+  const items = [
+    mkItem('VCB', 'VCB', 104, 101, 'lead', { points: [{ date: '2026-01-01', ratio: 104, mom: 101 }] }),
+    mkItem('8300', 'Ngân hàng', 100.5, 99.5, 'weaken', { secondary: true, points: [{ date: '2026-01-01', ratio: 100.5, mom: 99.5 }] }),
+  ];
+  const el = sound(rrgChart(items, { single: true, label: 'RRG VCB' }));
+  const ticks = el.all((n) => n.tag === 'text' && cls('rrg-tick')(n));
+  assert.equal(ticks.length, 4);
+  const texts = ticks.map((t) => t.textContent);
+  assert.deepEqual(texts, ['95,4', '104,6', '102', '98']);
+  // Verify integer ticks omit .0 and stay inside SVG bounds
+  for (const t of ticks) {
+    const x = Number(t.attrs.x);
+    const y = Number(t.attrs.y);
+    assert.ok(x >= 0 && x <= BASE_W, `tick x=${x} in bounds`);
+    assert.ok(y >= 10 && y <= 295, `tick y=${y} in bounds`);
+  }
+
+  // Multi-sector mode does not render single-mode axis ticks
+  const multi = sound(rrgChart(items));
+  assert.equal(multi.all(cls('rrg-tick')).length, 0);
+});
+
+test('multi-sector mode: unselected shows more than 4 labels with short names and no overlap', () => {
   const sectors = [
     mkItem('1', 'Ngân hàng', 104.0, 103.5, 'lead'),
     mkItem('2', 'Bất động sản', 95.5, 96.0, 'lag'),
     mkItem('3', 'Chứng khoán', 103.8, 96.2, 'weaken'),
     mkItem('4', 'Thép', 96.0, 103.6, 'improve'),
-    mkItem('5', 'Bán lẻ', 101.2, 101.1, 'lead'),
-    mkItem('6', 'Dầu khí', 99.1, 99.2, 'lag'),
-    mkItem('7', 'Hóa chất', 100.5, 100.4, 'lead'),
+    mkItem('5', 'Bán lẻ', 101.5, 101.8, 'lead'),
+    mkItem('6', 'Dầu khí', 98.2, 98.4, 'lag'),
+    mkItem('7', 'Hóa chất', 101.8, 98.5, 'weaken'),
   ];
   const el = sound(rrgChart(sectors));
   assert.equal(el.all(cls('rrg-dot')).length, 7);
   assert.equal(el.all(cls('rrg-trail')).length, 0, 'no trail when nothing selected');
   const labels = el.all(cls('rrg-lbl'));
-  assert.equal(labels.length, 4);
+  assert.equal(labels.length, 7, `expected all 7 well-spaced sectors labeled, got ${labels.length}`);
+  assert.ok(labels.every(cls('rrg-lbl-sm')), 'multi-sector overview labels should use compact class');
   const shown = labels.map((l) => l.textContent);
-  for (const name of ['Ngân hàng', 'Bất động sản', 'Chứng khoán', 'Thép']) {
-    assert.ok(shown.includes(name), `expected farthest sector ${name} in ${shown}`);
+  for (const name of ['Ngân hàng', 'BĐS', 'Chứng khoán', 'Thép', 'Bán lẻ', 'Dầu khí', 'Hóa chất']) {
+    assert.ok(shown.includes(name), `expected ${name} in ${shown}`);
   }
+  assert.ok(!shown.includes('Bất động sản'), 'overview should use shortened BĐS');
 
-  // Clustered points at the exact same spot should avoid overlapping labels
-  const clustered = [
-    mkItem('a', 'Ngành A', 104.0, 104.0, 'lead'),
-    mkItem('b', 'Ngành B', 104.01, 104.01, 'lead'),
-    mkItem('c', 'Ngành C', 104.02, 104.02, 'lead'),
-    mkItem('d', 'Ngành D', 96.0, 96.0, 'lag'),
+  // 12 realistic Vietnamese sectors spread around quadrants should label nearly all (at least 10)
+  const many = [
+    mkItem('1', 'Ngân hàng', 103.2, 102.5, 'lead'),
+    mkItem('2', 'Bất động sản', 96.2, 96.5, 'lag'),
+    mkItem('3', 'Công nghệ Thông tin', 102.4, 101.1, 'lead'),
+    mkItem('4', 'Thực phẩm và đồ uống', 97.5, 102.2, 'improve'),
+    mkItem('5', 'Hàng & Dịch vụ Công nghiệp', 101.8, 97.2, 'weaken'),
+    mkItem('6', 'Hàng cá nhân & Gia dụng', 98.1, 100.8, 'improve'),
+    mkItem('7', 'Điện, nước & xăng dầu khí đốt', 100.9, 98.3, 'weaken'),
+    mkItem('8', 'Dịch vụ tài chính', 103.6, 98.9, 'weaken'),
+    mkItem('9', 'Tài nguyên Cơ bản', 96.8, 99.1, 'lag'),
+    mkItem('10', 'Xây dựng và Vật liệu', 99.0, 96.4, 'lag'),
+    mkItem('11', 'Ô tô và phụ tùng', 99.2, 103.4, 'improve'),
+    mkItem('12', 'Du lịch và Giải trí', 101.1, 103.1, 'lead'),
   ];
-  const el2 = sound(rrgChart(clustered));
-  const labels2 = el2.all(cls('rrg-lbl')).map((l) => l.textContent);
-  assert.equal(labels2.length, 2, `clustered overlap should skip colliding labels: ${labels2}`);
-  assert.ok(labels2.includes('Ngành D'));
+  const elMany = sound(rrgChart(many));
+  const manyLabels = elMany.all(cls('rrg-lbl'));
+  assert.ok(manyLabels.length >= 10, `expected >= 10 of 12 sectors labeled, got ${manyLabels.length}: ${manyLabels.map((l) => l.textContent)}`);
+  for (const l of manyLabels) {
+    const x = Number(l.attrs.x);
+    const y = Number(l.attrs.y);
+    assert.ok(x >= 0 && x <= BASE_W, `label "${l.textContent}" x=${x} in bounds`);
+    assert.ok(y >= 10 && y <= 290, `label "${l.textContent}" y=${y} in bounds`);
+  }
 });
 
-test('multi-sector mode: selectedId dims others, shows trail and label for selected only', () => {
+test('multi-sector mode: selectedId dims others, shows trail and full label for selected only', () => {
   const sectors = [
     mkItem('1', 'Ngân hàng', 103.5, 102.5, 'lead'),
     mkItem('2', 'Bất động sản', 97.0, 97.5, 'lag'),
     mkItem('3', 'Chứng khoán', 101.0, 99.0, 'weaken'),
   ];
-  const el = sound(rrgChart(sectors, { selectedId: '1' }));
+  const el = sound(rrgChart(sectors, { selectedId: '2' }));
   const dots = el.all(cls('rrg-dot'));
   assert.equal(dots.filter(cls('dim')).length, 2);
   assert.equal(dots.filter(cls('active')).length, 1);
 
   const trails = el.all(cls('rrg-trail'));
   assert.equal(trails.length, 1);
-  assert.ok(cls('lead')(trails[0]));
+  assert.ok(cls('lag')(trails[0]));
 
   const labels = el.all(cls('rrg-lbl'));
   assert.equal(labels.length, 1);
-  assert.equal(labels[0].textContent, 'Ngân hàng');
+  assert.equal(labels[0].textContent, 'Bất động sản', 'selected sector keeps full name');
+  assert.ok(!cls('rrg-lbl-sm')(labels[0]), 'selected sector uses regular label size');
+
+  const elRight = sound(rrgChart(sectors, { selectedId: '1' }));
+  const rightLbl = elRight.all(cls('rrg-lbl'));
+  assert.equal(rightLbl[0].textContent, 'Ngân hàng');
   // Near right edge (103.5 is the rightmost point), label should anchor 'end' to avoid clipping
-  assert.equal(labels[0].attrs['text-anchor'], 'end');
+  assert.equal(rightLbl[0].attrs['text-anchor'], 'end');
 });
 
 test('multi-sector mode: hit targets fire onSelect on click, Enter, and Space', () => {

@@ -42,14 +42,16 @@ export function mount(el, ctx) {
   let horizon = 20;
   let weight = 'med';
   let openId = null;
+  let fromSummary = null;
   let showAll = false;
   let ma = 50;
   let allFlows = false;
   let fgnWin = 1;
   let rrgTf = 'd';
   let rrgPick = null;
-  const openSector = (id) => {
+  const openSector = (id, source = null) => {
     openId = id;
+    fromSummary = source === 'summary' ? id : null;
     showAll = false;
     draw(`r${id}`, { scrollTo: `r${id}` });
   };
@@ -166,35 +168,40 @@ export function mount(el, ctx) {
     if (!f.n) {
       return h('div', { class: 'card fgn' }, title, bar, h('p', { class: 'foot' }, 'Chưa có số liệu khối ngoại theo mã.'));
     }
-    const netText = signed(f.net);
+    const maxAbs = Math.max(...f.buys.map((x) => Math.abs(x.v)), ...f.sells.map((x) => Math.abs(x.v)), 1);
     const col = (heading, items, cls, listName) => {
       const list = items.map((x) => x.t);
       return h('div', { class: 'fgn-col' },
-        h('h3', { class: 'mkt-sub' }, heading),
+        h('h3', { class: `mkt-sub fgn-h fgn-h-${cls}` }, heading),
         items.length
-          ? items.map((item) => h('button', {
-            type: 'button', class: 'fgn-row',
-            onclick: () => ctx.openTicker(item.t, { name: listName, list }),
-          },
-          h('span', { class: 'main' },
-            h('span', { class: 'tkr' }, item.t),
-            item.ind ? h('span', { class: 'sub' }, item.ind) : null),
-          h('span', { class: `num ${cls}` }, signed(item.v))))
+          ? items.map((item) => {
+            const abs = Math.abs(item.v);
+            const pct = abs > 0 ? Math.max(4, Math.round((abs / maxAbs) * 1000) / 10) : 0;
+            return h('button', {
+              type: 'button', class: 'fgn-row',
+              onclick: () => ctx.openTicker(item.t, { name: listName, list }),
+            },
+            h('span', { class: 'main' },
+              h('span', { class: 'tkr' }, item.t),
+              item.ind ? h('span', { class: 'sub' }, item.ind) : null),
+            h('span', { class: 'fgn-bar-track', 'aria-hidden': 'true' },
+              h('span', { class: `fgn-bar fgn-bar-${cls}`, style: `width:${pct}%` })),
+            h('span', { class: `num ${cls}` }, signed(item.v)));
+          })
           : h('p', { class: 'foot' }, '—'));
     };
     return h('div', { class: 'card fgn' },
       title,
       bar,
-      h('p', { class: 'fgn-net' }, `Tổng ròng (${fmtNum(f.n)} mã): `, h('strong', { class: tone(netText) }, netText)),
       h('div', { class: 'fgn-grid' },
         col('Mua ròng nhiều nhất', f.buys, 'up', 'Khối ngoại mua ròng'),
         col('Bán ròng nhiều nhất', f.sells, 'down', 'Khối ngoại bán ròng')),
       h('p', { class: 'foot' }, `Ước tính = KL ròng × giá đóng cửa trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét, không phải toàn sàn. Chưa có dữ liệu tự doanh.`));
   };
 
-  const summaryCard = (rows) => {
+  const summaryCard = (rows, refs) => {
     const unranked = rows.filter((r) => !r.group).length;
-    return h('div', { class: 'card' },
+    const card = h('div', { class: 'card' },
       h('div', { class: 'card-h' }, `Sức mạnh so VN-Index, ${horizon} phiên`),
       GROUPS.map(([key, label]) => {
         const names = rows.filter((r) => r.group === key);
@@ -203,12 +210,14 @@ export function mount(el, ctx) {
           h('span', { class: 'sec-chips' }, names.length ? names.map((r) => h('button', {
             type: 'button', class: `${CHIP[key]} sec-chip-btn`,
             'aria-label': `Mở chi tiết ngành ${r.name}`,
-            onclick: () => openSector(r.id),
+            onclick: () => openSector(r.id, 'summary'),
           }, r.name)) : '—'));
       }),
       h('p', { class: 'foot' }, `Xét ${horizon} và ${FAR[horizon]} phiên.`),
       unranked ? h('p', { class: 'foot' }, `${fmtNum(unranked)} ngành chưa đủ số để xếp nhóm.`) : null,
       howTo('groups', `Dẫn dắt: hơn VN-Index cả hai. Đang lên: chỉ hơn ${horizon} phiên. Suy yếu: chỉ hơn ${FAR[horizon]} phiên. Tụt lại: thua cả hai.`));
+    refs.summary = card;
+    return card;
   };
 
   const rrgCard = (dataset, refs) => {
@@ -282,7 +291,13 @@ export function mount(el, ctx) {
     const pct = (label, x) => { const text = fmtPct(x); return kpi(label, text, tone(text)); };
     const points = (label, x) => { const text = pts(x); return kpi(label, text, tone(text)); };
     const money = (label, x) => { const text = signed(x); return kpi(label, text, tone(text)); };
+    const scrollBehavior = () => (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth');
     return h('div', { class: 'sec-detail' },
+      fromSummary === r.id ? h('button', {
+        type: 'button', class: 'btn sec-back-btn',
+        'aria-label': 'Quay lại Sức mạnh so VN-Index',
+        onclick: () => { refs.summary?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() }); },
+      }, '‹ Sức mạnh ngành') : null,
       h('div', { class: 'kpis' },
         HORIZONS.map((n) => pct(`${n} phiên`, r.by[weight].c[n])),
         WEIGHTS.map(([w, label]) => points(`So VN-Index ${horizon} phiên, ${label.toLowerCase()}`, r.by[w].rel[horizon])),
@@ -303,7 +318,7 @@ export function mount(el, ctx) {
     const width = fin(value) && max > 0 ? Math.round((Math.abs(value) / max) * 1000) / 10 : 0;
     const button = h('button', {
       type: 'button', class: 'rowi sec-row', 'aria-expanded': String(open),
-      onclick: () => { openId = open ? null : r.id; showAll = false; draw(`r${r.id}`); },
+      onclick: () => { openId = open ? null : r.id; fromSummary = null; showAll = false; draw(`r${r.id}`); },
     },
     h('span', { class: 'main' },
       h('span', { class: 'sec-name' }, r.name),
@@ -346,7 +361,7 @@ export function mount(el, ctx) {
       ...overview,
       bar,
       weights,
-      summaryCard(sorted),
+      summaryCard(sorted, refs),
       rrgCard(dataset, refs),
       h('div', { class: 'card' }, h('div', { class: 'rows' }, sorted.map((r) => item(r, max, refs)))),
       h('p', { class: 'foot' },

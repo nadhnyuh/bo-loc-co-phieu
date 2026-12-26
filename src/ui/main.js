@@ -119,7 +119,8 @@ function showLock(text) {
 function hideLock() { $('lock').hidden = true; $('lock-err').hidden = true; $('pass').value = ''; }
 
 // ---------- load ----------
-const needWM = () => unitsNeeded(state.conditions).some((u) => u === 'W' || u === 'M');
+let activeTab = 'loc';
+const needWM = () => activeTab === 'ma' || unitsNeeded(state.conditions).some((u) => u === 'W' || u === 'M');
 const baseValid = () => Number.isFinite(state.base.minValueBn) && state.base.minValueBn >= 0 && state.base.exchanges.length > 0;
 
 function applyResult(r, wm) {
@@ -937,7 +938,7 @@ async function main() {
   loadState();
   buildStaticUi();
   updateNear = mountNear({ box: $('near-box'), sum: $('near-sum'), body: $('near'), pick });
-  shell = createShell({ getDataset: () => dataset, getPresets: shownSets, getJournal: () => { if (!journal && dataset && !loading && !journalAsked) { journalAsked = true; loadJournal(); } return journal; }, store: safeStore, persistent: store !== null, personalSync, onPersonalSaved: () => { if (personalSync.markLocal()) syncer.schedule(); }, openSync: () => syncUi.show(), filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); } });
+  shell = createShell({ getDataset: () => dataset, getPresets: shownSets, getJournal: () => { if (!journal && dataset && !loading && !journalAsked) { journalAsked = true; loadJournal(); } return journal; }, store: safeStore, persistent: store !== null, personalSync, onPersonalSaved: () => { if (personalSync.markLocal()) syncer.schedule(); }, openSync: () => syncUi.show(), filterIndustry: (id) => setIndustries([id]), onTab: (tab) => { activeTab = tab; if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); if (tab === 'ma' && dataset && !haveWM && !wmUnavailable && !loading) doLoad(); } });
   addEventListener('popstate', () => { if (detailEntry && !history.state?.detail) { detailEntry = false; closeDetail(); } });
   addEventListener('storage', (e) => { if (e.key === null || e.key === PRESETS_KEY) refreshPresetUi(); }); // another browser tab saved a filter
   updateJump = mountJump({ btn: $('jump'), target: $('results'), root: $('page') });
