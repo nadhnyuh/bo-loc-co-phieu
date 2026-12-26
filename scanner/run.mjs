@@ -16,7 +16,7 @@ import { TOKEN_FILE } from './token-store.mjs';
 import { readDataBranch, pushData } from './gitdata.mjs';
 import { openPackage, writePackage, DEFAULT_ITER, FILE_NAMES, LEGACY_FILE_NAMES } from './package.mjs';
 import { planRun, FUND_STALE_MS, COMPLETE_RATIO, CRON_MAIN } from './schedule.mjs';
-import { runDaily, KEEP_DAYS } from './daily.mjs';
+import { runDaily, runForeign, KEEP_DAYS } from './daily.mjs';
 import { runFund } from './fundscan.mjs';
 import { openJournal, recordSession, saveJournal } from './journal.mjs';
 import { sendTelegram, resolveChatId, alertText } from './telegram.mjs';
@@ -224,6 +224,11 @@ export async function main({
       }
       return;
     }
+    if (plan.doForeign && !manifest0) {
+      log('::warning::foreign_no_base');
+      note('Chưa có gói nến cũ: bỏ qua lượt quét khối ngoại');
+      return;
+    }
 
     // 6. Mo goi (can mat khau du dai).
     const pass = env.DATA_PASSPHRASE;
@@ -303,6 +308,28 @@ export async function main({
           Object.assign(mf, { session: daily.session.date, closed: daily.session.closed, scannedAt: nowMs, universe: daily.universe, loaded: daily.loaded, fresh: daily.fresh, fgnOk: daily.tickerForeignOk, fgnTotal: daily.tickerForeignTotal });
           note(`Nến ngày: ${daily.loaded}/${daily.universe} mã đủ D/W/M (phiên ${fmtDate(daily.session.date)}${daily.session.closed ? '' : ', chưa đóng'})`);
         } else { log('::error::daily_empty_universe'); fail(); daily = null; }
+      }
+    }
+    if (plan.doForeign && !plan.doDaily) {
+      if (!dOld || !Array.isArray(dOld.stocks) || dOld.stocks.length === 0) {
+        log('::warning::foreign_no_base');
+        note('Chưa có gói nến cũ: bỏ qua lượt quét khối ngoại');
+      } else {
+        let res = null;
+        try {
+          res = await runForeign({ client, prev: { stocks: dOld.stocks, market: dOld.market }, deadlineMs, sleep, clock });
+        } catch (e) { log(`::error::foreign_failed code=${errCode(e)}`); fail(); }
+        if (res) {
+          if (res.foreignTotal > 0) log(`foreign ok=${res.foreignOk}/${res.foreignTotal}`);
+          if (res.tickerForeignTotal > 0) log(`ticker-foreign ok=${res.tickerForeignOk}/${res.tickerForeignTotal}`);
+          if (res.updated) {
+            changed.d = packStocks(res.stocks, ['d'], res.market);
+            Object.assign(mf, { fgnOk: res.tickerForeignOk, fgnTotal: res.tickerForeignTotal });
+            note(`Khối ngoại: thị trường ${res.foreignOk}/${res.foreignTotal}, theo mã ${res.tickerForeignOk}/${res.tickerForeignTotal}`);
+          } else {
+            note('Khối ngoại: chưa lấy thêm được dữ liệu mới, giữ gói cũ');
+          }
+        }
       }
     }
     const universeTickers = daily ? daily.stocks.map((s) => s.t) : knownTickers;

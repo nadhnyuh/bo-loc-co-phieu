@@ -5,7 +5,7 @@ import { evalCondition, screen } from '../../src/screener/evaluate.js';
 import { validateCondition, newCondition, barsNeeded, PRESETS, DEFAULT_BASE } from '../../src/screener/model.js';
 import { describeCondition, condLabel, condColumns, formatCondValue, rowNote, tickerForeignRows } from '../../src/ui/view.js';
 import { packStocks, unpackStocks } from '../../src/shared/pack.js';
-import { runDaily } from '../../scanner/daily.mjs';
+import { runDaily, runForeign } from '../../scanner/daily.mjs';
 import { createMcp, createTcbsClient } from '../../scanner/tcbs.mjs';
 import { startFakeTcbs } from '../helpers/fake-tcbs.mjs';
 
@@ -312,5 +312,56 @@ test('daily: het gio truoc luot khoi ngoai van giu lai fgn cu cua prev', async (
     const r = await runDaily({ client: c2, prev, nowMs: NOW, sleep: noSleep, clock, deadlineMs: 500, concurrency: 1 });
     assert.equal(r.tickerForeignOk, 0);
     assert.ok(r.stocks.every((s) => s.fgn?.[0]?.[0] === 20261215 && s.fgn?.[0]?.[1] === 7));
+  } finally { await fake.close(); }
+});
+
+test('runForeign: cap nhat khoi ngoai toan thi truong va bu ma thieu ma khong goi snapshot hay nen', async () => {
+  const { fake, client } = await setup({
+    getMarketForeignVal: () => ({ data: [{ t: '16/12/26', v: 123e9 }] }),
+  });
+  try {
+    const r0 = await runDaily({ client, nowMs: NOW, sleep: noSleep });
+    // AAA da co fgn 16/12 -> tai su dung; BBB chi co 15/12 -> goi bu; CCC khong co -> goi bu.
+    const prevStocks = r0.stocks.map((s) => (
+      s.t === 'AAA' ? { ...s, fgn: [[20261216, 88]] }
+        : s.t === 'BBB' ? { ...s, fgn: [[20261215, 5]] }
+          : { ...s, fgn: undefined }
+    ));
+    const before = fake.calls.length;
+    const rf = await runForeign({ client, prev: { stocks: prevStocks, market: r0.market }, sleep: noSleep });
+    const added = fake.calls.slice(before);
+    assert.equal(added.some((c) => c.tool === 'getMarketVolatility' || c.tool === 'getLongTermCandleChart'), false);
+    assert.equal(rf.updated, true);
+    assert.equal(rf.foreignOk, 22);
+    assert.equal(rf.foreignTotal, 22);
+    assert.equal(rf.tickerForeignOk, 3);
+    assert.equal(rf.tickerForeignTotal, 3);
+    assert.deepEqual(added.filter((c) => c.tool === 'getVolumeAndForeign').map((c) => c.args.ticker).sort(), ['BBB', 'CCC']);
+    assert.deepEqual(rf.stocks.find((s) => s.t === 'AAA').fgn, [[20261216, 88]]);
+    assert.deepEqual(rf.stocks.find((s) => s.t === 'BBB').fgn, [[20261215, 11], [20261216, -22]]);
+    assert.deepEqual(rf.stocks.find((s) => s.t === 'CCC').fgn, [[20261215, 11], [20261216, -22]]);
+    assert.ok(rf.market.foreign?.ex?.HOSE?.length > 0);
+  } finally { await fake.close(); }
+});
+
+test('runForeign: loi hoac het gio giu nguyen fgn cu va market.foreign cu; prev rong -> updated=false', async () => {
+  const { fake, client } = await setup();
+  try {
+    const empty = await runForeign({ client, prev: null, sleep: noSleep });
+    assert.equal(empty.updated, false);
+    assert.deepEqual(empty.stocks, []);
+
+    const r0 = await runDaily({ client, nowMs: NOW, sleep: noSleep });
+    const oldMarket = { vnindex: r0.market.vnindex, foreign: { ex: { HOSE: [[20261215, 10]] }, ind: {} } };
+    const oldFgn = [[20261215, 9]];
+    const prevStocks = r0.stocks.map((s) => ({ ...s, fgn: oldFgn }));
+    const failing = {
+      foreignVal: async () => { throw Object.assign(new Error('fail'), { code: 'tool_error' }); },
+      volumeForeign: async () => { throw Object.assign(new Error('fail'), { code: 'tool_error' }); },
+    };
+    const rf = await runForeign({ client: failing, prev: { stocks: prevStocks, market: oldMarket }, sleep: noSleep });
+    assert.equal(rf.updated, false);
+    assert.deepEqual(rf.market.foreign, oldMarket.foreign);
+    assert.ok(rf.stocks.every((s) => s.fgn?.[0]?.[0] === 20261215 && s.fgn?.[0]?.[1] === 9));
   } finally { await fake.close(); }
 });

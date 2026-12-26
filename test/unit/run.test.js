@@ -921,3 +921,59 @@ test('khoi ngoai thieu o luot chinh: giu so phien truoc, luot bu chi goi bu cac 
     assert.ok(r3.lines.includes('plan: backup_already_done'));
   } finally { await t.close(); }
 });
+
+test('che do foreign (chay tay va lich sang 7h45): chi quet khoi ngoai, khong goi lai nen, giu nguyen manifest nen', async () => {
+  const drop = new Set(['DDD', 'EEE', 'FFF']);
+  let marketVal = 100e9;
+  const t = await setup({ fixtures: {
+    getMarketForeignVal: () => {
+      const [y, m, d] = t.state.end.split('-');
+      return { data: [{ t: `${d}/${m}/${y.slice(2)}`, v: marketVal }] };
+    },
+    getVolumeAndForeign: (a) => {
+      if (drop.has(a.ticker)) return { listVolumeForeignInfoDto: [] };
+      const [y, m, d] = t.state.end.split('-');
+      return { listVolumeForeignInfoDto: [{ dateReport: `${d}/${m}/${y}`, netForeignVol: 100000 }] };
+    },
+  } });
+  try {
+    // 1. Chua co goi nen cu: mode foreign dung an toan, khong ghi loi.
+    const r0 = await t.run({ env: { GITHUB_EVENT_NAME: 'workflow_dispatch', SCAN_MODE: 'foreign' } });
+    assert.equal(r0.code, 0);
+    assert.ok(r0.lines.includes('::warning::foreign_no_base'));
+
+    // 2. Quet daily: chi lay duoc 3/6 ma khoi ngoai.
+    await t.run({ env: DAILY });
+    assert.deepEqual([t.manifest().fgnOk, t.manifest().fgnTotal], [3, 6]);
+    const scannedBefore = t.manifest().scannedAt;
+
+    // 3. Chay tay mode=foreign: chi goi bu 3 ma thieu + 22 luot toan thi truong, khong goi snapshot hay nen co phieu.
+    drop.clear();
+    marketVal = 250e9;
+    const before = t.fake.calls.length;
+    const r1 = await t.run({ env: { GITHUB_EVENT_NAME: 'workflow_dispatch', SCAN_MODE: 'foreign' }, nowMs: NOW + 3600000 });
+    assert.equal(r1.code, 0);
+    assert.ok(r1.lines.includes('plan: dispatch_foreign'));
+    const calls1 = t.fake.calls.slice(before);
+    assert.equal(calls1.some((c) => c.tool === 'getMarketVolatility'), false);
+    assert.equal(calls1.some((c) => c.tool === 'getLongTermCandleChart' && c.args.ticker !== 'VNINDEX'), false);
+    assert.deepEqual(calls1.filter((c) => c.tool === 'getVolumeAndForeign').map((c) => c.args.ticker).sort(), ['DDD', 'EEE', 'FFF']);
+    assert.deepEqual([t.manifest().fgnOk, t.manifest().fgnTotal], [6, 6]);
+    assert.equal(t.manifest().scannedAt, scannedBefore);
+    const pkg1 = await pkgOf(t);
+    assert.equal(pkg1.files.d.stocks.find((s) => s.t === 'FFF').fgn.at(-1)[0], 20261216);
+    assert.deepEqual(pkg1.files.d.market.foreign.ex.HOSE, [[20261216, 250]]);
+
+    // 4. Lich sang 7h45 hom sau: da du 6/6 ma -> khong goi lai tung ma, chi cap nhat khoi ngoai toan thi truong.
+    marketVal = 300e9;
+    const before2 = t.fake.calls.length;
+    const r2 = await t.run({ env: { GITHUB_EVENT_NAME: 'schedule', SCAN_CRON: '5 0 * * 2-6' }, nowMs: Date.parse('2026-12-17T00:50:00Z') });
+    assert.equal(r2.code, 0);
+    assert.ok(r2.lines.includes('plan: foreign_morning'));
+    const calls2 = t.fake.calls.slice(before2);
+    assert.equal(calls2.filter((c) => c.tool === 'getVolumeAndForeign').length, 0);
+    assert.equal(calls2.filter((c) => c.tool === 'getMarketForeignVal').length, 22);
+    const pkg2 = await pkgOf(t);
+    assert.deepEqual(pkg2.files.d.market.foreign.ex.HOSE, [[20261216, 300]]);
+  } finally { await t.close(); }
+});
