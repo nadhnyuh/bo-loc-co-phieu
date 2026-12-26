@@ -5,6 +5,7 @@ import { fin, changeSince, isStaleSeries } from '../dash/stats.js';
 import { marketPe, breadthMa, moneyFlow, recentFlow, flowStatus, FLOW_SESSIONS } from '../dash/market.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { shareChart } from './charts.js';
+import { scroller } from './scroller.js';
 
 const HORIZONS = [1, 5, 20, 60];
 const MAS = [20, 50, 200];
@@ -127,7 +128,7 @@ export function mount(el, ctx) {
           r.top?.share >= ONE_STOCK ? h('span', { class: 'sub' }, `${r.top.t} chiếm ${share(r.top.share)} giá trị ngành`) : null),
         h('span', { class: 'end' }, h('span', { class: 'num' }, times(r.ratio)))))),
       f.sectors.length > shown.length
-        ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { allFlows = true; draw('flowsHead'); } },
+        ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { allFlows = true; draw(); } },
           `Xem thêm ${fmtNum(f.sectors.length - shown.length)} ngành`)
         : null,
       h('p', { class: 'foot' }, `GTGD ước tính (giá đóng cửa × khối lượng) trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét có giao dịch phiên này và đủ ${FLOW_SESSIONS} phiên trước đó; không tách khớp lệnh và thoả thuận. Tăng, giảm so với giá đóng cửa phiên trước.`),
@@ -175,7 +176,7 @@ export function mount(el, ctx) {
           h('span', { class: 'tkr' }, name), h('span', { class: tone(text) }, text));
       }),
       list.length > shown.length
-        ? (refs.more = h('button', { type: 'button', class: 'btn ghost', onclick: () => { showAll = true; draw(`r${r.id}`); } },
+        ? (refs.more = h('button', { type: 'button', class: 'btn ghost', onclick: () => { showAll = true; draw(); } },
           `Xem thêm ${fmtNum(list.length - shown.length)} mã`))
         : null);
   };
@@ -220,6 +221,8 @@ export function mount(el, ctx) {
 
   // `focus`: key of the control to give the keyboard focus back to after redrawing.
   function draw(focus) {
+    const s = typeof getComputedStyle === 'function' ? scroller() : null;
+    const y = s?.scrollTop;
     const dataset = ctx.dataset();
     if (!dataset) {
       el.replaceChildren(empty('Chưa có dữ liệu', 'Mở khoá dữ liệu bằng mật khẩu để xem các ngành.'));
@@ -230,7 +233,8 @@ export function mount(el, ctx) {
     const overview = [marketCard(refs), flowCard(refs)];
     if (!rows.length) {
       el.replaceChildren(...overview, empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
-      if (focus) refs[focus]?.focus?.();
+      if (s && y !== undefined) s.scrollTop = y;
+      if (focus) refs[focus]?.focus?.({ preventScroll: true });
       return;
     }
     const view = rows.map((r) => ({ ...r, v: r.by[weight].c[horizon], rel: r.by[weight].rel[horizon], group: r.by[weight].group[horizon] }));
@@ -251,7 +255,8 @@ export function mount(el, ctx) {
         `Tính trên ${fmtNum(dataset.stocks.length)} mã đang quét, chia theo ngành, không phải toàn thị trường.`,
         unknown ? ` ${fmtNum(unknown)} mã chưa rõ ngành, không tính.` : null),
       howTo('list', WEIGHT_NOTE[weight]));
-    if (focus) refs[focus]?.focus?.();
+    if (s && y !== undefined) s.scrollTop = y;
+    if (focus) refs[focus]?.focus?.({ preventScroll: true });
   }
 
   return { render: () => draw() };
