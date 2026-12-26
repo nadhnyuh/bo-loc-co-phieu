@@ -77,10 +77,15 @@ export async function openKv(idb) {
   } catch { return memory(); }
 }
 
-// Which manifest field says "this file was rewritten": a cached copy is reused only if it, and the byte count, match.
+// Which manifest field says "this file was rewritten": a cached copy is reused only if it, the byte count and hash match.
 const STAMP = { d: 'scannedAt', wm: 'scannedAt', f: 'fundAt' };
 const sameFile = (a, b, name) => Boolean(a?.files?.[name]) && Boolean(b?.files?.[name])
-  && a.files[name].bytes === b.files[name].bytes && a[STAMP[name]] === b[STAMP[name]];
+  && a.files[name].bytes === b.files[name].bytes && a[STAMP[name]] === b[STAMP[name]]
+  && (a.files[name].sha256 ?? null) === (b.files[name].sha256 ?? null);
+async function sha256Hex(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 const MANIFEST_TIMEOUT_MS = 15000;
 const BIN_TIMEOUT_MS = 45000;
@@ -115,12 +120,19 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now,
   }
   const getJson = (name) => timed(`${base}${name}?t=${buster()}`, { cache: 'no-store' }, manifestMs, name, (r) => r.json());
   async function getBin(name, manifest) {
-    const want = manifest.files[name].bytes;
+    const info = manifest.files[name];
+    const want = info.bytes;
+    const wantHash = typeof info.sha256 === 'string' && info.sha256 ? info.sha256.toLowerCase() : null;
     const stamp = manifest[STAMP[name]] ?? 0;
     for (let attempt = 0; attempt < 2; attempt++) {
       const url = attempt === 0 ? `${base}${name}.bin?v=${stamp}` : `${base}${name}.bin?v=${stamp}&t=${buster()}`;
       const bytes = await timed(url, { cache: attempt === 0 ? 'default' : 'no-store' }, binMs, `${name}.bin`, async (r) => new Uint8Array(await r.arrayBuffer()));
-      if (bytes.length === want) return bytes;
+      if (bytes.length !== want) continue;
+      if (wantHash && (await sha256Hex(bytes)) !== wantHash) {
+        if (attempt === 1) throw Object.assign(new Error(`${name}.bin: mã kiểm SHA-256 không khớp`), { code: 'hash_mismatch', file: `${name}.bin` });
+        continue;
+      }
+      return bytes;
     }
     return null; // still not the size the manifest promises: the CDN has not caught up
   }
@@ -251,7 +263,10 @@ export function createLoader({ fetchImpl, idb, base = DATA_BASE, now = Date.now,
         if (!manifest.files[n]) continue;
         if (cached?.bins?.[n] && sameFile(cached.manifest, manifest, n)) { bins[n] = cached.bins[n]; continue; }
         let got; // an HTTP answer (e.g. 404 while the CDN catches up) is 'updating', only a real network error is 'offline'
-        try { got = await getBin(n, manifest); } catch (e) { return fromCache(e?.code === 'timeout' || e?.code === 'http' ? 'updating' : 'offline'); }
+        try { got = await getBin(n, manifest); } catch (e) {
+          if (e?.code === 'hash_mismatch') return fromCache('hash_mismatch');
+          return fromCache(e?.code === 'timeout' || e?.code === 'http' ? 'updating' : 'offline');
+        }
         if (my !== gen) return dropped;
         if (!got) return fromCache('updating');
         bins[n] = got;

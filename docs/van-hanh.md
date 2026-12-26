@@ -51,9 +51,19 @@ Trang hiện "Dữ liệu chưa được cập nhật — có thể GitHub đã 
 
 Giới hạn đã biết: trang không có lịch nghỉ lễ. Ngày lễ rơi vào thứ 2 đến thứ 6, sau 20:30 trang vẫn có thể báo cũ dù không có phiên. Khi đó không phải lỗi.
 
-## 4. Chủ nhật
+## 4. Lịch quét tự động và chế độ chạy tay
 
-Chủ nhật máy quét chỉ quét cơ bản bù khi tuần này chưa đủ; đã đủ thì chỉ gia hạn mã đăng nhập. Hệ thống đo hiệu quả (backtest, theo dõi tín hiệu, tab "Hiệu quả", dòng cảnh báo bộ lọc, tin thống kê tuần) đã bỏ hẳn vì chủ dự án thấy thừa.
+- **15:05 thứ 2–6 (giờ VN):** lượt chính quét nến D/W/M (cron đặt 14:07 vì GitHub hay khởi động trễ, bước chờ giữ tới 15:05).
+- **19:07 thứ 2–6:** lượt bù cho các mã còn thiếu trong phiên.
+- **07:45 sáng thứ 3–thứ 7 (cron 07:05 chờ tới 07:45):** lượt nhẹ chỉ quét **khối ngoại** (toàn thị trường đã chốt sau phiên trước + bù các mã còn thiếu khối ngoại) dựa trên gói nến sẵn có, không gọi lại nến.
+- **09:23 thứ 7:** quét chỉ số cơ bản (`fund`). **09:23 chủ nhật:** quét cơ bản bù khi tuần này chưa đủ; đã đủ thì chỉ gia hạn mã đăng nhập.
+- **Chạy tay** (`Actions → Quet co phieu → Run workflow → mode`):
+  - `daily`: quét nến ngày + khối ngoại như lượt chính.
+  - `foreign`: chỉ quét khối ngoại (toàn thị trường + bù mã thiếu) trên gói nến hiện có, nhanh và không gọi lại nến.
+  - `fund`: quét chỉ số cơ bản.
+  - `all`: quét cả nến và chỉ số cơ bản.
+
+Hệ thống đo hiệu quả (backtest, theo dõi tín hiệu, tab "Hiệu quả", dòng cảnh báo bộ lọc, tin thống kê tuần) đã bỏ hẳn vì chủ dự án thấy thừa.
 
 ## 5. Quy tắc 60 ngày của GitHub
 

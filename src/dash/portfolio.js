@@ -57,7 +57,27 @@ const SETTLE_DAYS = 2;
 const SETTLE_UTC = 'T06:00:00Z'; // 13:00 in Indochina
 const nextDay = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
 
-// calendar: known sessions, oldest first (VN-Index). Later days are guessed as Monday to Friday, holidays unknown.
+// Official HOSE/HNX market holidays (weekdays only; weekends are skipped automatically). Update each year.
+export const VN_HOLIDAYS = new Set([
+  // 2026
+  '2026-01-01', // Tết Dương lịch
+  '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19', '2026-02-20', // Tết Nguyên đán Bính Ngọ
+  '2026-04-27', // Giỗ Tổ Hùng Vương (nghỉ bù)
+  '2026-04-30', '2026-05-01', // 30/4 - 1/5
+  '2026-09-01', '2026-09-02', // Quốc khánh
+  '2026-11-24', // Ngày Văn hóa Việt Nam
+  // 2027 (Thông báo 2356/TB-SGDHCM)
+  '2027-01-01', // Tết Dương lịch
+  '2027-02-04', '2027-02-05', '2027-02-08', '2027-02-09', '2027-02-10', // Tết Nguyên đán Đinh Mùi
+  '2027-04-16', // Giỗ Tổ Hùng Vương
+  '2027-04-30', '2027-05-03', // 30/4 - 1/5 (nghỉ bù thứ Hai)
+  '2027-07-27', // Ngày Tổ quốc tri ân - Thương binh, liệt sĩ
+  '2027-09-02', '2027-09-03', // Quốc khánh
+  '2027-11-24', // Ngày Văn hóa Việt Nam
+]);
+const isTradingDay = (day) => ![0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay()) && !VN_HOLIDAYS.has(day);
+
+// calendar: known sessions, oldest first (VN-Index). Later days skip weekends and VN_HOLIDAYS (update each year).
 export function settleDay(date, calendar = []) {
   if (!isDay(date)) return null;
   const known = calendar.filter((d) => d > date);
@@ -66,7 +86,7 @@ export function settleDay(date, calendar = []) {
   let day = [date, calendar.at(-1)].filter(isDay).sort().at(-1);
   while (left > 0) {
     day = nextDay(day);
-    if (![0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay())) left -= 1;
+    if (isTradingDay(day)) left -= 1;
   }
   return day;
 }

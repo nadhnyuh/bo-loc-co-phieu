@@ -474,3 +474,51 @@ test('journal: quên máy trong lúc đang tải thì bỏ kết quả', async (
   release();
   assert.deepEqual(await p, { status: 'locked', journal: null });
 });
+
+async function shaHex(bytes) {
+  const d = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+test('sha256: dung hash thi tai ok; manifest cu khong co sha256 van mo binh thuong', async () => {
+  const pkg = await build();
+  const withHash = {
+    ...pkg,
+    manifest: {
+      ...pkg.manifest,
+      files: Object.fromEntries(await Promise.all(Object.entries(pkg.files).map(async ([k, v]) => [k, { bytes: v.length, sha256: await shaHex(v) }]))),
+    },
+  };
+  const { indexedDB } = fakeIndexedDB();
+  const l1 = createLoader({ fetchImpl: fakeFetch(withHash).impl, idb: indexedDB });
+  await l1.unlock(PASS);
+  assert.equal((await l1.load({ needWM: false })).status, 'ok');
+
+  // Manifest cu khong co sha256 -> van ok (tuong thich nguoc)
+  const { indexedDB: idb2 } = fakeIndexedDB();
+  const l2 = createLoader({ fetchImpl: fakeFetch(pkg).impl, idb: idb2 });
+  await l2.unlock(PASS);
+  assert.equal((await l2.load({ needWM: false })).status, 'ok');
+});
+
+test('sha256: lech hash du cung kich thuoc bytes -> status hash_mismatch va giu cache cu', async () => {
+  const old = await build({ scannedAt: 1000 });
+  const { indexedDB } = fakeIndexedDB();
+  const l1 = createLoader({ fetchImpl: fakeFetch(old).impl, idb: indexedDB });
+  await l1.unlock(PASS);
+  assert.equal((await l1.load({ needWM: false })).status, 'ok');
+
+  const badHash = {
+    ...old,
+    manifest: {
+      ...old.manifest,
+      scannedAt: 2000,
+      files: { ...old.manifest.files, d: { bytes: old.files.d.length, sha256: '0'.repeat(64) } },
+    },
+  };
+  const l2 = createLoader({ fetchImpl: fakeFetch(badHash).impl, idb: indexedDB });
+  const r = await l2.load({ needWM: false });
+  assert.equal(r.status, 'hash_mismatch');
+  assert.equal(r.dataset.stocks.length, 3);
+  assert.equal(r.manifest.scannedAt, 1000);
+});

@@ -426,6 +426,24 @@ test('pendingLots: nhieu dot mua, cung ngay thi cong lai, ban bot thi tru dot cu
   assert.deepEqual(pendingLots(p, CAL, now), [{ date: '2026-12-25', qty: 200 }, { date: '2026-12-28', qty: 400 }]);
   assert.deepEqual(pendingLots({ ...p, qty: 500 }, CAL, now), [{ date: '2026-12-25', qty: 100 }, { date: '2026-12-28', qty: 400 }]);
 });
+test('settleDay va pendingLots: bo qua ngay nghi le TTCK VN 2026-2027 ngoai cuoi tuan', () => {
+  // 2026: 1/1 (Tet Duong lich), Tet 16-20/2, Gio To nghi bu 27/4, 30/4-1/5, Quoc khanh 1-2/9
+  assert.equal(settleDay('2025-12-31', []), '2026-01-05'); // Thu 4 -> bo T5 1/1 -> T6 2/1 -> bo T7/CN -> T2 5/1
+  assert.equal(settleDay('2026-02-13', []), '2026-02-24'); // Thu 6 truoc Tet -> bo T7/CN + 16-20/2 -> T2 23/2 -> T3 24/2
+  assert.equal(settleDay('2026-04-24', []), '2026-04-29'); // Thu 6 -> bo T7/CN + T2 27/4 -> T3 28/4 -> T4 29/4
+  assert.equal(settleDay('2026-04-29', []), '2026-05-05'); // Thu 4 -> bo 30/4, 1/5, T7/CN -> T2 4/5 -> T3 5/5
+  assert.equal(settleDay('2026-08-31', []), '2026-09-04'); // Thu 2 -> bo 1/9, 2/9 -> T5 3/9 -> T6 4/9
+  // 2027: 1/1, Tet 4-10/2, Gio To 16/4, 30/4 & nghi bu 3/5, Quoc khanh 2-3/9
+  assert.equal(settleDay('2026-12-31', ['2026-12-31']), '2027-01-05'); // Thu 5 -> bo 1/1, T7/CN -> T2 4/1 -> T3 5/1
+  assert.equal(settleDay('2027-02-03', []), '2027-02-12'); // Thu 4 truoc Tet -> bo 4-10/2 -> T5 11/2 -> T6 12/2
+  assert.equal(settleDay('2027-04-15', []), '2027-04-20'); // Thu 5 -> bo T6 16/4, T7/CN -> T2 19/4 -> T3 20/4
+  assert.equal(settleDay('2027-04-29', []), '2027-05-05'); // Thu 5 -> bo 30/4, T7/CN, nghi bu 3/5 -> T3 4/5 -> T4 5/5
+  assert.equal(settleDay('2027-09-01', []), '2027-09-07'); // Thu 4 -> bo 2/9, 3/9, T7/CN -> T2 6/9 -> T3 7/9
+  assert.equal(settleDay('2027-07-26', []), '2027-07-29'); // bo 27/7/2027
+  assert.equal(settleDay('2027-11-23', []), '2027-11-26'); // bo 24/11/2027
+  const p = pos({ date: '2026-12-31', qty: 200 });
+  assert.deepEqual(pendingLots(p, ['2026-12-31'], at('2027-01-04', '15:00')), [{ date: '2027-01-05', qty: 200 }]);
+});
 
 // ---- the tab on screen ----
 // A small DOM, just enough for mount(): the tree, attributes, values, focus and events.

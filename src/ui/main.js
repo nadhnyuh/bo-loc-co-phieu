@@ -175,7 +175,7 @@ function loadJournal(opts) {
   if (journalTask && !opts?.pass) return journalTask;
   const task = loader.journal(opts).catch(() => ({ status: 'offline', journal: null })).then((r) => {
     if (journalTask !== task) return r; // newer data or a forgotten passphrase meanwhile
-    if (r.status === 'ok') { journal = r.journal; render(); } else journalTask = null;
+    if (r.status === 'ok') { journal = r.journal; render(); shell?.presetsChanged(); } else journalTask = null;
     return r;
   });
   journalTask = task;
@@ -919,7 +919,7 @@ async function main() {
   loadState();
   buildStaticUi();
   updateNear = mountNear({ box: $('near-box'), sum: $('near-sum'), body: $('near'), pick });
-  shell = createShell({ getDataset: () => dataset, getPresets: shownSets, store: safeStore, persistent: store !== null, personalSync, onPersonalSaved: () => { if (personalSync.markLocal()) syncer.schedule(); }, openSync: () => syncUi.show(), filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); } });
+  shell = createShell({ getDataset: () => dataset, getPresets: shownSets, getJournal: () => { if (!journal && dataset && !loading && !journalAsked) { journalAsked = true; loadJournal(); } return journal; }, store: safeStore, persistent: store !== null, personalSync, onPersonalSaved: () => { if (personalSync.markLocal()) syncer.schedule(); }, openSync: () => syncUi.show(), filterIndustry: (id) => setIndustries([id]), onTab: () => { if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); } });
   addEventListener('popstate', () => { if (detailEntry && !history.state?.detail) { detailEntry = false; closeDetail(); } });
   addEventListener('storage', (e) => { if (e.key === null || e.key === PRESETS_KEY) refreshPresetUi(); }); // another browser tab saved a filter
   updateJump = mountJump({ btn: $('jump'), target: $('results'), root: $('page') });

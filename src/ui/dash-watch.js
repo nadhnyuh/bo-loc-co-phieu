@@ -5,7 +5,28 @@ import { hasWatch, toggleWatch, updateWatch, MAX_NOTE } from './personal.js';
 import { looksLikeThousands } from '../dash/portfolio.js';
 import { groupWhileTyping } from './number-input.js';
 import { watchRows, parseTicker, parsePrice, WATCH_SORTS } from '../dash/watch.js';
+import { newSince } from '../dash/journal.js';
 import { fmtNum, fmtPct } from '../shared/format.js';
+
+// Tickers in `passingNames` that newly entered at least one preset compared with the previous recorded session.
+// -> Map ticker -> array of preset names (only sets the ticker currently passes).
+export function freshWatchSets(journal, sets, date, passingNames) {
+  const out = new Map();
+  if (!journal || !date || !sets?.length || !passingNames?.size) return out;
+  for (const set of sets) {
+    let check;
+    try { check = newSince(journal, set, date); } catch { continue; }
+    if (!check) continue;
+    for (const [t, names] of passingNames) {
+      if (!names.includes(set.name)) continue;
+      if (check.test(t) === true) {
+        if (!out.has(t)) out.set(t, []);
+        out.get(t).push(set.name);
+      }
+    }
+  }
+  return out;
+}
 
 const tone = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : null);
 const signed = (x, digits = 1) => fmtPct(x, digits).replace('%', '');
@@ -34,17 +55,20 @@ export function mount(el, ctx) {
   let quiet = false; // saving from a field must not rebuild the page under the next tap
 
   let passing = { names: new Map(), skipped: [] }; // filter sets each followed ticker passes, see ctx.passing
+  let fresh = new Map(); // tickers that newly entered a preset compared with the previous recorded session
 
   const rowOf = (t) => watchRows(ctx.personal().watch.filter((w) => w.t === t), ctx.quotes())[0];
 
   function chips(r) {
     const n = passing.names.get(r.t)?.length;
+    const f = fresh.get(r.t);
     return [
       r.hitAbove ? h('span', { class: 'chip good' }, 'Chạm mức trên') : null,
       r.hitBelow ? h('span', { class: 'chip bad' }, 'Chạm mức dưới') : null,
       !r.missing && r.stale ? h('span', { class: 'chip warn' }, 'Chưa có giá phiên mới') : null,
       // Never "0,0%": a level not reached yet is at least a little away.
       r.near ? h('span', { class: 'watch-near' }, `Còn ${fmtNum(Math.max(r.near.pct, 0.1), 1)}% ${r.near.side === 'above' ? 'lên' : 'xuống'} ${fmtNum(r.near.level)}`) : null,
+      f?.length ? h('span', { class: 'chip good', title: `Mới lọt: ${f.join(', ')}` }, 'Mới lọt') : null,
       n ? h('span', { class: 'chip' }, `Lọt ${n} bộ lọc`) : null,
     ].filter(Boolean);
   }
@@ -199,6 +223,7 @@ export function mount(el, ctx) {
       return [h('div', { class: 'empty' }, h('h3', null, 'Chưa có dữ liệu'), h('p', null, 'Mở khoá dữ liệu bằng mật khẩu để xem danh sách theo dõi.'))];
     }
     passing = ctx.passing();
+    fresh = freshWatchSets(ctx.journal?.(), ctx.presets?.(), ctx.dataset().session?.date, passing?.names);
     const rows = watchRows(ctx.personal().watch, ctx.quotes(), { sort, flip });
     shownOrder = rows.filter((r) => !r.missing).map((r) => r.t);
     const down = (sort === 't' || sort === 'near') === flip; // big to small, far to near, or Z to A

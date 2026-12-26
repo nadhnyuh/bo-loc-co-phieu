@@ -49,9 +49,9 @@ test('barsNeeded', () => {
 });
 
 test('presets: order, ids, on, all valid', () => {
-  assert.deepEqual(PRESETS.map((p) => p.id), ['minervini', 'cross50', 'rsiOversold', 'breakoutT', 'pullbackT', 'quality', 'breakoutTA', 'bankQuality', 'cashDividend', 'profitAccel', 'garp', 'foreignBuy', 'tightBase', 'assetValue', 'cycleTurn', 'weakMarket']);
+  assert.deepEqual(PRESETS.map((p) => p.id), ['minervini', 'cross50', 'rsiOversold', 'breakoutT', 'pullbackT', 'quality', 'breakoutTA', 'bankQuality', 'cashDividend', 'profitAccel', 'garp', 'foreignBuy', 'tightBase', 'assetValue', 'cycleTurn', 'weakMarket', 'netCashDiv', 'cleanGrowth', 'vcp']);
   for (const p of PRESETS.slice(9)) assert.match(p.note, /Điểm yếu:.*Chưa kiểm chứng bằng dữ liệu quá khứ/s, p.id);
-  assert.deepEqual(PRESETS.slice(9).map((p) => p.name), ['Lợi nhuận tăng tốc', 'Tăng trưởng giá hợp lý', 'Khối ngoại gom', 'Nền chặt gần đỉnh', 'Rẻ theo tài sản, lãi đều', 'Chu kỳ vừa hồi', 'Khoẻ khi thị trường yếu']);
+  assert.deepEqual(PRESETS.slice(9).map((p) => p.name), ['Lợi nhuận tăng tốc', 'Tăng trưởng giá hợp lý', 'Khối ngoại gom', 'Nền chặt gần đỉnh', 'Rẻ theo tài sản, lãi đều', 'Chu kỳ vừa hồi', 'Khoẻ khi thị trường yếu', 'Tiền mặt ròng & Cổ tức đều', 'Tăng trưởng sạch', 'VCP (Siết nền cạn vol)']);
   assert.deepEqual(PRESETS.slice(0, 9).map((p) => p.name), ['Xu hướng mạnh', 'Vừa cắt MA50', 'RSI quá bán trên MA200', 'Breakout T+', 'Pullback T+', 'Tăng trưởng chất lượng', 'Breakout T+ A+', 'Ngân hàng chất lượng', 'Cổ tức tiền mặt cao']);
   for (const p of PRESETS) assert.ok(p.note, `${p.id}: every preset explains itself`);
   assert.equal(PRESETS[0].conditions.length, 8);
@@ -165,7 +165,7 @@ test('UNITS_BY_TYPE', () => {
 });
 
 test('unitsNeeded', () => {
-  for (const p of PRESETS) assert.deepEqual(unitsNeeded(p.conditions), ['quality', 'bankQuality', 'cashDividend', 'profitAccel', 'garp', 'assetValue'].includes(p.id) ? ['F'] : p.id === 'cycleTurn' ? ['W', 'F'] : p.id === 'tightBase' ? ['W'] : [], p.id);
+  for (const p of PRESETS) assert.deepEqual(unitsNeeded(p.conditions), ['quality', 'bankQuality', 'cashDividend', 'profitAccel', 'garp', 'assetValue', 'netCashDiv', 'cleanGrowth'].includes(p.id) ? ['F'] : p.id === 'cycleTurn' ? ['W', 'F'] : ['tightBase', 'vcp'].includes(p.id) ? ['W'] : [], p.id);
   const m = pm({ unit: 'M', n: 10 });
   const w = pm({ unit: 'W', n: 10 });
   assert.deepEqual(unitsNeeded([m]), ['M']);
@@ -231,13 +231,14 @@ test('presets: base and note per spec 6.8', () => {
   assert.match(get('cashDividend').note, /FCF cộng dồn 3 năm/);
 });
 
-test('fund metrics: 24 old codes + 9 growth codes + stateOwn + 2 dividend-year codes + peg + roic + roicQ + fcfYears, groups cover each once, defaults valid', () => {
-  assert.equal(FUND_METRICS.length, 44);
+test('fund metrics: 24 old codes + 9 growth codes + stateOwn + 2 dividend-year codes + peg + roic + roicQ + fcfYears + 4 new codes, groups cover each once, defaults valid', () => {
+  assert.equal(FUND_METRICS.length, 48);
   assert.equal(FUND_METRICS[23], 'stockDiv3y');
-  assert.equal(FUND_METRICS.at(-4), 'profitYears');
-  assert.equal(FUND_METRICS.at(-3), 'roic');
-  assert.equal(FUND_METRICS.at(-2), 'roicQ');
-  assert.equal(FUND_METRICS.at(-1), 'fcfYears');
+  assert.equal(FUND_METRICS.at(-8), 'profitYears');
+  assert.equal(FUND_METRICS.at(-7), 'roic');
+  assert.equal(FUND_METRICS.at(-6), 'roicQ');
+  assert.equal(FUND_METRICS.at(-5), 'fcfYears');
+  assert.deepEqual(FUND_METRICS.slice(-4), ['netDebtEq', 'newCap', 'provRate', 'writeoff']);
   assert.deepEqual(FUND_METRICS.slice(0, 8), ['pe', 'pb', 'roe', 'growth5y', 'de', 'ebitInt', 'divYield', 'capBn']);
   assert.deepEqual(FUND_GROUPS.map((g) => g.label), ['Định giá', 'Hiệu quả', 'Tăng trưởng', 'Chất lượng lợi nhuận', 'Sức khoẻ tài chính', 'Dòng tiền', 'Cổ tức', 'Sở hữu', 'Ngân hàng']);
   assert.deepEqual(FUND_GROUPS.flatMap((g) => g.metrics).concat(FUND_HIDDEN).sort(), [...FUND_METRICS].sort());

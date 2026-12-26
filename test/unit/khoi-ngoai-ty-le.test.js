@@ -76,7 +76,7 @@ test('foreignPct: mac dinh va chi nam trong preset foreignBuy', () => {
 
 test('foreignPct: ten loai them vao cuoi, cung nhom voi foreignNet', () => {
   const keys = Object.keys(TYPE_LABELS);
-  assert.equal(keys.at(-1), 'foreignPct');
+  assert.equal(keys.indexOf('foreignPct'), keys.indexOf('foreignNet') + 1);
   assert.equal(TYPE_LABELS.foreignPct, 'Khối ngoại ròng / GTGD n phiên (%)');
   const tech = addTypeGroups().find((g) => g.label === 'Kỹ thuật').items.map((i) => i[0]);
   assert.equal(tech.indexOf('foreignPct'), tech.indexOf('foreignNet') + 1);

@@ -2,7 +2,7 @@
 import { h } from './view.js';
 import { sectorRows, sortSectors, unknownCount, GROUPS, WEIGHTS, FAR } from '../dash/sector.js';
 import { fin, changeSince, isStaleSeries } from '../dash/stats.js';
-import { marketPe, breadthMa, moneyFlow, recentFlow, FLOW_SESSIONS } from '../dash/market.js';
+import { marketPe, breadthMa, moneyFlow, recentFlow, flowStatus, FLOW_SESSIONS } from '../dash/market.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { shareChart } from './charts.js';
 
@@ -76,20 +76,46 @@ export function mount(el, ctx) {
     const { stocks, session, market } = ctx.dataset();
     const when = { calendar: market?.vnindex?.date, session: session?.date };
     const f = moneyFlow(stocks, when);
-    const bn = (x) => (fin(x) ? `${fmtNum(x / 1e9)} tỉ` : '—');
+    const bn = (x, d = 0) => (fin(x) ? `${fmtNum(x / 1e9, d)} tỉ` : '—');
     const times = (x) => (fin(x) ? `${fmtNum(x, 2)} lần` : '—');
     const share = (x) => (fin(x) ? `${fmtNum(x)}%` : '—');
     const title = h('div', { class: 'card-h' }, f.date ? `Dòng tiền phiên ${fmtDate(f.date)}` : 'Dòng tiền');
     if (!f.n) return h('div', { class: 'card flow' }, title, h('p', { class: 'foot' }, `Chưa đủ giá ${FLOW_SESSIONS} phiên để so.`));
-    const big = kpi(`So với TB ${FLOW_SESSIONS} phiên trước`, times(f.ratio));
-    big.className = 'kpi hero';
+    const sessText = session?.closed === true ? 'Đóng cửa' : session?.closed === false ? 'Trong phiên' : null;
+    const st = flowStatus(f);
+    const segs = [['up', f.up], ['flat', f.flat], ['down', f.down]].filter(([, p]) => fin(p) && p > 0);
+    const col = (cls, label, count, val, pct) => h('div', { class: `flow-col ${cls}` },
+      h('div', { class: 'flow-col-h' }, h('span', { class: `flow-dot ${cls}`, 'aria-hidden': 'true' }), `${label} · ${fmtNum(count)} mã`),
+      h('div', { class: 'flow-col-v' }, bn(val)),
+      h('div', { class: 'flow-col-p' }, share(pct)));
+    const vsText = fin(f.vsAvg) ? fmtPct(f.vsAvg, 0) : null;
+    const vsTone = vsText ? tone(vsText) : null;
+    const tiltLabel = { up: 'dồn vào mã tăng', down: 'dồn vào mã giảm', even: 'phân bổ khá đều' };
+    const tiltCls = { up: 'up', down: 'down', even: 'sub' };
     const past = recentFlow(stocks, when);
-    const rest = share(100 - f.up - f.down);
     const shown = allFlows ? f.sectors : f.sectors.slice(0, FIRST_FLOWS);
-    return h('div', { class: 'card flow' }, title,
-      h('div', { class: 'kpis' }, big, kpi('Giá trị giao dịch', bn(f.value)),
-        kpi('Tiền ở mã tăng', share(f.up)), kpi('Tiền ở mã giảm', share(f.down))),
-      h('p', { class: 'foot' }, `${fin(f.up) && rest !== share(0) ? `Còn lại ${rest} ở mã đứng giá. ` : ''}Tăng, giảm so với giá đóng cửa phiên trước.`),
+    return h('div', { class: 'card flow' },
+      h('div', { class: 'flow-top' }, title, sessText ? h('span', { class: 'flow-sess' }, sessText) : null),
+      st ? h('div', { class: 'flow-status' },
+        h('strong', { class: st.tone === 'up' || st.tone === 'down' ? st.tone : null }, st.title),
+        h('span', { class: 'sub' }, ` · ${st.sub}`)) : null,
+      segs.length ? h('div', { class: 'flow-bar', 'aria-hidden': 'true' },
+        segs.map(([cls, p]) => h('span', { class: `flow-seg ${cls}`, style: `flex:${p} 1 0` }))) : null,
+      h('div', { class: 'flow-cols' },
+        col('up', 'Tăng', f.upN, f.upValue, f.up),
+        col('flat', 'Đứng', f.flatN, f.flatValue, f.flat),
+        col('down', 'Giảm', f.downN, f.downValue, f.down)),
+      h('div', { class: 'flow-rows' },
+        h('div', { class: 'flow-row' },
+          h('span', { class: 'flow-k' }, 'GT giao dịch'),
+          h('span', { class: 'flow-v' },
+            h('strong', { class: 'flow-num' }, bn(f.value)),
+            vsText ? h('span', { class: vsTone ? `flow-vs ${vsTone}` : 'flow-vs' }, `${vsText} so TB${FLOW_SESSIONS}`) : null)),
+        h('div', { class: 'flow-row' },
+          h('span', { class: 'flow-k' }, 'GT TB mỗi mã'),
+          h('span', { class: 'flow-v' },
+            h('span', { class: 'flow-avg' }, h('span', { class: 'up' }, bn(f.avgUp, 1)), ' · ', h('span', { class: 'down' }, bn(f.avgDown, 1))),
+            f.tilt ? h('span', { class: `flow-tilt ${tiltCls[f.tilt]}` }, tiltLabel[f.tilt]) : null))),
       past.length > 1
         ? h('p', { class: 'foot flow-past' }, `${past.length} phiên gần đây, cũ → mới: ${past.map((x) => (fin(x.ratio) ? fmtNum(x.ratio, 2) : '—')).join(' · ')} lần.`)
         : null,
@@ -104,8 +130,8 @@ export function mount(el, ctx) {
         ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { allFlows = true; draw('flowsHead'); } },
           `Xem thêm ${fmtNum(f.sectors.length - shown.length)} ngành`)
         : null,
-      h('p', { class: 'foot' }, `Trên 1 lần là giao dịch sôi động hơn mức quen thuộc, không phải tiền đang vào: lệnh nào cũng có người mua và người bán. Tính trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét có giao dịch phiên này và đủ ${FLOW_SESSIONS} phiên trước đó.`),
-      howTo('flow', 'Ước tính bằng giá đóng cửa × khối lượng nên lệch chút so với bảng điện.',
+      h('p', { class: 'foot' }, `GTGD ước tính (giá đóng cửa × khối lượng) trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét có giao dịch phiên này và đủ ${FLOW_SESSIONS} phiên trước đó; không tách khớp lệnh và thoả thuận. Tăng, giảm so với giá đóng cửa phiên trước.`),
+      howTo('flow', `Số dương so TB${FLOW_SESSIONS} (hay trên 1 lần) là giao dịch sôi động hơn mức quen thuộc, không phải tiền đang vào: lệnh nào cũng có người mua và người bán.`,
         f.sectors.some((r) => r.small) ? 'Ngành thường chiếm dưới 1% giá trị giao dịch xếp cuối, vì vài tỉ cũng làm số lần nhảy mạnh.' : null));
   };
 

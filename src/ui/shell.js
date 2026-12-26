@@ -31,7 +31,7 @@ function keepStorage() {
 // getPresets() -> the filter sets on show, [{ name, base, conditions }].
 // `persistent` false: the browser blocks storage, so nothing survives a reload.
 // personalSync: see personal-sync.js; onPersonalSaved() runs after every change made here; openSync() shows the sync panel.
-export function createShell({ getDataset, getPresets, store, persistent = true, personalSync, onPersonalSaved, openSync, filterIndustry, onTab }) {
+export function createShell({ getDataset, getPresets, getJournal = () => null, store, persistent = true, personalSync, onPersonalSaved, openSync, filterIndustry, onTab }) {
   let route = parseRoute(location.hash);
   const load = () => {
     const x = loadPersonal(store);
@@ -95,6 +95,8 @@ export function createShell({ getDataset, getPresets, store, persistent = true, 
       if (key.some((x, i) => x !== passingFor[i])) { passing = passingSets(ds, sets, tickers); passingFor = key; }
       return passing;
     },
+    presets: () => getPresets?.() ?? [],
+    journal: () => getJournal(),
     personal: () => personal,
     savePersonal(data) {
       if (unsaved !== null) { message('Chưa lưu được: hãy tải bản gốc ở khung vàng phía trên trước.'); return false; }

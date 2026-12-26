@@ -41,7 +41,9 @@ export function mountJournal({ box, body, load, ctx }) {
     const el = h('details', { class: 'fold', open: opened.has(set.key) },
       h('summary', null, h('span', { class: 'jr-name' }, nameOf(set)), h('span', { class: 'sub' }, `${set.picks.length} mã${news > 0 ? `, ${news} mới` : ''}`), pct(set.mean)),
       h('div', { class: 'sec-tickers' }, set.picks.map((x) => (x.gone
-        ? h('span', { class: 'chip', title: 'Không còn trong gói dữ liệu' }, `${x.t}: không còn dữ liệu`)
+        ? (fin(x.change)
+          ? h('span', { class: 'chip', title: 'Không còn trong gói dữ liệu' }, h('span', { class: 'tkr' }, x.t), x.fresh === true && h('span', { class: 'jr-new' }, 'mới'), pct(x.change))
+          : h('span', { class: 'chip', title: 'Không còn trong gói dữ liệu' }, `${x.t}: không còn dữ liệu`))
         : h('button', { type: 'button', class: 'btn sec-tkr', onclick: () => ctx.openTicker(x.t, { name: nameOf(set), list: set.picks.filter((y) => !y.gone).map((y) => y.t) }) }, h('span', { class: 'tkr' }, x.t), x.fresh === true && h('span', { class: 'jr-new' }, 'mới'), pct(x.change))))),
       set.mean !== null && p('foot', 'Trung bình ', pct(set.mean), ', nhóm chung ', pct(set.group), '.'),
       set.missing > 0 && p('foot', `${set.missing} mã thiếu dữ liệu nên chưa xét được.`));
@@ -72,7 +74,7 @@ export function mountJournal({ box, body, load, ctx }) {
     const pick = h('select', { 'data-key': 'session', onchange: guard(() => { session = pick.value; draw(); }) },
       days.map((s) => h('option', { value: s, selected: s === session }, fmtDate(s))));
     draw();
-    return [h('label', { class: 'jr-pick' }, 'Phiên', pick), out];
+    return h('section', { class: 'jr-sec jr-session' }, h('label', { class: 'jr-pick' }, 'Phiên', pick), out);
   }
 
   // ---- all sessions ----
@@ -80,6 +82,7 @@ export function mountJournal({ box, body, load, ctx }) {
     const head = ['Bộ lọc', 'Mã lọt', 'So nhóm chung', 'So VN-Index'].map((t) => h('th', { scope: 'col' }, t));
     return h('div', { class: 'scroll' }, h('table', { class: 'peers' }, h('thead', null, h('tr', null, head)), h('tbody', null, rows.map((r) => h('tr', null,
       h('th', { scope: 'row' }, nameOf(r), h('div', { class: 'sub' }, `${fmtNum(r.picks)} lượt, ${fmtNum(r.tickers)} mã, ${fmtNum(r.sessions)} phiên`),
+        fin(r.median) && h('div', { class: 'sub' }, 'Trung vị: ', pct(r.median)),
         fin(r.beat) && h('div', { class: 'sub' }, `Hơn nhóm chung: ${fmtNum(r.beat * 100)}% lượt, ${fmtNum(r.won)}/${fmtNum(r.judged)} phiên`)),
       h('td', { class: tone(r.mean) }, fmtPct(r.mean)), h('td', { class: tone(r.vsGroup) }, points(r.vsGroup)), h('td', { class: tone(r.vsIndex) }, points(r.vsIndex)))))));
   }
@@ -102,7 +105,7 @@ export function mountJournal({ box, body, load, ctx }) {
       unknown > 0 && p('hint', `Bỏ qua ${unknown} lượt vì mã không giao dịch trong khoảng đo.`),
       st.tooOld > 0 && p('hint', `${st.tooOld} phiên cũ hơn dữ liệu giá đang có và chưa kịp lưu kết quả nên không đo được.`),
       h('details', { class: 'fold' }, h('summary', null, 'Cách tính'),
-        p('foot', '“Mã lọt” là thay đổi giá trung bình của các mã lọt bộ lọc, tính từ giá đóng cửa phiên lọt. Hai cột “so” là phần hơn kém, tính bằng điểm %.'),
+        p('foot', '“Mã lọt” là thay đổi giá trung bình của các mã lọt bộ lọc, tính từ giá đóng cửa phiên lọt. “Trung vị” là mức ở chính giữa, tránh bị vài mã tăng hoặc giảm đột biến kéo lệch. Hai cột “so” là phần hơn kém, tính bằng điểm %.'),
         p('foot', 'Nhóm chung là mọi mã cùng sàn và đủ thanh khoản như bộ lọc, trong cùng phiên. Hơn VN-Index mà không hơn nhóm chung thì điều kiện lọc chưa thêm được gì.'),
         p('foot', '“% lượt” cho biết kết quả đến từ nhiều mã hay chỉ nhờ vài mã tăng mạnh. Chọn ngẫu nhiên thường ra dưới 50% một chút, vì vài mã tăng mạnh kéo trung bình của nhóm lên.'),
         p('foot', '“Phiên” đếm số phiên mà các mã lọt, tính trung bình, hơn nhóm chung. Bộ lọc chỉ thắng ở vài phiên thì có thể nhờ gặp đúng lúc.'),
@@ -130,7 +133,7 @@ export function mountJournal({ box, body, load, ctx }) {
       fill(out, statsPart(cache.get(key)));
     };
     draw();
-    return [h('h3', { class: 'sec-title' }, 'Trung bình sau khi lọt'), h('div', { class: 'jr-segs' }, seg, kinds), out];
+    return h('section', { class: 'jr-sec jr-stats' }, h('h3', { class: 'sec-title' }, 'Trung bình sau khi lọt'), h('div', { class: 'jr-segs' }, seg, kinds), out);
   }
 
   // ---- messages ----

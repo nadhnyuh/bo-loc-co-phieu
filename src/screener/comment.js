@@ -9,6 +9,8 @@ import { fmtNum } from '../shared/format.js';
 export const STRETCH_MA20_PCT = 15; // giá cao hơn SMA20 từ mức này (%) là đã kéo căng
 export const RSI_OVERBOUGHT = 75; // RSI14 từ mức này là vùng quá mua
 export const LOW_LIQUIDITY_BN = 1; // GTGD TB20 dưới mức này (tỉ đồng/phiên) là thanh khoản thấp
+export const LONG_UPPER_WICK_RATIO = 0.6; // râu trên chiếm từ mức này trở lên của biên độ nến là dài
+export const LONG_UPPER_WICK_PCT = 2; // râu trên dài ít nhất chừng này % giá đóng cửa (tránh nhiễu nến biên độ siêu nhỏ)
 export const MAX_NOTES = 3; // số dòng nhận xét tối đa cho một mã
 const STRETCH_MA_N = 20;
 const RSI_PERIOD = 14;
@@ -23,7 +25,8 @@ const NONE = Object.freeze({ level: 'none', text: '' });
 
 // Bộ lọc có điều kiện cơ bản (fund) đang bật là loại đầu tư, còn lại là loại giao dịch.
 
-// Giá trần = đóng cửa phiên trước × (1 + biên sàn), làm tròn xuống bước giá. 
+// Giá trần = đóng cửa phiên trước × (1 + biên sàn), làm tròn xuống bước giá.
+// Giá sàn = đóng cửa phiên trước × (1 − biên sàn), làm tròn lên bước giá.
 const BAND = { HOSE: 0.07, HNX: 0.10, UPCOM: 0.15 };
 function tickOf(ex, px) {
   if (ex !== 'HOSE') return 100;
@@ -38,6 +41,13 @@ export function ceilingOf(prevClose, ex) {
   const ceiling = Math.floor(raw / tick + 1e-9) * tick;
   return ceiling > prevClose ? ceiling : null; // giá quá thấp: biên nhỏ hơn một bước giá, không nói được đâu là trần
 }
+export function floorOf(prevClose, ex) {
+  if (!fin(prevClose) || !Object.hasOwn(BAND, ex)) return null;
+  const raw = prevClose * (1 - BAND[ex]);
+  const tick = tickOf(ex, raw);
+  const floor = Math.ceil(raw / tick - 1e-9) * tick;
+  return floor < prevClose && floor > 0 ? floor : null;
+}
 
 // 23/12/2026 là phiên cuối của HNX trước khi các mã chuyển sang HOSE. Nến tới ngày đó mà mang nhãn HOSE thì có thể là
 // nến HNX (biên 10%) của mã vừa đổi nhãn: không phân biệt được nên không nói gì về giá trần.
@@ -51,7 +61,7 @@ const activeConds = (preset) => (Array.isArray(preset?.conditions) ? preset.cond
 const checksRsi = (conds) => conds.some((c) => (c.type === 'rsiRange' || c.type === 'rsiCrossUp') && c.period === RSI_PERIOD);
 const checksMaGap = (conds) => conds.some((c) => c.type === 'priceMaDist' && c.unit === 'D' && c.n === STRETCH_MA_N && c.ma === 'sma');
 
-// stock: { ex, d: { close, low, volume } } (một mã của dataset); preset: { base, conditions }.
+// stock: { ex, d: { open, high, low, close, volume } } (một mã của dataset); preset: { base, conditions }.
 // -> mảng ≤ MAX_NOTES chuỗi, theo thứ tự ưu tiên.
 export function tickerNotes({ stock = null, preset = null } = {}) {
   const out = [];
@@ -63,9 +73,12 @@ export function tickerNotes({ stock = null, preset = null } = {}) {
     const price = d.close[n - 1];
     if (!fin(price)) return out;
 
-    // 1. Đóng cửa bằng giá trần
-    const ceil = n >= 2 && !bandUnsure(stock.ex, d.date?.[n - 1]) ? ceilingOf(d.close[n - 2], stock.ex) : null;
+    // 1. Đóng cửa bằng giá trần hoặc giá sàn
+    const prevClose = n >= 2 && !bandUnsure(stock.ex, d.date?.[n - 1]) ? d.close[n - 2] : null;
+    const ceil = prevClose !== null ? ceilingOf(prevClose, stock.ex) : null;
+    const floor = prevClose !== null ? floorOf(prevClose, stock.ex) : null;
     if (ceil !== null && Math.abs(price - ceil) < 1e-6) out.push('Đóng cửa giá trần — phiên sau dễ không mua được.');
+    else if (floor !== null && Math.abs(price - floor) < 1e-6) out.push('Đóng cửa giá sàn — áp lực bán mạnh, phiên sau dễ mất thanh khoản.');
 
     // 2. Kéo căng
     const parts = [];
@@ -84,6 +97,19 @@ export function tickerNotes({ stock = null, preset = null } = {}) {
     const tv = Array.isArray(d.volume) ? avgTradedValue(d.close, d.volume, VOL_N) : null;
     if (fin(tv) && !(fin(minBn) && minBn >= LOW_LIQUIDITY_BN) && tv / 1e9 < LOW_LIQUIDITY_BN) {
       out.push(`Thanh khoản thấp (${fmtNum(tv / 1e9, 1)} tỉ/phiên) — khó vào/ra.`);
+    }
+
+    // 4. Nến râu trên dài (áp lực bán ở vùng giá cao)
+    const open = Array.isArray(d.open) ? d.open[n - 1] : null;
+    const high = Array.isArray(d.high) ? d.high[n - 1] : null;
+    const low = Array.isArray(d.low) ? d.low[n - 1] : null;
+    if (fin(open) && fin(high) && fin(low) && high > low && price > 0) {
+      const upperWick = high - Math.max(open, price);
+      const wickRatio = upperWick / (high - low);
+      const wickPct = (upperWick / price) * 100;
+      if (wickRatio >= LONG_UPPER_WICK_RATIO && wickPct >= LONG_UPPER_WICK_PCT) {
+        out.push(`Nến có râu trên dài (${fmtNum(wickRatio * 100, 0)}% biên độ phiên) — có áp lực bán ở vùng giá cao.`);
+      }
     }
   } catch { return out.slice(0, MAX_NOTES); }
   return out.slice(0, MAX_NOTES);

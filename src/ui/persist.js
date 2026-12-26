@@ -21,6 +21,8 @@ const TYPE_LABELS = {
   base: 'Nền tích luỹ',
   foreignNet: 'Khối ngoại ròng n phiên',
   foreignPct: 'Khối ngoại ròng / GTGD n phiên (%)',
+  volRatio: 'Tỷ lệ KL TB ngắn / dài',
+  foreignDays: 'Số phiên khối ngoại mua ròng',
 };
 
 export { EXCHANGES };

@@ -147,7 +147,7 @@ function marginCriterion(f, med) {
   if (v <= 0) return hit(0, `Biên lãi ròng ${num(v)}%, không có lãi`);
   if (med === null) return miss('biên lãi ròng', NO_PEERS);
   // Distance to the median relative to its size; a margin near 0 is never good, whatever the industry earns.
-  return hit(Math.min(v, ramp((v - med) / Math.max(Math.abs(med), 5), -0.6, 0.6)), `Biên lãi ròng ${vsMedian(v, med, 1, '%')}`);
+  return hit(Math.min(ramp(v, 0, 5), ramp((v - med) / Math.max(Math.abs(med), 5), -0.6, 0.6)), `Biên lãi ròng ${vsMedian(v, med, 1, '%')}`);
 }
 
 // ROE and ROIC are one criterion (they overlap): the average of the two grades. ROIC alone tells whether a high ROE is borrowed.

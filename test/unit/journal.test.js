@@ -79,7 +79,11 @@ test('nen ve tre: cung so ma tai duoc nhung nhieu ma co nen cua phien hon thi gh
   assert.deepEqual([later.days.length, later.days[0].at, later.days[0].n], [1, 2, [4, 4, 4]]);
   const old = rec(emptyJournal());
   assert.equal(rec(old, { fresh: 4, nowMs: 2 }), old, 'ban ghi cu khong co fresh: giu nguyen');
-  assert.equal(rec(later, { loaded: 3, fresh: 5, nowMs: 3 }), later, 'tai duoc it ma hon thi khong thay');
+  const moreFresh = rec(later, { loaded: 3, fresh: 5, nowMs: 3 });
+  assert.deepEqual([moreFresh.days.length, moreFresh.days[0].at, moreFresh.days[0].n], [1, 3, [3, 4, 5]], 'fresh cao hon du loaded thap hon 1 van cap nhat');
+  assert.equal(rec(later, { loaded: 5, fresh: 3, nowMs: 4 }), later, 'fresh thap hon du loaded cao hon thi khong ghi de');
+  const tie = rec(later, { loaded: 5, fresh: 4, nowMs: 5 });
+  assert.deepEqual([tie.days.length, tie.days[0].at, tie.days[0].n], [1, 5, [5, 4, 4]], 'cung fresh thi uu tien loaded cao hon');
 });
 
 test('ghi bu phien cu: van xep theo ngay', () => {
