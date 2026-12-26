@@ -2786,17 +2786,18 @@ try {
       const near = await tab.locator('.watch-near').textContent();
       assert.match(near, /Còn \d+,\d% lên [\d.]+/);
       assert.ok(near.endsWith(`lên ${fmtNum(over)}`), near);
-      assert.deepEqual([await tab.locator('.chip.good').count(), await badge.count()], [0, 0]);
+      const hitChip = tab.locator('.chip.good', { hasText: 'Chạm mức trên' });
+      assert.deepEqual([await hitChip.count(), await badge.count()], [0, 0]);
 
       await above.fill(String(under));
       await above.blur();
-      await tab.locator('.chip.good').waitFor();
+      await hitChip.waitFor();
       assert.equal(await tab.locator('.watch-near').count(), 0);
       const number = () => badge.evaluate((b) => b.firstChild.textContent);
       assert.equal(await number(), '1');
       await page.reload();
       if (await page.locator('#pass').isVisible()) await unlock(page);
-      await tab.locator('.chip.good').waitFor();
+      await hitChip.waitFor();
       await badge.waitFor();
       assert.equal(await number(), '1');
       await done();
