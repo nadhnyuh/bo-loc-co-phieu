@@ -83,3 +83,44 @@ export function quotesOf(dataset) {
   }
   return out;
 }
+
+const posFin = (v) => fin(v) && v > 0;
+const seriesVals = (s, field) => (Array.isArray(s?.[field]) && s[field].some(posFin) ? s[field] : s?.close);
+
+// Distance (%) from daily MAs, weekly MA200, and highest high / lowest low across all available series.
+// Returns null when the stock has no valid latest daily close.
+export function pricePosition(stock) {
+  const close = stock?.d?.close;
+  const p = last(close);
+  if (p === null || !(p > 0)) return null;
+
+  const wClose = Array.isArray(stock?.w?.close) ? stock.w.close.filter(fin) : [];
+  let ma200wPct = null;
+  if (wClose.length >= 200) {
+    let sum = 0;
+    for (let i = wClose.length - 200; i < wClose.length; i++) sum += wClose[i];
+    const ma200w = sum / 200;
+    if (ma200w > 0) ma200wPct = ((p - ma200w) / ma200w) * 100;
+  }
+
+  let hi = -Infinity;
+  let lo = Infinity;
+  for (const s of [stock.m, stock.w, stock.d]) {
+    if (!s) continue;
+    const highs = seriesVals(s, 'high');
+    const lows = seriesVals(s, 'low');
+    if (Array.isArray(highs)) for (const v of highs) if (posFin(v) && v > hi) hi = v;
+    if (Array.isArray(lows)) for (const v of lows) if (posFin(v) && v < lo) lo = v;
+  }
+
+  return {
+    ma20Pct: overMa(close, 20),
+    ma50Pct: overMa(close, 50),
+    ma200Pct: overMa(close, 200),
+    ma200wPct,
+    fromHighPct: hi > 0 ? ((p - hi) / hi) * 100 : null,
+    fromLowPct: Number.isFinite(lo) && lo > 0 ? ((p - lo) / lo) * 100 : null,
+    hasHistory: Boolean(stock?.m?.close?.length > 0),
+  };
+}
+

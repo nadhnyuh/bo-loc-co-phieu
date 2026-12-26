@@ -694,8 +694,21 @@ const pct2 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 export function ownershipRows(f) {
   const own = fin(f?.stateOwn) ? f.stateOwn : null;
   const holders = Array.isArray(f?.stateHolders) ? f.stateHolders.filter((x) => x && typeof x.name === 'string' && fin(x.pct)) : [];
+  const org = fin(f?.orgOwn) ? f.orgOwn : null;
+  const orgHolders = Array.isArray(f?.orgHolders) ? f.orgHolders.filter((x) => x && typeof x.name === 'string' && fin(x.pct)) : [];
   const foreign = fin(f?.foreign) ? `${pct2.format(f.foreign)}%` : '—';
-  return { total: own === null ? '—' : `${pct2.format(own)}%`, foreign, holders: holders.map((x) => `${x.name} — ${pct2.format(x.pct)}%`), note: 'Ước tính theo tên cổ đông lớn TCBS công bố (nhà nước); nước ngoài là tỉ lệ TCBS công bố.' };
+  const fmtH = (x) => `${x.name} — ${pct2.format(x.pct)}%`;
+  const note = org !== null
+    ? 'Ước tính theo tên cổ đông lớn TCBS công bố (nhà nước; tổ chức gồm cả tổ chức nhà nước/nước ngoài là cổ đông lớn); nước ngoài là tỉ lệ TCBS công bố.'
+    : 'Ước tính theo tên cổ đông lớn TCBS công bố (nhà nước); nước ngoài là tỉ lệ TCBS công bố.';
+  return {
+    total: own === null ? '—' : `${pct2.format(own)}%`,
+    foreign,
+    holders: holders.map(fmtH),
+    orgTotal: org === null ? null : `${pct2.format(org)}%`,
+    orgHolders: orgHolders.map(fmtH),
+    note,
+  };
 }
 // Dividend table of the detail panel: the 5 newest financial years from the session year, as text. null without a session year.
 // closed: the newest settled year (closedDivYear); the years after it are still being paid.
@@ -717,9 +730,12 @@ function divBlock(f, year, closed) {
 }
 function ownBlock(f, kv) {
   const o = ownershipRows(f);
-  return [h('h3', { class: 'fund-h' }, 'Sở hữu'),
-    h('div', { class: 'kv fund' }, kv('Nhà nước (ước tính)', o.total), kv('Nước ngoài', o.foreign)),
+  const kvs = [kv('Nhà nước (ước tính)', o.total), ...(o.orgTotal !== null ? [kv('Tổ chức (ước tính)', o.orgTotal)] : []), kv('Nước ngoài', o.foreign)];
+  return [h('h3', { class: 'fund-h' }, o.orgTotal !== null ? `Sở hữu · Tổ chức ${o.orgTotal}` : 'Sở hữu'),
+    h('div', { class: 'kv fund' }, kvs),
     ...(o.holders.length ? [h('ul', { class: 'own' }, o.holders.map((x) => h('li', null, x)))] : []),
+    ...(o.orgHolders.length ? [h('h4', { class: 'fund-h' }, 'Tổ chức lớn'),
+      h('ul', { class: 'own' }, o.orgHolders.map((x) => h('li', null, x)))] : []),
     h('p', { class: 'foot' }, o.note)];
 }
 // ‹ the previous and next ticker of the list this one was opened from ›

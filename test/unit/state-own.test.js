@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stateOwnership, normName, STATE_TICKERS, STATE_NAME_PARTS } from '../../src/shared/state-own.js';
+import { stateOwnership, orgOwnership, normName, STATE_TICKERS, STATE_NAME_PARTS, MAX_ORG_HOLDERS } from '../../src/shared/state-own.js';
 
 const GAS = [
   { no: 1, ticker: 'PETROVN', name: 'Tập Đoàn Công Nghiệp – Năng Lượng Quốc Gia Việt Nam', ownPercent: 0.9576 },
@@ -82,3 +82,62 @@ test('rong / khong hop le -> null; chi co "Khac" -> null; dong hong bi bo', () =
 test('"Khac" (khong dau, viet hoa kieu khac) bi bo qua du co ticker nha nuoc', () => {
   assert.deepEqual(stateOwnership([{ ticker: 'SCIC', name: ' KHÁC ', ownPercent: 0.5 }, { ticker: 'Z', name: 'Cá nhân', ownPercent: 0.1 }]), { pct: 0, holders: [] });
 });
+
+test('orgOwnership: bao gom to chuc nha nuoc, nuoc ngoai, quy; bo "Khac"', () => {
+  assert.equal(MAX_ORG_HOLDERS, 8);
+  const list = [
+    { ticker: 'SCIC', name: 'Tổng Công ty Đầu Tư Và Kinh Doanh Vốn Nhà Nước - Công ty TNHH', ownPercent: 0.0567 },
+    { ticker: '', name: 'Dragon Capital Fund', ownPercent: 0.1 },
+    { ticker: '', name: 'Quỹ ETF VFMVN30', ownPercent: 0.04 },
+    { ticker: '', name: 'Ngân hàng TMCP Ngoại thương', ownPercent: 0.03 },
+    { ticker: '', name: 'Kwe Beteiligungen AG', ownPercent: 0.25 },
+    { ticker: '', name: 'Nguyễn Văn B', ownPercent: 0.02 },
+    { ticker: 'XYZ', name: 'Ông Trần Văn C', ownPercent: 0.01 },
+    { ticker: '', name: 'Khác', ownPercent: 0.4933 },
+  ];
+  const r = orgOwnership(list);
+  assert.equal(r.pct, 47.67);
+  assert.deepEqual(r.holders.map((h) => h.pct), [25, 10, 5.67, 4, 3]);
+});
+
+test('orgOwnership: loai tru ca nhan ro rang (ong/ba/mr/mrs/ms/dr) du co ticker', () => {
+  const list = [
+    { ticker: 'AAA', name: 'Ông Nguyễn Văn A', ownPercent: 0.05 },
+    { ticker: 'AAA', name: 'Bà Lê Thị B', ownPercent: 0.04 },
+    { ticker: 'AAA', name: 'Mr. John Doe', ownPercent: 0.03 },
+    { ticker: 'AAA', name: 'Mrs Jane Doe', ownPercent: 0.02 },
+    { ticker: 'AAA', name: 'Ms Mary', ownPercent: 0.01 },
+    { ticker: 'AAA', name: 'Dr Smith', ownPercent: 0.01 },
+  ];
+  assert.deepEqual(orgOwnership(list), { pct: 0, holders: [] });
+});
+
+test('orgOwnership: sap giam dan, toi da 8, cat ten 100 ky tu; khong hop le -> null', () => {
+  const list = Array.from({ length: 10 }, (_, i) => ({
+    ticker: '',
+    name: `Công ty CP Số ${i} ${'A'.repeat(120)}`,
+    ownPercent: (i + 1) / 100,
+  }));
+  const r = orgOwnership(list);
+  assert.equal(r.pct, 55);
+  assert.equal(r.holders.length, 8);
+  assert.deepEqual(r.holders.map((h) => h.pct), [10, 9, 8, 7, 6, 5, 4, 3]);
+  assert.ok(r.holders.every((h) => h.name.length <= 100));
+
+  for (const x of [undefined, null, [], 'x', [{ name: 'Khác', ownPercent: 1 }], [{ name: 'A', ownPercent: NaN }]]) {
+    assert.equal(orgOwnership(x), null, JSON.stringify(x));
+  }
+});
+
+test('orgOwnership: tu khoa ngan (ag, bo, co, quy) khong bat nham ten nguoi', () => {
+  const list = [
+    { ticker: '', name: 'Nguyễn Gia Bảo', ownPercent: 0.05 }, // chua "gia" (khong phai "ag")
+    { ticker: '', name: 'Phạm Hoàng Minh', ownPercent: 0.04 },
+    { ticker: '', name: 'Lê Quý Đôn', ownPercent: 0.03 }, // "quy " -> luu y: bo dau thanh "quy " -> match neu khong co quy dinh rieng
+    { ticker: '', name: 'Eco Group', ownPercent: 0.02 }, // group
+  ];
+  const r = orgOwnership([list[0], list[1], list[3]]);
+  assert.equal(r.pct, 2);
+  assert.deepEqual(r.holders, [{ name: 'Eco Group', pct: 2 }]);
+});
+

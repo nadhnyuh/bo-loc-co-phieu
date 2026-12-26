@@ -1,7 +1,7 @@
 // Pure fundamentals maths shared by the scanner and the static UI.
 // Inputs are TCBS payloads (ratios are fractions, money is in billion VND).
 // No network, no Node-only APIs.
-import { stateOwnership, MAX_HOLDERS } from './state-own.js';
+import { stateOwnership, orgOwnership, MAX_HOLDERS } from './state-own.js';
 
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 const scale = (x, k) => { const n = num(x); return n === null ? null : n * k; };
@@ -272,14 +272,22 @@ function divByYearOf(divRaw) {
   return out;
 }
 
-// getLargeShareHolders payload (or its list) -> { stateOwn, stateHolders }: both null without usable data.
+// getLargeShareHolders payload (or its list) -> { stateOwn, stateHolders, orgOwn, orgHolders }: nulls without usable data.
 function ownershipFields(holders) {
   const list = Array.isArray(holders) ? holders : holders?.listShareHolder;
   const own = stateOwnership(list);
-  if (!own) return { stateOwn: null, stateHolders: null };
-  const top = [...own.holders].sort((a, b) => b.pct - a.pct).slice(0, MAX_HOLDERS)
-    .map((x) => ({ name: x.name.slice(0, 100), pct: x.pct }));
-  return { stateOwn: own.pct, stateHolders: top };
+  const org = orgOwnership(list);
+  if (!own && !org) return { stateOwn: null, stateHolders: null, orgOwn: null, orgHolders: null };
+  const top = own
+    ? [...own.holders].sort((a, b) => b.pct - a.pct).slice(0, MAX_HOLDERS)
+      .map((x) => ({ name: x.name.slice(0, 100), pct: x.pct }))
+    : null;
+  return {
+    stateOwn: own ? own.pct : null,
+    stateHolders: top,
+    orgOwn: org ? org.pct : null,
+    orgHolders: org ? org.holders : null,
+  };
 }
 
 // PEG = P/E divided by the 3-year EPS growth (% a year). Only when both are positive; else null.

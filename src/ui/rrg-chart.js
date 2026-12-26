@@ -12,14 +12,39 @@ const MAX_W = 1100;
 const H = 300;
 const FONT = 11;
 const CHAR_W = 6.8;
+const SM_CHAR_W = 5.4;
+const SM_H = 11;
 const MIN_HALF = 2;
 const PAD_RATIO = 1.15;
 const PAD = { l: 10, r: 10, t: 10, b: 18 };
 const PHASE_LABEL = { lead: 'Dẫn sóng', improve: 'Tăng nhiệt', weaken: 'Hạ nhiệt', lag: 'Suy yếu' };
+const SHORT_SECTOR = {
+  'Công nghệ Thông tin': 'CNTT',
+  'Bất động sản': 'BĐS',
+  'Thực phẩm và đồ uống': 'TP & Đồ uống',
+  'Hàng & Dịch vụ Công nghiệp': 'DV Công nghiệp',
+  'Hàng cá nhân & Gia dụng': 'Gia dụng',
+  'Điện, nước & xăng dầu khí đốt': 'Điện & Khí',
+  'Dịch vụ tài chính': 'Tài chính',
+  'Tài nguyên Cơ bản': 'Tài nguyên',
+  'Xây dựng và Vật liệu': 'XD & VLXD',
+  'Ô tô và phụ tùng': 'Ô tô',
+  'Du lịch và Giải trí': 'Du lịch',
+  'Truyền thông': 'Truyền thông',
+};
+
+export const shortSectorName = (name) => {
+  const s = String(name ?? '').trim();
+  return Object.hasOwn(SHORT_SECTOR, s) ? SHORT_SECTOR[s] : s;
+};
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const r1 = (x) => Math.round(x * 10) / 10 + 0;
+const fmtTick = (v) => {
+  const rv = Math.round(v * 10) / 10;
+  return fmtNum(rv, Number.isInteger(rv) ? 0 : 1);
+};
 
 function phaseOf(ratio, mom) {
   if (ratio >= 100) return mom >= 100 ? 'lead' : 'weaken';
@@ -117,19 +142,61 @@ function placeLabel(px, py, str, box, offset = 8) {
   const baseY = clamp(py + 4, box.y0 + 12, box.y1 - 4);
   if (px + offset + estW <= box.x1) {
     const x = px + offset;
-    return { x, y: baseY, anchor: 'start', left: x, right: x + estW };
+    return { x, y: baseY, anchor: 'start', left: x, right: x + estW, top: baseY - 11, bottom: baseY + 2 };
   }
   if (px - offset - estW >= box.x0) {
     const x = px - offset;
-    return { x, y: baseY, anchor: 'end', left: x - estW, right: x };
+    return { x, y: baseY, anchor: 'end', left: x - estW, right: x, top: baseY - 11, bottom: baseY + 2 };
   }
   const span = box.x1 - box.x0;
   const x = estW >= span ? (box.x0 + box.x1) / 2 : clamp(px, box.x0 + estW / 2, box.x1 - estW / 2);
   const y = py - offset - 3 >= box.y0 + 12 ? py - offset - 3 : Math.min(box.y1 - 4, py + offset + 11);
-  return { x, y, anchor: 'middle', left: x - estW / 2, right: x + estW / 2 };
+  return { x, y, anchor: 'middle', left: x - estW / 2, right: x + estW / 2, top: y - 11, bottom: y + 2 };
 }
 
-const overlaps = (a, b) => !(a.right + 4 < b.left || b.right + 4 < a.left || Math.abs(a.y - b.y) >= 14);
+const overlaps = (a, b, gap = 2) => !(
+  a.right + gap <= b.left ||
+  b.right + gap <= a.left ||
+  a.bottom + gap <= b.top ||
+  b.bottom + gap <= a.top
+);
+
+const labelBox = (x, y, anchor, estW, h = SM_H) => {
+  const left = anchor === 'start' ? x : anchor === 'end' ? x - estW : x - estW / 2;
+  return { x, y, anchor, left, right: left + estW, top: y - h + 2, bottom: y + 2 };
+};
+
+// Try 8 directions across 2 rings so multi-sector charts show as many non-overlapping labels as fit.
+function placeMultiLabel(px, py, str, box, placed, offset = 7) {
+  const estW = Math.max(12, str.length * SM_CHAR_W);
+  const h = SM_H;
+  const inside = (c) => c.left >= box.x0 + 1 && c.right <= box.x1 - 1 && c.top >= box.y0 + 1 && c.bottom <= box.y1 - 1;
+  const free = (c) => inside(c) && !placed.some((p) => overlaps(p, c, 2));
+
+  for (const r of [offset, offset + 10]) {
+    const diag = Math.round(r * 0.75);
+    const cands = [
+      labelBox(px + r, py + 3, 'start', estW, h),
+      labelBox(px - r, py + 3, 'end', estW, h),
+      labelBox(px, py - r, 'middle', estW, h),
+      labelBox(px, py + r + h - 2, 'middle', estW, h),
+      labelBox(px + diag, py - diag, 'start', estW, h),
+      labelBox(px - diag, py - diag, 'end', estW, h),
+      labelBox(px + diag, py + diag + h - 2, 'start', estW, h),
+      labelBox(px - diag, py + diag + h - 2, 'end', estW, h),
+    ];
+    for (const c of cands) {
+      if (free(c)) return c;
+    }
+    // Clamped horizontal fallback for labels close to left/right edges
+    const clampedX = clamp(px, box.x0 + estW / 2 + 2, box.x1 - estW / 2 - 2);
+    for (const y of [py - r, py + r + h - 2]) {
+      const c = labelBox(clampedX, y, 'middle', estW, h);
+      if (free(c)) return c;
+    }
+  }
+  return null;
+}
 
 function trailNodes(item, sx, sy, extraCls = '') {
   const pts = item.points.map((p) => [sx(p.ratio), sy(p.mom)]);
@@ -201,6 +268,13 @@ export function rrgChart(items, { selectedId = null, onSelect = null, label = 'B
     ];
 
     if (single) {
+      // Axis range ticks at the ends of the center axes (100, 100) so auto-scaling is obvious
+      kids.push(
+        text(x0 + 2, cy - 4, 'start', fmtTick(dom.x[0]), 'ch-ax rrg-ax rrg-tick'),
+        text(x1 - 2, cy - 4, 'end', fmtTick(dom.x[1]), 'ch-ax rrg-ax rrg-tick'),
+        text(cx + 4, y0 + 14, 'start', fmtTick(dom.y[1]), 'ch-ax rrg-ax rrg-tick'),
+        text(cx + 4, y1 - 6, 'start', fmtTick(dom.y[0]), 'ch-ax rrg-ax rrg-tick'),
+      );
       // Draw secondary items underneath primary items
       const ordered = [...list.filter((it) => it.secondary), ...list.filter((it) => !it.secondary)];
       const placed = [];
@@ -224,6 +298,8 @@ export function rrgChart(items, { selectedId = null, onSelect = null, label = 'B
         if (placed.some((p) => overlaps(p, pos))) {
           const down = pos.y + 14 <= box.y1 - 4 ? pos.y + 14 : Math.max(box.y0 + 12, pos.y - 14);
           pos.y = down;
+          pos.top = down - 11;
+          pos.bottom = down + 2;
         }
         placed.push(pos);
         kids.push(text(pos.x, pos.y, pos.anchor, it.name, `rrg-lbl${it.secondary ? ' secondary' : ''}`));
@@ -250,15 +326,22 @@ export function rrgChart(items, { selectedId = null, onSelect = null, label = 'B
         const pos = placeLabel(sx(selected.ratio), sy(selected.mom), selected.name, box, 9);
         kids.push(text(pos.x, pos.y, pos.anchor, selected.name, 'rrg-lbl active'));
       } else {
-        // Show at most 4 labels for sectors farthest from center (100, 100) without overlap
+        // Reserve the 4 quadrant labels and RS-Momentum caption so sector labels don't cover them
+        const placed = [
+          labelBox(x1 - 6, y0 + 14, 'end', 58, 13),
+          labelBox(x0 + 6, y0 + 14, 'start', 64, 13),
+          labelBox(x1 - 6, y1 - 6, 'end', 54, 13),
+          labelBox(x0 + 6, y1 - 6, 'start', 52, 13),
+          labelBox(cx - 4, y0 + 14, 'end', 66, 12),
+        ];
+        // Sort farthest from center first; place as many short labels as fit without overlap
         const byDist = [...list].sort((a, b) => Math.hypot(b.ratio - 100, b.mom - 100) - Math.hypot(a.ratio - 100, a.mom - 100));
-        const placed = [];
         for (const it of byDist) {
-          if (placed.length >= 4) break;
-          const pos = placeLabel(sx(it.ratio), sy(it.mom), it.name, box, 7);
-          if (placed.some((p) => overlaps(p, pos))) continue;
+          const name = shortSectorName(it.name);
+          const pos = placeMultiLabel(sx(it.ratio), sy(it.mom), name, box, placed, 7);
+          if (!pos) continue;
           placed.push(pos);
-          kids.push(text(pos.x, pos.y, pos.anchor, it.name, 'rrg-lbl'));
+          kids.push(text(pos.x, pos.y, pos.anchor, name, 'rrg-lbl rrg-lbl-sm'));
         }
       }
 

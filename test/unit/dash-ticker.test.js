@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { peerMedians, peerGap, returnsVsIndex, cumulative, quarterLabels, growthBars, hasQuarters, averagePe, peakProfitNote, searchTickers, industryPeers, filterSortPeers, tickerFlow } from '../../src/dash/ticker.js';
 import { mount, tone, gapText, peerRows, findStock } from '../../src/ui/dash-ticker.js';
-import { quotesOf } from '../../src/dash/stats.js';
+import { quotesOf, pricePosition } from '../../src/dash/stats.js';
 import { emptyPersonal, toggleWatch, hasWatch } from '../../src/ui/personal.js';
 
 class N {
@@ -715,5 +715,109 @@ test('rrgCard: shows phase chip, RS values, chart, sector comparison, help fold 
   assert.equal(cardByTitle(el, 'Sức mạnh tương đối (RRG)'), undefined);
   assert.equal(el.all((n) => n.attrs['data-jump'] === 'rrg').length, 0);
 });
+
+test('pricePosition: short-term MAs, weekly MA200, historical/250-session high & low, and missing/empty edge cases', () => {
+  const close250 = Array.from({ length: 250 }, () => 100);
+  close250[249] = 120;
+  const d = { date: days(250), open: close250, high: close250.map((v) => v), low: close250.map((v) => v), close: close250, volume: Array(250).fill(1000) };
+
+  // Full history: 200 weekly candles (mean 100) + monthly candles with older high 160 & low 60
+  const wClose = Array(200).fill(100);
+  const w = { close: wClose, high: Array(200).fill(150), low: Array(200).fill(80) };
+  const m = { close: [90, 110], high: [160, 120], low: [60, 95] };
+  const full = pricePosition({ d, w, m });
+  assert.equal(full.hasHistory, true);
+  assert.ok(Math.abs(full.ma20Pct - (120 / ((19 * 100 + 120) / 20) - 1) * 100) < 1e-9);
+  assert.ok(Math.abs(full.ma50Pct - (120 / ((49 * 100 + 120) / 50) - 1) * 100) < 1e-9);
+  assert.ok(Math.abs(full.ma200Pct - (120 / ((199 * 100 + 120) / 200) - 1) * 100) < 1e-9);
+  assert.ok(Math.abs(full.ma200wPct - 20) < 1e-9);
+  assert.ok(Math.abs(full.fromHighPct - ((120 - 160) / 160) * 100) < 1e-9); // -25%
+  assert.ok(Math.abs(full.fromLowPct - ((120 - 60) / 60) * 100) < 1e-9); // +100%
+
+  // High/low sitting on the newest daily candle rather than older monthly candles (also fallback to close when high/low missing)
+  const dNew = { close: [100, 150], high: [100, 150], low: [50, 140] };
+  const mOld = { close: [80, 100] }; // no high/low arrays -> falls back to close
+  const posNew = pricePosition({ d: dNew, m: mOld });
+  assert.equal(posNew.hasHistory, true);
+  assert.equal(posNew.ma200wPct, null);
+  assert.equal(posNew.ma20Pct, null);
+  assert.equal(posNew.fromHighPct, 0);
+  assert.equal(posNew.fromLowPct, 200);
+
+  // Daily only (no weekly/monthly): hasHistory = false, ma200wPct = null
+  const dailyOnly = pricePosition({ d });
+  assert.equal(dailyOnly.hasHistory, false);
+  assert.equal(dailyOnly.ma200wPct, null);
+  assert.equal(dailyOnly.fromHighPct, 0);
+  assert.ok(Math.abs(dailyOnly.fromLowPct - 20) < 1e-9);
+
+  // Empty/invalid inputs
+  assert.equal(pricePosition(null), null);
+  assert.equal(pricePosition({ d: { close: [] } }), null);
+  assert.equal(pricePosition({ d: { close: [null, NaN] } }), null);
+  assert.equal(pricePosition({ d: { close: [100] }, w: { close: Array(199).fill(90) } }).ma200wPct, null);
+});
+
+test('price chart card displays short-term MA gaps and long-term/history gaps', () => {
+  const dDaily = candles(250, 10);
+  const sDaily = stock('DLY', { d: dDaily });
+  const wFull = { close: Array(200).fill(10000), high: Array(200).fill(14000), low: Array(200).fill(7000) };
+  const mFull = { close: [8000, 12000], high: [15000, 12500], low: [6000, 9000] };
+  const sHist = stock('HST', { d: dDaily, w: wFull, m: mFull });
+  const { el, view } = tab(data([sDaily, sHist]));
+
+  view.render('DLY');
+  sound(el);
+  const dailyCard = cardByTitle(el, 'Giá 250 phiên');
+  assert.ok(dailyCard);
+  assert.match(dailyCard.textContent, /MA20/);
+  assert.match(dailyCard.textContent, /MA50/);
+  assert.match(dailyCard.textContent, /MA200/);
+  assert.match(dailyCard.textContent, /MA200 tuần/);
+  assert.match(dailyCard.textContent, /Cách đỉnh 250 phiên/);
+  assert.match(dailyCard.textContent, /Cách đáy 250 phiên/);
+
+  view.render('HST');
+  sound(el);
+  const histCard = cardByTitle(el, 'Giá 250 phiên');
+  assert.ok(histCard);
+  assert.match(histCard.textContent, /Cách đỉnh lịch sử/);
+  assert.match(histCard.textContent, /Cách đáy lịch sử/);
+  assert.match(histCard.textContent, /\+24,9%/); // last close 12490 vs ma200w 10000
+});
+
+test('ownership foldCard shows estimated org ownership and org holders when present, keeps legacy layout when absent', () => {
+  const sWithOrg = stock('ORG', {
+    f: fund({
+      stateOwn: 36,
+      stateHolders: [{ name: 'SCIC', pct: 36 }],
+      orgOwn: 51.5,
+      orgHolders: [{ name: 'SCIC', pct: 36 }, { name: 'Quỹ A', pct: 15.5 }],
+      foreign: 12.3,
+    }),
+  });
+  const sNoOrg = stock('OLD', {
+    f: fund({ stateOwn: 20, stateHolders: [{ name: 'SCIC', pct: 20 }], foreign: 5 }),
+  });
+  const { el, view } = tab(data([sWithOrg, sNoOrg]));
+
+  view.render('ORG');
+  sound(el);
+  const ownCard = cardByTitle(el, 'Sở hữu');
+  assert.ok(ownCard);
+  assert.match(ownCard.textContent, /Nhà nước 36% · Tổ chức 51,5% · Nước ngoài 12,3%/);
+  assert.match(ownCard.textContent, /Tổ chức \(ước tính\)/);
+  assert.match(ownCard.textContent, /Tổ chức lớn/);
+  assert.match(ownCard.textContent, /Quỹ A — 15,5%/);
+
+  view.render('OLD');
+  sound(el);
+  const oldCard = cardByTitle(el, 'Sở hữu');
+  assert.ok(oldCard);
+  assert.match(oldCard.textContent, /Nhà nước 20% · Nước ngoài 5%/);
+  assert.doesNotMatch(oldCard.textContent, /Tổ chức/);
+});
+
+
 
 
