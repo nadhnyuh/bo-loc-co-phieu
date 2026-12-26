@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "kdf": {
+    "salt": "5RYQDagbeACSqtu/HUZuxw==",
+    "iter": 600000
+  },
+  "files": {
+    "d": {
+      "bytes": 1031223
+    },
+    "wm": {
+      "bytes": 1824577
+    },
+    "f": {
+      "bytes": 213763
+    },
+    "hist": {
+      "bytes": 3504058
+    },
+    "signals": {
+      "bytes": 156
+    },
+    "stats": {
+      "bytes": 3821
+    }
+  },
+  "session": "2026-12-25",
+  "closed": true,
+  "scannedAt": 1798199400760,
+  "universe": 402,
+  "loaded": 372,
+  "fundLoaded": 402,
+  "fundAt": 1798254207201,
+  "histMax": 750,
+  "statsAt": 1797735536805,
+  "check": "AU1IvO1Qjprnpqw5I1PQF5yAjTTLgtSoWzFGXbyENaHWabvPxmc=",
+  "statsSentFor": "2026-12-18",
+  "fresh": 318,
+  "fgnOk": 402,
+  "fgnTotal": 402
+}
