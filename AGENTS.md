@@ -86,7 +86,7 @@ npm run e2e -- --trace off
 
 Đổi giao diện thì chụp và **tự xem** ảnh khổ 390 × 844, cả nền sáng lẫn nền tối.
 
-**Bước 5. Ghi lại:** thêm 1–3 dòng lên đầu `HANDOVER.md` mục 8. Đổi tính năng thì sửa `FEATURES.md`. Xong một việc trong `docs/ban-giao.md` E thì xoá dòng đó. Số test tăng thì sửa hai con số ở bước 4.
+**Bước 5. Ghi lại:** thêm 1–3 dòng lên đầu `HANDOVER.md` mục 8. Cập nhật ngay sau mỗi việc xong, không dồn đến cuối. Đổi tính năng thì sửa `FEATURES.md`. Xong một việc trong `docs/ban-giao.md` E thì xoá dòng đó. Số test tăng thì sửa hai con số ở bước 4.
 
 **Bước 6. Commit, đẩy nhánh** (không phải `main`), đợi workflow "Kiem tra code" trên GitHub xanh cả `unit` và `e2e`:
 
@@ -96,7 +96,7 @@ git push -u origin <ten-nhanh>
 
 **Bước 7. Báo cáo theo mẫu ở mục 6 rồi dừng**, chờ chủ dự án duyệt.
 
-**Bước 8. Chỉ khi được duyệt:** kiểm tra `main` chưa ai đổi, gộp thẳng (fast-forward), đợi trang triển khai, mở trang thật xem có ô mật khẩu và không lỗi.
+**Bước 8. Chỉ khi được duyệt:** kiểm tra `main` chưa ai đổi, tạo Pull Request rồi gộp thẳng qua GitHub, đợi trang triển khai, mở trang thật xem có ô mật khẩu và không lỗi.
 
 ```
 git fetch origin
@@ -105,13 +105,16 @@ git fetch origin
 git log --oneline HEAD..origin/main
 ```
 
-Lệnh trên **không in ra dòng nào** nghĩa là `main` chưa ai đổi, đẩy được. Có in ra dòng nào thì dừng và báo chủ dự án.
+Lệnh trên **không in ra dòng nào** nghĩa là `main` chưa ai đổi, gộp được. Có in ra dòng nào thì dừng và báo chủ dự án.
 
 ```
-git push origin HEAD:main
+gh pr create --base main --head <ten-nhanh> --fill
+```
+```
+gh pr merge <ten-nhanh> --rebase --delete-branch
 ```
 
-GitHub từ chối thì dừng và báo chủ dự án, không force.
+`gh pr merge` bị GitHub từ chối thì dừng và báo chủ dự án, không force.
 
 ## 5. Dừng lại và hỏi khi
 
