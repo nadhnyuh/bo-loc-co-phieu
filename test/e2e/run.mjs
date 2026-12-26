@@ -1495,13 +1495,14 @@ try {
       const { page, done } = await newPage({ hash: '#nganh', viewport: { width: 360, height: 780 } });
       await unlock(page);
       const card = page.locator('#tab-nganh .card.flow');
-      await card.locator('.kpi.hero .v').waitFor();
+      await card.locator('.flow-num').waitFor();
       const f = moneyFlow(fx.dataset.stocks, { calendar: fx.dataset.market.vnindex.date, session: fx.dataset.session.date });
       assert.ok(Number.isFinite(f.ratio) && f.ratio > 0, 'the fixture must give a ratio, or the scenario proves nothing');
       const pctOf = (x) => (x === null ? '—' : `${fmtNum(x)}%`);
       assert.equal(await card.locator('.card-h').textContent(), `Dòng tiền phiên ${fmtDate(f.date)}`);
-      assert.equal(await card.locator('.kpi.hero .v').textContent(), `${fmtNum(f.ratio, 2)} lần`);
-      assert.deepEqual((await card.locator('.kpi .v').allTextContents()).slice(1), [`${fmtNum(f.value / 1e9)} tỉ`, pctOf(f.up), pctOf(f.down)]);
+      assert.equal(await card.locator('.flow-num').textContent(), `${fmtNum(f.value / 1e9)} tỉ`);
+      assert.equal(await card.locator('.flow-vs').textContent(), `${fmtPct(f.vsAvg, 0)} so TB20`);
+      assert.deepEqual(await card.locator('.flow-col-p').allTextContents(), [pctOf(f.up), pctOf(f.flat), pctOf(f.down)]);
       assert.match(await card.textContent(), new RegExp(`${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét`));
       const past = recentFlow(fx.dataset.stocks, { calendar: fx.dataset.market.vnindex.date, session: fx.dataset.session.date });
       assert.ok(past.every((x) => Number.isFinite(x.ratio)));

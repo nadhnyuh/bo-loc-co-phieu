@@ -3,7 +3,7 @@
 // dividends and splits). Sessions are counted on VN-Index's calendar, so tickers, control group and index cover the same days.
 // Unknown is null, never 0. The package only holds about 250 sessions, so every scan stores each session's outcomes in the journal
 // (settleJournal, `day.out`): older sessions stay measurable, and so do tickers that left the package.
-import { fin } from './stats.js';
+import { fin, median } from './stats.js';
 import { normBase, normalizeCondition } from '../screener/model.js';
 
 export const HORIZONS = [5, 10, 20];
@@ -214,7 +214,7 @@ export function journalStats(journal, dataset, n, { fresh = false } = {}) {
     n, days: days.length, sessions, tooOld, gone: goneHits.size, goneGroup: goneGroup.size,
     rows: [...rows.values()].map((r) => ({
       key: r.key, name: r.name, old: r.old, picks: r.changes.length, tickers: r.tickers.size, sessions: r.sessions, unknown: r.unknown,
-      mean: mean(r.changes), vsGroup: mean(r.overGroup), vsIndex: mean(r.overIndex),
+      mean: mean(r.changes), median: median(r.changes), vsGroup: mean(r.overGroup), vsIndex: mean(r.overIndex),
       beat: share(r.overGroup), won: r.won, judged: r.judged,
     })),
   };

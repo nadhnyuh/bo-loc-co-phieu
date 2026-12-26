@@ -1,5 +1,6 @@
 // Doc/ghi goi du lieu ma hoa (manifest.json + *.bin). Chi chay tren Node.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { deriveKey, encryptJson, decryptJson, makeCheck, verifyCheck, newSalt } from '../src/shared/crypto.js';
 
@@ -9,6 +10,7 @@ export const LEGACY_FILE_NAMES = ['hist', 'signals', 'stats'];
 export const DEFAULT_ITER = 600000;
 
 const emptyFiles = () => Object.fromEntries(FILE_NAMES.map((n) => [n, null]));
+const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
@@ -84,7 +86,7 @@ export async function writePackage({ dir, key, salt, manifest, files }) {
     if (files[name] === undefined || files[name] === null) continue;
     const bytes = await encryptJson(key, files[name]);
     await writeFile(join(dir, `${name}.bin`), bytes);
-    next.files[name] = { ...(next.files[name] || {}), bytes: bytes.length };
+    next.files[name] = { ...(next.files[name] || {}), bytes: bytes.length, sha256: sha256Hex(bytes) };
   }
   next.check = await makeCheck(key);
   await writeFile(join(dir, 'manifest.json'), JSON.stringify(next, null, 2) + '\n');

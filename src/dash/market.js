@@ -65,7 +65,7 @@ export const SMALL_SECTOR = 0.01;
 export function moneyFlow(stocks, { calendar, session = null, n = FLOW_SESSIONS, minStocks = 3 } = {}) {
   const end = Array.isArray(calendar) ? (session ? calendar.lastIndexOf(session) : calendar.length - 1) : -1;
   const days = end >= n ? calendar.slice(end - n, end + 1) : null;
-  const group = () => ({ value: 0, before: 0, up: 0, down: 0, n: 0, top: null });
+  const group = () => ({ value: 0, before: 0, up: 0, flat: 0, down: 0, upN: 0, flatN: 0, downN: 0, n: 0, top: null });
   const market = group();
   const byId = new Map();
   for (const s of days ? stocks ?? [] : []) {
@@ -78,19 +78,63 @@ export function moneyFlow(stocks, { calendar, session = null, n = FLOW_SESSIONS,
     for (const g of sector ? [market, sector] : [market]) {
       g.n += 1; g.value += one.value; g.before += one.before;
       if (one.value > (g.top?.value ?? 0)) g.top = { t: s.t, value: one.value };
-      if (one.move > 0) g.up += one.value; else if (one.move < 0) g.down += one.value;
+      if (one.move > 0) { g.up += one.value; g.upN += 1; }
+      else if (one.move < 0) { g.down += one.value; g.downN += 1; }
+      else { g.flat += one.value; g.flatN += 1; }
     }
   }
-  const done = (g) => ({
-    n: g.n, value: g.n ? g.value : null, ratio: g.before > 0 ? g.value / (g.before / n) : null,
-    up: g.value > 0 ? (g.up * 100) / g.value : null, down: g.value > 0 ? (g.down * 100) / g.value : null,
-    top: g.top ? { t: g.top.t, share: (g.top.value * 100) / g.value } : null, // the stock with the largest value
-  });
+  const tiltOf = (avgUp, avgDown) => {
+    if (avgUp !== null && avgDown !== null && (avgUp > 0 || avgDown > 0)) {
+      if (avgUp >= avgDown * 1.1) return 'up';
+      if (avgDown >= avgUp * 1.1) return 'down';
+      return 'even';
+    }
+    if (avgUp > 0) return 'up';
+    if (avgDown > 0) return 'down';
+    return null;
+  };
+  const done = (g) => {
+    const ratio = g.before > 0 ? g.value / (g.before / n) : null;
+    const avgUp = g.upN > 0 ? g.up / g.upN : null;
+    const avgDown = g.downN > 0 ? g.down / g.downN : null;
+    return {
+      n: g.n, upN: g.upN, flatN: g.flatN, downN: g.downN,
+      value: g.n ? g.value : null, upValue: g.n ? g.up : null, flatValue: g.n ? g.flat : null, downValue: g.n ? g.down : null,
+      ratio, vsAvg: ratio !== null ? (ratio - 1) * 100 : null,
+      up: g.value > 0 ? (g.up * 100) / g.value : null,
+      flat: g.value > 0 ? (g.flat * 100) / g.value : null,
+      down: g.value > 0 ? (g.down * 100) / g.value : null,
+      avgUp, avgDown, tilt: tiltOf(avgUp, avgDown),
+      top: g.top ? { t: g.top.t, share: (g.top.value * 100) / g.value } : null, // the stock with the largest value
+    };
+  };
   return {
     date: days ? days[n] : null, total: (stocks ?? []).length, ...done(market),
     sectors: [...byId.values()].filter((g) => g.n >= minStocks).map((g) => ({ id: g.id, name: g.name ?? String(g.id), small: g.before < market.before * SMALL_SECTOR, ...done(g) }))
       .sort((a, b) => (a.ratio === null) - (b.ratio === null) || a.small - b.small || b.ratio - a.ratio || a.name.localeCompare(b.name, 'vi')),
   };
+}
+
+// Short descriptive headline for the session's value distribution across rising and falling stocks. No advice.
+export function flowStatus(f) {
+  if (!f?.n || !fin(f.up) || !fin(f.down)) return null;
+  const upShare = (f.upN ?? 0) / f.n;
+  const downShare = (f.downN ?? 0) / f.n;
+  if (f.down >= 70 && f.downN > f.upN) {
+    return { tone: 'down', title: 'Giảm mạnh', sub: downShare >= 0.65 ? 'Áp lực bán lan rộng' : 'Giá trị dồn vào mã giảm' };
+  }
+  if (f.up >= 70 && f.upN > f.downN) {
+    return { tone: 'up', title: 'Tăng mạnh', sub: upShare >= 0.65 ? 'Đà tăng lan rộng' : 'Giá trị dồn vào mã tăng' };
+  }
+  if (f.down >= 55 && f.down > f.up && f.downN >= f.upN) {
+    return { tone: 'down', title: 'Nghiêng giảm', sub: downShare >= 0.55 ? 'Số mã giảm chiếm ưu thế' : 'Tiền nghiêng về mã giảm' };
+  }
+  if (f.up >= 55 && f.up > f.down && f.upN >= f.downN) {
+    return { tone: 'up', title: 'Tăng tốt', sub: upShare >= 0.55 ? 'Tiền lan toả' : 'Tiền nghiêng về mã tăng' };
+  }
+  if (f.up - f.down >= 15) return { tone: 'up', title: 'Phân hoá', sub: 'Giá trị dồn vào nhóm mã tăng' };
+  if (f.down - f.up >= 15) return { tone: 'down', title: 'Phân hoá', sub: 'Giá trị dồn vào nhóm mã giảm' };
+  return { tone: 'flat', title: 'Giằng co', sub: 'Cung cầu khá cân bằng' };
 }
 
 // The whole-market ratio of the last `count` sessions, oldest first, each against the `n` sessions before it.

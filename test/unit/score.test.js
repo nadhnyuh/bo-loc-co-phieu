@@ -322,3 +322,13 @@ test('free cash flow over the years: against profit, with the number of good yea
   assert.match(text(at({ profit: [-9, -9, -9], fcf: [5, 5, 5] })), /Lợi nhuận cộng dồn không dương nên không so được: dòng tiền tự do nhiều năm/);
   for (let v = -400; v < 500; v += 10) assert.ok(at({ fcf: Array(5).fill(v + 10) }).score >= at({ fcf: Array(5).fill(v) }).score, `fcf ${v}`);
 });
+
+test('quality: a razor-thin net margin is never good, even when the industry median is negative', () => {
+  const lossPeers = peersOf(good, { netMargin: -5 });
+  const thin08 = about(run(stock('AAA', good({ netMargin: 0.8 })), lossPeers).quality, /^Biên lãi ròng/);
+  const thin10 = about(run(stock('AAA', good({ netMargin: 1.0 })), lossPeers).quality, /^Biên lãi ròng/);
+  const solid = about(run(stock('AAA', good({ netMargin: 6.0 })), lossPeers).quality, /^Biên lãi ròng/);
+  assert.equal(thin08.ok, false, `0.8% margin must be weak: ${JSON.stringify(thin08)}`);
+  assert.equal(thin10.ok, false, `1.0% margin must be weak: ${JSON.stringify(thin10)}`);
+  assert.equal(solid.ok, true, `6.0% margin above negative peers should be good: ${JSON.stringify(solid)}`);
+});

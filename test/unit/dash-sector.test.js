@@ -236,7 +236,7 @@ test('render: the market card sits first, shows P/E with its coverage and "—" 
   assert.match(textOf(el.children[1]), /^Dòng tiềnChưa đủ giá 20 phiên để so/); // no dates in these series
 });
 
-test('the money card: ratio, value, sectors behind a button, open-session note, no advice', () => {
+test('the money card: status, 3-way bar, % vs TB20, avg per stock, sectors behind a button, open-session note, no advice', () => {
   const el = document.createElement('div');
   const date = Array.from({ length: 22 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
   const ind = (k) => [1, 2, 3].map((i) => ({ t: `${k}${i}`, f: { indId: k, ind: `Ngành ${k}` },
@@ -246,25 +246,34 @@ test('the money card: ratio, value, sectors behind a button, open-session note, 
   tab.render();
   const card = () => el.children[1];
   const rows = () => find(card(), 'rowi').map((r) => textOf(r));
-  assert.match(textOf(card()), /^Dòng tiền phiên 22\/01\/2026So với TB 20 phiên trước4,40 lầnGiá trị giao dịch924 tỉTiền ở mã tăng100%Tiền ở mã giảm0%/);
-  assert.match(textOf(card()), /chưa đóng cửa/);
-  assert.match(textOf(card()), /không phải tiền đang vào.*21\/21 mã/);
+  const txt = () => textOf(card());
+  assert.match(txt(), /^Dòng tiền phiên 22\/01\/2026Trong phiên/);
+  assert.match(txt(), /Tăng mạnh · Đà tăng lan rộng/);
+  assert.match(txt(), /Tăng · 21 mã924 tỉ100%/);
+  assert.match(txt(), /Đứng · 0 mã0 tỉ0%/);
+  assert.match(txt(), /Giảm · 0 mã0 tỉ0%/);
+  assert.match(txt(), /GT giao dịch924 tỉ\+340% so TB20/);
+  assert.match(txt(), /GT TB mỗi mã44,0 tỉ · —dồn vào mã tăng/);
+  assert.match(txt(), /chưa đóng cửa/);
+  assert.match(txt(), /GTGD ước tính.*21\/21 mã đang quét.*không tách khớp lệnh và thoả thuận/);
+  assert.match(txt(), /không phải tiền đang vào/);
   assert.equal(rows().length, 5);
   assert.equal(rows()[0], 'Ngành 7231 tỉ · tăng 100%, giảm 0%7,70 lần');
-  assert.doesNotMatch(textOf(card()), /Còn lại|chiếm|xếp cuối/);
-  assert.match(textOf(card()), /5 phiên gần đây, cũ → mới: — · — · — · 1,00 · 4,40 lần\./);
+  assert.doesNotMatch(txt(), /chiếm|xếp cuối/);
+  assert.match(txt(), /5 phiên gần đây, cũ → mới: — · — · — · 1,00 · 4,40 lần\./);
   find(card(), 'btn')[0].on.click();
   assert.equal(rows().length, 7);
   assert.equal(find(card(), 'btn').length, 0);
-  // One stock flat and far larger than the rest: named in its sector, and its value is in neither rising nor falling.
+  // One stock flat and far larger than the rest: named in its sector, and counted in Đứng.
   const big = dataset.stocks.find((s) => s.t === '71').d;
   big.close[21] = 10000; big.volume[21] = 1e8;
   tab.render();
   assert.match(rows().find((r) => r.startsWith('Ngành 7')), /71 chiếm 87% giá trị ngành/);
-  assert.match(textOf(card()), /Còn lại \d+% ở mã đứng giá\. Tăng, giảm so với giá đóng cửa phiên trước\./);
+  assert.match(txt(), /Đứng · 1 mã1\.000 tỉ/);
   dataset.session.closed = true;
   tab.render();
-  assert.doesNotMatch(textOf(card()), /chưa đóng cửa/);
+  assert.match(txt(), /^Dòng tiền phiên 22\/01\/2026Đóng cửa/);
+  assert.doesNotMatch(txt(), /chưa đóng cửa/);
 });
 
 test('the long explanations are in "Cách đọc" folds that stay open across redraws; units and counts stay outside', () => {

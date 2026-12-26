@@ -39,6 +39,8 @@ Thứ tự trong code là thứ tự cố định, chỉ thêm vào cuối.
 | vnindexMa | VN-Index so với MA | |
 | foreignNet | Khối ngoại ròng n phiên | tổng `fgn` n phiên ≥/≤ x tỉ |
 | foreignPct | Khối ngoại ròng / GTGD n phiên (%) | tổng `fgn` n phiên / tổng GTGD n phiên × 100; n 1–60 |
+| volRatio | Tỷ lệ KL TB ngắn / dài | KL TB ngắn phiên / KL TB dài phiên (mặc định 5 / 20) ≥/≤ x lần |
+| foreignDays | Số phiên khối ngoại mua ròng | số phiên có `fgn > 0` trong n phiên gần nhất (n 1–60) |
 
 Đã gỡ: `bp` (% mua chủ động, không khớp app TCBS). Bộ lọc cũ có `bp` vẫn nạp được, điều kiện đó bị bỏ.
 
@@ -50,11 +52,11 @@ Thứ tự trong code là thứ tự cố định, chỉ thêm vào cuối.
 | Hiệu quả | roe, roa, roic, grossMargin, netMargin |
 | Tăng trưởng | growth5y, epsGrowth; epsQ/profitQ/revenueQ (cùng kỳ, n quý liên tiếp, n 1–8); roeQ/gmQ/nmQ/roicQ (n quý liên tiếp đạt mốc; ROIC mỗi quý tính trên 4 quý gần nhất nên các quý liền nhau trùng dữ liệu, ngân hàng, chứng khoán, bảo hiểm không có số); epsCagr/profitCagr/revenueCagr (kép n năm, n 1–5) |
 | Chất lượng lợi nhuận | coreProfit, coreShare, corePe, profitYears |
-| Sức khoẻ tài chính | de, debtEq, ebitInt |
+| Sức khoẻ tài chính | de, debtEq, ebitInt, netDebtEq (nợ vay ròng/VCSH, phi ngân hàng/tài chính), newCap (vốn mới 4 quý / vốn chủ đầu kỳ, %) |
 | Dòng tiền | cfo, fcf (4 quý, tỉ), cfoProfit; fcfYears (FCF cộng dồn n năm, n 1–5, mặc định 3 năm, từ 0 tỉ); fcf = `fromSale` + `investCost`, không dùng trường `freeCashFlow` của TCBS vì số không khớp phép tính này |
 | Cổ tức | divYield, cashDivYears, stockDivYears (stockDiv3y ẩn, vẫn tính cho bộ lọc cũ) |
 | Sở hữu | stateOwn (ước tính theo tên cổ đông lớn, `src/shared/state-own.js`) |
-| Ngân hàng | npl, coverage, nim, cir, ldr, loanGrowth |
+| Ngân hàng | npl, coverage, nim, cir, ldr, loanGrowth, provRate (dự phòng/LN trước dự phòng), writeoff (tỷ lệ xoá nợ) |
 
 Công thức đáng nhớ:
 - **PEG** = P/E ÷ `cagr.eps[2]` (tăng trưởng kép EPS 3 năm; số EPS của TCBS chia theo số cổ phiếu hiện tại nên gần bằng tăng trưởng LNST, chưa tính pha loãng), chỉ tính khi cả hai > 0. Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ). Ô "EPS kép 3 năm" đã bỏ khỏi thẻ Chỉ số cơ bản (chỉ giữ "LNST kép 3 năm"); điều kiện lọc `epsCagr` vẫn giữ kèm ghi chú.
@@ -72,7 +74,7 @@ Công thức đáng nhớ:
 
 ## 4. Bộ lọc mẫu (`PRESETS`, không sửa nếu chưa được duyệt)
 
-minervini (Xu hướng mạnh), cross50 (Vừa cắt MA50), rsiOversold (RSI quá bán trên MA200), breakoutT (Breakout T+), pullbackT (Pullback T+), quality (Tăng trưởng chất lượng), breakoutTA (Breakout T+ A+), bankQuality (Ngân hàng chất lượng), cashDividend (Cổ tức tiền mặt cao), profitAccel (Lợi nhuận tăng tốc), garp (Tăng trưởng giá hợp lý), foreignBuy (Khối ngoại gom), tightBase (Nền chặt gần đỉnh), assetValue (Rẻ theo tài sản, lãi đều), cycleTurn (Chu kỳ vừa hồi), weakMarket (Khoẻ khi thị trường yếu; chỉ có mã khi VN-Index dưới MA50). Bảy bộ cuối chưa kiểm chứng bằng dữ liệu quá khứ, ghi rõ trong mục «Cách dùng và điểm yếu» khi mở bộ. Bộ có sẵn đổi tên được (tên nằm ở `label`, `name` gốc giữ nguyên) và khôi phục được. cross50, rsiOversold và breakoutTA không có nút riêng (`HIDDEN` trong `src/ui/presets.js`): nhật ký vẫn ghi, bộ đã sửa hoặc đổi tên thì vẫn hiện nút. breakoutTA mở bằng ô «Chặt hơn» khi đang mở Breakout T+. Telegram mặc định: breakoutT, quality.
+minervini (Xu hướng mạnh), cross50 (Vừa cắt MA50), rsiOversold (RSI quá bán trên MA200), breakoutT (Breakout T+), pullbackT (Pullback T+), quality (Tăng trưởng chất lượng), breakoutTA (Breakout T+ A+), bankQuality (Ngân hàng chất lượng), cashDividend (Cổ tức tiền mặt cao), profitAccel (Lợi nhuận tăng tốc), garp (Tăng trưởng giá hợp lý), foreignBuy (Khối ngoại gom), tightBase (Nền chặt gần đỉnh), assetValue (Rẻ theo tài sản, lãi đều), cycleTurn (Chu kỳ vừa hồi), weakMarket (Khoẻ khi thị trường yếu; chỉ có mã khi VN-Index dưới MA50), netCashDiv (Tiền mặt ròng & Cổ tức đều), cleanGrowth (Tăng trưởng sạch), vcp (VCP — Siết nền cạn vol). Mười bộ cuối chưa kiểm chứng bằng dữ liệu quá khứ, ghi rõ trong mục «Cách dùng và điểm yếu» khi mở bộ. Bộ có sẵn đổi tên được (tên nằm ở `label`, `name` gốc giữ nguyên) và khôi phục được. cross50, rsiOversold và breakoutTA không có nút riêng (`HIDDEN` trong `src/ui/presets.js`): nhật ký vẫn ghi, bộ đã sửa hoặc đổi tên thì vẫn hiện nút. breakoutTA mở bằng ô «Chặt hơn» khi đang mở Breakout T+. Telegram mặc định: breakoutT, quality.
 
 Đổi ngày 23/12 (đã duyệt): quality thêm `roic` ≥ 12; cashDividend thêm `fcfYears` ≥ 0 với n = 3. Ai đã tự sửa hai bộ này trên máy thì vẫn dùng bản đã sửa cho tới khi bấm khôi phục.
 
@@ -88,7 +90,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Số nhỏ trên tab Theo d
 - "Lọc theo điểm" (`src/dash/score-filter.js`): mỗi điểm định giá/chất lượng/kỹ thuật chọn từ 6, từ 7,5, không có tiêu chí yếu, hoặc đạt mọi tiêu chí. Số tiêu chí khác nhau theo ngành nên không lọc theo "8/8" cố định; mã chấm được dưới 75% số tiêu chí thì không lọt.
 - Lọc theo sàn, GTGD tối thiểu, ngành (tối đa 30); "+ Thêm điều kiện" mở cây thư mục (Kỹ thuật / Chỉ số cơ bản, có nhóm con / Thị trường, `addTree` ở `src/ui/view.js`); điều kiện đang có cũng gập được theo nhóm, điều kiện đang lỗi thì luôn hiện.
 - "Mã chỉ trượt 1 điều kiện" (`src/screener/near.js`, `src/ui/near-ui.js`): bỏ điều kiện nào thì thêm những mã nào, kèm giá trị hiện tại; tự mở khi kết quả là 0 mã, nhớ lựa chọn đóng/mở trong lần xem. Chỉ để hiểu vì sao ít mã, không phải gợi ý nới ngưỡng.
-- Vốn chủ âm thì ROE, nợ/vốn chủ, nợ vay/vốn chủ coi là không đạt; P/E, P/B, P/E cốt lõi, EV/EBITDA từ 0 trở xuống không tính là "rẻ" (`POSITIVE_ONLY`, `OVER_EQUITY` trong `src/screener/evaluate.js`).
+- Vốn chủ âm thì ROE, nợ/vốn chủ, nợ vay/vốn chủ, nợ vay ròng/vốn chủ coi là không đạt; P/E, P/B, P/E cốt lõi, EV/EBITDA từ 0 trở xuống không tính là "rẻ" (`POSITIVE_ONLY`, `OVER_EQUITY` trong `src/screener/evaluate.js`).
 - Nút "Tất cả bộ mẫu" / "Thu gọn" dưới hàng bộ mẫu: xem hết một lượt; chọn xong tự gom lại. Màn hình rộng không có nút này.
 - Bảng kết quả: thứ tự cột Mã, Giá, % ngày, RS, rồi giá trị từng điều kiện, điểm, RSI, % so MA, GTGD, Ngành, Sàn; cột Mã cố định khi kéo ngang, ghi chú dòng (PEG, khối ngoại…).
 - Bộ lọc đã lưu: chưa lưu / Cập nhật / Lưu mới / Hoàn tác; sửa được cả bộ mẫu (có dấu •, "Khôi phục bản gốc"); điều kiện hỏng chỉ bỏ riêng nó; xoá nhanh (tất cả / đang tắt / theo nhóm).
@@ -96,7 +98,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Số nhỏ trên tab Theo d
 - Tra mã (ô "Mã cần soi", nút "Soi theo bộ lọc" ở tab Lọc; gõ mã hoặc tên công ty, nhiều kết quả thì hiện danh sách để chọn): xem mã đạt hay trượt từng điều kiện và mở chi tiết bất kỳ mã đã quét (chỉ số cơ bản, sở hữu, cổ tức theo năm, khối ngoại 5/20/60 phiên).
 - Dòng VN-Index ghi đang dưới/trên MA20, MA50, MA200 (đường chưa đủ phiên thì bỏ). Màu chỉ theo MA50 và MA200: trên cả hai xanh, dưới cả hai đỏ, còn lại vàng (`renderMarket` ở `src/ui/view.js`).
 - Bảng khối ngoại theo sàn/ngành dưới dải VN-Index, chọn n phiên.
-- Nhận xét theo luật từng mã (`src/screener/comment.js`): kéo căng, quá mua, thanh khoản thấp, cắt lỗ tham khảo.
+- Nhận xét theo luật từng mã (`src/screener/comment.js`): đóng cửa giá trần/sàn, kéo căng, quá mua, thanh khoản thấp, nến râu trên dài (áp lực bán).
 - Điện thoại: khối điều kiện luôn gập khi mở trang và khi chọn bộ lọc mẫu, bấm vào mới mở; khối công cụ gập và nhớ trạng thái. Màn rộng (từ 1000px): khối điều kiện mở sẵn và nhớ trạng thái, chọn bộ mẫu không gập. Mỗi điều kiện là một dòng chữ, bấm "Sửa" mới hiện ô nhập.
 - Đồng bộ danh sách bộ lọc qua Gist bí mật (PAT chỉ quyền Gist; `docs/van-hanh.md` mục 11).
 - Chế độ sáng/tối theo máy; `aria-modal` cho chi tiết mã.
@@ -114,7 +116,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Số nhỏ trên tab Theo d
 - Điểm chất lượng của công ty có 8 tiêu chí. ROE và ROIC là một tiêu chí (trung bình hai phần; ROE đạt mà ROIC dưới 12% và nợ/vốn từ 1 thì ghi "ROE cao một phần nhờ vay nợ"). Dòng tiền kinh doanh/lợi nhuận xét cả 4 quý gần nhất và 3–5 năm cộng dồn. FCF cộng dồn 3–5 năm so với lợi nhuận, mốc 0,3.
 - Trần điểm: giá cao hơn MA20 từ 15% thì kỹ thuật tối đa 6; khớp dưới 1 tỉ/phiên tối đa 4, từ 1 đến 5 tỉ tối đa 6; ROE dưới 8% thì P/B thấp không tính là rẻ; lãi cốt lõi dưới 50% thì chất lượng tối đa 5. Có P/E trên lợi nhuận bình quân nhiều năm để cảnh báo mã đang ở đỉnh lợi nhuận.
 - Lãi 12 tháng từ gấp đôi bình quân 5 năm: P/E, PEG chấm theo lãi bình quân. Lãi phần lớn ngoài kinh doanh chính nhưng 5 năm đều có lãi, năm thấp nhất từ 60% bình quân và chưa ở đỉnh: chấm theo lãi thật, bỏ mức trần 5 điểm chất lượng (suy đoán là lãi lặp lại, TCBS không tách lãi công ty liên kết).
-- Cờ rủi ro (`src/dash/flags.js`): Dòng tiền âm, Lãi ở đỉnh, Vừa gọi thêm vốn (vốn mới 4 quý từ 10% vốn chủ, ước tính bằng `newCap` ở `src/shared/fund.js`), Ít lãi cốt lõi. Kết quả lọc và Danh mục hiện tối đa 2 cờ, tab Mã hiện đủ kèm giải thích. Không cộng điểm, không lọc theo cờ, không gửi Telegram; thiếu dữ liệu thì không có cờ.
+- Cờ rủi ro (`src/dash/flags.js`): Dòng tiền âm, Lãi ở đỉnh, Vừa gọi thêm vốn (vốn mới 4 quý từ 10% vốn chủ, ước tính bằng `newCap` ở `src/shared/fund.js`), Ít lãi cốt lõi, và riêng ngân hàng: Nợ xấu cao (≥ 3%), Bao phủ nợ xấu thấp (< 60%). Kết quả lọc và Danh mục hiện tối đa 2 cờ, tab Mã hiện đủ kèm giải thích. Không cộng điểm, không lọc theo cờ, không gửi Telegram; thiếu dữ liệu thì không có cờ.
 - Giá, % 5/20/60 phiên và "Hơn/Kém VN-Index" bao nhiêu điểm % trong cùng khoảng (tính trên đúng các ngày của mã).
 - Biểu đồ 250 phiên + MA20/50/200 + khối lượng, chạm hoặc rê để xem từng phiên. Gói chỉ có 250 nến nên MA200 chỉ vẽ được khoảng 51 phiên cuối.
 - Ngân hàng có thẻ riêng: nợ xấu, bao phủ nợ xấu, NIM, CIR, LDR, tăng trưởng tín dụng, dự phòng/lợi nhuận trước dự phòng, tỷ lệ xoá nợ, so với trung vị ngành; biểu đồ 8 quý đổi bằng nút. TCBS không cung cấp CASA, CAR; vốn chủ/tổng tài sản không phải CAR.

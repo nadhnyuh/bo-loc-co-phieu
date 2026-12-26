@@ -38,6 +38,8 @@ export const UNITS_BY_TYPE = {
   vnindexMa: ['D'],
   foreignNet: [],
   foreignPct: ['D'],
+  volRatio: [],
+  foreignDays: [],
 };
 
 // Growth conditions over n quarters / n years (step 4). `kind` q: the first n entries of f.gq[field] must all be in range;
@@ -75,11 +77,11 @@ export const FUND_GROUPS = [
   { label: 'Hiệu quả', metrics: ['roe', 'roa', 'roic', 'grossMargin', 'netMargin'] },
   { label: 'Tăng trưởng', metrics: ['growth5y', 'epsGrowth', ...NEW_GROWTH, 'roicQ'] },
   { label: 'Chất lượng lợi nhuận', metrics: ['coreProfit', 'coreShare', 'corePe', 'profitYears'] },
-  { label: 'Sức khoẻ tài chính', metrics: ['de', 'debtEq', 'ebitInt'] },
+  { label: 'Sức khoẻ tài chính', metrics: ['de', 'debtEq', 'ebitInt', 'netDebtEq', 'newCap'] },
   { label: 'Dòng tiền', metrics: ['cfo', 'fcf', 'cfoProfit', 'fcfYears'] },
   { label: 'Cổ tức', metrics: ['divYield', 'cashDivYears', 'stockDivYears'] },
   { label: 'Sở hữu', metrics: ['stateOwn'] },
-  { label: 'Ngân hàng', metrics: ['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth'] },
+  { label: 'Ngân hàng', metrics: ['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'provRate', 'writeoff'] },
 ];
 
 // Metrics that still evaluate (saved filters use them) but are no longer offered when adding a condition.
@@ -91,6 +93,7 @@ export const FUND_METRICS = [
   'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'stockDiv3y',
   ...NEW_GROWTH, 'stateOwn', 'cashDivYears', 'stockDivYears', 'peg',
   'coreProfit', 'coreShare', 'corePe', 'profitYears', 'roic', 'roicQ', 'fcfYears',
+  'netDebtEq', 'newCap', 'provRate', 'writeoff',
 ];
 
 // Starting ends per fund metric (old eight kept in step with the quality preset: ROE/growth min 15, P/E max 20).
@@ -107,6 +110,7 @@ const FUND_DEFAULT_ENDS = {
   stateOwn: { min: null, max: 50 }, peg: { min: null, max: 1 }, cashDivYears: { min: 10, max: null }, stockDivYears: { min: 5, max: null },
   coreProfit: { min: 0, max: null }, coreShare: { min: 70, max: null }, corePe: { min: null, max: 15 }, profitYears: { min: 0, max: null }, roic: { min: 12, max: null }, roicQ: { min: 12, max: null }, fcfYears: { min: 0, max: null },
   epsCagr: { min: 15, max: null }, profitCagr: { min: 15, max: null }, revenueCagr: { min: 10, max: null },
+  netDebtEq: { min: null, max: 0.5 }, newCap: { min: null, max: 5 }, provRate: { min: null, max: 35 }, writeoff: { min: null, max: 2 },
 };
 // The new growth metrics also start with their n; the old metrics never carry one.
 export const fundDefaults = (metric) => ({
@@ -152,6 +156,10 @@ export function withDefaults(raw) {
       if (c.unitA === undefined) c.unitA = c.unit;
       if (c.unitB === undefined) c.unitB = c.unit;
       break;
+    case 'volRatio':
+      if (c.short === undefined) c.short = 5;
+      if (c.long === undefined) c.long = 20;
+      break;
     default:
   }
   return c;
@@ -168,6 +176,7 @@ export function barsNeeded(raw) {
     case 'rsN': return c.n + 1;
     case 'base': return c.n;
     case 'volSpike': return c.n + 1;
+    case 'volRatio': return c.long;
     case 'range52': return 250;
     case 'priceMaDist': return maNeed(c.ma, c.n);
     case 'volHigh': return c.n;
@@ -250,6 +259,11 @@ export function validateCondition(raw) {
       if (!(isNum(c.mult) && c.mult > 0)) return 'Hệ số khối lượng phải > 0';
       err = ints('n');
       break;
+    case 'volRatio':
+      if (c.op !== '>=' && c.op !== '<=') return 'Phép so sánh không hợp lệ';
+      if (!(isNum(c.value) && c.value > 0)) return 'Tỷ lệ khối lượng phải > 0';
+      err = ints('short', 'long') || (c.short < c.long ? null : 'Số phiên ngắn phải nhỏ hơn số phiên dài');
+      break;
     case 'volHigh':
       // n = 1 compares against no prior bar at all, which would always pass.
       err = isInt1(c.n) && c.n >= 2 ? null : 'Nhập số nguyên ≥ 2';
@@ -266,6 +280,10 @@ export function validateCondition(raw) {
       if (c.op !== '>=' && c.op !== '<=') return 'Phép so sánh không hợp lệ';
       if (!(isNum(c.n) && Number.isInteger(c.n) && c.n >= 1 && c.n <= TICKER_FOREIGN_KEEP)) return `Số phiên phải là số nguyên từ 1 đến ${TICKER_FOREIGN_KEEP}`;
       return isNum(c.value) ? null : 'Nhập số % hợp lệ';
+    case 'foreignDays':
+      if (c.op !== '>=' && c.op !== '<=') return 'Phép so sánh không hợp lệ';
+      if (!(isNum(c.n) && Number.isInteger(c.n) && c.n >= 1 && c.n <= TICKER_FOREIGN_KEEP)) return `Số phiên phải là số nguyên từ 1 đến ${TICKER_FOREIGN_KEEP}`;
+      return isNum(c.value) && Number.isInteger(c.value) && c.value >= 0 && c.value <= c.n ? null : `Số phiên mua ròng phải là số nguyên từ 0 đến ${c.n}`;
     case 'closeNearHigh':
       return isNum(c.min) && c.min >= 0 && c.min <= 100 ? null : 'Vị trí đóng cửa phải từ 0 đến 100';
     case 'rs':
@@ -483,6 +501,35 @@ export const PRESETS = [
   ], hnxHose(5), 'Tìm mã vẫn giữ xu hướng tăng trong lúc VN-Index nằm dưới MA50: giá trên MA50, gần đỉnh 52 tuần, 20 phiên qua không giảm. Khi thị trường hồi, '
     + 'nhóm này đáng xem trước. VN-Index lên lại trên MA50 thì bộ này trống, đó là cố ý. Điểm yếu: thị trường giảm sâu thì mã khoẻ thường giảm sau cùng chứ không thoát; '
     + 'giá có thể đứng vững chỉ vì ít người bán hoặc nhờ một tin riêng. Mua ngược thị trường nên đi tiền nhỏ hơn, hoặc chờ VN-Index ngừng giảm.' + UNTESTED),
+  preset('netCashDiv', 'Tiền mặt ròng & Cổ tức đều', [
+    fund('netDebtEq', null, 0),
+    { ...fund('cashDivYears', 10, null), n: 3 },
+    fund('divYield', 5, null),
+    { ...fund('fcfYears', 0, null), n: 3 },
+    fund('coreShare', 70, null),
+    above(200),
+  ], hnxHose(3), 'Tìm doanh nghiệp có tiền mặt nhiều hơn nợ vay, trả cổ tức tiền mặt đều 3 năm liền từ 10% mệnh giá, tỷ suất từ 5%, dòng tiền tự do 3 năm không âm, '
+    + 'lãi từ kinh doanh chính và giá trên MA200. Điểm yếu: doanh nghiệp giữ nhiều tiền nhưng ít tái đầu tư có thể tăng trưởng chậm; cổ tức quá khứ không đảm bảo tương lai. '
+    + 'Không có ngân hàng, chứng khoán, bảo hiểm.' + UNTESTED),
+  preset('cleanGrowth', 'Tăng trưởng sạch', [
+    { ...fund('profitQ', 15, null), n: 2 },
+    { ...fund('revenueQ', 10, null), n: 2 },
+    fund('roic', 12, null),
+    fund('cfoProfit', 0.8, null),
+    fund('coreShare', 70, null),
+    fund('newCap', null, 5),
+    above(50),
+  ], hnxHose(3), 'Tìm doanh nghiệp tăng trưởng cả lợi nhuận và doanh thu 2 quý liên tiếp, ROIC từ 12%, lãi thu được bằng tiền thật, chủ yếu từ kinh doanh chính, '
+    + 'ít pha loãng vốn mới và giá trên MA50. Điểm yếu: không giới hạn định giá P/E nên có thể lọt mã đã đắt; '
+    + 'không có ngân hàng, chứng khoán, bảo hiểm.' + UNTESTED),
+  preset('vcp', 'VCP (Siết nền cạn vol)', [
+    { type: 'base', unit: 'W', n: 6, maxPct: 15 },
+    { type: 'volRatio', op: '<=', short: 5, long: 20, value: 0.75 },
+    { type: 'rsN', n: 63, min: 80 },
+    dist(20, -2, 5),
+    vnAbove50,
+  ], hnxHose(3), 'Tìm mã khoẻ (RS 63 phiên từ 80) đang đi ngang siết nền 6 tuần trong biên độ ≤ 15%, khối lượng 5 phiên gần nhất cạn dưới 0,75 lần trung bình 20 phiên, '
+    + 'giá bám sát MA20 khi thị trường trên MA50. Điểm yếu: nền chặt có thể gãy xuống nếu không có phiên bứt phá kèm khối lượng; chỉ dùng làm danh sách theo dõi chờ điểm nổ.' + UNTESTED),
 ];
 
 export const DEFAULT_BASE = { exchanges: ['HOSE', 'HNX', 'UPCOM'], minValueBn: 1 };
@@ -555,6 +602,8 @@ const DEFAULTS = {
   fund: () => ({ metric: 'roe', ...fundDefaults('roe') }),
   foreignNet: () => ({ n: 20, op: '>=', value: 0 }),
   foreignPct: () => ({ n: 20, op: '>=', value: 5 }),
+  volRatio: () => ({ op: '<=', short: 5, long: 20, value: 0.75 }),
+  foreignDays: () => ({ n: 10, op: '>=', value: 7 }),
 };
 
 let counter = 0;

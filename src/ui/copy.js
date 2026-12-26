@@ -9,9 +9,11 @@ const DAY_MS = 86400000;
 export const statusCopy = (status, hasData = true) => (hasData ? {
   updating: 'Dữ liệu đang cập nhật, thử lại sau ít phút. Đang hiển thị dữ liệu đã lưu trước đó.',
   offline: 'Không tải được dữ liệu mới (mất mạng hoặc GitHub không phản hồi). Đang dùng dữ liệu đã lưu trên máy.',
+  hash_mismatch: 'File dữ liệu tải về không khớp mã kiểm (SHA-256). Đang hiển thị dữ liệu đã lưu trước đó.',
 } : {
   updating: 'Dữ liệu đang cập nhật, thử lại sau ít phút. Máy này chưa có bản dữ liệu đã lưu.',
   offline: 'Không tải được dữ liệu mới và máy này chưa có bản dữ liệu đã lưu — thử lại sau.',
+  hash_mismatch: 'File dữ liệu tải về không khớp mã kiểm (SHA-256). Thử tải lại sau ít phút.',
 })[status] ?? ({
   empty: 'Chưa có gói dữ liệu — chờ lượt quét đầu tiên chạy xong trên GitHub Actions.',
   offline_first: 'Không tải được dữ liệu — kiểm tra mạng rồi thử lại',

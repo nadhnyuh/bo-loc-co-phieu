@@ -31,11 +31,14 @@ test('round trip voi mat khau dung, giu salt va cac khoa khac', async () => {
   assert.deepEqual(r.manifest, m);
 });
 
-test('manifest.files[name].bytes bang kich thuoc file that', async () => {
+test('manifest.files[name].bytes va sha256 khop file that', async () => {
+  const { createHash } = await import('node:crypto');
   const dir = await mk();
   const { m } = await seed(dir);
   for (const n of ['d', 'wm', 'f']) {
-    assert.equal(m.files[n].bytes, (await stat(join(dir, `${n}.bin`))).size);
+    const raw = await readFile(join(dir, `${n}.bin`));
+    assert.equal(m.files[n].bytes, raw.length);
+    assert.equal(m.files[n].sha256, createHash('sha256').update(raw).digest('hex'));
   }
 });
 

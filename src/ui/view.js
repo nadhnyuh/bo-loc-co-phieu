@@ -110,6 +110,8 @@ export const TYPE_LABELS = {
   base: 'Nền tích luỹ',
   foreignNet: 'Khối ngoại ròng n phiên',
   foreignPct: 'Khối ngoại ròng / GTGD n phiên (%)',
+  volRatio: 'Tỷ lệ KL TB ngắn / dài',
+  foreignDays: 'Số phiên khối ngoại mua ròng',
 };
 const UNIT_LABEL = { D: 'Ngày', W: 'Tuần', M: 'Tháng' };
 // The units a type offers, as [value, label] pairs; none for unit-less types.
@@ -173,10 +175,14 @@ export const FUND_INFO = {
   epsCagr: { label: 'Tăng trưởng kép EPS n năm', col: 'TT kép EPS', unit: '%/năm' },
   profitCagr: { label: 'Tăng trưởng kép LNST n năm', col: 'TT kép LNST', unit: '%/năm' },
   revenueCagr: { label: 'Tăng trưởng kép doanh thu n năm', col: 'TT kép doanh thu', unit: '%/năm' },
+  netDebtEq: { label: 'Nợ vay ròng/Vốn chủ', unit: 'lần' },
+  newCap: { label: 'Vốn mới / Vốn chủ (4 quý)', unit: '%' },
+  provRate: { label: 'Dự phòng/LN trước dự phòng', unit: '%' },
+  writeoff: { label: 'Tỷ lệ xoá nợ', unit: '%' },
 };
 const BANK_NOTE = 'Ngân hàng không có số liệu này — sẽ tính là thiếu dữ liệu';
 const BANK_ONLY_NOTE = 'Chỉ có ở ngân hàng — mã khác sẽ tính là thiếu dữ liệu';
-const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ', 'coreProfit', 'coreShare', 'corePe', 'roic', 'roicQ', 'fcfYears']);
+const NON_BANK = new Set(['de', 'debtEq', 'ebitInt', 'grossMargin', 'netMargin', 'cfo', 'fcf', 'cfoProfit', 'gmQ', 'nmQ', 'coreProfit', 'coreShare', 'corePe', 'roic', 'roicQ', 'fcfYears', 'netDebtEq']);
 const LOWEST_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n quý';
 const LOWEST_YEARS_NOTE = 'Cột kết quả hiện giá trị thấp nhất trong n năm; chỉ tính năm tài chính đã chốt cổ tức (không tính năm hiện tại; trước 1/7 cũng chưa tính năm ngoái vì nhiều công ty chưa chia xong), năm không chia = 0';
 const YEARS_NOTE = 'Mỗi năm = 4 quý liền nhau tính lùi từ quý mới nhất; để ≥ 0 là không lỗ năm nào. Cột kết quả hiện năm thấp nhất';
@@ -184,22 +190,26 @@ const FCF_YEARS_NOTE = 'FCF (dòng tiền tự do) = dòng tiền kinh doanh tr�
 const CORE_NOTE = 'LN cốt lõi = LN gộp − chi phí bán hàng, quản lý − lãi vay (trước thuế, không tính thu nhập tài chính, công ty liên kết, thu nhập khác)';
 const ROIC_NOTE = 'ROIC = LN hoạt động 4 quý sau thuế / vốn đầu tư bình quân (vốn chủ + nợ vay). Mình không trừ tiền mặt, nên công ty giữ nhiều tiền sẽ ra thấp hơn thực lực. Công ty chứng khoán, bảo hiểm cũng không có số liệu này';
 const ROIC_Q_NOTE = 'Mỗi quý tính ROIC trên 4 quý liền trước nó, nên quý cạnh nhau chồng số liệu: đặt 4 quý là nhìn lại gần 2 năm. Quý nào thiếu số liệu thì không đạt. Công ty chứng khoán, bảo hiểm cũng không có số liệu này';
+const NET_DEBT_NOTE = 'Nợ vay ròng/Vốn chủ = (nợ vay − tiền mặt − đầu tư ngắn hạn) / vốn chủ; số âm nghĩa là tiền mặt lớn hơn nợ vay. Công ty chứng khoán, bảo hiểm cũng không có số liệu này';
+const NEW_CAP_NOTE = 'Ước tính vốn mới 4 quý (% vốn chủ đầu kỳ), ngoài phần lãi giữ lại. Cổ tức tiền mặt làm số này giảm; sáp nhập có thể làm tăng';
 const PEG_NOTE = 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (%/năm; số EPS của TCBS chia theo số cổ phiếu hiện tại nên gần bằng tăng trưởng LNST, chưa tính pha loãng). Khác "TT EPS %" (EPS quý mới nhất so cùng kỳ), nên hai số có thể lệch nhau';
 const EPS_CAGR_NOTE = 'Số EPS của TCBS chia theo số cổ phiếu hiện tại, nên gần bằng TT kép LNST';
-const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth']);
+const BANK_ONLY = new Set(['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'provRate', 'writeoff']);
 const FOREIGN_NET_NOTE = `Ước tính = KL ròng khối ngoại × giá đóng cửa từng phiên. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
 const FOREIGN_PCT_NOTE = `Ước tính = KN ròng (KL ròng × giá đóng cửa) chia tổng GTGD cùng n phiên. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
+const FOREIGN_DAYS_NOTE = `Đếm số phiên có giá trị mua ròng khối ngoại > 0. Tối đa ${TICKER_FOREIGN_KEEP} phiên.`;
 // A fixed hint under a row, or null.
 export function rowNote(c) {
   if (c.type === 'foreignNet') return FOREIGN_NET_NOTE;
   if (c.type === 'foreignPct') return FOREIGN_PCT_NOTE;
+  if (c.type === 'foreignDays') return FOREIGN_DAYS_NOTE;
   if (c.type !== 'fund') return null;
   if (c.metric === 'peg') return PEG_NOTE;
   if (c.metric === 'epsCagr') return EPS_CAGR_NOTE;
   const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
   const kind = FUND_N[c.metric]?.kind;
   const note = c.metric === 'roicQ' ? `${LOWEST_NOTE}. ${ROIC_Q_NOTE}` : c.metric === 'fcfYears' ? FCF_YEARS_NOTE : kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : kind === 'a' ? YEARS_NOTE
-    : ['coreProfit', 'coreShare', 'corePe'].includes(c.metric) ? CORE_NOTE : c.metric === 'roic' ? ROIC_NOTE : null;
+    : ['coreProfit', 'coreShare', 'corePe'].includes(c.metric) ? CORE_NOTE : c.metric === 'roic' ? ROIC_NOTE : c.metric === 'netDebtEq' ? NET_DEBT_NOTE : c.metric === 'newCap' ? NEW_CAP_NOTE : null;
   return note ? (bank ? `${note}. ${bank}` : note) : bank;
 }
 // n written the way the condition reads it: clamped, '?' while mistyped.
@@ -277,6 +287,8 @@ const SCHEMA = {
   closeNearHigh: () => [{ key: 'min', label: 'Vị trí ≥' }, { text: '% biên độ phiên' }],
   foreignNet: () => [{ key: 'n', aria: 'Số phiên' }, { text: 'phiên, ròng' }, { key: 'op', sel: [['>=', '≥'], ['<=', '≤']] }, { key: 'value', aria: 'Giá trị tỉ đồng', sign: true }, { text: 'tỉ đồng' }],
   foreignPct: () => [{ key: 'n', aria: 'Số phiên' }, { text: 'phiên, ròng' }, { key: 'op', sel: [['>=', '≥'], ['<=', '≤']] }, { key: 'value', aria: 'Phần trăm GTGD', sign: true }, { text: '% GTGD' }],
+  volRatio: () => [{ text: 'KL TB' }, { key: 'short', aria: 'Số phiên ngắn' }, { text: '/ TB' }, { key: 'long', aria: 'Số phiên dài' }, { key: 'op', sel: [['<=', '≤'], ['>=', '≥']] }, { key: 'value', aria: 'Tỷ lệ khối lượng' }, { text: 'lần' }],
+  foreignDays: () => [{ text: 'Trong' }, { key: 'n', aria: 'Số phiên' }, { text: 'phiên, mua ròng' }, { key: 'op', sel: [['>=', '≥'], ['<=', '≤']] }, { key: 'value', aria: 'Số phiên mua ròng' }, { text: 'phiên' }],
   vnindexMa: () => [{ key: 'op', sel: [['above', 'VN-Index trên'], ['below', 'VN-Index dưới']] }, { key: 'n', label: 'MA' }, { text: '(ngày)' }],
   fund: (c) => [
     metricField(c),
@@ -424,6 +436,8 @@ export function describeCondition(raw) {
     case 'closeNearHigh': return `Đóng cửa ở ≥ ${vn(c.min)}% biên độ phiên`;
     case 'foreignNet': return `KN ròng ${vn(c.n)} phiên ${c.op === '<=' ? '≤' : '≥'} ${pct(c.value)} tỉ`;
     case 'foreignPct': return `KN ròng ${vn(c.n)} phiên ${c.op === '<=' ? '≤' : '≥'} ${pct(c.value)}% GTGD`;
+    case 'volRatio': return `KL TB${vn(c.short)} / TB${vn(c.long)} ${c.op === '<=' ? '≤' : '≥'} ${vn(c.value)} lần`;
+    case 'foreignDays': return `KN mua ròng ${c.op === '<=' ? '≤' : '≥'} ${vn(c.value)}/${vn(c.n)} phiên`;
     case 'vnindexMa': return `VN-Index ${c.op === 'below' ? 'dưới' : 'trên'} MA${vn(c.n)} (ngày)`;
     case 'fund': {
       const info = FUND_INFO[c.metric];
@@ -500,7 +514,7 @@ export function renderForeign(el, rows, n = FOREIGN_DEFAULT_N, onN = null) {
 const MA_UNIT = { D: '', W: ' tuần', M: ' tháng' };
 const BAR_UNIT = { D: ' phiên', W: ' tuần', M: ' tháng' };
 const PCT_TYPES = new Set(['priceMa', 'priceMaDist', 'maMa', 'maRising', 'base', 'range52', 'breakHL', 'priceChange', 'closeNearHigh', 'foreignPct']);
-const TIMES_TYPES = new Set(['volSpike', 'volHigh']);
+const TIMES_TYPES = new Set(['volSpike', 'volHigh', 'volRatio']);
 // Column header of a condition's value.
 export function condLabel(raw) {
   const c = withDefaults(raw);
@@ -516,9 +530,11 @@ export function condLabel(raw) {
     case 'rsN': return `RS ${c.n} phiên (hạng)`;
     case 'base': return `Nền ${c.n}${ub} %`;
     case 'volSpike': return `KL/TB${c.n} (lần)`;
+    case 'volRatio': return `KL TB${c.short}/TB${c.long} (lần)`;
     case 'volHigh': return `KL/đỉnh KL ${c.n}${ub}`;
     case 'foreignNet': return `KN ròng ${c.n} phiên (tỉ)`;
     case 'foreignPct': return `KN ròng/GTGD ${c.n} phiên (%)`;
+    case 'foreignDays': return `KN mua ròng / ${c.n} phiên`;
     case 'range52': return 'So đỉnh 52 tuần %';
     case 'breakHL': {
       const side = c.dir === 'low' ? 'đáy' : 'đỉnh';
@@ -540,13 +556,14 @@ export function condLabel(raw) {
 export function formatCondValue(c, v) {
   if (!fin(v)) return '—';
   if (c.type === 'fund') return fmtNum(v, c.metric === 'capBn' ? 0 : 1);
-  if (c.type === 'rsN') return fmtNum(v, 0); // a rank: whole number, no %
+  if (c.type === 'rsN' || c.type === 'foreignDays') return fmtNum(v, 0); // whole number, no %
   return fmtNum(v, TIMES_TYPES.has(c.type) ? 2 : 1);
 }
 export function condUnit(c) {
   if (PCT_TYPES.has(c.type)) return '%';
   if (TIMES_TYPES.has(c.type)) return ' lần';
   if (c.type === 'foreignNet') return ' tỉ đồng';
+  if (c.type === 'foreignDays') return ' phiên';
   const u = c.type === 'fund' ? FUND_INFO[c.metric]?.unit : null;
   return !u ? '' : u === '%' ? '%' : ` ${u}`;
 }

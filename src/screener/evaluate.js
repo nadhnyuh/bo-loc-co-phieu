@@ -6,7 +6,7 @@ import {
   brokeHigh, brokeLow, allTimePrior,
 } from '../indicators/indicators.js';
 import { rankReturns } from './rank.js';
-import { sumLast } from '../shared/foreign.js';
+import { sumLast, countPositiveLast } from '../shared/foreign.js';
 import { divYield, shareDiv, listedSince, closedDivYear, negativeEquity } from '../shared/fund.js';
 import { barsNeeded, validateCondition, withDefaults, unitsNeeded, UNITS_BY_TYPE, maNeed, maLabel, maLines, FUND_N } from './model.js';
 
@@ -158,6 +158,21 @@ function evalOnSeries(c, s, wv) {
       const v = ((hi - lo) / lo) * 100;
       return res(v <= c.maxPct, wv, v);
     }
+    case 'volRatio': {
+      // Average volume of the last `short` bars / average volume of the last `long` bars.
+      let sumS = 0;
+      let sumL = 0;
+      for (let i = len - c.long; i < len; i++) {
+        const vol = s.volume[i];
+        if (!fin(vol)) return miss(wv);
+        sumL += vol;
+        if (i >= len - c.short) sumS += vol;
+      }
+      const avgL = sumL / c.long;
+      if (!(avgL > 0)) return miss(wv);
+      const ratio = (sumS / c.short) / avgL;
+      return res(c.op === '<=' ? ratio <= c.value : ratio >= c.value, wv, ratio);
+    }
     default:
       return miss(wv);
   }
@@ -200,7 +215,7 @@ const seriesOf = (stock, unit) => (unit === 'W' ? stock.w : unit === 'M' ? stock
 // A loss makes these multiples negative, and a negative number would pass every "at most" filter.
 export const POSITIVE_ONLY = new Set(['pe', 'pb', 'corePe', 'evEbitda']);
 // With equity below zero these ratios are not "low debt" or "high return".
-export const OVER_EQUITY = new Set(['roe', 'roeQ', 'de', 'debtEq']);
+export const OVER_EQUITY = new Set(['roe', 'roeQ', 'de', 'debtEq', 'netDebtEq']);
 export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   const wv = opts.withValue === true;
   const c = withDefaults(raw);
@@ -224,6 +239,10 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
     const avg = fin(net) && d && Array.isArray(d.close) && Array.isArray(d.volume) ? avgTradedValue(d.close, d.volume, c.n) : null;
     if (!fin(avg) || avg <= 0) return miss(wv);
     const v = net / (avg * c.n / 1e9) * 100;
+    return fin(v) ? res(c.op === '<=' ? v <= c.value : v >= c.value, wv, v) : miss(wv);
+  }
+  if (c.type === 'foreignDays') {
+    const v = countPositiveLast(stock.fgn, c.n);
     return fin(v) ? res(c.op === '<=' ? v <= c.value : v >= c.value, wv, v) : miss(wv);
   }
   if (c.type === 'rs') {

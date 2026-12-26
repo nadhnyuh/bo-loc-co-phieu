@@ -42,6 +42,17 @@ export function sumLast(series, n) {
   return Math.round(s * 100) / 100 + 0;
 }
 
+// Count of sessions with net buying (> 0) in the last n sessions; null when missing, shorter than n, or invalid.
+export function countPositiveLast(series, n) {
+  if (!Array.isArray(series) || !Number.isInteger(n) || n < 1 || series.length < n) return null;
+  let count = 0;
+  for (const p of series.slice(-n)) {
+    if (!Array.isArray(p) || typeof p[1] !== 'number' || !Number.isFinite(p[1])) return null;
+    if (p[1] > 0) count += 1;
+  }
+  return count;
+}
+
 // "dd/MM/yyyy" -> yyyymmdd (number) or null.
 function ymdOfFull(t) {
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(typeof t === 'string' ? t.trim() : '');

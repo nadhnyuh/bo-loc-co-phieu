@@ -29,12 +29,14 @@ export { emptyJournal };
 const digest = (x) => createHash('sha256').update(canonical(x)).digest('hex').slice(0, 12);
 export const presetKey = (preset) => digest(essence(preset));
 
-// Tra nhat ky moi (khong sua dau vao). Phien da ghi thi giu ban dau tien, tru khi lan nay tai duoc nhieu ma hon,
-// hoac cung so ma nhung nhieu ma co nen cua phien nay hon (fresh, khi nen ve tre).
+// Tra nhat ky moi (khong sua dau vao). Phien da ghi thi giu ban dau tien, tru khi lan nay co nhieu ma co nen cua phien nay hon
+// (fresh, khi nen ve tre), hoac cung fresh (hoac ban cu chua ghi fresh) nhung tai duoc nhieu ma hon (loaded).
 export function recordSession(journal, { dataset, presets, loaded, universe, fresh = null, nowMs }) {
   const s = dataset.session.date;
   const old = journal.days.find((d) => d.s === s);
-  const better = (n) => loaded > n[0] || (loaded === n[0] && Number.isFinite(n[2]) && fresh > n[2]);
+  const better = (n) => (Number.isFinite(n[2]) && Number.isFinite(fresh)
+    ? fresh > n[2] || (fresh === n[2] && loaded > n[0])
+    : loaded > n[0]);
   if (old && !better(old.n)) return journal;
 
   const sets = { ...journal.sets };

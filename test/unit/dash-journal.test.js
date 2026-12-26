@@ -53,7 +53,18 @@ test('chưa tới đủ n phiên thì chưa tính, không lấy tạm giá mới
   assert.equal(journalStats(j, data, 5).sessions, 1); // 24 + 5 = 29, the last bar
   const s = journalStats(j, data, 10);
   assert.equal(s.sessions, 0);
-  assert.deepEqual([s.rows[0].picks, s.rows[0].mean, s.rows[0].vsGroup, s.rows[0].vsIndex], [0, null, null, null]);
+  assert.deepEqual([s.rows[0].picks, s.rows[0].mean, s.rows[0].median, s.rows[0].vsGroup, s.rows[0].vsIndex], [0, null, null, null, null]);
+});
+
+test('trung vị (median) tách biệt với trung bình khi có mã tăng mạnh kéo lệch', () => {
+  // 3 picks: AAA +2%, BBB +4%, CCC +90% -> mean = 32%, median = 4%.
+  const data = ds({ AAA: ser(step(5, 100, 102)), BBB: ser(step(5, 100, 104)), CCC: ser(step(5, 100, 190)), DDD: ser(step(5, 100, 106)) });
+  const odd = journalStats(J([day(2, { k1: 'AAA BBB CCC' })]), data, 5).rows[0];
+  near(odd.mean, 32);
+  near(odd.median, 4);
+  // 4 picks: 2, 4, 6, 90 -> median = (4 + 6) / 2 = 5.
+  const even = journalStats(J([day(2, { k1: 'AAA BBB CCC DDD' })]), data, 5).rows[0];
+  near(even.median, 5);
 });
 
 test('phiên cuối của gói chưa đóng cửa: không tính kết quả tới phiên đó', () => {
@@ -254,4 +265,49 @@ test('mới lọt ở tab Lọc: nhận bộ lọc theo nội dung, so với phi
   assert.equal(newSince(j, same, DAYS[4]).s, DAYS[3]);
   assert.equal(newSince(j, { ...filter, base: { ...filter.base, minValueBn: 6 } }, DAYS[4]), null);
   assert.equal(newSince(null, filter, DAYS[4]), null);
+});
+
+test('giao diện nhật ký: mã rời gói có kết quả lưu vẫn hiện %, bảng thống kê hiện trung vị và bọc 2 khối jr-session/jr-stats', async () => {
+  const { mountJournal } = await import('../../src/ui/journal-ui.js');
+  class N {
+    constructor(tag = '') { this.tag = tag; this.kids = []; this.attrs = {}; this.on = {}; this.className = ''; this.value = ''; this.dataset = {}; }
+    append(...k) { this.kids.push(...k); }
+    replaceChildren(...k) { this.kids = [...k]; }
+    setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'class') this.className = String(v); }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    addEventListener(k, f) { this.on[k] = f; }
+    contains() { return false; }
+    querySelector() { return null; }
+    get children() { return this.kids; }
+    get textContent() { return this.kids.map((k) => k.textContent).join(''); }
+    set textContent(t) { this.kids = [new T(t)]; }
+    all(f, out = []) { if (f(this)) out.push(this); for (const k of this.kids) if (k.all) k.all(f, out); return out; }
+  }
+  class T extends N { constructor(t) { super('#text'); this.t = String(t); } get textContent() { return this.t; } set textContent(t) { this.t = t; } }
+  globalThis.Node = N;
+  globalThis.document = { activeElement: null, createElement: (t) => new N(t), createTextNode: (t) => new T(t) };
+  try {
+    // Session 2 is older than `later()` candles; AAA has stored change (+10%), ZZZ has none.
+    const j = settleJournal(J([day(2, { k1: 'AAA BBB ZZZ' })]), ds(BIG, { index: IDX }));
+    const data = later(['BBB', 'CCC']); // AAA and ZZZ are gone from package
+    const box = new N('details');
+    box.open = true;
+    const body = new N('div');
+    const api = mountJournal({
+      box, body,
+      load: async () => ({ status: 'ok', journal: j }),
+      ctx: { dataset: () => data, openTicker: () => {} },
+    });
+    api.refresh();
+    await new Promise((r) => setTimeout(r, 0));
+
+    const chips = body.all((n) => n.tag === 'span' && n.className === 'chip').map((n) => n.textContent);
+    assert.ok(chips.some((c) => c.includes('AAA') && c.includes('+10,0%') && !c.includes('không còn dữ liệu')), `AAA gone with change: ${chips}`);
+    assert.ok(chips.some((c) => c === 'ZZZ: không còn dữ liệu'), `ZZZ gone without change: ${chips}`);
+    assert.match(body.textContent, /Trung vị:\s*\+6,0%/);
+    assert.deepEqual(body.all((n) => n.tag === 'section').map((n) => n.className), ['jr-sec jr-session', 'jr-sec jr-stats']);
+  } finally {
+    delete globalThis.document;
+    delete globalThis.Node;
+  }
 });

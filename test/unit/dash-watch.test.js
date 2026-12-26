@@ -71,3 +71,30 @@ test('near sort: smallest distance first, flip reverses, rows without it last, a
   assert.equal(order(watchRows(hit, quotes, { sort: 'near' })), 'CCC,AAA');
   assert.equal(order(watchRows(hit, quotes, { sort: 'near', flip: true })), 'CCC,AAA');
 });
+
+test('freshWatchSets: danh dau ma moi lot bo loc mau so voi phien truoc trong nhat ky', async () => {
+  const { freshWatchSets } = await import('../../src/ui/dash-watch.js');
+  const { essence } = await import('../../src/dash/journal.js');
+  const setA = { name: 'Bộ A', base: { exchanges: ['HOSE'], minValueBn: 1, industries: [] }, conditions: [{ id: 1, type: 'above', unit: 'D', on: true, ma: 20 }] };
+  const setB = { name: 'Bộ B', base: { exchanges: ['HOSE'], minValueBn: 5, industries: [] }, conditions: [{ id: 2, type: 'above', unit: 'D', on: true, ma: 50 }] };
+  const journal = {
+    v: 1,
+    sets: { ka: { name: 'Bộ A', ...essence(setA) }, kb: { name: 'Bộ B', ...essence(setB) } },
+    days: [{
+      s: '2026-12-23',
+      px: { AAA: 10000, BBB: 20000 }, // CCC khong co trong px
+      hits: { ka: { t: 'BBB' }, kb: { t: '' } },
+    }],
+  };
+  const passingNames = new Map([
+    ['AAA', ['Bộ A']], // moi lot Bộ A
+    ['BBB', ['Bộ A', 'Bộ B']], // cu o Bộ A, moi lot Bộ B
+    ['CCC', ['Bộ A']], // khong co trong prev.px -> khong biet, khong gan nhan
+  ]);
+  const fresh = freshWatchSets(journal, [setA, setB], '2026-12-24', passingNames);
+  assert.deepEqual(fresh.get('AAA'), ['Bộ A']);
+  assert.deepEqual(fresh.get('BBB'), ['Bộ B']);
+  assert.equal(fresh.has('CCC'), false);
+  // Khong co nhat ky -> rong
+  assert.equal(freshWatchSets(null, [setA], '2026-12-24', passingNames).size, 0);
+});

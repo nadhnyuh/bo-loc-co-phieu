@@ -1,7 +1,7 @@
 // Market-wide numbers of the "Ngành" tab. All data is made up.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { marketPe, breadthMa, moneyFlow, recentFlow } from '../../src/dash/market.js';
+import { marketPe, breadthMa, moneyFlow, recentFlow, flowStatus } from '../../src/dash/market.js';
 
 // mc in VND, profit of the 4 newest quarters in billion VND.
 const S = (t, mcBn, profit, o = {}) => ({ t, ex: o.ex ?? 'HOSE', mc: mcBn === null ? null : mcBn * 1e9, f: profit === undefined ? o.f : { yr: { profit: [profit, 1, 1] } } });
@@ -137,5 +137,53 @@ test('moneyFlow: nothing to compute is null, never 0', () => {
   }
   assert.equal(flow(s, { calendar: CAL.slice(2) }).date, null);
   const quiet = flow([M('Q', [1, 1, 1, 1, 1], [1, 1, 1, 1, 0])]);
-  assert.deepEqual([quiet.value, quiet.ratio, quiet.up], [0, 0, null]);
+  assert.deepEqual([quiet.value, quiet.ratio, quiet.up, quiet.vsAvg, quiet.flat, quiet.avgUp, quiet.avgDown, quiet.tilt], [0, 0, null, -100, null, null, null, null]);
 });
+
+test('moneyFlow: 3-way counts and values, vsAvg %, average per up/down stock and tilt', () => {
+  const r = flow([
+    M('U1', [10, 10, 10, 10, 20], [1, 10, 10, 10, 10]), // 200 up
+    M('U2', [10, 10, 10, 10, 20], [1, 10, 10, 10, 10]), // 200 up -> avgUp = 200
+    M('F1', [10, 10, 10, 10, 10], [1, 10, 10, 10, 10]), // 100 flat
+    M('D1', [10, 10, 10, 10, 5], [1, 20, 20, 20, 100]), // 500 down -> avgDown = 500
+  ]);
+  assert.deepEqual([r.upN, r.flatN, r.downN], [2, 1, 1]);
+  assert.deepEqual([r.upValue, r.flatValue, r.downValue], [400, 100, 500]);
+  assert.deepEqual([r.up, r.flat, r.down], [40, 10, 50]);
+  // before sum = (300 + 300 + 300 + 600) = 1500, avg = 500, value = 1000 -> ratio = 2, vsAvg = +100%
+  assert.equal(r.ratio, 2);
+  assert.equal(r.vsAvg, 100);
+  assert.equal(r.avgUp, 200);
+  assert.equal(r.avgDown, 500);
+  assert.equal(r.tilt, 'down');
+
+  const even = flow([
+    M('U1', [10, 10, 10, 10, 20], [1, 10, 10, 10, 5]), // 100 up
+    M('D1', [10, 10, 10, 10, 5], [1, 10, 10, 10, 21]), // 105 down (within 10%)
+  ]);
+  assert.equal(even.tilt, 'even');
+
+  const upOnly = flow([M('U1', [10, 10, 10, 10, 20], [1, 10, 10, 10, 5])]);
+  assert.deepEqual([upOnly.avgUp, upOnly.avgDown, upOnly.tilt], [100, null, 'up']);
+});
+
+test('flowStatus: classifies market breadth and value concentration without advice', () => {
+  assert.equal(flowStatus(null), null);
+  assert.equal(flowStatus({ n: 0, up: null, down: null }), null);
+  assert.deepEqual(flowStatus({ n: 368, up: 8, down: 91, upN: 46, downN: 288 }), {
+    tone: 'down', title: 'Giảm mạnh', sub: 'Áp lực bán lan rộng',
+  });
+  assert.deepEqual(flowStatus({ n: 360, up: 80, down: 15, upN: 260, downN: 80 }), {
+    tone: 'up', title: 'Tăng mạnh', sub: 'Đà tăng lan rộng',
+  });
+  assert.deepEqual(flowStatus({ n: 360, up: 62, down: 30, upN: 210, downN: 120 }), {
+    tone: 'up', title: 'Tăng tốt', sub: 'Tiền lan toả',
+  });
+  assert.deepEqual(flowStatus({ n: 360, up: 48, down: 46, upN: 160, downN: 160 }), {
+    tone: 'flat', title: 'Giằng co', sub: 'Cung cầu khá cân bằng',
+  });
+  assert.deepEqual(flowStatus({ n: 360, up: 75, down: 20, upN: 50, downN: 250 }), {
+    tone: 'up', title: 'Phân hoá', sub: 'Giá trị dồn vào nhóm mã tăng',
+  });
+});
+
