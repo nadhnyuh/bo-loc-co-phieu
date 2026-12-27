@@ -52,7 +52,7 @@ test('computeFund: toi da 5 co dong nha nuoc, lon nhat truoc; ten cat 100 ky tu'
 test('model: stateOwn trong nhom "Sở hữu", mac dinh max 50, khong co n', () => {
   assert.ok(FUND_METRICS.includes('stateOwn'));
   const g = FUND_GROUPS.find((x) => x.label === 'Sở hữu');
-  assert.deepEqual(g.metrics, ['stateOwn']);
+  assert.deepEqual(g.metrics, ['stateOwn', 'orgOwn']);
   assert.deepEqual(fundDefaults('stateOwn'), { min: null, max: 50 });
   assert.equal(FUND_N.stateOwn, undefined);
   const c = newCondition('fund', { metric: 'stateOwn' });
@@ -106,7 +106,9 @@ test('view: nhan, don vi, mo ta, cot, trong danh sach them', () => {
   assert.match(describeCondition(c), /Sở hữu nhà nước/);
   assert.equal(condColumns([c]).length, 1);
   const group = addTypeGroups().find((g) => g.label === 'Cơ bản · Sở hữu');
-  assert.deepEqual(group.items, [['fund:stateOwn', 'Sở hữu nhà nước (ước tính, %)']]);
+  assert.deepEqual(group.items[0], ['fund:stateOwn', 'Sở hữu nhà nước (ước tính, %)']);
+  assert.equal(group.items.length, 2);
+  assert.equal(group.items[1][0], 'fund:orgOwn');
 });
 
 // ---- trang chi tiet ----

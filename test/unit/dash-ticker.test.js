@@ -820,9 +820,11 @@ test('ownership foldCard shows estimated org ownership and org holders when pres
   assert.doesNotMatch(oldCard.textContent, /Tổ chức/);
 });
 
-test('compareTickers: returns 16 key metrics comparing two stocks side by side, null-safe', () => {
-  assert.deepEqual(compareTickers(null, stock('AAA'), data([])), []);
-  assert.deepEqual(compareTickers(stock('AAA'), null, data([])), []);
+test('compareTickers: returns 3 groups for 2 or 3 stocks, legacy call compatibility, null-safe', () => {
+  assert.deepEqual(compareTickers(data([]), []).rows, []);
+  assert.deepEqual(compareTickers(data([]), [stock('AAA')]).rows, []);
+  assert.deepEqual(compareTickers(null, stock('AAA'), data([])).rows, []);
+  assert.deepEqual(compareTickers(stock('AAA'), null, data([])).rows, []);
 
   const n = 320;
   const dsDays = days(n);
@@ -831,51 +833,94 @@ test('compareTickers: returns 16 key metrics comparing two stocks side by side, 
     const close = Array.from({ length: n }, (_, i) => base + i * step);
     return { date: dsDays, open: close, high: close, low: close, close, volume: close.map(() => 200000) };
   };
-  const a = stock('VCB', {
+  const a = stock('FPT', {
     mc: 500e12,
     d: makeCandles(50000, 100),
-    w: { close: Array(200).fill(60000) },
-    m: { close: [40000, 80000], high: [90000, 85000], low: [35000, 70000] },
-    f: fund({ pe: 14.5, pb: 2.8, roe: 21.3, netProfit: 35000, div: [{ date: '2026-06-01', pct: 0.1 }] }),
+    f: fund({ pe: 14.5, pb: 2.8, roe: 21.3, roic: 16.4, netMargin: 18.2, netDebtEq: -0.25, netProfit: 35000, div: [{ date: '2026-06-01', pct: 0.1 }] }),
   });
-  const b = stock('TCB', {
+  const b = stock('CMG', {
     mc: 200e12,
     d: makeCandles(20000, 50),
-    f: fund({ pe: -3, pb: 0, roe: -2.1, netProfit: null, div: null }),
+    f: fund({ pe: -3, pb: 0, roe: -2.1, roic: null, netMargin: 5.0, netDebtEq: 0.4, netProfit: null, div: null }),
+  });
+  const c = stock('ELC', {
+    mc: 50e12,
+    d: makeCandles(15000, 20),
+    f: fund({ pe: 10.2, pb: 1.5, roe: 14.0, roic: 11.1, netMargin: 9.5, netDebtEq: 0.1, netProfit: 120, cfo: -50 }),
   });
   const ds = {
     session: { date: SESSION, closed: true },
     market: { vnindex: { date: dsDays, open: ixClose, high: ixClose, low: ixClose, close: ixClose, volume: ixClose.map(() => 1e6) } },
-    stocks: [a, b],
+    stocks: [a, b, c],
   };
 
-  const rows = compareTickers(a, b, ds);
-  const labels = rows.map((r) => r.label);
-  assert.deepEqual(labels, [
-    'Giá đóng cửa', '% phiên', 'MA20', 'MA50', 'MA200', 'MA200 tuần',
-    'Cách đỉnh lịch sử', 'Cách đáy lịch sử', 'Vốn hoá (tỉ)', 'P/E', 'P/B',
-    'ROE %', 'LNST 4 quý (tỉ)', 'Cổ tức %', 'RRG Ngày', 'RRG Tuần',
+  // New API: (dataset, [a, b, c])
+  const cmp3 = compareTickers(ds, [a, b, c]);
+  assert.deepEqual(cmp3.tickers, ['FPT', 'CMG', 'ELC']);
+  assert.equal(cmp3.isAllBanks, false);
+  assert.deepEqual(cmp3.groups.map((g) => g.title), ['Giá & Giao dịch', 'Định giá & An toàn', 'Hiệu quả']);
+  assert.deepEqual(cmp3.groups[0].rows.map((r) => r.label), [
+    'Giá đóng cửa', '% phiên', 'Vốn hoá (tỉ)', 'GTGD TB20 (tỉ)', 'Cách MA50 %', 'Cách MA200 %', 'RRG Ngày', 'RRG Tuần',
   ]);
-  const byLabel = (l) => rows.find((r) => r.label === l);
-  assert.equal(byLabel('Giá đóng cửa').a, 50000 + (n - 1) * 100);
-  assert.equal(byLabel('Vốn hoá (tỉ)').a, 500000);
-  assert.equal(byLabel('Vốn hoá (tỉ)').b, 200000);
-  assert.equal(byLabel('P/E').a, 14.5);
-  assert.equal(byLabel('P/E').b, null); // non-positive multiple blanked
-  assert.equal(byLabel('P/B').a, 2.8);
-  assert.equal(byLabel('P/B').b, null);
-  assert.equal(byLabel('ROE %').b, -2.1); // negative ROE kept
-  assert.equal(byLabel('LNST 4 quý (tỉ)').a, 35000);
-  assert.equal(byLabel('LNST 4 quý (tỉ)').b, null);
-  assert.ok(byLabel('Cổ tức %').a > 0);
-  assert.equal(byLabel('Cổ tức %').b, null);
-  assert.ok(byLabel('MA200 tuần').a !== null);
-  assert.equal(byLabel('MA200 tuần').b, null);
-  assert.match(byLabel('RRG Ngày').a, /Dẫn sóng|Tăng nhiệt|Hạ nhiệt|Suy yếu/);
-  assert.match(byLabel('RRG Tuần').a, /Dẫn sóng|Tăng nhiệt|Hạ nhiệt|Suy yếu/);
+  assert.deepEqual(cmp3.groups[1].rows.map((r) => r.label), [
+    'P/E', 'P/B', 'Cổ tức %', 'Điểm Định giá', 'Điểm Chất lượng', 'Điểm Kỹ thuật', 'Cờ rủi ro',
+  ]);
+  assert.deepEqual(cmp3.groups[2].rows.map((r) => r.label), [
+    'ROE %', 'ROIC %', 'Biên LN ròng %', 'Nợ vay ròng/Vốn chủ', 'LNST 4 quý (tỉ)',
+  ]);
+
+  const byLabel = (l) => cmp3.rows.find((r) => r.label === l);
+  assert.equal(byLabel('Giá đóng cửa').values[0], 50000 + (n - 1) * 100);
+  assert.deepEqual(byLabel('Vốn hoá (tỉ)').values, [500000, 200000, 50000]);
+  assert.ok(byLabel('GTGD TB20 (tỉ)').values[0] > 0);
+  assert.equal(byLabel('P/E').values[0], 14.5);
+  assert.equal(byLabel('P/E').values[1], null); // non-positive multiple blanked
+  assert.equal(byLabel('P/B').values[0], 2.8);
+  assert.equal(byLabel('P/B').values[1], null);
+  assert.equal(byLabel('ROE %').values[1], -2.1); // negative ROE kept
+  assert.equal(byLabel('ROIC %').values[0], 16.4);
+  assert.equal(byLabel('Biên LN ròng %').values[0], 18.2);
+  assert.equal(byLabel('Nợ vay ròng/Vốn chủ').values[0], -0.25);
+  assert.equal(byLabel('LNST 4 quý (tỉ)').values[0], 35000);
+  assert.equal(byLabel('LNST 4 quý (tỉ)').values[1], null);
+  assert.ok(byLabel('Cổ tức %').values[0] > 0);
+  assert.equal(byLabel('Cổ tức %').values[1], null);
+  assert.match(byLabel('RRG Ngày').values[0], /Dẫn sóng|Tăng nhiệt|Hạ nhiệt|Suy yếu/);
+  assert.match(byLabel('RRG Tuần').values[0], /Dẫn sóng|Tăng nhiệt|Hạ nhiệt|Suy yếu/);
+  assert.equal(byLabel('Cờ rủi ro').values[0], 'Không');
+  assert.match(byLabel('Cờ rủi ro').values[2], /Dòng tiền âm/);
   assert.equal(byLabel('% phiên').tone, true);
-  assert.equal(byLabel('MA20').tone, true);
+  assert.equal(byLabel('Cách MA50 %').tone, true);
   assert.equal(byLabel('Giá đóng cửa').tone, false);
+
+  // Legacy call styles: (stockA, stockB, dataset) and (dataset, stockA, stockB)
+  const leg1 = compareTickers(a, b, ds);
+  assert.deepEqual(leg1.tickers, ['FPT', 'CMG']);
+  assert.equal(leg1.rows.find((r) => r.label === 'Vốn hoá (tỉ)').a, 500000);
+  assert.equal(leg1.rows.find((r) => r.label === 'Vốn hoá (tỉ)').b, 200000);
+  const leg2 = compareTickers(ds, a, b);
+  assert.deepEqual(leg2.tickers, ['FPT', 'CMG']);
+});
+
+test('compareTickers: auto-switches Hiệu quả group to bank metrics only when all compared stocks are banks', () => {
+  const bankF = (o = {}) => fund({ indId: '8300', ind: 'Ngân hàng', roe: 20, nim: 3.5, npl: 1.2, coverage: 140, cir: 33, loanGrowth: 15, ...o });
+  const vcb = stock('VCB', { f: bankF({ npl: 0.9, coverage: 220 }) });
+  const tcb = stock('TCB', { f: bankF({ npl: 1.3, coverage: 110 }) });
+  const fpt = stock('FPT', { f: fund({ indId: '9500', roe: 25, roic: 18, netMargin: 19, netDebtEq: -0.2, netProfit: 8000 }) });
+  const ds = data([vcb, tcb, fpt]);
+
+  const bankCmp = compareTickers(ds, [vcb, tcb]);
+  assert.equal(bankCmp.isAllBanks, true);
+  assert.deepEqual(bankCmp.groups[2].rows.map((r) => r.label), [
+    'ROE %', 'NIM %', 'Nợ xấu (NPL) %', 'Bao phủ nợ xấu %', 'CIR %', 'Tăng trưởng tín dụng %',
+  ]);
+  assert.deepEqual(bankCmp.groups[2].rows.find((r) => r.label === 'Bao phủ nợ xấu %').values, [220, 110]);
+
+  const mixedCmp = compareTickers(ds, [vcb, fpt]);
+  assert.equal(mixedCmp.isAllBanks, false);
+  assert.deepEqual(mixedCmp.groups[2].rows.map((r) => r.label), [
+    'ROE %', 'ROIC %', 'Biên LN ròng %', 'Nợ vay ròng/Vốn chủ', 'LNST 4 quý (tỉ)',
+  ]);
 });
 
 test('Mã cùng ngành card includes valuation vs industry median at the top and no separate Định giá card exists', () => {
@@ -897,7 +942,7 @@ test('Mã cùng ngành card includes valuation vs industry median at the top and
   assert.match(peersBox.textContent, /Trung vị tính trên 4 mã cùng ngành đã quét, gồm cả TCB/);
 });
 
-test('So sánh 2 mã: toggle button, max 5 peer chips, chip click renders 3-col table, form submit & errors, close & reset on switch', () => {
+test('So sánh tối đa 3 mã: toggle button, max 5 peer chips, chip & form add/remove, 3 groups, error on 4th, close & reset on switch', () => {
   const peers = [
     stock('TCB', { mc: 200e12, f: fund({ pe: 8.5, pb: 1.3, roe: 16 }) }),
     stock('VCB', { mc: 500e12, f: fund({ pe: 14.0, pb: 2.8, roe: 21 }) }),
@@ -929,20 +974,31 @@ test('So sánh 2 mã: toggle button, max 5 peer chips, chip click renders 3-col 
   const pickChips = () => cmpBox().all((n) => n.className === 'cmp-picks')[0].all((n) => n.tag === 'button');
   assert.deepEqual(pickChips().map((b) => b.textContent), ['VCB', 'BID', 'CTG', 'MBB', 'VPB']);
 
-  // Click VCB chip -> table renders immediately
+  // Click VCB chip -> 2-stock grouped table renders immediately
   pickChips()[0].on.click();
   sound(el);
   const tbl = () => cmpBox().all((n) => n.tag === 'table' && n.className === 'cmp-tbl')[0];
   assert.ok(tbl());
   assert.deepEqual(tbl().all((n) => n.tag === 'thead')[0].all((n) => n.tag === 'th').map((n) => n.textContent), ['Chỉ số', 'TCB', 'VCB']);
-  assert.equal(tbl().all((n) => n.tag === 'tbody')[0].all((n) => n.tag === 'tr').length, 16);
+  assert.deepEqual(tbl().all((n) => n.className === 'cmp-group-h').map((n) => n.textContent), ['Giá & Giao dịch', 'Định giá & An toàn', 'Hiệu quả']);
   assert.equal(pickChips()[0].attrs['aria-pressed'], 'true');
 
-  // Form submit with valid ticker from another industry
+  // Add 3rd stock via form (another industry)
   const cmpForm = () => cmpBox().all((n) => n.tag === 'form')[0];
   const cmpInput = () => cmpBox().all((n) => n.tag === 'input')[0];
   cmpInput().value = 'fpt';
   cmpForm().on.submit({ preventDefault() {} });
+  assert.deepEqual(tbl().all((n) => n.tag === 'thead')[0].all((n) => n.tag === 'th').map((n) => n.textContent), ['Chỉ số', 'TCB', 'VCB', 'FPT']);
+
+  // Trying to add a 4th stock -> error
+  cmpInput().value = 'BID';
+  cmpForm().on.submit({ preventDefault() {} });
+  assert.match(cmpBox().textContent, /tối đa 3 mã/);
+
+  // Remove VCB via its × chip button
+  const removeVcb = cmpBox().all((n) => n.tag === 'button' && n.attrs['aria-label'] === 'Gỡ VCB')[0];
+  assert.ok(removeVcb);
+  removeVcb.on.click();
   assert.deepEqual(tbl().all((n) => n.tag === 'thead')[0].all((n) => n.tag === 'th').map((n) => n.textContent), ['Chỉ số', 'TCB', 'FPT']);
 
   // Form submit with same ticker -> error

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PERSONAL_KEY, PERSONAL_BAD_KEY, emptyPersonal, cleanPersonal, newPid, readPersonal, writePersonal,
-  hasWatch, toggleWatch, updateWatch, exportPersonal, importPersonal, loadPersonal, badCopies, dropBadCopies,
+  hasWatch, toggleWatch, updateWatch, moveWatch, exportPersonal, importPersonal, loadPersonal, badCopies, dropBadCopies,
 } from '../../src/ui/personal.js';
 
 const memStore = (init = {}) => {
@@ -165,4 +165,24 @@ test('co tuc bo qua khong nhac nua: giu khi doc lai va sao luu, bo dong hong, kh
   assert.deepEqual(data.positions[0].skipDivs, ['2026-12-10']);
   assert.deepEqual(importPersonal(exportPersonal(data)).data.positions, data.positions);
   for (const skip of [undefined, [], 'x', [7]]) assert.equal('skipDivs' in cleanPersonal(wrap(skip)).data.positions[0], false);
+});
+
+test('moveWatch: doi vi tri ma trong danh sach theo doi, khong mutate dau vao', () => {
+  const base = ['AAA', 'BBB', 'CCC', 'DDD'].reduce((d, t) => toggleWatch(d, t), emptyPersonal());
+  const tickers = (d) => d.watch.map((w) => w.t);
+
+  // Move down: AAA -> CCC
+  const down = moveWatch(base, 'aaa', 'ccc');
+  assert.deepEqual(tickers(down), ['BBB', 'CCC', 'AAA', 'DDD']);
+  assert.deepEqual(tickers(base), ['AAA', 'BBB', 'CCC', 'DDD']);
+
+  // Move up: DDD -> BBB
+  const up = moveWatch(base, 'DDD', 'BBB');
+  assert.deepEqual(tickers(up), ['AAA', 'DDD', 'BBB', 'CCC']);
+
+  // Same ticker or missing ticker -> unchanged
+  assert.deepEqual(tickers(moveWatch(base, 'AAA', 'AAA')), ['AAA', 'BBB', 'CCC', 'DDD']);
+  assert.deepEqual(tickers(moveWatch(base, 'ZZZ', 'AAA')), ['AAA', 'BBB', 'CCC', 'DDD']);
+  assert.deepEqual(tickers(moveWatch(base, 'AAA', 'ZZZ')), ['AAA', 'BBB', 'CCC', 'DDD']);
+  assert.deepEqual(tickers(moveWatch(base, '', 'AAA')), ['AAA', 'BBB', 'CCC', 'DDD']);
 });

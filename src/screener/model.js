@@ -80,7 +80,7 @@ export const FUND_GROUPS = [
   { label: 'Sức khoẻ tài chính', metrics: ['de', 'debtEq', 'ebitInt', 'netDebtEq', 'newCap'] },
   { label: 'Dòng tiền', metrics: ['cfo', 'fcf', 'cfoProfit', 'fcfYears'] },
   { label: 'Cổ tức', metrics: ['divYield', 'cashDivYears', 'stockDivYears'] },
-  { label: 'Sở hữu', metrics: ['stateOwn'] },
+  { label: 'Sở hữu', metrics: ['stateOwn', 'orgOwn'] },
   { label: 'Ngân hàng', metrics: ['npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'provRate', 'writeoff'] },
 ];
 
@@ -93,7 +93,7 @@ export const FUND_METRICS = [
   'npl', 'coverage', 'nim', 'cir', 'ldr', 'loanGrowth', 'stockDiv3y',
   ...NEW_GROWTH, 'stateOwn', 'cashDivYears', 'stockDivYears', 'peg',
   'coreProfit', 'coreShare', 'corePe', 'profitYears', 'roic', 'roicQ', 'fcfYears',
-  'netDebtEq', 'newCap', 'provRate', 'writeoff',
+  'netDebtEq', 'newCap', 'provRate', 'writeoff', 'orgOwn',
 ];
 
 // Starting ends per fund metric (old eight kept in step with the quality preset: ROE/growth min 15, P/E max 20).
@@ -107,7 +107,7 @@ const FUND_DEFAULT_ENDS = {
   cir: { min: null, max: 45 }, ldr: { min: null, max: 90 }, loanGrowth: { min: 8, max: 30 },
   epsQ: { min: 10, max: null }, profitQ: { min: 10, max: null }, revenueQ: { min: 10, max: null },
   roeQ: { min: 15, max: null }, gmQ: { min: 20, max: null }, nmQ: { min: 8, max: null },
-  stateOwn: { min: null, max: 50 }, peg: { min: null, max: 1 }, cashDivYears: { min: 10, max: null }, stockDivYears: { min: 5, max: null },
+  stateOwn: { min: null, max: 50 }, orgOwn: { min: null, max: 50 }, peg: { min: null, max: 1 }, cashDivYears: { min: 10, max: null }, stockDivYears: { min: 5, max: null },
   coreProfit: { min: 0, max: null }, coreShare: { min: 70, max: null }, corePe: { min: null, max: 15 }, profitYears: { min: 0, max: null }, roic: { min: 12, max: null }, roicQ: { min: 12, max: null }, fcfYears: { min: 0, max: null },
   epsCagr: { min: 15, max: null }, profitCagr: { min: 15, max: null }, revenueCagr: { min: 10, max: null },
   netDebtEq: { min: null, max: 0.5 }, newCap: { min: null, max: 5 }, provRate: { min: null, max: 35 }, writeoff: { min: null, max: 2 },

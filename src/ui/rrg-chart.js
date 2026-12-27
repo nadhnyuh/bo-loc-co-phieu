@@ -12,8 +12,9 @@ const MAX_W = 1100;
 const H = 300;
 const FONT = 11;
 const CHAR_W = 6.8;
-const SM_CHAR_W = 5.4;
-const SM_H = 11;
+const SM_CHAR_W = 6.2;
+const SM_H = 12;
+const LABEL_GAP = 3;
 const MIN_HALF = 2;
 const PAD_RATIO = 1.15;
 const PAD = { l: 10, r: 10, t: 10, b: 18 };
@@ -166,33 +167,32 @@ const labelBox = (x, y, anchor, estW, h = SM_H) => {
   return { x, y, anchor, left, right: left + estW, top: y - h + 2, bottom: y + 2 };
 };
 
-// Try 8 directions across 2 rings so multi-sector charts show as many non-overlapping labels as fit.
-function placeMultiLabel(px, py, str, box, placed, offset = 7) {
+const LABEL_DIRS = [
+  [1, 0, 'start'], [-1, 0, 'end'], [0, -1, 'middle'], [0, 1, 'middle'],
+  [0.866, -0.5, 'start'], [-0.866, -0.5, 'end'], [0.866, 0.5, 'start'], [-0.866, 0.5, 'end'],
+  [0.5, -0.866, 'start'], [-0.5, -0.866, 'end'], [0.5, 0.866, 'start'], [-0.5, 0.866, 'end'],
+];
+
+// Try 12 directions across 3 rings so multi-sector charts show as many non-overlapping labels as fit.
+function placeMultiLabel(px, py, str, box, placed, offset = 8, selfId = null) {
   const estW = Math.max(12, str.length * SM_CHAR_W);
   const h = SM_H;
   const inside = (c) => c.left >= box.x0 + 1 && c.right <= box.x1 - 1 && c.top >= box.y0 + 1 && c.bottom <= box.y1 - 1;
-  const free = (c) => inside(c) && !placed.some((p) => overlaps(p, c, 2));
+  const free = (c) => inside(c) && !placed.some((p) => p.dotId !== selfId && overlaps(p, c, LABEL_GAP));
 
-  for (const r of [offset, offset + 10]) {
-    const diag = Math.round(r * 0.75);
-    const cands = [
-      labelBox(px + r, py + 3, 'start', estW, h),
-      labelBox(px - r, py + 3, 'end', estW, h),
-      labelBox(px, py - r, 'middle', estW, h),
-      labelBox(px, py + r + h - 2, 'middle', estW, h),
-      labelBox(px + diag, py - diag, 'start', estW, h),
-      labelBox(px - diag, py - diag, 'end', estW, h),
-      labelBox(px + diag, py + diag + h - 2, 'start', estW, h),
-      labelBox(px - diag, py + diag + h - 2, 'end', estW, h),
-    ];
-    for (const c of cands) {
-      if (free(c)) return c;
+  for (const r of [offset, offset + 12, offset + 24]) {
+    const far = r > offset;
+    for (const [dx, dy, anchor] of LABEL_DIRS) {
+      const lx = dx === 0 ? px : px + dx * r;
+      const ly = dy === 0 ? py + 3 : dy < 0 ? py + dy * r - 2 : py + dy * r + h - 2;
+      const c = labelBox(lx, ly, anchor, estW, h);
+      if (free(c)) return { ...c, far };
     }
     // Clamped horizontal fallback for labels close to left/right edges
     const clampedX = clamp(px, box.x0 + estW / 2 + 2, box.x1 - estW / 2 - 2);
-    for (const y of [py - r, py + r + h - 2]) {
+    for (const y of [py - r - 2, py + r + h - 2]) {
       const c = labelBox(clampedX, y, 'middle', estW, h);
-      if (free(c)) return c;
+      if (free(c)) return { ...c, far };
     }
   }
   return null;
@@ -234,7 +234,14 @@ export function rrgChart(items, { selectedId = null, onSelect = null, label = 'B
   const selected = !single ? list.find(isSel) ?? null : null;
 
   const aria = `${label}: ${list.length} mục`;
-  const svg = s('svg', { class: 'ch-svg rrg-svg', role: 'img', 'aria-label': aria, 'font-size': FONT });
+  const svgAttrs = { class: 'ch-svg rrg-svg', role: 'img', 'aria-label': aria, 'font-size': FONT };
+  if (!single && onSelect) {
+    svgAttrs.onclick = (e) => {
+      if (e?.target?.closest?.('.rrg-hit')) return;
+      onSelect(null);
+    };
+  }
+  const svg = s('svg', svgAttrs);
   const root = h('div', { class: 'chart rrg-wrap' }, svg);
 
   responsive(root, (w) => {
@@ -326,23 +333,48 @@ export function rrgChart(items, { selectedId = null, onSelect = null, label = 'B
         const pos = placeLabel(sx(selected.ratio), sy(selected.mom), selected.name, box, 9);
         kids.push(text(pos.x, pos.y, pos.anchor, selected.name, 'rrg-lbl active'));
       } else {
-        // Reserve the 4 quadrant labels and RS-Momentum caption so sector labels don't cover them
+        // Reserve the 4 quadrant labels, axis captions, and all sector dots so labels don't cover them
         const placed = [
-          labelBox(x1 - 6, y0 + 14, 'end', 58, 13),
-          labelBox(x0 + 6, y0 + 14, 'start', 64, 13),
-          labelBox(x1 - 6, y1 - 6, 'end', 54, 13),
-          labelBox(x0 + 6, y1 - 6, 'start', 52, 13),
-          labelBox(cx - 4, y0 + 14, 'end', 66, 12),
+          labelBox(x1 - 6, y0 + 14, 'end', 60, 14),
+          labelBox(x0 + 6, y0 + 14, 'start', 68, 14),
+          labelBox(x1 - 6, y1 - 6, 'end', 58, 14),
+          labelBox(x0 + 6, y1 - 6, 'start', 56, 14),
+          labelBox(cx - 4, y0 + 14, 'end', 78, 14),
+          labelBox(x1, H - 4, 'end', 52, 13),
         ];
+        const dotPad = 4.5 + 3;
+        for (const it of list) {
+          const dpx = sx(it.ratio);
+          const dpy = sy(it.mom);
+          placed.push({ dotId: it.id, left: dpx - dotPad, right: dpx + dotPad, top: dpy - dotPad, bottom: dpy + dotPad });
+        }
         // Sort farthest from center first; place as many short labels as fit without overlap
         const byDist = [...list].sort((a, b) => Math.hypot(b.ratio - 100, b.mom - 100) - Math.hypot(a.ratio - 100, a.mom - 100));
+        const leaders = [];
+        const lblNodes = [];
         for (const it of byDist) {
+          const px = sx(it.ratio);
+          const py = sy(it.mom);
           const name = shortSectorName(it.name);
-          const pos = placeMultiLabel(sx(it.ratio), sy(it.mom), name, box, placed, 7);
+          const pos = placeMultiLabel(px, py, name, box, placed, 8, it.id);
           if (!pos) continue;
           placed.push(pos);
-          kids.push(text(pos.x, pos.y, pos.anchor, name, 'rrg-lbl rrg-lbl-sm'));
+          if (pos.far) {
+            const ex = clamp(px, pos.left, pos.right);
+            const ey = clamp(py, pos.top, pos.bottom);
+            leaders.push(s('line', {
+              class: 'rrg-leader',
+              x1: r1(px),
+              y1: r1(py),
+              x2: r1(ex),
+              y2: r1(ey),
+              'stroke-width': 1,
+            }));
+          }
+          lblNodes.push(text(pos.x, pos.y, pos.anchor, name, 'rrg-lbl rrg-lbl-sm'));
         }
+        // Draw leaders underneath labels (and after dots? put before labels)
+        kids.push(...leaders, ...lblNodes);
       }
 
       // Invisible r=13 hit targets on top for touch & keyboard selection
@@ -360,7 +392,10 @@ export function rrgChart(items, { selectedId = null, onSelect = null, label = 'B
           tabindex: 0,
           role: 'button',
           'aria-label': desc,
-          onclick: () => onSelect?.(it.rawId),
+          onclick: (e) => {
+            e?.stopPropagation?.();
+            onSelect?.(it.rawId);
+          },
           onkeydown: (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();

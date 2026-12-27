@@ -145,6 +145,60 @@ export function recentFlow(stocks, { calendar, session = null, count = 5, ...res
     .map((date) => ({ date, ratio: moneyFlow(stocks, { calendar, session: date, ...rest }).ratio }));
 }
 
+// Per-session trading value (billion VND) split by rising / flat / falling stocks vs previous close.
+// Returns the last `days` sessions oldest first along VN-Index's calendar, plus avg20 and maxVal.
+export function flowHistory(dataset, days = FLOW_SESSIONS) {
+  const calendar = dataset?.market?.vnindex?.date;
+  const session = dataset?.session?.date ?? null;
+  const stocks = dataset?.stocks ?? [];
+  const end = Array.isArray(calendar) ? (session ? calendar.lastIndexOf(session) : calendar.length - 1) : -1;
+  if (end < 0 || !Number.isInteger(days) || days <= 0) return { days: [], avg20: null, maxVal: 0 };
+  const windowDates = calendar.slice(Math.max(0, end - days + 1), end + 1);
+  if (!windowDates.length) return { days: [], avg20: null, maxVal: 0 };
+
+  const out = windowDates.map((date) => ({
+    date, upVal: 0, flatVal: 0, downVal: 0, totalVal: 0, upN: 0, flatN: 0, downN: 0,
+  }));
+  const byDate = new Map(out.map((entry, idx) => [entry.date, idx]));
+  const firstDate = windowDates[0];
+  const lastDate = windowDates[windowDates.length - 1];
+
+  for (const s of stocks) {
+    const d = s?.d;
+    if (![d?.date, d?.close, d?.volume].every(Array.isArray)) continue;
+    for (let i = d.date.length - 1; i >= 1; i--) {
+      const dt = d.date[i];
+      if (dt < firstDate) break;
+      if (dt > lastDate) continue;
+      const idx = byDate.get(dt);
+      if (idx === undefined) continue;
+      const c = d.close[i];
+      const prev = d.close[i - 1];
+      const vol = d.volume[i];
+      if (!fin(c) || !fin(prev) || !fin(vol)) continue;
+      const val = (c * vol) / 1e9;
+      const move = c - prev;
+      const row = out[idx];
+      if (move > 0) { row.upVal += val; row.upN += 1; }
+      else if (move < 0) { row.downVal += val; row.downN += 1; }
+      else { row.flatVal += val; row.flatN += 1; }
+    }
+  }
+
+  let sum = 0;
+  let maxVal = 0;
+  for (const row of out) {
+    row.totalVal = row.upVal + row.flatVal + row.downVal;
+    sum += row.totalVal;
+    if (row.totalVal > maxVal) maxVal = row.totalVal;
+  }
+  return {
+    days: out,
+    avg20: out.length ? sum / out.length : null,
+    maxVal,
+  };
+}
+
 // days: the window, oldest first, the newest session last.
 function valuesOf(d, days) {
   if (![d?.date, d?.close, d?.volume].every(Array.isArray)) return null;

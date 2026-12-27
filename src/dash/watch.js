@@ -1,7 +1,7 @@
 // Rows and input parsing of the "Theo dõi" tab. Pure: no DOM.
 import { fin, pricePosition } from './stats.js';
 
-export const WATCH_SORTS = [['t', 'Mã'], ['chgPct', '% ngày'], ['c20', '% 20 phiên'], ['rsi', 'RSI'], ['near', 'Gần mức']];
+export const WATCH_SORTS = [['t', 'Mã'], ['chgPct', '% ngày'], ['c20', '% 20 phiên'], ['rsi', 'RSI'], ['near', 'Gần mức'], ['custom', 'Tự xếp']];
 
 const isHit = (r) => r.hitAbove || r.hitBelow;
 
@@ -17,6 +17,7 @@ function nearest(price, above, below) {
 
 // Rows that reached an alert price come first, then the chosen order. `flip` turns it round (numbers start descending,
 // tickers A–Z, distance to an alert nearest first). A row without a number is last either way.
+// When sort === 'custom', preserve the user's exact watch order (never promote hit rows).
 export function watchRows(watch, quotes, { sort = 't', flip = false, dataset = null } = {}) {
   const stockMap = watch?.length && dataset?.stocks ? new Map(dataset.stocks.map((s) => [s.t, s])) : null;
   const rows = (watch ?? []).map((w) => {
@@ -42,6 +43,7 @@ export function watchRows(watch, quotes, { sort = 't', flip = false, dataset = n
       missing: q === null,
     };
   });
+  if (sort === 'custom') return rows;
   const byTicker = (a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0);
   const byKey = (a, b) => {
     if (sort === 't' || !WATCH_SORTS.some(([k]) => k === sort)) return flip ? -byTicker(a, b) : 0;

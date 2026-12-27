@@ -311,3 +311,46 @@ test('redraws on ResizeObserver width change and handles odd points safely', () 
     delete globalThis.ResizeObserver;
   }
 });
+
+test('multi-sector mode: clicking svg background calls onSelect(null) and hit click stops propagation', () => {
+  const picked = [];
+  const sectors = [
+    mkItem('8300', 'Ngân hàng', 101.5, 101.0, 'lead'),
+    mkItem('8600', 'Bất động sản', 98.5, 98.8, 'lag'),
+  ];
+  const el = sound(rrgChart(sectors, { selectedId: '8300', onSelect: (id) => picked.push(id) }));
+  const svg = svgOf(el);
+  assert.equal(typeof svg.on.click, 'function', 'svg should have click handler for deselect');
+
+  // Clicking on hit target calls stopPropagation and selects rawId
+  let stopped = 0;
+  const bank = el.all((n) => n.tag === 'circle' && cls('rrg-hit')(n)).find((h) => h.attrs['data-id'] === '8300');
+  bank.on.click({ stopPropagation() { stopped += 1; } });
+  assert.equal(stopped, 1);
+  assert.deepEqual(picked, ['8300']);
+
+  // Clicking on SVG background calls onSelect(null)
+  svg.on.click({ target: svg });
+  assert.deepEqual(picked, ['8300', null]);
+});
+
+test('multi-sector mode: dense cluster pushes labels to outer rings with leader lines', () => {
+  // 5 tightly clustered sectors near the middle of the lead quadrant (+1 outlier for domain space)
+  const cluster = [
+    mkItem('1', 'Ngân hàng', 102.0, 102.0, 'lead'),
+    mkItem('2', 'Chứng khoán', 102.1, 101.9, 'lead'),
+    mkItem('3', 'Thép', 101.9, 102.1, 'lead'),
+    mkItem('4', 'Bán lẻ', 102.05, 102.05, 'lead'),
+    mkItem('5', 'Dầu khí', 101.95, 101.95, 'lead'),
+    mkItem('6', 'Xây dựng', 95.5, 95.5, 'lag'),
+  ];
+  const el = sound(rrgChart(cluster));
+  const labels = el.all((n) => n.tag === 'text' && cls('rrg-lbl')(n));
+  assert.ok(labels.length >= 5, `expected >= 5 labels placed in dense cluster with 3 rings, got ${labels.length}`);
+  const leaders = el.all((n) => n.tag === 'line' && cls('rrg-leader')(n));
+  assert.ok(leaders.length >= 1, 'expected leader lines for labels placed on outer rings');
+  for (const l of leaders) {
+    assert.ok(Number.isFinite(Number(l.attrs.x1)) && Number.isFinite(Number(l.attrs.y1)));
+    assert.ok(Number.isFinite(Number(l.attrs.x2)) && Number.isFinite(Number(l.attrs.y2)));
+  }
+});
