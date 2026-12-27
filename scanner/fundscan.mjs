@@ -1,6 +1,9 @@
 // Quet co ban hang tuan: ratio -> finRatio (+ cashFlow neu khong phai ngan hang) -> incomeStatement (+ balanceSheet neu khong phai ngan hang) -> dividends -> largeHolders -> overview -> computeFund.
 import { computeFund, isBank, dropByIndustry } from '../src/shared/fund.js';
+import { isMaskedName } from '../src/shared/state-own.js';
 import { runQueue, FATAL_CODES } from '../src/data/queue.js';
+
+const hasMasked = (list) => Array.isArray(list) && list.some((x) => isMaskedName(x?.name));
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Payload rong cua chung khoan/bao hiem (NonBank) khong phai loi: truong lien quan = null.
@@ -46,11 +49,15 @@ export async function runFund({
     rec.ind ??= old?.ind ?? null;
     rec.indId ??= old?.indId ?? null;
     dropByIndustry(rec); // the industry may only be known from last week's record
-    // Same for the state-ownership estimate when the shareholder call failed or came back empty.
-    rec.stateOwn ??= old?.stateOwn ?? null;
-    rec.stateHolders ??= old?.stateHolders ?? null;
-    rec.orgOwn ??= old?.orgOwn ?? null;
-    rec.orgHolders ??= old?.orgHolders ?? null;
+    // Same for ownership estimates when the shareholder call failed or came back empty,
+    // except never carry over stale records polluted with masked placeholders (<SENSITIVE_ENTITY>).
+    const oldMasked = hasMasked(old?.stateHolders) || hasMasked(old?.orgHolders);
+    if (!oldMasked) {
+      rec.stateOwn ??= old?.stateOwn ?? null;
+      rec.stateHolders ??= old?.stateHolders ?? null;
+      rec.orgOwn ??= old?.orgOwn ?? null;
+      rec.orgHolders ??= old?.orgHolders ?? null;
+    }
     f[t] = rec;
     return true;
   };

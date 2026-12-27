@@ -145,11 +145,11 @@ test('ownershipRows: 0% khong co danh sach; thieu du lieu -> dau gach; van co gh
   assert.match(m.note, /Ước tính theo tên cổ đông lớn TCBS công bố/);
 });
 
-test('computeFund: orgOwn + orgHolders tu holders, bao gom nha nuoc, toi da 8', () => {
+test('computeFund: orgOwn + orgHolders tu holders, bao gom nha nuoc, toi da 8 (khong tinh ca nhan trung ma)', () => {
   const f = computeFund({ ratio: { ticker: 'FPT' }, holders: HOLDERS }, 1);
-  assert.equal(f.orgOwn, 11.69); // SCIC 5.67% + FPT ticker 6.02% (Khac bi bo)
-  assert.equal(f.orgHolders[0].name, 'Trương Gia Bình');
-  assert.equal(f.orgHolders[1].pct, 5.67);
+  assert.equal(f.orgOwn, 5.67); // chi SCIC; Truong Gia Binh co ticker FPT trung ma dang xem -> ca nhan
+  assert.equal(f.orgHolders.length, 1);
+  assert.equal(f.orgHolders[0].pct, 5.67);
 
   const many = Array.from({ length: 10 }, (_, i) => ({ ticker: '', name: `Quỹ Đầu tư ${i}${'z'.repeat(i === 9 ? 150 : 0)}`, ownPercent: (i + 1) / 100 }));
   const fm = computeFund({ ratio: {}, holders: { listShareHolder: many } }, 1);
@@ -183,4 +183,18 @@ test('ownershipRows: hien "To chuc (uoc tinh)" va danh sach to chuc nguyen van',
   renderDetail(el, detail(f), () => {});
   assert.ok(!/Tổ chức \(ước tính\)/.test(textOf(el)));
 });
+
+test('ownershipRows: loc phong thu ten bi che <SENSITIVE_ENTITY> tu goi du lieu cu', () => {
+  const o = ownershipRows({
+    stateOwn: 0,
+    stateHolders: [{ name: '<SENSITIVE_ENTITY>', pct: 6.67 }],
+    orgOwn: 77.28,
+    orgHolders: [{ name: '<SENSITIVE_ENTITY>', pct: 41.67 }, { name: '<SENSITIVE_ENTITY>', pct: 12.86 }],
+  });
+  assert.equal(o.total, '—');
+  assert.deepEqual(o.holders, []);
+  assert.deepEqual(o.orgHolders, []);
+  assert.equal(o.orgTotal, null);
+});
+
 

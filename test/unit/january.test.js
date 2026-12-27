@@ -44,3 +44,29 @@ for (const [day, year, quarter] of [['2026-12-19', 2026, 3], ['2027-01-09', 2026
     } finally { mock.timers.reset(); }
   });
 }
+
+test('fund scan khi TCBS cat finRatio 8 quy tu fromYear: van lay du den Q3/2026 (khong ket Q4/2020)', async () => {
+  const nowMs = Date.parse('2026-12-27T03:00:00Z');
+  mock.timers.enable({ apis: ['Date'], now: nowMs });
+  try {
+    const all = quarters(2026, 3);
+    const cappedMcp = {
+      async call(tool, args) {
+        let p = {};
+        if (tool === 'getStockRatio') p = { ticker: args.ticker, netProfit: 400, priceToEarning: 10, priceToBook: 2, roe: 0.2 };
+        else if (tool === 'getFinancialRatioForNonBank') {
+          const asc = all.filter((r) => r.year >= args.fromYear).reverse();
+          p = { result: asc.slice(0, 8).reverse() };
+        } else if (/ForNonBank$/.test(tool)) p = all.filter((r) => r.year >= args.fromYear);
+        else if (tool === 'getTickerOverview') p = { shortName: 'X', industry: 'Y', industryIdLevel2: '1700' };
+        return { content: [{ type: 'text', text: JSON.stringify(p) }] };
+      },
+    };
+    const { f, failed } = await runFund({ client: createTcbsClient(cappedMcp), tickers: ['AAA'], nowMs, prev: {} });
+    assert.equal(failed.length, 0);
+    assert.deepEqual(f.AAA.gq.last, { y: 2026, q: 3 });
+    assert.ok(f.AAA.cagr.eps.every(Number.isFinite));
+    assert.ok(f.AAA.gq.roe.every(Number.isFinite));
+  } finally { mock.timers.reset(); }
+});
+
