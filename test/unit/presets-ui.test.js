@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   listPresets, savePreset, updatePreset, renamePreset, deletePreset, exportPresets, importPresets, validPreset, suggestName, restorePreset, readSyncData,
-  shownBuiltins, pressedId,
+  shownBuiltins, pressedId, PRESET_GROUPS, groupPresets,
 } from '../../src/ui/presets.js';
 import { PRESETS, DEFAULT_BASE, validateCondition } from '../../src/screener/model.js';
 import { parseState } from '../../src/ui/persist.js';
@@ -336,3 +336,46 @@ test('pressedId: the strict Breakout set lights the Breakout T+ button unless it
   updatePreset(s, 'breakoutTA', stateOf());
   assert.equal(pressedId(shownBuiltins(listPresets(s)), 'breakoutTA'), 'breakoutTA');
 });
+
+test('PRESET_GROUPS covers all 19 built-in presets in 3 purpose groups without duplicates', () => {
+  assert.deepEqual(PRESET_GROUPS.map((g) => g.label), [
+    'Xu hướng & Ngắn hạn',
+    'Tăng trưởng & Định giá',
+    'Phòng thủ & Đặc thù',
+  ]);
+  assert.deepEqual(PRESET_GROUPS[0].ids, ['minervini', 'cross50', 'rsiOversold', 'breakoutT', 'breakoutTA', 'pullbackT', 'tightBase', 'vcp']);
+  assert.deepEqual(PRESET_GROUPS[1].ids, ['quality', 'cleanGrowth', 'profitAccel', 'garp', 'assetValue']);
+  assert.deepEqual(PRESET_GROUPS[2].ids, ['cashDividend', 'netCashDiv', 'bankQuality', 'cycleTurn', 'foreignBuy', 'weakMarket']);
+  const allIds = PRESET_GROUPS.flatMap((g) => g.ids);
+  assert.equal(allIds.length, 19);
+  assert.equal(new Set(allIds).size, 19);
+  assert.deepEqual([...allIds].sort(), PRESETS.map((p) => p.id).sort());
+});
+
+test('groupPresets groups built-ins by purpose and places user/unlisted sets last under Bộ lọc của bạn', () => {
+  const s = memStore();
+  savePreset(s, 'Bộ riêng', stateOf());
+  const all = listPresets(s);
+  const grouped = groupPresets(all);
+  assert.deepEqual(grouped.map((g) => g.label), [
+    'Xu hướng & Ngắn hạn',
+    'Tăng trưởng & Định giá',
+    'Phòng thủ & Đặc thù',
+    'Bộ lọc của bạn',
+  ]);
+  assert.deepEqual(grouped[3].items.map((p) => p.name), ['Bộ riêng']);
+
+  const shown = shownBuiltins(all);
+  const gShown = groupPresets(shown);
+  assert.deepEqual(gShown.map((g) => g.label), [
+    'Xu hướng & Ngắn hạn',
+    'Tăng trưởng & Định giá',
+    'Phòng thủ & Đặc thù',
+  ]);
+  assert.equal(gShown.flatMap((g) => g.items).length, shown.length);
+
+  // Unlisted built-in falls back to Bộ lọc của bạn
+  const withUnknown = groupPresets([{ id: 'future', name: 'Mới', builtIn: true }]);
+  assert.deepEqual(withUnknown.map((g) => [g.label, g.items.map((p) => p.id)]), [['Bộ lọc của bạn', ['future']]]);
+});
+

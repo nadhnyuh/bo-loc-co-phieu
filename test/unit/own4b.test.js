@@ -8,7 +8,7 @@ import {
   PRESETS, FUND_METRICS, FUND_GROUPS, FUND_N, fundDefaults, validateCondition, newCondition,
 } from '../../src/screener/model.js';
 import { evalCondition, screen } from '../../src/screener/evaluate.js';
-import { FUND_INFO, editorFields, describeCondition, condColumns, addTypeGroups, renderDetail } from '../../src/ui/view.js';
+import { FUND_INFO, editorFields, describeCondition, condColumns, addTypeGroups, renderDetail, ownershipRows } from '../../src/ui/view.js';
 import { parseState, serializeState } from '../../src/ui/persist.js';
 
 const FPT = toSeries(JSON.parse(readFileSync(new URL('../fixtures/candles-FPT-D.json', import.meta.url), 'utf8')));
@@ -125,24 +125,24 @@ function fakeDom() {
 const textOf = (n) => (n.text ?? '') + n.children.map(textOf).join('|');
 const detail = (f) => ({ t: 'FPT', ex: 'HOSE', close: 100, ma: {}, rsi: 50, hi52: 1, lo52: 1, bars: 250, checks: [], fund: { f, mc: 1e12 } });
 
-test('chi tiet: "Nha nuoc (uoc tinh): X%", danh sach co dong va ghi chu, chi bang text node', () => {
+test('ownershipRows: "Nha nuoc (uoc tinh): X%", danh sach co dong va ghi chu nguyen van; renderDetail khong ve khoi so huu', () => {
+  const o = ownershipRows({ stateOwn: 5.67, stateHolders: [{ name: 'SCIC <b>x</b>', pct: 5.67 }] });
+  assert.equal(o.total, '5,67%');
+  assert.deepEqual(o.holders, ['SCIC <b>x</b> — 5,67%']);
+  assert.match(o.note, /Ước tính theo tên cổ đông lớn TCBS công bố/);
   fakeDom();
   const el = document.createElement('div');
   renderDetail(el, detail({ stateOwn: 5.67, stateHolders: [{ name: 'SCIC <b>x</b>', pct: 5.67 }] }), () => {});
-  const t = textOf(el);
-  assert.match(t, /Nhà nước \(ước tính\)\|5,67%/);
-  assert.match(t, /SCIC <b>x<\/b>/); // hien nguyen van, khong hieu la HTML
-  assert.match(t, /Ước tính theo tên cổ đông lớn TCBS công bố/);
+  assert.ok(!/Nhà nước \(ước tính\)/.test(textOf(el)));
 });
 
-test('chi tiet: 0% khong co danh sach; thieu du lieu -> dau gach; van co ghi chu', () => {
-  fakeDom();
-  const el = document.createElement('div');
-  renderDetail(el, detail({ stateOwn: 0, stateHolders: [] }), () => {});
-  assert.match(textOf(el), /Nhà nước \(ước tính\)\|0%/);
-  renderDetail(el, detail({}), () => {});
-  assert.match(textOf(el), /Nhà nước \(ước tính\)\|—/);
-  assert.match(textOf(el), /Ước tính theo tên cổ đông lớn TCBS công bố/);
+test('ownershipRows: 0% khong co danh sach; thieu du lieu -> dau gach; van co ghi chu', () => {
+  const z = ownershipRows({ stateOwn: 0, stateHolders: [] });
+  assert.equal(z.total, '0%');
+  assert.deepEqual(z.holders, []);
+  const m = ownershipRows({});
+  assert.equal(m.total, '—');
+  assert.match(m.note, /Ước tính theo tên cổ đông lớn TCBS công bố/);
 });
 
 test('computeFund: orgOwn + orgHolders tu holders, bao gom nha nuoc, toi da 8', () => {
@@ -167,20 +167,20 @@ test('computeFund: khong co du lieu -> orgOwn/orgHolders null', () => {
   }
 });
 
-test('chi tiet: hien "To chuc (uoc tinh)" va danh sach to chuc bang text node', () => {
-  fakeDom();
-  const el = document.createElement('div');
-  renderDetail(el, detail({
+test('ownershipRows: hien "To chuc (uoc tinh)" va danh sach to chuc nguyen van', () => {
+  const f = {
     stateOwn: 5.67,
     stateHolders: [{ name: 'SCIC', pct: 5.67 }],
     orgOwn: 32.5,
     orgHolders: [{ name: 'Dragon Capital <img src=x>', pct: 12.5 }, { name: 'SCIC', pct: 5.67 }],
-  }), () => {});
-  const t = textOf(el);
-  assert.match(t, /Sở hữu · Tổ chức 32,5%/);
-  assert.match(t, /Tổ chức \(ước tính\)\|32,5%/);
-  assert.match(t, /Tổ chức lớn/);
-  assert.match(t, /Dragon Capital <img src=x> — 12,5%/);
-  assert.match(t, /nhà nước\/nước ngoài/);
+  };
+  const o = ownershipRows(f);
+  assert.equal(o.orgTotal, '32,5%');
+  assert.deepEqual(o.orgHolders, ['Dragon Capital <img src=x> — 12,5%', 'SCIC — 5,67%']);
+  assert.match(o.note, /nhà nước\/nước ngoài/);
+  fakeDom();
+  const el = document.createElement('div');
+  renderDetail(el, detail(f), () => {});
+  assert.ok(!/Tổ chức \(ước tính\)/.test(textOf(el)));
 });
 

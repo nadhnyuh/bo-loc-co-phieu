@@ -117,6 +117,36 @@ function cashFlow(cash, netProfit) {
 export const GQ_LEN = 8; // quarters kept per series, newest first
 export const CAGR_YEARS = 5;
 const qIndex = (r) => (num(r?.year) !== null && Number.isInteger(r.quarter) && r.quarter >= 1 && r.quarter <= 4 ? r.year * 4 + r.quarter - 1 : null);
+const validQuarter = (last) => Boolean(last && Number.isInteger(last.y) && last.y >= 1900 && last.y <= 2200 && Number.isInteger(last.q) && last.q >= 1 && last.q <= 4);
+
+// { y: 2026, q: 3 } -> 'Q3/26', or null when unusable.
+export function formatQuarter(last) {
+  return validQuarter(last) ? `Q${last.q}/${String(last.y).slice(-2)}` : null;
+}
+
+// Oldest to newest quarter labels ending at `last`: quarterLabels({ y: 2026, q: 3 }, 8) -> ['Q4/24', ..., 'Q3/26'].
+export function quarterLabels(last, len = GQ_LEN) {
+  if (!validQuarter(last) || !Number.isInteger(len) || len <= 0) return null;
+  const end = last.y * 4 + last.q - 1;
+  return Array.from({ length: len }, (_, i) => {
+    const idx = end - (len - 1 - i);
+    const y = Math.floor(idx / 4);
+    const q = (idx % 4) + 1;
+    return `Q${q}/${String(y).slice(-2)}`;
+  });
+}
+
+function latestQuarter(list) {
+  let best = null;
+  let top = -Infinity;
+  for (const r of list) {
+    const k = qIndex(r);
+    if (k === null || !Number.isInteger(r.year)) continue;
+    if (k > top) { top = k; best = { y: r.year, q: r.quarter }; }
+  }
+  return best;
+}
+
 const round2 = (x) => (x === null ? null : Math.round(x * 100) / 100);
 
 // field values by quarter index; the newest quarter that carries any row is the anchor.
@@ -352,7 +382,7 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
     eps: num(q.earningPerShare) ?? num(r.earningPerShare),
     revenue,
     ...growth,
-    gq: { ...growth.gq, roic, cfo: rolling(cfoSeries), fcf: rolling(fcfSeries), ...own }, // cfo, fcf: 4-quarter totals
+    gq: { ...growth.gq, roic, cfo: rolling(cfoSeries), fcf: rolling(fcfSeries), ...own, ...((() => { const lastQ = latestQuarter(rows(fin)) ?? latestQuarter(rows(inc)); return lastQ ? { last: lastQ } : {}; })()) }, // cfo, fcf: 4-quarter totals
     peg: pegOf(pe, growth.cagr.eps[2]),
     coreProfit: core,
     coreShare: preTax !== null && preTax > 0 && core !== null ? round2(core / preTax * 100) : null,

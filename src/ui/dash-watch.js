@@ -43,11 +43,14 @@ const PRICE_ERROR = 'Giá chưa đúng. Ví dụ: 48.350.';
 const BAD_TICKER = 'Mã không hợp lệ. Mã gồm 2–10 chữ hoặc số.';
 const LONG_PRESS_MS = 150;
 const MOVE_CANCEL_PX = 8;
+const BAD_FLAGS = new Set(['cash', 'npl']);
+const WATCH_FILTERS = [['all', 'Tất cả'], ['hit', 'Chạm mức'], ['fresh', 'Mới lọt']];
 
 export function mount(el, ctx) {
   const open = new Set();
   const drafts = new Map(); // typed but not saved yet, by field key
   const errors = new Map(); // field key -> message
+  let filter = 'all';
   let sort = 't';
   let shownOrder = []; // tickers as listed on screen
   let flip = false; // the active button was pressed again
@@ -93,12 +96,18 @@ export function mount(el, ctx) {
   }
   function moveDrag(e) {
     if (!drag || (e.pointerId !== undefined && drag.pointerId !== e.pointerId)) return;
+    const dx = e.clientX - drag.startX;
+    const dyRaw = e.clientY - drag.startY;
     if (!drag.active) {
-      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > MOVE_CANCEL_PX) cancelDrag();
+      if (Math.hypot(dx, dyRaw) > MOVE_CANCEL_PX) cancelDrag();
+      return;
+    }
+    if (drag.overTicker === drag.fromTicker && Math.abs(dx) > Math.abs(dyRaw) * 1.5 && Math.abs(dx) > 12) {
+      cancelDrag();
       return;
     }
     e.preventDefault();
-    const dy = Math.round(e.clientY - drag.startY);
+    const dy = Math.round(dyRaw);
     drag.node.style.transform = `translate3d(0, ${dy}px, 0)`;
     const items = [...el.querySelectorAll('.watch-item')];
     const hit = globalThis.document?.elementFromPoint?.(e.clientX, e.clientY)?.closest?.('.watch-item');
@@ -179,8 +188,11 @@ export function mount(el, ctx) {
     const pct = (k, x) => kpi(k, fmtPct(x), tone(x));
     const price = (name, label, value) => field(r.t, name, label, value === null ? '' : fmtNum(value), { inputmode: 'decimal' }, chipBox);
     return h('div', { class: 'watch-more' },
+      r.flags?.length ? h('div', { class: 'watch-flags' },
+        r.flags.map((x) => h('span', { class: BAD_FLAGS.has(x.id) ? 'chip bad' : 'chip warn', title: x.text }, x.label))) : null,
       r.missing ? null : h('div', { class: 'kpis' },
         pct('5 phiên', r.c5), pct('20 phiên', r.c20), kpi('RSI (14)', fmtNum(r.rsi, 1)),
+        kpi('P/E', fmtNum(r.pe, 1)), kpi('P/B', fmtNum(r.pb, 2)), kpi('ROE %', fmtNum(r.roe, 1)),
         pct('So với MA20', r.ma20Pct), pct('So với MA50', r.ma50Pct), pct('So với MA200', r.ma200Pct),
         pct('MA200 tuần', r.ma200wPct),
         pct(r.hasHistory ? 'Cách đỉnh lịch sử' : 'Cách đỉnh 250 phiên', r.fromHighPct),
@@ -323,7 +335,16 @@ export function mount(el, ctx) {
     passing = ctx.passing();
     fresh = freshWatchSets(ctx.journal?.(), ctx.presets?.(), ctx.dataset().session?.date, passing?.names);
     const rows = watchRows(ctx.personal().watch, ctx.quotes(), { sort, flip, dataset: ctx.dataset() });
-    shownOrder = rows.filter((r) => !r.missing).map((r) => r.t);
+    const isFresh = (r) => fresh.get(r.t)?.length > 0;
+    const isHitRow = (r) => r.hitAbove || r.hitBelow;
+    const matchFilter = (r) => filter === 'hit' ? isHitRow(r) : filter === 'fresh' ? isFresh(r) : true;
+    const counts = {
+      all: rows.length,
+      hit: rows.filter(isHitRow).length,
+      fresh: rows.filter(isFresh).length,
+    };
+    const shown = filter === 'all' ? rows : rows.filter(matchFilter);
+    shownOrder = shown.filter((r) => !r.missing).map((r) => r.t);
     const down = (sort === 't' || sort === 'near') === flip; // big to small, far to near, or Z to A
     const ends = sort === 't' ? ['A đến Z', 'Z đến A'] : sort === 'near' ? ['gần đến xa', 'xa đến gần'] : ['thấp đến cao', 'cao đến thấp'];
     return [
@@ -331,15 +352,24 @@ export function mount(el, ctx) {
       rows.length === 0
         ? h('div', { class: 'empty' }, h('h3', null, 'Chưa theo dõi mã nào'),
           h('p', null, 'Gõ mã vào ô trên rồi bấm "Thêm".'))
-        : [h('div', null, h('p', { class: 'seg-label' }, 'Xếp theo'),
-        h('div', { class: 'seg seg-wrap', role: 'group', 'aria-label': 'Xếp theo' }, WATCH_SORTS.map(([k, label]) => h('button', {
-          type: 'button', 'aria-pressed': String(sort === k), 'data-key': `sort:${k}`,
-          'aria-label': sort === k ? (k === 'custom' ? label : `${label}, ${ends[Number(down)]}`) : null,
-          onclick: () => { flip = k === 'custom' ? false : (sort === k ? !flip : false); sort = k; render(); },
-        }, sort === k && k !== 'custom' ? `${label} ${down ? '↓' : '↑'}` : label)))),
-        h('div', { class: 'card rows' }, rows.map(item))],
+        : [
+          h('div', { class: 'seg watch-filter', role: 'group', 'aria-label': 'Lọc nhanh' }, WATCH_FILTERS.map(([k, label]) => h('button', {
+            type: 'button', 'aria-pressed': String(filter === k), 'data-key': `filter:${k}`,
+            onclick: () => { filter = k; render(); },
+          }, counts[k] > 0 ? `${label} (${counts[k]})` : label))),
+          h('div', null, h('p', { class: 'seg-label' }, 'Xếp theo'),
+          h('div', { class: 'seg seg-wrap', role: 'group', 'aria-label': 'Xếp theo' }, WATCH_SORTS.map(([k, label]) => h('button', {
+            type: 'button', 'aria-pressed': String(sort === k), 'data-key': `sort:${k}`,
+            'aria-label': sort === k ? (k === 'custom' ? label : `${label}, ${ends[Number(down)]}`) : null,
+            onclick: () => { flip = k === 'custom' ? false : (sort === k ? !flip : false); sort = k; render(); },
+          }, sort === k && k !== 'custom' ? `${label} ${down ? '↓' : '↑'}` : label)))),
+          shown.length === 0
+            ? h('div', { class: 'empty watch-filter-empty' },
+              h('p', null, filter === 'hit' ? 'Chưa có mã nào chạm mức báo.' : 'Chưa có mã nào mới lọt bộ lọc.'),
+              h('button', { class: 'btn ghost', type: 'button', 'data-key': 'filter-reset', onclick: () => { filter = 'all'; render(); } }, 'Xem tất cả'))
+            : h('div', { class: 'card rows' }, shown.map(item))],
       rows.some((r) => passing?.names.has(r.t)) ? h('p', { class: 'foot' }, 'Nhiều bộ lọc dùng chung điều kiện xu hướng, nên lọt nhiều bộ không có nghĩa là chắc chắn hơn.') : null,
-      rows.length ? h('p', { class: 'foot' }, 'Bấm giữ 1 dòng để kéo xếp thứ tự. Vuốt mã sang trái để xóa. Mức báo so với giá đóng cửa gần nhất, chỉ hiện trong trang này.') : null,
+      shown.length ? h('p', { class: 'foot' }, 'Bấm giữ 1 dòng để kéo xếp thứ tự. Vuốt mã sang trái để xóa. Mức báo so với giá đóng cửa gần nhất, chỉ hiện trong trang này.') : null,
       ctx.storageNote('Danh sách'),
     ].flat().filter(Boolean);
   }

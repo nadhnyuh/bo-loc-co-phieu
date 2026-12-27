@@ -95,6 +95,7 @@ function alignTrades(local, remote) {
 
 const feeText = ({ feePct, sellPct }) => `mua ${fmtNum(feePct, 2)}%, bán ${fmtNum(sellPct ?? feePct, 2)}%`;
 const OLD_DEFAULT = feeText({ feePct: 0.5 }); // what a phone had before the owner set anything
+const cashVal = (s) => (typeof s?.cash === 'number' && Number.isFinite(s.cash) && s.cash >= 0 ? Math.round(s.cash) : 0);
 
 // base: the state both sides last shared, or null when unknown; then nothing is treated as deleted.
 // -> { data, conflicts: texts for the owner, single: names of the entries found on one side only and not in the base }
@@ -122,7 +123,18 @@ export function mergePersonal(base, local, remote, { localNewer = true } = {}) {
       conflicts.push(`Phí giao dịch: đang dùng ${from === local ? l : r}, bản kia ${from === local ? r : l}.`);
     }
   }
-  data.settings = { ...from.settings };
+  const [bc, lc, rc] = [base, local, remote].map((x) => (x ? cashVal(x.settings) : undefined));
+  let cash = lc;
+  if (lc !== rc && bc !== rc) {
+    if (bc === lc) cash = rc;
+    else {
+      if (!base && (lc === 0) !== (rc === 0)) cash = lc === 0 ? rc : lc; // no history: a non-zero cash beats the default 0
+      else cash = localNewer ? lc : rc;
+      conflicts.push(`Tiền mặt chờ mua: đang dùng ${fmtNum(cash)} đ, bản kia ${fmtNum(cash === lc ? rc : lc)} đ.`);
+    }
+  }
+  const hasCash = cash > 0 || [local, remote].some((x) => x.settings && 'cash' in x.settings);
+  data.settings = { ...from.settings, ...(hasCash ? { cash } : {}) };
   return { data, conflicts, single };
 }
 
@@ -137,7 +149,8 @@ export function samePersonal(a, b) {
     const m = new Map(b[key].map((x) => [keyOf(x), x]));
     return a[key].length === b[key].length && a[key].every((x) => m.has(keyOf(x)) && same(x, m.get(keyOf(x)), groups));
   };
-  return feeText(a.settings) === feeText(b.settings) && eq('watch', (x) => x.t, WATCH_GROUPS)
+  return feeText(a.settings) === feeText(b.settings) && cashVal(a.settings) === cashVal(b.settings)
+    && eq('watch', (x) => x.t, WATCH_GROUPS)
     && eq('positions', (x) => x.t, LOT_GROUPS) && eq('trades', (x) => x.id, TRADE_GROUPS);
 }
 

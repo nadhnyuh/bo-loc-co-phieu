@@ -721,14 +721,23 @@ try {
       await page.locator('tr[data-t="BBB"] td.tk button').click();
       const detail = page.locator('#detail');
       await detail.waitFor({ state: 'visible' });
-      assert.match(await detail.textContent(), /Nhà nước \(ước tính\)0%/);
-      assert.match(await detail.textContent(), /Ước tính theo tên cổ đông lớn TCBS công bố/);
-      await detail.getByRole('button', { name: 'Đóng' }).click();
+      assert.equal(await detail.locator('.dquick').isVisible(), true);
+      assert.equal(await detail.locator('.dscores').isVisible(), true);
+      await detail.getByRole('button', { name: 'Mở trang phân tích' }).click();
+      await page.waitForFunction(() => document.querySelector('#tab-ma h2')?.textContent === 'BBB');
+      const ownTextBBB = await page.locator('#tab-ma [data-sec="so-huu"]').textContent();
+      assert.match(ownTextBBB, /Nhà nước \(ước tính\)0%/);
+      assert.match(ownTextBBB, /Ước tính theo tên cổ đông lớn TCBS công bố/);
+      await page.goBack();
+      await page.locator('#tab-loc').waitFor({ state: 'visible' });
       await row.locator('input[data-key="max"]').fill('50');
       await page.waitForFunction(() => document.querySelectorAll('#tbl tbody tr[data-t]').length === 2);
       await page.locator('tr[data-t="AAA"] td.tk button').click();
-      await page.waitForFunction(() => /5,67%/.test(document.getElementById('detail').textContent));
-      assert.match(await detail.textContent(), /Vốn Nhà Nước - Công ty TNHH — 5,67%/);
+      await detail.waitFor({ state: 'visible' });
+      await detail.getByRole('button', { name: 'Mở trang phân tích' }).click();
+      await page.waitForFunction(() => document.querySelector('#tab-ma h2')?.textContent === 'AAA');
+      await page.waitForFunction(() => /5,67%/.test(document.querySelector('#tab-ma [data-sec="so-huu"]')?.textContent || ''));
+      assert.match(await page.locator('#tab-ma [data-sec="so-huu"]').textContent(), /Vốn Nhà Nước - Công ty TNHH — 5,67%/);
       await done();
     }],
 
@@ -765,13 +774,18 @@ try {
       const detail = page.locator('#detail');
       await detail.waitFor({ state: 'visible' });
       assert.match(await detail.textContent(), new RegExp(hiddenT));
-      // fundamentals show even when no fundamental condition is on (Breakout T+ is technical only)
-      assert.match(await detail.textContent(), /Chỉ số cơ bản/);
-      assert.match(await detail.textContent(), /Nước ngoài/);
-      assert.match(await detail.textContent(), /Doanh thu 4 quý \(tỉ\)/);
-      assert.match(await detail.textContent(), /Cổ tức theo năm/);
+      assert.equal(await detail.locator('.dquick').isVisible(), true);
       assert.equal(await page.locator('#lookup-err').isHidden(), true);
-      await detail.getByRole('button', { name: 'Đóng' }).click();
+      // fundamentals, ownership and dividends live in Tab Mã
+      await detail.getByRole('button', { name: 'Mở trang phân tích' }).click();
+      await page.waitForFunction((t) => document.querySelector('#tab-ma h2')?.textContent === t, hiddenT);
+      const maText = await page.locator('#tab-ma').textContent();
+      assert.match(maText, /Chỉ số cơ bản/);
+      assert.match(maText, /Nước ngoài/);
+      assert.match(maText, /Doanh thu 4 quý \(tỉ\)/);
+      assert.match(maText, /Cổ tức/);
+      await page.goBack();
+      await page.locator('#tab-loc').waitFor({ state: 'visible' });
       await page.locator('#lookup').fill('ZZZ');
       await page.locator('#lookup-form button').click();
       assert.equal(await page.locator('#lookup-err').textContent(), 'Không có mã ZZZ trong dữ liệu đã quét');
@@ -804,14 +818,17 @@ try {
       await page.locator('tr[data-t="AAA"] td.tk button').click();
       const detail = page.locator('#detail');
       await detail.waitFor({ state: 'visible' });
+      await detail.getByRole('button', { name: 'Mở trang phân tích' }).click();
+      await page.waitForFunction(() => document.querySelector('#tab-ma h2')?.textContent === 'AAA');
+      const divSec = page.locator('#tab-ma [data-sec="co-tuc"]');
       const Y = new Date(fx.dataset.session.date).getUTCFullYear();
-      assert.match(await detail.textContent(), /Cổ tức theo năm/);
-      assert.equal(await detail.locator('table.divy tbody tr').count(), 5);
-      assert.equal(await detail.locator('table.divy tbody tr').first().locator('td').first().textContent(), `${Y} (đang chia)`);
-      const second = await detail.locator('table.divy tbody tr').nth(1).locator('td').allTextContents();
+      assert.match(await divSec.textContent(), /Cổ tức/);
+      assert.equal(await divSec.locator('table.divy tbody tr').count(), 5);
+      assert.equal(await divSec.locator('table.divy tbody tr').first().locator('td').first().textContent(), `${Y} (đang chia)`);
+      const second = await divSec.locator('table.divy tbody tr').nth(1).locator('td').allTextContents();
       assert.deepEqual(second, [String(Y - 1), '12', '10']);
-      assert.match(await detail.textContent(), /Theo năm tài chính được chia, % mệnh giá 10\.000đ/);
-      assert.ok(!/CT cổ phiếu 3 năm/.test(await detail.textContent()));
+      assert.match(await divSec.textContent(), /Theo năm tài chính được chia, % mệnh giá 10\.000đ/);
+      assert.ok(!/CT cổ phiếu 3 năm/.test(await divSec.textContent()));
       await done();
     }],
 
@@ -885,8 +902,10 @@ try {
       assert.deepEqual(await tickers(page), sortedTickers(screen(fx.dataset, [...p.conditions, { ...cond, op: '<=' }], p.base)));
       await page.locator(`${rowsSel} td.tk button`).first().click();
       await page.locator('.checks').waitFor();
-      assert.match(await page.locator('#detail').textContent(), /Khối ngoại ròng \(tỉ đồng, ước tính\)/);
       assert.match(await page.locator('.checks').textContent(), /KN ròng 20 phiên ≤ 0 tỉ · hiện [-−]?[\d.]+,\d tỉ đồng/);
+      await page.locator('#detail').getByRole('button', { name: 'Mở trang phân tích' }).click();
+      await page.waitForFunction(() => document.querySelector('#tab-ma h2')?.textContent === 'BBB');
+      assert.match(await page.locator('#tab-ma [data-sec="khoi-ngoai"]').textContent(), /Khối ngoại ròng cộng dồn \d+ phiên/);
       await done();
     }],
 
@@ -1779,12 +1798,12 @@ try {
       assert.deepEqual([await fee('fee').inputValue(), await fee('sell').inputValue()], ['0,03', '0,13']);
       await fee('sell').fill('9');
       await tab.getByRole('button', { name: 'Lưu phí' }).click();
-      assert.deepEqual((await saved()).settings, { feePct: 0.03, sellPct: 0.13 });
+      assert.deepEqual((await saved()).settings, { feePct: 0.03, sellPct: 0.13, cash: 0 });
       await fee('fee').fill('0,2'); await fee('sell').fill('0,3');
       await tab.getByRole('button', { name: 'Lưu phí' }).click();
-      assert.deepEqual((await saved()).settings, { feePct: 0.2, sellPct: 0.3 });
+      assert.deepEqual((await saved()).settings, { feePct: 0.2, sellPct: 0.3, cash: 0 });
       await tab.getByRole('button', { name: 'Dùng mức miễn phí môi giới' }).click();
-      assert.deepEqual((await saved()).settings, { feePct: 0.03, sellPct: 0.13 });
+      assert.deepEqual((await saved()).settings, { feePct: 0.03, sellPct: 0.13, cash: 0 });
       assert.deepEqual([await fee('fee').inputValue(), await fee('sell').inputValue()], ['0,03', '0,13']);
       await tab.getByRole('button', { name: 'Bán', exact: true }).click(); // the panel is still open after buying more
       await tab.locator('.pf-item input[name="qty"]').fill('400');
@@ -2305,6 +2324,13 @@ try {
         const want = `Bộ lọc đang lọt: ${names.get(t)?.join(', ') || 'không bộ nào'}`;
         await page.locator('.watch-sets', { hasText: want }).first().waitFor();
       }
+      assert.match(await page.locator('#tab-theo-doi').textContent(), /P\/E/);
+      const wf = page.locator('.seg.watch-filter');
+      assert.equal(await wf.isVisible(), true);
+      await wf.locator('[data-key="filter:hit"]').click();
+      await page.locator('.watch-filter-empty').waitFor({ state: 'visible' });
+      await wf.locator('[data-key="filter:all"]').click();
+      await page.locator('[data-key="row:AAA"]').waitFor({ state: 'visible' });
       assert.match(await page.locator('#tab-theo-doi').textContent(), /lọt nhiều bộ không có nghĩa là chắc chắn hơn/);
       await done();
     }],
@@ -2341,6 +2367,15 @@ try {
       await put('entry', '20.000'); await put('stop', '19.000');
       assert.equal(await box.locator('input[name="entry"]').inputValue(), '20.000');
       assert.equal(await page.evaluate(() => JSON.stringify(localStorage)), before, 'nothing typed here is stored');
+      // saving cash waiting to buy stores it and auto-fills Tổng vốn when not edited manually
+      await page.locator('#tab-danh-muc input[data-key="cash"]').fill('50.000.000');
+      await page.locator('#tab-danh-muc [data-key="cash-save"]').click();
+      await page.waitForFunction(() => (JSON.parse(localStorage.getItem('bo-loc:personal:v1') || '{}').settings?.cash ?? 0) === 50000000);
+      await box.locator('input[name="capital"]').fill('');
+      await page.reload();
+      await page.locator('#tab-danh-muc input[data-key="cash"]').waitFor();
+      await box.locator('summary').click();
+      assert.equal(await box.locator('input[name="capital"]').inputValue(), '50.000.000');
       await done();
     }],
     ['Risk flags: chips in the filter table and in Danh muc, explained in the Ma tab, no sideways overflow at 390 px', async () => {
@@ -2533,9 +2568,13 @@ try {
       await sheet.waitFor();
       await page.waitForFunction(() => document.querySelector('#detail').getAnimations().length === 0);
       const sheetTop = await topOf('.dtop');
-      await sheet.evaluate((el) => { el.scrollTop = 300; });
-      assert.ok(await sheet.evaluate((el) => el.scrollTop) > 100, 'the sheet is long enough to scroll');
-      assert.equal(await topOf('.dtop'), sheetTop);
+      assert.equal(await page.locator('.dtop').evaluate((el) => getComputedStyle(el).position), 'sticky');
+      const canScroll = await sheet.evaluate((el) => el.scrollHeight > el.clientHeight + 20);
+      if (canScroll) {
+        await sheet.evaluate((el) => { el.scrollTop = 300; });
+        assert.ok(await sheet.evaluate((el) => el.scrollTop) > 0);
+        assert.equal(await topOf('.dtop'), sheetTop);
+      }
       await sheet.getByRole('button', { name: 'Đóng' }).click();
       // Theo doi: the ticker opens the page, the rest of the row unfolds
       await page.evaluate(() => { location.hash = '#theo-doi'; });
@@ -2993,6 +3032,7 @@ try {
       await all.click();
       assert.equal(await all.getAttribute('aria-expanded'), 'true');
       assert.equal(await all.textContent(), 'Thu gọn');
+      assert.equal(await page.locator('#presets .preset-grp').count(), 3);
       assert.equal(await offScreen(), 0);
       assert.equal(await sets.count(), count, 'the same buttons, not a copy');
       await sets.last().click();
@@ -3117,7 +3157,11 @@ try {
       const cmpText = await cmpTbl.textContent();
       assert.match(cmpText, /Biên LN gộp %/);
       assert.match(cmpText, /Tăng trưởng LNST 3 năm %\/năm/);
+      assert.match(cmpText, /Cách MA200 tuần %/);
+      assert.match(cmpText, /Kỳ BCTC/);
       assert.doesNotMatch(cmpText, /LNST 4 quý \(tỉ\)/);
+      const thPos = await cmpTbl.locator('thead th').first().evaluate((el) => getComputedStyle(el).position);
+      assert.equal(thPos, 'sticky', '.cmp-tbl thead th should be sticky');
       const wrapWidths = await cmpTbl.locator('td.cmp-wrap').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
       assert.ok(wrapWidths.length > 0, 'compare table must render .cmp-wrap cells');
       for (const w of wrapWidths) assert.ok(w <= 165, `.cmp-wrap cell width should stay compact (${w}px)`);
@@ -3132,6 +3176,8 @@ try {
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(overflow <= 1, `no horizontal overflow at 390px (${overflow})`);
+      await cmpTbl.locator('.cmp-tkr-btn', { hasText: 'BBB' }).click();
+      await page.waitForFunction(() => location.hash === '#ma/BBB' && document.querySelector('#tab-ma h2')?.textContent === 'BBB');
       await done();
     }],
     ['Nganh at 390 px: bấm nhãn ngành mở chi tiết, Khối ngoại theo mã và RRG ngành không tràn', async () => {

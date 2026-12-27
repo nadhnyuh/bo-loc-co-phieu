@@ -133,13 +133,48 @@ export function mount(el, ctx) {
 
   // ---- (1) totals ----
   const totals = h('div', { class: 'card' });
+  const cashErr = h('span', { class: 'err', role: 'alert' });
+  const cashInput = h('input', {
+    type: 'text', inputmode: 'decimal', autocomplete: 'off', name: 'cash', 'data-key': 'cash',
+    placeholder: '0', 'aria-label': 'Tiền mặt chờ mua (đồng)',
+    oninput: () => { cashErr.textContent = ''; cashInput.classList.toggle('bad', false); cashInput.removeAttribute('aria-invalid'); },
+  });
+  groupWhileTyping(cashInput);
+  function saveCash() {
+    const text = cashInput.value.trim();
+    const parsed = text === '' ? { value: 0, error: null } : parseVnNumber(text);
+    if (parsed.error || parsed.value < 0) {
+      cashErr.textContent = 'Nhập số tiền không âm. Ví dụ: 50.000.000.';
+      cashInput.classList.toggle('bad', true);
+      cashInput.setAttribute('aria-invalid', 'true');
+      cashInput.focus();
+      return;
+    }
+    const nextCash = Math.round(parsed.value);
+    const data = ctx.personal();
+    if (!ctx.savePersonal({ ...data, settings: { ...data.settings, cash: nextCash } })) return;
+    cashInput.value = nextCash > 0 ? formatVnInput(nextCash) : '';
+    draw();
+    ctx.message(nextCash > 0 ? `Đã lưu tiền mặt chờ mua: ${fmtNum(nextCash)} đ.` : 'Đã xoá tiền mặt chờ mua.');
+  }
+  const cashRow = h('form', {
+    class: 'pf-cash-row', novalidate: true,
+    onsubmit: (e) => { e.preventDefault(); saveCash(); },
+  },
+  h('label', { class: 'pf-cash-label' }, 'Tiền mặt chờ mua (đ)', cashInput),
+  h('button', { class: 'btn', type: 'submit', 'data-key': 'cash-save' }, 'Lưu'),
+  cashErr);
+
   function drawTotals(sum) {
     const dataset = ctx.dataset();
-    totals.hidden = Boolean(dataset) && sum.count === 0;
-    if (totals.hidden) return;
+    totals.hidden = false;
     if (!dataset) {
       totals.replaceChildren(h('div', { class: 'empty' }, h('h3', null, 'Chưa có dữ liệu giá'),
-        h('p', null, 'Mở khoá dữ liệu bằng mật khẩu để tính lãi/lỗ. Vẫn thêm, sửa và sao lưu được.')));
+        h('p', null, 'Mở khoá dữ liệu bằng mật khẩu để tính lãi/lỗ. Vẫn thêm, sửa và sao lưu được.')), cashRow);
+      return;
+    }
+    if (sum.count === 0 && !(sum.cash > 0)) {
+      totals.replaceChildren(cashRow);
       return;
     }
     const session = dataset.session?.date;
@@ -169,6 +204,7 @@ export function mount(el, ctx) {
     ].filter(Boolean);
     totals.replaceChildren(...[
       h('div', { class: 'kpis' },
+        sum.cash > 0 ? kpi('Tổng vốn', short(sum.totalCapital), `${fmtNum(sum.totalCapital)} đ (tiền mặt ${fmtNum(sum.cashPct, 1)}%)`, true) : null,
         kpi('Tổng giá trị', short(sum.value), fin(sum.value) ? `${fmtNum(sum.value)} đ` : null, true),
         kpi('Lãi/lỗ tạm tính', signed(sum.gain, short), joinLine([
           fin(sum.gain) ? `${signed(sum.gain)} đ` : null, pctSpan(sum.gainPct),
@@ -179,6 +215,7 @@ export function mount(el, ctx) {
           fin(sum.atStops) ? `${signed(sum.atStops)} đ so với vốn` : null,
           sum.noStop ? `chưa tính ${fmtNum(sum.noStop)} mã chưa đặt cắt lỗ` : null,
         ]))),
+      cashRow,
       notes.length ? h('div', { class: 'pf-warn' }, notes.map((x) => h('p', null, x))) : null,
     ].filter(Boolean));
   }
@@ -544,26 +581,28 @@ export function mount(el, ctx) {
     const sorted = [...positions].sort((a, b) => value(b) - value(a) || a.t.localeCompare(b.t));
     shownOrder = sorted.map((p) => p.t);
     holdings.replaceChildren(title(`Đang giữ (${fmtNum(positions.length)} mã)`),
-      h('div', { class: 'rows' }, sorted.map((p) => lotRow(p, sum.value))),
+      h('div', { class: 'rows' }, sorted.map((p) => lotRow(p, sum.totalCapital))),
       h('div', { class: 'pf-actions' }, button('Thêm cổ phiếu', goAdd, '', { 'data-key': 'add' })));
   }
 
   // ---- (3) weights ----
   const weights = h('div', { class: 'card' });
-  const bar = (name, pct, heavy, sub) => h('div', { class: 'pf-weight' },
+  const bar = (name, pct, heavy, sub, extraCls = '') => h('div', { class: cls('pf-weight', extraCls) },
     h('div', { class: 'pf-wline' }, h('span', null, name, heavy ? ' ' : null, heavy ? chip('warn', 'Tập trung') : null), h('span', { class: 'num' }, `${fmtNum(pct, 1)}%`)),
     h('div', { class: 'wbar', 'aria-hidden': 'true', style: `--x:${Math.min(100, Math.max(0, pct)).toFixed(1)}%` }, h('span', { class: 'wbar-fill' })),
     sub ? h('div', { class: 'sub' }, sub) : null);
   function drawWeights(sum) {
-    weights.hidden = sum.byIndustry.length === 0;
+    weights.hidden = sum.byIndustry.length === 0 && !(sum.cash > 0);
     if (weights.hidden) return;
     const heavy = sum.byTicker.filter((x) => x.heavy);
     weights.replaceChildren(...[
       title('Tỉ trọng theo ngành'),
       ...sum.byIndustry.map((g) => bar(g.name, g.pct, g.heavy, g.tickers.join(', '))),
+      sum.cash > 0 ? bar('Tiền mặt chờ mua', sum.cashPct, false, `${fmtNum(sum.cash)} đ`, 'pf-weight-cash') : null,
+      sum.cash > 0 ? h('p', { class: 'foot pf-cash-sum' }, `Tổng vốn: ${fmtNum(sum.totalCapital)} đ (cổ phiếu ${fin(sum.value) ? fmtNum(sum.value) : '0'} đ + tiền mặt ${fmtNum(sum.cash)} đ).`) : null,
       heavy.length ? title(`Mã trên ${TICKER_LIMIT_PCT}%`) : null,
       ...heavy.map((x) => bar(x.t, x.pct, true, null)),
-      h('p', { class: 'foot' }, `"Tập trung": một mã trên ${TICKER_LIMIT_PCT}% hoặc một ngành trên ${INDUSTRY_LIMIT_PCT}% giá trị danh mục.`),
+      h('p', { class: 'foot' }, `"Tập trung": một mã trên ${TICKER_LIMIT_PCT}% hoặc một ngành trên ${INDUSTRY_LIMIT_PCT}% ${sum.cash > 0 ? 'tổng vốn' : 'giá trị danh mục'}.`),
     ].filter(Boolean));
   }
 
@@ -827,6 +866,13 @@ export function mount(el, ctx) {
     drawFoot();
     addForm.sync({ date: today() });
     feeForm.sync(feeInputs());
+    if (document.activeElement !== cashInput && !cashErr.textContent) {
+      const curCash = fees().cash ?? 0;
+      cashInput.value = curCash > 0 ? formatVnInput(curCash) : '';
+    }
+    if (!sizeForm.dirty.has('capital') && sum.totalCapital > 0) {
+      sizeForm.sync({ capital: fmtNum(Math.round(sum.totalCapital)) });
+    }
     if (focus === null && active?.isConnected) {
       // An input kept across the redraw: moving its node dropped the focus.
       if (document.activeElement !== active) {

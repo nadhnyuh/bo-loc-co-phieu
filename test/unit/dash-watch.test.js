@@ -319,3 +319,225 @@ test('keo tha theo doi: bam giu 150ms, rung nhe 10ms, translate3d muot, class ab
     else Object.defineProperty(globalThis, 'navigator', { configurable: true, value: origNav });
   }
 });
+
+function createFakeDom() {
+  const origDoc = globalThis.document;
+  const origNode = globalThis.Node;
+  class N {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.attrs = {};
+      this.className = '';
+      this.style = {};
+      this.on = {};
+      this.parentNode = null;
+      this.value = '';
+      this.scrollLeft = 0;
+      const sync = (arr) => { this.className = arr.join(' '); };
+      const list = () => this.className.split(/\s+/).filter(Boolean);
+      this.classList = {
+        add: (...cs) => { const s = new Set(list()); for (const c of cs) s.add(c); sync([...s]); },
+        remove: (...cs) => { const s = new Set(list()); for (const c of cs) s.delete(c); sync([...s]); },
+        contains: (c) => list().includes(c),
+      };
+    }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    removeAttribute(k) { delete this.attrs[k]; }
+    addEventListener(k, f) { (this.on[k] ??= []).push(f); }
+    removeEventListener(k, f) { if (this.on[k]) this.on[k] = this.on[k].filter((x) => x !== f); }
+    append(...kids) { for (const k of kids) { if (k) { k.parentNode = this; this.children.push(k); } } }
+    replaceChildren(...kids) { this.children = []; this.append(...kids); }
+    remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this); }
+    closest(sel) {
+      for (let n = this; n; n = n.parentNode) {
+        if (sel.split(',').some((part) => {
+          const t = part.trim();
+          if (t.startsWith('.')) return n.classList?.contains(t.slice(1));
+          return n.tag === t;
+        })) return n;
+      }
+      return null;
+    }
+    contains(n) { return allNodes(this).includes(n); }
+    querySelectorAll(sel) {
+      const groups = sel.split(',').map((g) => g.trim().split('.').filter(Boolean));
+      return allNodes(this).filter((n) => groups.some((classes) => classes.every((c) => n.classList.contains(c))));
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
+    textContentOf() { return this.text ?? this.children.map((c) => c.textContentOf?.() ?? '').join(''); }
+    fire(k, e = {}) {
+      const ev = { type: k, preventDefault() {}, target: this, ...e };
+      for (const f of this.on[k] ?? []) f(ev);
+    }
+  }
+  class T extends N { constructor(t) { super('#text'); this.text = t; } }
+  const allNodes = (n) => [n, ...n.children.flatMap(allNodes)];
+  globalThis.Node = N;
+  globalThis.document = {
+    activeElement: null,
+    createElement: (tag) => new N(tag),
+    createElementNS: (_ns, tag) => new N(tag),
+    createTextNode: (t) => new T(t),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  return {
+    N,
+    allNodes,
+    restore() {
+      globalThis.document = origDoc;
+      globalThis.Node = origNode;
+    },
+  };
+}
+
+test('watchRows attaches riskFlags and pe/pb/roe from dataset stock', () => {
+  const dataset = {
+    stocks: [
+      { t: 'AAA', f: { indId: '1000', pe: 12.4, pb: 1.85, roe: 18.2, cfo: -50, newCap: 15 } },
+      { t: 'BBB', f: { indId: '8300', pe: 8.1, pb: 1.2, roe: 16.5, npl: 3.5, coverage: 55 } },
+      { t: 'CCC' },
+    ],
+  };
+  const rows = watchRows([w('AAA'), w('BBB'), w('CCC'), w('ZZZ')], quotes, { dataset });
+  const byT = Object.fromEntries(rows.map((r) => [r.t, r]));
+
+  assert.deepEqual(byT.AAA.flags.map((x) => x.id), ['cash', 'capital']);
+  assert.deepEqual([byT.AAA.pe, byT.AAA.pb, byT.AAA.roe], [12.4, 1.85, 18.2]);
+
+  assert.deepEqual(byT.BBB.flags.map((x) => x.id), ['npl', 'coverage']);
+  assert.deepEqual([byT.BBB.pe, byT.BBB.pb, byT.BBB.roe], [8.1, 1.2, 16.5]);
+
+  assert.deepEqual(byT.CCC.flags, []);
+  assert.deepEqual([byT.CCC.pe, byT.CCC.pb, byT.CCC.roe], [null, null, null]);
+
+  assert.deepEqual(byT.ZZZ.flags, []);
+  assert.deepEqual([byT.ZZZ.pe, byT.ZZZ.pb, byT.ZZZ.roe], [null, null, null]);
+
+  const [noDs] = watchRows([w('AAA')], quotes);
+  assert.deepEqual(noDs.flags, []);
+  assert.deepEqual([noDs.pe, noDs.pb, noDs.roe], [null, null, null]);
+});
+
+test('dash-watch details show risk flag chips and P/E, P/B, ROE % KPIs', async () => {
+  const { mount } = await import('../../src/ui/dash-watch.js');
+  const dom = createFakeDom();
+  try {
+    const el = new dom.N('div');
+    const ds = {
+      session: { date: '2026-12-24' },
+      stocks: [
+        { t: 'AAA', f: { indId: '1000', pe: 12.4, pb: 1.85, roe: 18.2, cfo: -50, newCap: 15 } },
+        { t: 'BBB', f: { indId: '8300', pe: 8.1, pb: 1.2, roe: 16.5 } },
+      ],
+    };
+    const state = { data: { v: 1, watch: [w('AAA'), w('BBB')], positions: [], trades: [], settings: { feePct: 0.5 } } };
+    const ctx = {
+      dataset: () => ds,
+      quotes: () => quotes,
+      personal: () => state.data,
+      passing: () => ({ names: new Map(), skipped: [] }),
+      savePersonal: (d) => { state.data = d; return true; },
+      toggleWatch: () => true,
+      storageNote: () => new dom.N('p'),
+      openTicker() {},
+    };
+    const tab = mount(el, ctx);
+    tab.render();
+
+    const rowA = dom.allNodes(el).find((n) => n.getAttribute('data-key') === 'row:AAA');
+    rowA.fire('click');
+    const itemA = el.querySelectorAll('.watch-item').find((n) => n.getAttribute('data-ticker') === 'AAA');
+    const flagBoxA = itemA.querySelector('.watch-flags');
+    assert.ok(flagBoxA, 'should render .watch-flags when flags exist');
+    const flagChipsA = flagBoxA.querySelectorAll('.chip');
+    assert.equal(flagChipsA.length, 2);
+    assert.equal(flagChipsA[0].classList.contains('bad'), true);
+    assert.equal(flagChipsA[1].classList.contains('warn'), true);
+
+    const kpiTextA = itemA.querySelector('.kpis').textContentOf();
+    assert.match(kpiTextA, /P\/E/);
+    assert.match(kpiTextA, /12,4/);
+    assert.match(kpiTextA, /P\/B/);
+    assert.match(kpiTextA, /1,85/);
+    assert.match(kpiTextA, /ROE %/);
+    assert.match(kpiTextA, /18,2/);
+
+    // Row without flags should not render .watch-flags
+    const rowB = dom.allNodes(el).find((n) => n.getAttribute('data-key') === 'row:BBB');
+    rowB.fire('click');
+    const itemB = el.querySelectorAll('.watch-item').find((n) => n.getAttribute('data-ticker') === 'BBB');
+    assert.equal(itemB.querySelector('.watch-flags'), null);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('dash-watch quick filter bar filters all/hit/fresh with counts and empty reset', async () => {
+  const { mount } = await import('../../src/ui/dash-watch.js');
+  const { essence } = await import('../../src/dash/journal.js');
+  const dom = createFakeDom();
+  try {
+    const el = new dom.N('div');
+    const setA = { name: 'Bộ A', base: { exchanges: ['HOSE'], minValueBn: 1, industries: [] }, conditions: [{ id: 1, type: 'above', unit: 'D', on: true, ma: 20 }] };
+    const journal = {
+      v: 1,
+      sets: { ka: { name: 'Bộ A', ...essence(setA) } },
+      days: [{ s: '2026-12-23', px: { AAA: 10000, BBB: 20000, CCC: 30000 }, hits: { ka: { t: '' } } }],
+    };
+    const ds = { session: { date: '2026-12-24' }, stocks: [{ t: 'AAA' }, { t: 'BBB' }, { t: 'CCC' }] };
+    const state = {
+      data: {
+        v: 1,
+        watch: [w('AAA', { above: 10000 }), w('BBB'), w('CCC')], // AAA hit
+        positions: [],
+        trades: [],
+        settings: { feePct: 0.5 },
+      },
+    };
+    let passingMap = new Map([['BBB', ['Bộ A']]]); // BBB fresh
+    const ctx = {
+      dataset: () => ds,
+      quotes: () => quotes,
+      personal: () => state.data,
+      journal: () => journal,
+      presets: () => [setA],
+      passing: () => ({ names: passingMap, skipped: [] }),
+      savePersonal: (d) => { state.data = d; return true; },
+      toggleWatch: () => true,
+      storageNote: () => new dom.N('p'),
+      openTicker() {},
+    };
+    const tab = mount(el, ctx);
+    tab.render();
+
+    const bar = el.querySelector('.seg.watch-filter');
+    assert.ok(bar, 'should render .seg.watch-filter');
+    const btn = (k) => dom.allNodes(bar).find((n) => n.getAttribute('data-key') === `filter:${k}`);
+    assert.equal(btn('all').textContentOf(), 'Tất cả (3)');
+    assert.equal(btn('hit').textContentOf(), 'Chạm mức (1)');
+    assert.equal(btn('fresh').textContentOf(), 'Mới lọt (1)');
+
+    // Filter hit
+    btn('hit').fire('click');
+    assert.deepEqual(el.querySelectorAll('.watch-item').map((n) => n.getAttribute('data-ticker')), ['AAA']);
+
+    // Filter fresh
+    el.querySelector('.seg.watch-filter').children.find((n) => n.getAttribute('data-key') === 'filter:fresh').fire('click');
+    assert.deepEqual(el.querySelectorAll('.watch-item').map((n) => n.getAttribute('data-ticker')), ['BBB']);
+
+    // Make fresh empty -> show empty message + "Xem tất cả" button
+    passingMap = new Map();
+    tab.render();
+    assert.equal(el.querySelectorAll('.watch-item').length, 0);
+    const resetBtn = dom.allNodes(el).find((n) => n.getAttribute('data-key') === 'filter-reset');
+    assert.ok(resetBtn, 'should render reset button when filtered list is empty');
+    assert.equal(resetBtn.textContentOf(), 'Xem tất cả');
+    resetBtn.fire('click');
+    assert.equal(el.querySelectorAll('.watch-item').length, 3);
+  } finally {
+    dom.restore();
+  }
+});

@@ -4,7 +4,7 @@ import { rrgForStock } from './rrg.js';
 import { riskFlags, kindOf } from './flags.js';
 import { avgTradedValue } from '../indicators/indicators.js';
 import { fmtNum } from '../shared/format.js';
-import { divYield, listedSince } from '../shared/fund.js';
+import { divYield, listedSince, formatQuarter, quarterLabels as realQuarterLabels } from '../shared/fund.js';
 import { normName } from '../shared/state-own.js';
 
 export const MIN_PEERS = 4; // fewer finite values than this: no industry median (the viewed stock counts: itself and 3 others)
@@ -175,10 +175,13 @@ export const LEVEL_KEYS = ['roe', 'roic', ...MONEY_KEYS]; // levels (ROE and ROI
 export const MARGIN_KEYS = ['gm', 'nm', 'dInv', 'dRec']; // margins in %, then days
 export const BANK_KEYS = ['npl', 'coverage', 'nim', 'cir', 'provRate', 'writeoff']; // all in %
 export const hasQuarters = (gq, key) => Array.isArray(gq?.[key]) && gq[key].some(fin);
-// Bars for a chart, oldest quarter first.
+// Bars for a chart, oldest quarter first. Uses real quarter labels from gq.last when present.
 export function growthBars(gq, key) {
   if (!hasQuarters(gq, key)) return [];
-  const names = quarterLabels(gq[key].length);
+  const len = gq[key].length;
+  const real = realQuarterLabels(gq.last, len);
+  if (real) return gq[key].map((v, i) => ({ label: real[len - 1 - i], value: fin(v) ? v : null })).reverse();
+  const names = quarterLabels(len);
   return gq[key].map((v, i) => ({ label: names[i], value: fin(v) ? v : null })).reverse();
 }
 
@@ -248,8 +251,10 @@ export function compareTickers(arg1, arg2, arg3) {
       avgTvBn: fin(avgTv) ? avgTv / 1e9 : null,
       ma50Pct: pos?.ma50Pct ?? null,
       ma200Pct: pos?.ma200Pct ?? null,
+      ma200wPct: pos?.ma200wPct ?? null,
       rrgD: rrgD?.label ?? null,
       rrgW: rrgW?.label ?? null,
+      period: formatQuarter(f.gq?.last),
       pe: usableMetric('pe', f.pe) ? f.pe : null,
       pb: usableMetric('pb', f.pb) ? f.pb : null,
       divYield: divYield(f.div, last(s.d?.close), session, listedSince(s.d)),
@@ -286,6 +291,7 @@ export function compareTickers(arg1, arg2, arg3) {
         row('GTGD TB20 (tỉ)', 'avgTvBn', 'num1'),
         row('Cách MA50 %', 'ma50Pct', 'pct', true),
         row('Cách MA200 %', 'ma200Pct', 'pct', true),
+        row('Cách MA200 tuần %', 'ma200wPct', 'pct', true),
         row('RRG Ngày', 'rrgD', 'text'),
         row('RRG Tuần', 'rrgW', 'text'),
       ],
@@ -293,6 +299,7 @@ export function compareTickers(arg1, arg2, arg3) {
     {
       title: 'Định giá & An toàn',
       rows: [
+        row('Kỳ BCTC', 'period', 'text'),
         row('P/E', 'pe', 'num1'),
         row('P/B', 'pb', 'num2'),
         row('Cổ tức %', 'divYield', 'num1'),

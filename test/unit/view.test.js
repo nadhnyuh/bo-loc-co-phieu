@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fmtNum } from '../../src/shared/format.js';
 import { nearLabel } from '../../src/ui/near-ui.js';
 import { refusedNote } from '../../src/ui/view.js';
-import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, renderTable, condColumns, condLabel, sortValue, resolveSort, detailTitle, checkText, industryOptions, industrySummary, addTypeGroups, parseAddValue } from '../../src/ui/view.js';
+import { describeCondition, parseNum, TYPE_LABELS, unitOptions, renderMarket, editorFields, readField, rowNote, tableColumns, fundRows, renderTable, condColumns, condLabel, sortValue, resolveSort, detailTitle, checkText, industryOptions, industrySummary, addTypeGroups, parseAddValue, renderDetail } from '../../src/ui/view.js';
 
 test('describeCondition formats numbers the Vietnamese way', () => {
   assert.equal(describeCondition({ type: 'volSpike', mult: 1.5 }), 'KL ≥ 1,5 × TB20 phiên trước');
@@ -523,4 +523,84 @@ test('renderTable: reuses tHead tr/th/button when columns are unchanged and only
   renderTable(table, rows, { key: 'price', dir: 'asc' }, 'MA20', () => {}, () => {}, []);
   assert.notEqual(table.tHead.children[0], tr1);
 });
+
+const textOfNode = (n) => (n?.text ?? '') + (n?.children ?? []).map(textOfNode).join('|');
+const findNodes = (n, pred) => (pred(n) ? [n] : []).concat((n?.children ?? []).flatMap((c) => findNodes(c, pred)));
+
+test('renderDetail gatekeeper: keeps sticky top, sparkline 60, checks, flags, 3 scores, notes and omits fund/own/div tables', () => {
+  fakeDom();
+  globalThis.document.createElementNS = (_ns, tag) => Object.assign(new globalThis.Node(), { tag, children: [], attrs: {}, className: '', text: '' });
+  const el = document.createElement('div');
+  let opened = 0;
+  const spark = Array.from({ length: 80 }, (_, i) => 100 + i * 0.2);
+  renderDetail(el, {
+    t: 'FPT', ex: 'HOSE', name: 'FPT Corp', ind: 'CNTT',
+    close: 115.8, chgPct: 2.3, rsi: 61.4, spark,
+    ma: { 20: 110, 50: 105, 150: 95, 200: 90 }, hi52: 120, lo52: 80, bars: 250,
+    checks: [{ text: 'Giá trên MA50', state: 'pass' }, { text: 'P/E ≤ 20', state: 'fail' }],
+    flags: [{ id: 'peak', label: 'Lãi ở đỉnh', text: 'Gấp 2 lần bình quân 5 năm' }],
+    scores: {
+      valuation: { score: 6.2, label: 'Khá' },
+      quality: { score: 8.1, label: 'Tốt' },
+      technical: { score: 7.4, label: 'Khá' },
+    },
+    notes: ['Xu hướng tăng rõ ràng'],
+    fund: { f: { pe: 12, roe: 25, stateOwn: 5.67, divByYear: { 2025: { cash: 20, stock: 0 } } }, mc: 100e12, year: 2026 },
+    actions: [['Mở trang phân tích', () => { opened++; }], ['☆ Theo dõi', () => {}]],
+    step: { name: 'Kết quả lọc', pos: 1, total: 3, prev: null, next: 'VNM', go: () => {} },
+  }, () => {});
+
+  const text = textOfNode(el);
+  // Sticky top kept
+  assert.equal(findNodes(el, (n) => n.className === 'dtop').length, 1);
+  assert.equal(findNodes(el, (n) => n.className === 'steps').length, 1);
+  assert.match(text, /Mở trang phân tích/);
+  assert.match(text, /Theo dõi/);
+
+  // (1) Price + 60-session sparkline + chgPct + RSI(14)
+  assert.equal(findNodes(el, (n) => n.tag === 'svg' && String(n.attrs?.class ?? '').includes('spark')).length, 1);
+  assert.match(text, /116/);
+  assert.match(text, /\+2,3%/);
+  assert.match(text, /RSI\(14\) 61,4/);
+
+  // (2) Checks
+  assert.equal(findNodes(el, (n) => n.className === 'checks').length, 1);
+  assert.match(text, /Giá trên MA50/);
+  assert.match(text, /P\/E ≤ 20/);
+
+  // (3) Risk flags + 3 summary scores
+  assert.equal(findNodes(el, (n) => n.className === 'dflags').length, 1);
+  assert.match(text, /Lãi ở đỉnh/);
+  assert.equal(findNodes(el, (n) => n.className === 'dscores').length, 1);
+  assert.match(text, /Định giá.*6,2/);
+  assert.match(text, /Chất lượng.*8,1/);
+  assert.match(text, /Kỹ thuật.*7,4/);
+
+  // (4) Short notes + lightweight full-analysis button
+  assert.match(text, /Xu hướng tăng rõ ràng/);
+  const moreBtns = findNodes(el, (n) => String(n.className).includes('dmore'));
+  assert.equal(moreBtns.length, 1);
+
+  // Heavy tables MUST be omitted from the quick sheet
+  assert.ok(!/Chỉ số cơ bản/.test(text));
+  assert.ok(!/Cổ tức theo năm/.test(text));
+  assert.ok(!/Nhà nước \(ước tính\)/.test(text));
+  assert.equal(findNodes(el, (n) => n.tag === 'table').length, 0);
+  assert.equal(findNodes(el, (n) => String(n.className).includes('kv fund')).length, 0);
+});
+
+test('renderDetail gatekeeper: handles missing spark/flags/scores/notes cleanly', () => {
+  fakeDom();
+  const el = document.createElement('div');
+  renderDetail(el, {
+    t: 'AAA', ex: 'HNX', close: 10, ma: {}, rsi: null, hi52: 12, lo52: 8, bars: 20, checks: [],
+  }, () => {});
+  const text = textOfNode(el);
+  assert.match(text, /AAA · HNX/);
+  assert.match(text, /Chưa bật điều kiện nào\./);
+  assert.equal(findNodes(el, (n) => n.className === 'dflags').length, 0);
+  assert.equal(findNodes(el, (n) => n.className === 'dscores').length, 0);
+  assert.equal(findNodes(el, (n) => n.tag === 'svg').length, 0);
+});
+
 

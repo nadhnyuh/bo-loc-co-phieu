@@ -85,6 +85,9 @@ test('cumulative, quarter labels and growth bars', () => {
   assert.deepEqual(quarterLabels(3), ['Mới nhất', '−1 quý', '−2 quý']);
   const bars = growthBars({ profit: [5, null, -2] }, 'profit');
   assert.deepEqual(bars, [{ label: '−2 quý', value: -2 }, { label: '−1 quý', value: null }, { label: 'Mới nhất', value: 5 }]);
+  assert.deepEqual(growthBars({ profit: [5, null, -2], last: { y: 2026, q: 3 } }, 'profit'), [
+    { label: 'Q1/26', value: -2 }, { label: 'Q2/26', value: null }, { label: 'Q3/26', value: 5 },
+  ]);
   assert.deepEqual(growthBars({ eps: [null, null] }, 'eps'), []);
   assert.equal(hasQuarters(undefined, 'eps'), false);
 });
@@ -862,10 +865,10 @@ test('compareTickers: returns 3 groups for 2 or 3 stocks, legacy call compatibil
   assert.equal(cmp3.isAllBanks, false);
   assert.deepEqual(cmp3.groups.map((g) => g.title), ['Giá & Giao dịch', 'Định giá & An toàn', 'Hiệu quả']);
   assert.deepEqual(cmp3.groups[0].rows.map((r) => r.label), [
-    'Giá đóng cửa', '% phiên', 'Vốn hoá (tỉ)', 'GTGD TB20 (tỉ)', 'Cách MA50 %', 'Cách MA200 %', 'RRG Ngày', 'RRG Tuần',
+    'Giá đóng cửa', '% phiên', 'Vốn hoá (tỉ)', 'GTGD TB20 (tỉ)', 'Cách MA50 %', 'Cách MA200 %', 'Cách MA200 tuần %', 'RRG Ngày', 'RRG Tuần',
   ]);
   assert.deepEqual(cmp3.groups[1].rows.map((r) => r.label), [
-    'P/E', 'P/B', 'Cổ tức %', 'Điểm Định giá', 'Điểm Chất lượng', 'Điểm Kỹ thuật', 'Cờ rủi ro',
+    'Kỳ BCTC', 'P/E', 'P/B', 'Cổ tức %', 'Điểm Định giá', 'Điểm Chất lượng', 'Điểm Kỹ thuật', 'Cờ rủi ro',
   ]);
   assert.deepEqual(cmp3.groups[2].rows.map((r) => r.label), [
     'ROE %', 'ROIC %', 'Biên LN gộp %', 'Biên LN ròng %', 'Tăng trưởng LNST 3 năm %/năm', 'Nợ vay ròng/Vốn chủ',
@@ -1032,4 +1035,68 @@ test('So sánh tối đa 3 mã: toggle button, max 5 peer chips, chip & form add
   view.render('VCB');
   assert.equal(cmpBox().hidden, true);
   assert.equal(toggleBtn().attrs['aria-expanded'], 'false');
+});
+
+test('BCTC quarter label in Chỉ số cơ bản and clickable thead ticker buttons + Kỳ BCTC + Cách MA200 tuần % in compare table', () => {
+  const n = 220;
+  const dsDays = days(n);
+  const makeC = (base, step) => {
+    const close = Array.from({ length: n }, (_, i) => base + i * step);
+    return { date: dsDays, open: close, high: close, low: close, close, volume: close.map(() => 200000) };
+  };
+  const makeW = (base, step) => ({ close: Array.from({ length: 210 }, (_, i) => base + i * step) });
+  const vcb = stock('VCB', { mc: 500e12, d: makeC(50000, 10), w: makeW(40000, 50), f: fund({ gq: { ...fund().gq, profit: [10, 12, 8, 9, 11, 13, 14, 15], last: { y: 2026, q: 3 } } }) });
+  const bid = stock('BID', { mc: 300e12, d: makeC(40000, -5), w: makeW(50000, -50), f: fund({ gq: { ...fund().gq, last: { y: 2026, q: 2 } } }) });
+  const ctg = stock('CTG', { mc: 250e12, d: makeC(30000, 2), f: fund({ gq: { ...fund().gq } }) });
+  const ds = { session: { date: dsDays[dsDays.length - 1], closed: true }, market: null, stocks: [vcb, bid, ctg] };
+
+  const cmp = compareTickers(ds, [vcb, bid, ctg]);
+  const ma200wRow = cmp.rows.find((r) => r.label === 'Cách MA200 tuần %');
+  assert.ok(ma200wRow);
+  assert.equal(ma200wRow.fmt, 'pct');
+  assert.equal(ma200wRow.tone, true);
+  assert.ok(ma200wRow.values[0] > 0);
+  assert.ok(ma200wRow.values[1] < 0);
+  assert.deepEqual(cmp.rows.find((r) => r.label === 'Kỳ BCTC').values, ['Q3/26', 'Q2/26', null]);
+
+  // Capture openTicker args
+  const calls = [];
+  const el = new N('div');
+  const ctx = {
+    dataset: () => ds, quotes: () => quotesOf(ds), personal: () => emptyPersonal(),
+    savePersonal: () => true, toggleWatch: () => true,
+    openTicker: (t, opts) => calls.push({ t, opts }),
+    backName: () => null, back: () => {}, filterIndustry() {}, message() {},
+    recent: () => [], seen: () => {}, forgetRecent: () => {}, stepsOf: () => null, step: () => {},
+  };
+  const view = mount(el, ctx);
+
+  // VCB has gq.last -> shows BCTC Q3/26 in Chỉ số cơ bản
+  view.render('VCB');
+  sound(el);
+  assert.match(cardByTitle(el, 'Chỉ số cơ bản').textContent, /BCTC Q3\/26/);
+
+  // Open compare, pick BID & CTG
+  el.all((n) => n.tag === 'button' && n.className === 'btn cmp-toggle')[0].on.click();
+  const cmpBox = el.all((n) => n.className === 'card cmp-box')[0];
+  const pickBtns = cmpBox.all((n) => n.className === 'cmp-picks')[0].all((n) => n.tag === 'button');
+  pickBtns[0].on.click();
+  pickBtns[1].on.click();
+
+  const tbl = cmpBox.all((n) => n.tag === 'table' && n.className === 'cmp-tbl')[0];
+  assert.ok(tbl);
+  const theadBtns = tbl.all((n) => n.tag === 'thead')[0].all((n) => n.tag === 'button' && n.className.includes('cmp-tkr-btn'));
+  assert.deepEqual(theadBtns.map((b) => b.textContent), ['VCB', 'BID', 'CTG']);
+  assert.equal(theadBtns[0].attrs['aria-current'], 'page');
+  theadBtns[1].on.click();
+  assert.deepEqual(calls, [{ t: 'BID', opts: { name: 'So sánh', list: ['VCB', 'BID', 'CTG'] } }]);
+
+  // Kỳ BCTC row rendered in table body with Q3/26, Q2/26, —
+  const periodRow = tbl.all((n) => n.tag === 'tr' && n.textContent.startsWith('Kỳ BCTC'))[0];
+  assert.ok(periodRow);
+  assert.deepEqual(periodRow.all((n) => n.tag === 'td').map((td) => td.textContent), ['Q3/26', 'Q2/26', '—']);
+
+  // CTG without gq.last -> no BCTC label in Chỉ số cơ bản
+  view.render('CTG');
+  assert.doesNotMatch(cardByTitle(el, 'Chỉ số cơ bản').textContent, /BCTC Q/);
 });

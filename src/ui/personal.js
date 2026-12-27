@@ -19,6 +19,7 @@ const note = (x) => (typeof x === 'string' ? x.slice(0, MAX_NOTE) : '');
 const isFee = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 5;
 // Data saved before the two sides were split has only feePct: it then counts for both, so sellPct stays absent.
 const fees = (x) => (isFee(x?.feePct) ? { feePct: x.feePct, ...(isFee(x.sellPct) ? { sellPct: x.sellPct } : {}) } : { feePct: DEFAULT_FEE, sellPct: DEFAULT_SELL });
+const cleanCash = (x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.round(x) : 0);
 const ticker = (x) => {
   const t = typeof x === 'string' ? x.toUpperCase() : '';
   return TICKER_RE.test(t) ? t : null;
@@ -30,7 +31,7 @@ const isDay = (s) => {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 };
 
-export const emptyPersonal = () => ({ v: 1, watch: [], positions: [], trades: [], settings: { feePct: DEFAULT_FEE, sellPct: DEFAULT_SELL } });
+export const emptyPersonal = () => ({ v: 1, watch: [], positions: [], trades: [], settings: { feePct: DEFAULT_FEE, sellPct: DEFAULT_SELL, cash: 0 } });
 export const newPid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 function cleanWatch(w) {
@@ -93,7 +94,7 @@ export function cleanPersonal(raw) {
   }
   // One position per ticker; data saved before that rule had one per purchase.
   data.positions = mergeLots(data.positions).map((p) => ({ ...p, note: note(p.note) }));
-  data.settings = fees(src.settings);
+  data.settings = { ...fees(src.settings), cash: cleanCash(src.settings?.cash) };
   return { data, dropped };
 }
 

@@ -4,7 +4,7 @@ import { PRESETS, DEFAULT_BASE, normBase, newCondition, validateCondition, units
 import { screen, evalCondition, inScope, rsnContext } from '../screener/evaluate.js';
 import { sma, rsiWilder, highest, lowest } from '../indicators/indicators.js';
 import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
-import { listPresets, shownBuiltins, STRICT_PAIR, pressedId, builtinName, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, validPreset, INVALID_MSG, PRESETS_KEY } from './presets.js';
+import { listPresets, shownBuiltins, STRICT_PAIR, pressedId, builtinName, groupPresets, savePreset, suggestName, renamePreset, updatePreset, deletePreset, restorePreset, exportPresets, importPresets, validPreset, INVALID_MSG, PRESETS_KEY } from './presets.js';
 import { createSyncer } from './sync.js';
 import { mountSync } from './sync-ui.js';
 import { createPersonalSync } from './personal-sync.js';
@@ -522,32 +522,28 @@ function renderSelected() {
   const stock = selected && dataset ? dataset.stocks.find((s) => s.t === selected) : null;
   if (!stock || !stock.d) { el.hidden = true; if ($('detail-backdrop')) $('detail-backdrop').hidden = true; return; }
   const d = stock.d;
-  const bars = Math.min(250, d.close.length);
-  const ma = {};
-  for (const n of [20, 50, 150, 200]) ma[n] = last(sma(d.close, n));
+  const close = last(d.close);
+  const prev = d.close.length > 1 ? d.close[d.close.length - 2] : null;
+  const chgPct = typeof prev === 'number' && prev > 0 && typeof close === 'number' ? ((close / prev - 1) * 100) : null;
   const ctx = { market: dataset.market, session: dataset.session?.date };
   ctx.rsn = rsnContext(dataset.stocks, state.conditions.filter((c) => c.on && !validateCondition(c)));
   const checks = state.conditions.filter((c) => c.on && !validateCondition(c)).map((c) => {
     const r = evalCondition(c, stock, ctx, { withValue: true });
     return { text: checkText(c, r.value, r.pass), state: r.missing ? 'miss' : r.pass ? 'pass' : 'fail' };
   });
-  // Fundamentals show whenever the stock has them, whatever conditions are on (Tra mã opens any ticker).
-  const fund = stock.f
-    ? { f: { ...stock.f, divYield: divYield(stock.f.div, last(d.close), ctx.session, listedSince(d)),
-      stockDiv3y: shareDiv(stock.f.divShare, ctx.session, listedSince(d)) }, mc: stock.mc,
-      year: /^\d{4}/.test(ctx.session ?? '') ? Number(ctx.session.slice(0, 4)) : null, closedYear: closedDivYear(ctx.session) ?? undefined } : null;
-  const fnRows = tickerForeignRows(stock.fgn);
+  if (scorer.dataset !== dataset) scorer = { dataset, of: createScorer(dataset) };
+  const scores = scorer.of(stock.t);
+  const flags = riskFlags(stock);
   const steps = around(shownOrder, stock.t);
+  const openFull = () => { const t = stock.t; const replace = detailEntry; closeDetail(); detailEntry = false; shell.ctx.openTicker(t, RESULTS(), { replace }); };
   renderDetail(el, {
-    ...(fund ? { fund } : {}),
-    ...(fnRows.length ? { foreignNet: fnRows } : {}),
-    t: stock.t, ex: stock.ex, name: stock.f?.name ?? null, ind: stock.f?.ind ?? null, close: last(d.close), ma, rsi: last(rsiWilder(d.close, 14)),
-    hi52: highest(d.high, bars), lo52: lowest(d.low, bars), bars, checks,
+    t: stock.t, ex: stock.ex, name: stock.f?.name ?? null, ind: stock.f?.ind ?? null,
+    close, chgPct, spark: d.close.slice(-60), rsi: last(rsiWilder(d.close, 14)),
+    checks, flags, scores,
     notes: tickerNotes({ stock, preset: state }),
-    ...(stock.m && stock.m.high.length > 0
-      ? { allHi: highest(stock.m.high, stock.m.high.length), allLo: lowest(stock.m.low, stock.m.low.length) } : {}),
+    openFull,
     actions: [
-      ['Mở trang phân tích', () => { const t = stock.t; const replace = detailEntry; closeDetail(); detailEntry = false; shell.ctx.openTicker(t, RESULTS(), { replace }); }],
+      ['Mở trang phân tích', openFull],
       [hasWatch(shell.ctx.personal(), stock.t) ? '★ Đang theo dõi' : '☆ Theo dõi',
         () => { if (shell.ctx.toggleWatch(stock.t)) { const top = el.scrollTop; renderSelected(); el.scrollTop = top; el.querySelector('.dacts .btn:last-child')?.focus({ preventScroll: true }); } }],
     ],
@@ -745,6 +741,7 @@ function showAllSets(on) {
   $('presets').classList.toggle('all', on);
   $('btn-allsets').setAttribute('aria-expanded', String(on));
   $('btn-allsets').textContent = on ? 'Thu gọn' : 'Tất cả bộ mẫu';
+  renderUserPresets();
 }
 function showOpened() {
   syncBaseInputs();
@@ -879,14 +876,22 @@ function markOpenPreset() {
   const id = pressedId(shownBuiltins(listPresets(safeStore)), state.open?.id);
   document.querySelectorAll('#presets [data-preset], #userpresets [data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(id === b.dataset.preset)));
 }
+const presetButton = (p, openId) => h('button', {
+  class: `btn preset${p.edited ? ' edited' : ''}`, type: 'button', 'data-preset': p.id,
+  title: p.edited ? 'Bạn đã sửa bộ lọc này' : p.renamed ? `Tên gốc: ${builtinName(p.id)}` : null,
+  'aria-pressed': String(openId === p.id), onclick: () => pickPreset(p),
+}, p.name);
 function renderUserPresets() {
   const all = listPresets(safeStore);
   // Opening one applies its conditions and its own base (exchanges, GTGD).
   const shown = shownBuiltins(all);
   const openId = pressedId(shown, state.open?.id);
-  $('presets').replaceChildren(...shown.map((p) => h('button', {
-    class: `btn preset${p.edited ? ' edited' : ''}`, type: 'button', 'data-preset': p.id, title: p.edited ? 'Bạn đã sửa bộ lọc này' : p.renamed ? `Tên gốc: ${builtinName(p.id)}` : null, 'aria-pressed': String(openId === p.id), onclick: () => pickPreset(p),
-  }, p.name)));
+  const box = $('presets');
+  box.replaceChildren(...(box.classList.contains('all')
+    ? groupPresets(shown).map((g) => h('div', { class: 'preset-grp' },
+      h('h4', { class: 'preset-grp-h' }, g.label),
+      h('div', { class: 'preset-grp-list' }, g.items.map((p) => presetButton(p, openId)))))
+    : shown.map((p) => presetButton(p, openId))));
   const mine = all.filter((p) => !p.builtIn);
   $('userpresets').replaceChildren(...mine.map((p) => h('div', { class: 'userpreset' },
     h('button', { class: 'btn preset', type: 'button', 'data-preset': p.id, 'aria-pressed': String(state.open?.id === p.id), onclick: () => pickPreset(p) }, p.name),

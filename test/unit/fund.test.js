@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isBank, computeFund, overviewFields, parseDivDate, divYield, shareDiv, listedSince } from '../../src/shared/fund.js';
+import { isBank, computeFund, overviewFields, parseDivDate, divYield, shareDiv, listedSince, formatQuarter, quarterLabels } from '../../src/shared/fund.js';
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/fund/${n}.json`, import.meta.url), 'utf8'));
 const NOW = 1_800_000_000_000;
@@ -217,8 +217,8 @@ test('gq/cagr: du lieu day du, tang deu', () => {
   const fin = quarters(24, (i) => ({ earningPerShare: 1000 * g ** -i, roe: 0.2, grossProfitMargin: 0.3, postTaxMargin: 0.1 }));
   const inc = quarters(24, (i) => ({ revenue: i < 4 ? 400 : 200, shareHolderIncome: i < 4 ? 200 : 100 }));
   const f = computeFund({ ratio: NB, fin, inc }, NOW);
-  assert.deepEqual(Object.keys(f.gq), ['eps', 'profit', 'revenue', 'roe', 'gm', 'nm', 'roic', 'cfo', 'fcf', 'dInv', 'dRec']);
-  for (const k of Object.keys(f.gq)) assert.equal(f.gq[k].length, 8, k);
+  assert.deepEqual(Object.keys(f.gq), ['eps', 'profit', 'revenue', 'roe', 'gm', 'nm', 'roic', 'cfo', 'fcf', 'dInv', 'dRec', 'last']);
+  for (const k of Object.keys(f.gq)) if (k !== 'last') assert.equal(f.gq[k].length, 8, k);
   for (const k of Object.keys(f.cagr)) assert.equal(f.cagr[k].length, 5, k);
   for (let i = 0; i < 8; i++) {
     near(f.gq.eps[i], 46.41, 0.006);
@@ -301,7 +301,7 @@ test('gq/cagr: khong co du lieu -> mang null, khong bia so', () => {
   }
   // Non-numeric values never leak through.
   const f = computeFund({ ratio: NB, fin: quarters(24, () => ({ earningPerShare: 'x', roe: null })), inc: quarters(24, () => ({ revenue: NaN, shareHolderIncome: undefined })) }, NOW);
-  assert.ok(Object.values(f.gq).every((a) => a.every((x) => x === null)));
+  assert.ok(Object.entries(f.gq).filter(([k]) => k !== 'last').every(([, a]) => a.every((x) => x === null)));
 });
 
 test('gq/cagr: lam tron 2 chu so thap phan', () => {
@@ -345,4 +345,32 @@ test('so ngay ton kho/phai thu va no vay rong; bo theo nganh', () => {
     assert.ok([...g.gq.dInv, ...g.gq.dRec].every((v) => v === null), id);
     assert.equal(g.netDebtEq === null, id !== '8600', id);
   }
+});
+
+test('gq.last, formatQuarter, quarterLabels', () => {
+  const f = computeFund({ ratio: NB, fin: quarters(8, () => ({ roe: 0.15 })) }, NOW);
+  assert.deepEqual(f.gq.last, { y: 2026, q: 3 });
+
+  // No valid quarter -> gq.last omitted
+  const empty = computeFund({ ratio: NB, fin: [], inc: [] }, NOW);
+  assert.equal(empty.gq.last, undefined);
+  assert.equal(Object.hasOwn(empty.gq, 'last'), false);
+
+  // formatQuarter
+  assert.equal(formatQuarter({ y: 2026, q: 3 }), 'Q3/26');
+  assert.equal(formatQuarter({ y: 2025, q: 4 }), 'Q4/25');
+  assert.equal(formatQuarter({ y: 2026, q: 1 }), 'Q1/26');
+  assert.equal(formatQuarter(null), null);
+  assert.equal(formatQuarter(undefined), null);
+  assert.equal(formatQuarter({ y: 2026, q: 5 }), null);
+  assert.equal(formatQuarter({ y: '2026', q: 3 }), null);
+
+  // quarterLabels (oldest -> newest)
+  assert.deepEqual(quarterLabels({ y: 2026, q: 3 }, 8), [
+    'Q4/24', 'Q1/25', 'Q2/25', 'Q3/25', 'Q4/25', 'Q1/26', 'Q2/26', 'Q3/26',
+  ]);
+  assert.deepEqual(quarterLabels({ y: 2026, q: 1 }, 3), ['Q3/25', 'Q4/25', 'Q1/26']);
+  assert.equal(quarterLabels(null, 8), null);
+  assert.equal(quarterLabels({ y: 2026, q: 0 }, 8), null);
+  assert.equal(quarterLabels({ y: 2026, q: 3 }, 0), null);
 });

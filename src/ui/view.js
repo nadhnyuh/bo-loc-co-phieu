@@ -4,6 +4,7 @@ import { UNITS_BY_TYPE, FUND_GROUPS, FUND_HIDDEN, FUND_N, clampN, withDefaults, 
 import { maCondOf, POSITIVE_ONLY, OVER_EQUITY } from '../screener/evaluate.js';
 import { FOOTNOTE } from '../screener/comment.js';
 import { sumLast, FOREIGN_KEEP, FOREIGN_DEFAULT_N, TICKER_FOREIGN_KEEP } from '../shared/foreign.js';
+import { sparkline } from './charts.js';
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -660,8 +661,6 @@ export function tickerForeignRows(series) {
 }
 
 // ---- detail panel ----
-// dd/mm of the ICT calendar day of a timestamp.
-const ictDate = (ms) => fmtDate(new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10));
 // EBIT/interest above this reads as "> 100": near-zero interest makes the ratio huge and meaningless (display only; filters use the raw value).
 const EBIT_INT_CAP = 100;
 // Only banks carry these numbers.
@@ -721,25 +720,7 @@ export function divYearRows(f, year, closed = year - 1) {
   const cell = (y, k) => (by ? pct1.format(fin(by[y]?.[k]) ? by[y][k] : 0) : '—');
   return [0, 1, 2, 3, 4].map((i) => ({ label: year - i > closed ? `${year - i} (đang chia)` : String(year - i), cash: cell(year - i, 'cash'), stock: cell(year - i, 'stock') }));
 }
-function divBlock(f, year, closed) {
-  const rows = divYearRows(f, year, closed);
-  if (!rows) return [];
-  return [h('h3', { class: 'fund-h' }, 'Cổ tức theo năm'),
-    h('table', { class: 'divy' },
-      h('thead', null, h('tr', null, h('th', null, 'Năm'), h('th', null, 'Tiền mặt %'), h('th', null, 'Cổ phiếu %'))),
-      h('tbody', null, rows.map((r) => h('tr', null, h('td', null, r.label), h('td', null, r.cash), h('td', null, r.stock))))),
-    h('p', { class: 'foot' }, 'Theo năm tài chính được chia, % mệnh giá 10.000đ. Nguồn TCBS có thể thiếu đợt cổ phiếu thưởng từ vốn chủ sở hữu.')];
-}
-function ownBlock(f, kv) {
-  const o = ownershipRows(f);
-  const kvs = [kv('Nhà nước (ước tính)', o.total), ...(o.orgTotal !== null ? [kv('Tổ chức (ước tính)', o.orgTotal)] : []), kv('Nước ngoài', o.foreign)];
-  return [h('h3', { class: 'fund-h' }, o.orgTotal !== null ? `Sở hữu · Tổ chức ${o.orgTotal}` : 'Sở hữu'),
-    h('div', { class: 'kv fund' }, kvs),
-    ...(o.holders.length ? [h('ul', { class: 'own' }, o.holders.map((x) => h('li', null, x)))] : []),
-    ...(o.orgHolders.length ? [h('h4', { class: 'fund-h' }, 'Tổ chức lớn'),
-      h('ul', { class: 'own' }, o.orgHolders.map((x) => h('li', null, x)))] : []),
-    h('p', { class: 'foot' }, o.note)];
-}
+const SCORE_LABELS = [['valuation', 'Định giá'], ['quality', 'Chất lượng'], ['technical', 'Kỹ thuật']];
 // ‹ the previous and next ticker of the list this one was opened from ›
 // s: { name, pos, total, prev, next } (prev/next null at the ends)
 // open: the ticker on the page, for a place whose title scrolls away. The detail sheet keeps its title in view and leaves it out.
@@ -752,10 +733,14 @@ export function stepBar(s, go, open = null) {
       : h('span', { class: 'steps-at' }, h('b', { class: 'steps-t' }, open), h('span', { class: 'num' }, `${s.pos}/${s.total} · ${s.name}`)),
     btn(s.next, 'next', 'mã sau', s.next === null ? '›' : `${s.next} ›`));
 }
-// d: { t, ex, close, ma: {20,50,150,200}, rsi, hi52, lo52, allHi?, allLo?, bars, checks: [{text, state: 'pass'|'fail'|'miss'}], notes?: string[] }
+// Compact 3-second gatekeeper sheet. Full fundamentals, ownership and dividend tables live in the "Mã" tab.
+// d: { t, ex, close, chgPct?, spark?, rsi, checks: [{text, state: 'pass'|'fail'|'miss'}], flags?, scores?, notes?: string[], actions?, openFull?, step? }
 export function renderDetail(el, d, onClose) {
-  const kv = (label, v) => h('div', null, h('b', null, label), v);
   const mark = { pass: ['✓', 'pass', 'Đạt'], fail: ['✗', 'fail', 'Không đạt'], miss: ['—', 'miss', 'Thiếu dữ liệu'] };
+  const chgCls = fin(d.chgPct) ? (d.chgPct > 0 ? 'up' : d.chgPct < 0 ? 'down' : '') : '';
+  const openFull = d.openFull ?? d.actions?.[0]?.[1] ?? null;
+  const spark = Array.isArray(d.spark) && d.spark.length ? sparkline(d.spark.slice(-60), { label: d.t }) : null;
+  const flags = Array.isArray(d.flags) ? d.flags : [];
   el.replaceChildren(h('div', { class: 'in' },
     // Stays at the top while the sheet scrolls, so the next ticker is always one tap away.
     h('div', { class: 'dtop' }, h('div', { class: 'dhead' },
@@ -763,28 +748,29 @@ export function renderDetail(el, d, onClose) {
       h('button', { class: 'btn', type: 'button', onclick: onClose }, 'Đóng')),
     ...(d.step ? [stepBar(d.step, d.step.go)] : []),
     ...(d.actions?.length ? [h('div', { class: 'dacts' }, d.actions.map(([label, run]) => h('button', { class: 'btn', type: 'button', onclick: run }, label)))] : [])),
-    h('h3', { class: 'fund-h first' }, 'Giá & kỹ thuật'),
-    h('div', { class: 'kv' },
-      kv('Giá đóng cửa', fmtNum(d.close)),
-      ...[20, 50, 150, 200].map((n) => kv(`MA${n}`, fmtNum(d.ma[n]))),
-      kv('RSI (14)', fmtNum(d.rsi, 1)),
-      kv(`Đỉnh 52 tuần${d.bars < 250 ? ` (${d.bars} phiên)` : ''}`, fmtNum(d.hi52)),
-      kv(`Đáy 52 tuần${d.bars < 250 ? ` (${d.bars} phiên)` : ''}`, fmtNum(d.lo52)),
-      ...(d.allHi != null && d.allLo != null
-        ? [kv('Đỉnh lịch sử (~20 năm)', fmtNum(d.allHi)), kv('Đáy lịch sử (~20 năm)', fmtNum(d.allLo))] : [])),
+    // (1) Price + 60-session sparkline + % move + RSI(14)
+    h('div', { class: 'dquick' },
+      spark,
+      h('div', { class: 'dquick-meta' },
+        h('b', { class: 'dquick-px' }, fmtNum(d.close)),
+        fin(d.chgPct) ? h('span', { class: `dquick-chg${chgCls ? ` ${chgCls}` : ''}` }, fmtPct(d.chgPct)) : null,
+        h('span', { class: 'dquick-rsi' }, `RSI(14) ${fmtNum(d.rsi, 1)}`))),
+    // (2) Active filter conditions pass / fail / missing
     d.checks.length
       ? h('ul', { class: 'checks' }, d.checks.map((c) => h('li', null,
         h('span', { class: mark[c.state][1], 'aria-label': mark[c.state][2] }, mark[c.state][0]), ` ${c.text}`)))
       : h('p', { class: 'foot' }, 'Chưa bật điều kiện nào.'),
-    ...(d.foreignNet?.length ? [h('h3', { class: 'fund-h' }, 'Khối ngoại ròng (tỉ đồng, ước tính)'),
-      h('div', { class: 'kv' }, d.foreignNet.map((r) => h('div', null, h('b', null, `${r.n} phiên`), h('span', { class: signClass(r.sum) }, signed(r.sum)))))] : []),
-    ...(d.notes?.length ? [h('h3', { class: 'fund-h' }, 'Nhận xét'),
-      h('ul', { class: 'foot-list auto-notes' }, d.notes.map((x) => h('li', null, x))),
+    // (3) Risk flags + 3 summary scores
+    ...(flags.length ? [h('div', { class: 'dflags' }, flags.map((x) => h('span', { class: 'chip warn', title: x.text }, x.label)))] : []),
+    ...(d.scores ? [h('div', { class: 'dscores' }, SCORE_LABELS.map(([k, label]) => {
+      const part = d.scores[k];
+      return h('span', { class: 'dscore' }, `${label} `, h('b', null, fin(part?.score) ? fmtNum(part.score, 1) : '—'),
+        part?.label && fin(part?.score) ? ` · ${part.label}` : null);
+    }))] : []),
+    // (4) Short notes + lightweight link to full analysis page
+    ...(d.notes?.length ? [h('ul', { class: 'foot-list auto-notes' }, d.notes.map((x) => h('li', null, x))),
       h('p', { class: 'foot' }, FOOTNOTE)] : []),
-    ...(d.fund ? [h('h3', { class: 'fund-h' }, `Chỉ số cơ bản${d.fund.f?.at != null ? ` · cập nhật ${ictDate(d.fund.f.at)}` : ''}`),
-      h('div', { class: 'kv fund' }, fundRows(d.fund).map(([l, v]) => kv(l, v))),
-      h('p', { class: 'foot' }, 'PEG = P/E ÷ tăng trưởng kép EPS 3 năm (gần bằng LNST kép 3 năm, chưa tính pha loãng); TT EPS % = EPS quý mới nhất so cùng kỳ.'),
-      ...ownBlock(d.fund.f, kv), ...divBlock(d.fund.f, d.fund.year, d.fund.closedYear)] : [])));
+    ...(openFull ? [h('button', { class: 'btn dmore', type: 'button', onclick: openFull }, 'Xem phân tích đầy đủ (cơ bản, sở hữu, cổ tức) ›')] : [])));
   el.hidden = false;
 }
 

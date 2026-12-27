@@ -289,10 +289,13 @@ export function valuePosition(p, quote, fees) {
 // Totals cover the lots that have a price; `missing` lists the tickers left out.
 // `atStops` covers priced lots with a stop: `noStop` and `stopsMissing` count what it leaves out,
 // `stopsHit` the lots already at or under their stop (selling now may lose more than atStops says).
-export function summarize(positions, quotes, fees) {
-  const lots = positions.map((p) => ({ p, q: quotes.get(p.t) ?? null, v: valuePosition(p, quotes.get(p.t) ?? null, fees) }));
+export function summarize(positions, quotes, settings) {
+  const lots = positions.map((p) => ({ p, q: quotes.get(p.t) ?? null, v: valuePosition(p, quotes.get(p.t) ?? null, settings) }));
   const priced = lots.filter((l) => !l.v.missing);
   const value = sumAll(priced, (l) => l.v.value);
+  const cash = Number.isFinite(settings?.cash) && settings.cash > 0 ? settings.cash : 0;
+  const totalCapital = value === null ? (cash > 0 ? cash : null) : value + cash;
+  const cashPct = totalCapital > 0 ? (cash / totalCapital) * 100 : 0;
   const cost = sumAll(priced, (l) => l.v.costNet);
   const pnl = sumAll(priced, (l) => l.v.pnl);
   const gain = sumAll(priced, (l) => l.v.gain);
@@ -308,7 +311,7 @@ export function summarize(positions, quotes, fees) {
       if (!by.has(key)) by.set(key, { ...make(l), value: 0 });
       by.get(key).value += l.v.value;
     }
-    return [...by.values()].map((g) => ({ ...g, pct: value > 0 ? (g.value / value) * 100 : null })).sort((a, b) => b.value - a.value);
+    return [...by.values()].map((g) => ({ ...g, pct: totalCapital > 0 ? (g.value / totalCapital) * 100 : null })).sort((a, b) => b.value - a.value);
   };
   const byTicker = group((l) => l.p.t, (l) => ({ t: l.p.t, ind: l.q.ind ?? null }))
     .map((g) => ({ ...g, heavy: g.pct > TICKER_LIMIT_PCT }));
@@ -319,7 +322,7 @@ export function summarize(positions, quotes, fees) {
     }));
 
   return {
-    count: positions.length, value, cost, gain, gainPct: gain !== null && cost > 0 ? (gain / cost) * 100 : null, pnl, pnlPct: pnl !== null && cost > 0 ? (pnl / cost) * 100 : null,
+    count: positions.length, value, cash, totalCapital, cashPct, cost, gain, gainPct: gain !== null && cost > 0 ? (gain / cost) * 100 : null, pnl, pnlPct: pnl !== null && cost > 0 ? (pnl / cost) * 100 : null,
     dayPnl, dayPct: dayPnl !== null && dayBase > 0 ? (dayPnl / dayBase) * 100 : null,
     dayUnknown: priced.length - day.length, boughtInSession: day.filter((l) => l.v.boughtInSession).length,
     byTicker, byIndustry,
