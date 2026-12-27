@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { watchRows, parsePrice, parseTicker } from '../../src/dash/watch.js';
+import { watchRows, parsePrice, parseTicker, WATCH_SORTS } from '../../src/dash/watch.js';
 
 const w = (t, o = {}) => ({ t, note: '', above: null, below: null, addedAt: 1, ...o });
 const quotes = new Map([
@@ -149,5 +149,19 @@ test('watchRows includes MA and historical high/low fields from pricePosition', 
     [fallback.ma20Pct, fallback.ma50Pct, fallback.ma200Pct, fallback.ma200wPct, fallback.fromHighPct, fallback.fromLowPct, fallback.hasHistory],
     [1.5, -2.5, null, null, null, null, false],
   );
+});
+
+test('custom sort: WATCH_SORTS co custom, giu dung thu tu watch va khong day ma cham muc len dau', () => {
+  assert.deepEqual(WATCH_SORTS.find(([k]) => k === 'custom'), ['custom', 'Tự xếp']);
+  const list = [
+    w('ZZZ'),
+    w('AAA'),
+    w('CCC', { above: 30000 }), // hitAbove = true
+    w('BBB', { below: 20000 }), // hitBelow = true
+  ];
+  assert.equal(order(watchRows(list, quotes, { sort: 'custom' })), 'ZZZ,AAA,CCC,BBB');
+  assert.equal(order(watchRows(list, quotes, { sort: 'custom', flip: true })), 'ZZZ,AAA,CCC,BBB');
+  // Other sorts still push hit rows first
+  assert.equal(order(watchRows(list, quotes, { sort: 't' })), 'BBB,CCC,AAA,ZZZ');
 });
 

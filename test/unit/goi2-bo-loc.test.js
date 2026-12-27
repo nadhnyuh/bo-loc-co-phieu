@@ -30,7 +30,7 @@ function mkD(n, { close = 20000, vol = 500000, mut } = {}) {
 // ---------- 1. 4 new fundamental metrics ----------
 test('new fund metrics: appended at end of FUND_METRICS, grouped, defaults valid, view info present', () => {
   const added = ['netDebtEq', 'newCap', 'provRate', 'writeoff'];
-  assert.deepEqual(FUND_METRICS.slice(-4), added);
+  assert.deepEqual(FUND_METRICS.slice(-5, -1), added);
   assert.deepEqual(FUND_GROUPS.flatMap((g) => g.metrics).concat(FUND_HIDDEN).sort(), [...FUND_METRICS].sort());
   for (const m of added) {
     const c = newCondition('fund', { metric: m });

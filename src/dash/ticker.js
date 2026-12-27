@@ -1,6 +1,7 @@
 // Numbers of the "Mã" tab. Pure: no DOM, no network. Anything that cannot be computed is null, never 0.
 import { fin, last, median, pctChange, vsIndex, quoteOf, pricePosition } from './stats.js';
 import { rrgForStock } from './rrg.js';
+import { riskFlags, kindOf } from './flags.js';
 import { avgTradedValue } from '../indicators/indicators.js';
 import { fmtNum } from '../shared/format.js';
 import { divYield, listedSince } from '../shared/fund.js';
@@ -181,57 +182,151 @@ export function growthBars(gq, key) {
   return gq[key].map((v, i) => ({ label: names[i], value: fin(v) ? v : null })).reverse();
 }
 
-// Side-by-side comparison metrics for two stocks. Pure: no DOM, returns [] if either stock is missing.
-// Each row: { label, a, b, fmt: 'num0'|'num1'|'num2'|'pct'|'text', tone: boolean }.
-export function compareTickers(stockA, stockB, dataset) {
-  if (!stockA || !stockB) return [];
+const isBankRec = (f) => Boolean(f) && (f.type === 'bank' || kindOf(f) === 'bank');
+const EMPTY_COMPARE = { tickers: [], isAllBanks: false, groups: [], rows: [] };
+
+// Normalize arguments so callers can pass:
+// - compareTickers(dataset, stocks, opts)    (new canonical form)
+// - compareTickers(stocks, dataset, opts)    (convenience)
+// - compareTickers(dataset, stockA, stockB)  (legacy 2-stock form)
+// - compareTickers(stockA, stockB, dataset)  (previous repo form)
+function normalizeCompareArgs(arg1, arg2, arg3) {
+  let dataset = null;
+  let raw = [];
+  let opts = {};
+  if (Array.isArray(arg2)) {
+    dataset = arg1;
+    raw = arg2;
+    opts = arg3 && typeof arg3 === 'object' ? arg3 : {};
+  } else if (Array.isArray(arg1)) {
+    raw = arg1;
+    dataset = arg2;
+    opts = arg3 && typeof arg3 === 'object' ? arg3 : {};
+  } else if (arg1 && Array.isArray(arg1.stocks)) {
+    dataset = arg1;
+    raw = [arg2, arg3];
+  } else {
+    raw = [arg1, arg2];
+    dataset = arg3;
+  }
+  const stocks = [];
+  const seen = new Set();
+  for (const s of raw) {
+    if (!s || !s.t || seen.has(s.t)) continue;
+    seen.add(s.t);
+    stocks.push(s);
+    if (stocks.length === 3) break;
+  }
+  return { dataset, stocks, opts };
+}
+
+// Side-by-side comparison for 2 or 3 stocks, split into 3 groups:
+// "Giá & Giao dịch", "Định giá & An toàn", and "Hiệu quả" (auto-switches to bank metrics when all stocks are banks).
+// Pure: no DOM. Returns { tickers, isAllBanks, groups, rows }.
+export function compareTickers(arg1, arg2, arg3) {
+  const { dataset, stocks, opts } = normalizeCompareArgs(arg1, arg2, arg3);
+  if (stocks.length < 2) return EMPTY_COMPARE;
   const session = dataset?.session?.date ?? null;
   const ix = dataset?.market?.vnindex ?? null;
-  const pick = (s) => {
+  const isAllBanks = stocks.every((s) => isBankRec(s.f));
+  const scoreFn = typeof opts.scoreFn === 'function' ? opts.scoreFn : null;
+
+  const picked = stocks.map((s) => {
     const f = s.f ?? {};
     const q = quoteOf(s, session);
     const pos = pricePosition(s);
+    const flow = tickerFlow(s);
+    const avgTv = fin(flow?.avg20) ? flow.avg20 : avgTradedValue(s.d?.close, s.d?.volume, 20);
     const rrgD = rrgForStock(s, ix, { timeframe: 'd', trail: 1 });
     const rrgW = rrgForStock(s, ix, { timeframe: 'w', trail: 1 });
+    const scores = scoreFn ? scoreFn({ stock: s, dataset }) : null;
+    const flags = s.f ? riskFlags(s) : null;
     return {
       price: q?.price ?? null,
       chgPct: q?.chgPct ?? null,
-      ma20Pct: pos?.ma20Pct ?? null,
+      capBn: fin(s.mc) ? s.mc / 1e9 : null,
+      avgTvBn: fin(avgTv) ? avgTv / 1e9 : null,
       ma50Pct: pos?.ma50Pct ?? null,
       ma200Pct: pos?.ma200Pct ?? null,
-      ma200wPct: pos?.ma200wPct ?? null,
-      fromHighPct: pos?.fromHighPct ?? null,
-      fromLowPct: pos?.fromLowPct ?? null,
-      capBn: fin(s.mc) ? s.mc / 1e9 : null,
-      pe: usableMetric('pe', f.pe) ? f.pe : null,
-      pb: usableMetric('pb', f.pb) ? f.pb : null,
-      roe: fin(f.roe) ? f.roe : null,
-      netProfit: fin(f.netProfit) ? f.netProfit : null,
-      divYield: divYield(f.div, last(s.d?.close), session, listedSince(s.d)),
       rrgD: rrgD?.label ?? null,
       rrgW: rrgW?.label ?? null,
+      pe: usableMetric('pe', f.pe) ? f.pe : null,
+      pb: usableMetric('pb', f.pb) ? f.pb : null,
+      divYield: divYield(f.div, last(s.d?.close), session, listedSince(s.d)),
+      scoreVal: scores?.valuation?.score ?? null,
+      scoreQual: scores?.quality?.score ?? null,
+      scoreTech: scores?.technical?.score ?? null,
+      riskFlags: flags === null ? null : (flags.length ? flags.map((x) => x.label).join(', ') : 'Không'),
+      roe: fin(f.roe) ? f.roe : null,
+      roic: fin(f.roic) ? f.roic : null,
+      netMargin: fin(f.netMargin) ? f.netMargin : null,
+      netDebtEq: fin(f.netDebtEq) ? f.netDebtEq : null,
+      netProfit: fin(f.netProfit) ? f.netProfit : null,
+      nim: fin(f.nim) ? f.nim : null,
+      npl: fin(f.npl) ? f.npl : null,
+      coverage: fin(f.coverage) ? f.coverage : null,
+      cir: fin(f.cir) ? f.cir : null,
+      loanGrowth: fin(f.loanGrowth) ? f.loanGrowth : null,
     };
+  });
+
+  const row = (label, key, fmt, useTone = false) => {
+    const values = picked.map((p) => p[key]);
+    return { label, values, a: values[0] ?? null, b: values[1] ?? null, fmt, tone: useTone };
   };
-  const a = pick(stockA);
-  const b = pick(stockB);
-  const row = (label, key, fmt, useTone = false) => ({ label, a: a[key], b: b[key], fmt, tone: useTone });
-  return [
-    row('Giá đóng cửa', 'price', 'num0'),
-    row('% phiên', 'chgPct', 'pct', true),
-    row('MA20', 'ma20Pct', 'pct', true),
-    row('MA50', 'ma50Pct', 'pct', true),
-    row('MA200', 'ma200Pct', 'pct', true),
-    row('MA200 tuần', 'ma200wPct', 'pct', true),
-    row('Cách đỉnh lịch sử', 'fromHighPct', 'pct', true),
-    row('Cách đáy lịch sử', 'fromLowPct', 'pct', true),
-    row('Vốn hoá (tỉ)', 'capBn', 'num0'),
-    row('P/E', 'pe', 'num1'),
-    row('P/B', 'pb', 'num2'),
-    row('ROE %', 'roe', 'num1'),
-    row('LNST 4 quý (tỉ)', 'netProfit', 'num0'),
-    row('Cổ tức %', 'divYield', 'num1'),
-    row('RRG Ngày', 'rrgD', 'text'),
-    row('RRG Tuần', 'rrgW', 'text'),
+
+  const groups = [
+    {
+      title: 'Giá & Giao dịch',
+      rows: [
+        row('Giá đóng cửa', 'price', 'num0'),
+        row('% phiên', 'chgPct', 'pct', true),
+        row('Vốn hoá (tỉ)', 'capBn', 'num0'),
+        row('GTGD TB20 (tỉ)', 'avgTvBn', 'num1'),
+        row('Cách MA50 %', 'ma50Pct', 'pct', true),
+        row('Cách MA200 %', 'ma200Pct', 'pct', true),
+        row('RRG Ngày', 'rrgD', 'text'),
+        row('RRG Tuần', 'rrgW', 'text'),
+      ],
+    },
+    {
+      title: 'Định giá & An toàn',
+      rows: [
+        row('P/E', 'pe', 'num1'),
+        row('P/B', 'pb', 'num2'),
+        row('Cổ tức %', 'divYield', 'num1'),
+        row('Điểm Định giá', 'scoreVal', 'num1'),
+        row('Điểm Chất lượng', 'scoreQual', 'num1'),
+        row('Điểm Kỹ thuật', 'scoreTech', 'num1'),
+        row('Cờ rủi ro', 'riskFlags', 'text'),
+      ],
+    },
+    {
+      title: 'Hiệu quả',
+      rows: isAllBanks
+        ? [
+          row('ROE %', 'roe', 'num1'),
+          row('NIM %', 'nim', 'num1'),
+          row('Nợ xấu (NPL) %', 'npl', 'num1'),
+          row('Bao phủ nợ xấu %', 'coverage', 'num0'),
+          row('CIR %', 'cir', 'num1'),
+          row('Tăng trưởng tín dụng %', 'loanGrowth', 'num1'),
+        ]
+        : [
+          row('ROE %', 'roe', 'num1'),
+          row('ROIC %', 'roic', 'num1'),
+          row('Biên LN ròng %', 'netMargin', 'num1'),
+          row('Nợ vay ròng/Vốn chủ', 'netDebtEq', 'num2'),
+          row('LNST 4 quý (tỉ)', 'netProfit', 'num0'),
+        ],
+    },
   ];
+
+  return {
+    tickers: stocks.map((s) => s.t),
+    isAllBanks,
+    groups,
+    rows: groups.flatMap((g) => g.rows),
+  };
 }
 

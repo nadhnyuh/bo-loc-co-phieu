@@ -1,7 +1,7 @@
 // Market-wide numbers of the "Ngành" tab. All data is made up.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { marketPe, breadthMa, moneyFlow, recentFlow, flowStatus, foreignByStock } from '../../src/dash/market.js';
+import { marketPe, breadthMa, moneyFlow, recentFlow, flowStatus, flowHistory, foreignByStock } from '../../src/dash/market.js';
 
 // mc in VND, profit of the 4 newest quarters in billion VND.
 const S = (t, mcBn, profit, o = {}) => ({ t, ex: o.ex ?? 'HOSE', mc: mcBn === null ? null : mcBn * 1e9, f: profit === undefined ? o.f : { yr: { profit: [profit, 1, 1] } } });
@@ -306,5 +306,76 @@ test('foreignByStock: valid session overrides latestYmd; invalid session falls b
   assert.equal(fb.date, '2026-04-20');
   assert.deepEqual(fb.buys.map((x) => x.t), ['B']);
 });
+test('foreignByStock: 60 sessions sums last 60 and skips shorter series', () => {
+  const r = foreignByStock([
+    F('LONG', fSeries(Array.from({ length: 65 }, (_, i) => (i < 5 ? 999 : 1))), 'Bank'),
+    F('EXACT', fSeries(Array.from({ length: 60 }, () => -0.5)), 'Steel'),
+    F('SHORT', fSeries(Array.from({ length: 59 }, () => 10)), 'Tech'),
+  ], { sessions: 60 });
+  assert.equal(r.date, '2026-04-20');
+  assert.equal(r.n, 2);
+  assert.equal(r.total, 3);
+  assert.equal(r.net, 30);
+  assert.deepEqual(r.buys, [{ t: 'LONG', ind: 'Bank', v: 60 }]);
+  assert.deepEqual(r.sells, [{ t: 'EXACT', ind: 'Steel', v: -30 }]);
+});
 
+test('flowHistory: returns last N sessions oldest first in billion VND with avg20 and maxVal', () => {
+  const cal = Array.from({ length: 25 }, (_, i) => day(i));
+  const cUp = Array.from({ length: 25 }, (_, i) => 10000 + i * 100); // rising every day after day 0
+  const cFlat = Array.from({ length: 25 }, () => 10000);
+  const cDn = Array.from({ length: 25 }, (_, i) => 20000 - i * 100); // falling every day after day 0
+  const v = Array.from({ length: 25 }, () => 100000); // 1e5 shares -> ~1-2 billion VND each
+  const ds = {
+    market: { vnindex: { date: cal } },
+    session: { date: cal[24] },
+    stocks: [
+      { t: 'UP', d: { date: cal, close: cUp, volume: v } },
+      { t: 'FL', d: { date: cal, close: cFlat, volume: v } },
+      { t: 'DN', d: { date: cal, close: cDn, volume: v } },
+    ],
+  };
+  const h = flowHistory(ds, 20);
+  assert.equal(h.days.length, 20);
+  assert.equal(h.days[0].date, cal[5]);
+  assert.equal(h.days[19].date, cal[24]);
+  const last = h.days[19];
+  const expUp = (cUp[24] * v[24]) / 1e9;
+  const expFl = (cFlat[24] * v[24]) / 1e9;
+  const expDn = (cDn[24] * v[24]) / 1e9;
+  assert.ok(Math.abs(last.upVal - expUp) < 1e-9);
+  assert.ok(Math.abs(last.flatVal - expFl) < 1e-9);
+  assert.ok(Math.abs(last.downVal - expDn) < 1e-9);
+  assert.ok(Math.abs(last.totalVal - (expUp + expFl + expDn)) < 1e-9);
+  assert.deepEqual([last.upN, last.flatN, last.downN], [1, 1, 1]);
+  const expAvg = h.days.reduce((a, x) => a + x.totalVal, 0) / 20;
+  assert.ok(Math.abs(h.avg20 - expAvg) < 1e-9);
+  const expMax = Math.max(...h.days.map((x) => x.totalVal));
+  assert.ok(Math.abs(h.maxVal - expMax) < 1e-9);
+});
 
+test('flowHistory: handles missing/short calendar, bad candles, and session override', () => {
+  assert.deepEqual(flowHistory(null), { days: [], avg20: null, maxVal: 0 });
+  assert.deepEqual(flowHistory({ stocks: [], market: { vnindex: { date: [] } } }), { days: [], avg20: null, maxVal: 0 });
+  assert.deepEqual(flowHistory({ stocks: [{ t: 'A' }], market: { vnindex: { date: [day(0), day(1)] } }, session: { date: day(9) } }), { days: [], avg20: null, maxVal: 0 });
+
+  const cal = [day(0), day(1), day(2), day(3)];
+  const ds = {
+    market: { vnindex: { date: cal } },
+    session: { date: day(2) }, // stops at day(2), ignores day(3)
+    stocks: [
+      { t: 'OK', d: { date: cal, close: [10000, 11000, 10000, 12000], volume: [1e5, 1e5, 2e5, 1e5] } },
+      { t: 'BAD', d: { date: cal, close: [10000, null, 10000, 10000], volume: [1e5, 1e5, 1e5, 1e5] } }, // day(1) & day(2) invalid (null close[1])
+      { t: 'SHORT', d: { date: [day(2)], close: [10000], volume: [1e5] } }, // t=0, no prev close
+    ],
+  };
+  const h = flowHistory(ds, 20);
+  assert.equal(h.days.length, 4 - 1); // days 0, 1, 2
+  assert.equal(h.days[0].totalVal, 0); // day 0 has no previous close
+  assert.equal(h.days[1].upVal, 1.1);
+  assert.equal(h.days[1].upN, 1);
+  assert.equal(h.days[2].downVal, 2);
+  assert.equal(h.days[2].downN, 1);
+  assert.ok(Math.abs(h.avg20 - (0 + 1.1 + 2) / 3) < 1e-9);
+  assert.equal(h.maxVal, 2);
+});

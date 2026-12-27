@@ -172,6 +172,7 @@ export const FUND_INFO = {
   fcfYears: { label: 'FCF cộng dồn n năm gần nhất', col: 'FCF cộng dồn', unit: 'tỉ đồng' },
   peg: { label: 'PEG (P/E ÷ tăng trưởng EPS 3 năm)', unit: 'lần' },
   stateOwn: { label: 'Sở hữu nhà nước (ước tính, %)', unit: '%' },
+  orgOwn: { label: 'Sở hữu tổ chức (ước tính, %)', unit: '%' },
   epsCagr: { label: 'Tăng trưởng kép EPS n năm', col: 'TT kép EPS', unit: '%/năm' },
   profitCagr: { label: 'Tăng trưởng kép LNST n năm', col: 'TT kép LNST', unit: '%/năm' },
   revenueCagr: { label: 'Tăng trưởng kép doanh thu n năm', col: 'TT kép doanh thu', unit: '%/năm' },
@@ -206,6 +207,7 @@ export function rowNote(c) {
   if (c.type !== 'fund') return null;
   if (c.metric === 'peg') return PEG_NOTE;
   if (c.metric === 'epsCagr') return EPS_CAGR_NOTE;
+  if (c.metric === 'orgOwn') return 'Ước tính từ danh sách cổ đông lớn TCBS công bố (gồm cả tổ chức nhà nước/nước ngoài là cổ đông lớn)';
   const bank = NON_BANK.has(c.metric) ? BANK_NOTE : BANK_ONLY.has(c.metric) ? BANK_ONLY_NOTE : null;
   const kind = FUND_N[c.metric]?.kind;
   const note = c.metric === 'roicQ' ? `${LOWEST_NOTE}. ${ROIC_Q_NOTE}` : c.metric === 'fcfYears' ? FCF_YEARS_NOTE : kind === 'q' ? LOWEST_NOTE : kind === 'd' ? LOWEST_YEARS_NOTE : kind === 'a' ? YEARS_NOTE

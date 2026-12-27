@@ -1,7 +1,7 @@
 // "Theo dõi" tab: drawing only. Rows and parsing are in ../dash/watch.js, saving in ./personal.js.
 import { h } from './view.js';
 import { sparkline } from './charts.js';
-import { hasWatch, toggleWatch, updateWatch, MAX_NOTE } from './personal.js';
+import { hasWatch, toggleWatch, updateWatch, moveWatch, MAX_NOTE } from './personal.js';
 import { looksLikeThousands } from '../dash/portfolio.js';
 import { groupWhileTyping } from './number-input.js';
 import { watchRows, parseTicker, parsePrice, WATCH_SORTS } from '../dash/watch.js';
@@ -41,6 +41,8 @@ const under = (r, sort) => {
 };
 const PRICE_ERROR = 'Giá chưa đúng. Ví dụ: 48.350.';
 const BAD_TICKER = 'Mã không hợp lệ. Mã gồm 2–10 chữ hoặc số.';
+const LONG_PRESS_MS = 350;
+const MOVE_CANCEL_PX = 8;
 
 export function mount(el, ctx) {
   const open = new Set();
@@ -53,9 +55,56 @@ export function mount(el, ctx) {
   let addError = '';
   let rendering = false; // removing a focused input fires blur/change: ignore those
   let quiet = false; // saving from a field must not rebuild the page under the next tap
+  let drag = null; // active long-press drag state
+  let suppressClick = false;
 
   let passing = { names: new Map(), skipped: [] }; // filter sets each followed ticker passes, see ctx.passing
   let fresh = new Map(); // tickers that newly entered a preset compared with the previous recorded session
+
+  const blockTouchMove = (e) => { if (drag?.active) e.preventDefault(); };
+  function clearDragVisuals() {
+    for (const node of el.querySelectorAll('.watch-item.dragging, .watch-item.drag-over')) {
+      node.classList.remove('dragging', 'drag-over');
+    }
+  }
+  function cancelDrag() {
+    if (!drag) return;
+    if (drag.timer) clearTimeout(drag.timer);
+    if (drag.active) {
+      globalThis.document?.removeEventListener?.('touchmove', blockTouchMove);
+      clearDragVisuals();
+    }
+    drag = null;
+  }
+  function endDrag(e) {
+    if (!drag || (e.pointerId !== undefined && drag.pointerId !== e.pointerId)) return;
+    const { active, fromTicker, overTicker } = drag;
+    cancelDrag();
+    if (!active) return;
+    setTimeout(() => { suppressClick = false; }, 100);
+    if (e.type === 'pointerup' && overTicker && overTicker !== fromTicker) {
+      const next = moveWatch(ctx.personal(), fromTicker, overTicker);
+      sort = 'custom';
+      flip = false;
+      if (!ctx.savePersonal(next)) render();
+    }
+  }
+  function moveDrag(e) {
+    if (!drag || (e.pointerId !== undefined && drag.pointerId !== e.pointerId)) return;
+    if (!drag.active) {
+      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > MOVE_CANCEL_PX) cancelDrag();
+      return;
+    }
+    e.preventDefault();
+    const hit = globalThis.document?.elementFromPoint?.(e.clientX, e.clientY)?.closest?.('.watch-item');
+    const target = hit && el.contains(hit) ? hit : null;
+    const overTicker = target?.getAttribute('data-ticker') ?? drag.overTicker;
+    if (overTicker !== drag.overTicker) {
+      for (const node of el.querySelectorAll('.watch-item.drag-over')) node.classList.remove('drag-over');
+      if (target && overTicker !== drag.fromTicker) target.classList.add('drag-over');
+      drag.overTicker = overTicker;
+    }
+  }
 
   const rowOf = (t) => watchRows(ctx.personal().watch.filter((w) => w.t === t), ctx.quotes(), { dataset: ctx.dataset() })[0];
 
@@ -149,10 +198,43 @@ export function mount(el, ctx) {
 
   function item(r) {
     const chipBox = h('span', { class: 'watch-chips' }, chips(r));
-    const wrap = h('div', { class: 'watch-item' });
+    const wrap = h('div', {
+      class: 'watch-item',
+      'data-ticker': r.t,
+      onpointerdown: (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.target.closest?.('.watch-more, .swipe-del, input, textarea, select')) return;
+        cancelDrag();
+        const state = {
+          fromTicker: r.t,
+          overTicker: r.t,
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          active: false,
+          timer: null,
+        };
+        state.timer = setTimeout(() => {
+          if (drag !== state) return;
+          state.active = true;
+          suppressClick = true;
+          wrap.classList.add('dragging');
+          if (slide.scrollLeft > 0) slide.scrollLeft = 0;
+          try { wrap.setPointerCapture?.(state.pointerId); } catch { /* ignore */ }
+          try { globalThis.navigator?.vibrate?.(15); } catch { /* ignore */ }
+          globalThis.document?.addEventListener?.('touchmove', blockTouchMove, { passive: false });
+        }, LONG_PRESS_MS);
+        drag = state;
+      },
+      onpointermove: moveDrag,
+      onpointerup: endDrag,
+      onpointercancel: endDrag,
+      oncontextmenu: (e) => { if (drag?.active) e.preventDefault(); },
+    });
     const more = h('button', {
       class: 'row-more', type: 'button', 'aria-label': `Chi tiết ${r.t}`, 'aria-expanded': String(open.has(r.t)), 'data-key': `row:${r.t}`,
       onclick: () => {
+        if (suppressClick) return;
         const show = !open.has(r.t);
         if (show) open.add(r.t); else open.delete(r.t);
         more.setAttribute('aria-expanded', String(show));
@@ -164,7 +246,7 @@ export function mount(el, ctx) {
     // The ticker opens its analysis page, the rest of the row (the button lying under it) unfolds the details.
     const head = h('div', { class: 'rowi' }, more,
     h('span', { class: 'main' },
-      r.missing ? h('b', { class: 'tkr' }, r.t) : h('button', { class: 'tkr tkr-go', type: 'button', 'data-key': `open:${r.t}`, 'aria-label': `Mở trang phân tích ${r.t}`, onclick: () => openPage(r.t) }, r.t),
+      r.missing ? h('b', { class: 'tkr' }, r.t) : h('button', { class: 'tkr tkr-go', type: 'button', 'data-key': `open:${r.t}`, 'aria-label': `Mở trang phân tích ${r.t}`, onclick: () => { if (!suppressClick) openPage(r.t); } }, r.t),
       h('span', { class: 'sub' }, r.missing ? 'Không có trong dữ liệu quét' : r.name),
       chipBox),
     h('span', { class: 'mid' }, r.missing ? null : sparkline(r.spark, { label: `Giá ${r.t} 30 phiên` })),
@@ -239,18 +321,19 @@ export function mount(el, ctx) {
         : [h('div', null, h('p', { class: 'seg-label' }, 'Xếp theo'),
         h('div', { class: 'seg seg-wrap', role: 'group', 'aria-label': 'Xếp theo' }, WATCH_SORTS.map(([k, label]) => h('button', {
           type: 'button', 'aria-pressed': String(sort === k), 'data-key': `sort:${k}`,
-          'aria-label': sort === k ? `${label}, ${ends[Number(down)]}` : null,
-          onclick: () => { flip = sort === k ? !flip : false; sort = k; render(); },
-        }, sort === k ? `${label} ${down ? '↓' : '↑'}` : label)))),
+          'aria-label': sort === k ? (k === 'custom' ? label : `${label}, ${ends[Number(down)]}`) : null,
+          onclick: () => { flip = k === 'custom' ? false : (sort === k ? !flip : false); sort = k; render(); },
+        }, sort === k && k !== 'custom' ? `${label} ${down ? '↓' : '↑'}` : label)))),
         h('div', { class: 'card rows' }, rows.map(item))],
       rows.some((r) => passing?.names.has(r.t)) ? h('p', { class: 'foot' }, 'Nhiều bộ lọc dùng chung điều kiện xu hướng, nên lọt nhiều bộ không có nghĩa là chắc chắn hơn.') : null,
-      rows.length ? h('p', { class: 'foot' }, 'Vuốt mã sang trái để xóa. Mức báo so với giá đóng cửa gần nhất, chỉ hiện trong trang này.') : null,
+      rows.length ? h('p', { class: 'foot' }, 'Bấm giữ 1 dòng để kéo xếp thứ tự. Vuốt mã sang trái để xóa. Mức báo so với giá đóng cửa gần nhất, chỉ hiện trong trang này.') : null,
       ctx.storageNote('Danh sách'),
     ].flat().filter(Boolean);
   }
 
   function render() {
     if (quiet) return;
+    cancelDrag();
     const active = el.contains(document.activeElement) ? document.activeElement : null;
     const key = active?.getAttribute('data-key') ?? null;
     const caret = active?.selectionStart ?? null;

@@ -113,7 +113,7 @@ export function mount(el, ctx) {
   let peerFilter = { maxPe: '', maxPb: '', minRoe: '' };
   let rrgTf = 'd';
   let cmpOpen = false;
-  let cmpTarget = null;
+  let cmpTargets = [];
   let cmpErr = '';
 
   const error = h('p', { class: 'err', role: 'alert', id: 'ticker-err' });
@@ -212,60 +212,100 @@ export function mount(el, ctx) {
     const errEl = h('p', { class: 'err', role: 'alert' });
     const inp = h('input', {
       type: 'text', list: 'lookup-list', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
-      maxlength: 20, placeholder: 'Nhập mã so sánh', 'aria-label': 'Mã cần so sánh',
+      maxlength: 20, placeholder: 'Thêm mã so sánh', 'aria-label': 'Mã cần so sánh',
     });
+    const selectedEl = h('div', { class: 'cmp-selected', role: 'group', 'aria-label': 'Các mã đang so sánh' });
     const picksEl = picks.length ? h('div', { class: 'cmp-picks', role: 'group', 'aria-label': 'Gợi ý mã cùng ngành' }) : null;
     const resultEl = h('div', { class: 'cmp-result' });
-    const box = h('section', { class: 'card cmp-box', 'aria-label': 'So sánh 2 mã' });
+    const box = h('section', { class: 'card cmp-box', 'aria-label': 'So sánh tối đa 3 mã' });
+
+    const addTarget = (raw) => {
+      const t = String(raw ?? '').trim().toUpperCase();
+      if (!t) { cmpErr = 'Nhập mã cổ phiếu.'; paint(); return false; }
+      if (t === stock.t) { cmpErr = `Chọn mã khác ${stock.t}.`; paint(); return false; }
+      const found = findStock(dataset, t);
+      if (found.error) { cmpErr = found.error; paint(); return false; }
+      if (cmpTargets.includes(found.stock.t)) { cmpErr = `Mã ${found.stock.t} đã có trong bảng so sánh.`; paint(); return false; }
+      if (cmpTargets.length >= 2) { cmpErr = 'Chỉ so sánh tối đa 3 mã. Hãy gỡ bớt 1 mã trước.'; paint(); return false; }
+      cmpErr = '';
+      cmpTargets = [...cmpTargets, found.stock.t];
+      return true;
+    };
+
+    const removeTarget = (t) => {
+      cmpErr = '';
+      cmpTargets = cmpTargets.filter((x) => x !== t);
+      paint();
+    };
 
     const paint = () => {
       box.hidden = !cmpOpen;
       toggleBtn.setAttribute('aria-expanded', String(cmpOpen));
       errEl.hidden = !cmpErr;
       errEl.textContent = cmpErr;
+
+      selectedEl.replaceChildren(
+        h('span', { class: 'chip cmp-chip me' }, stock.t),
+        ...cmpTargets.map((t) => h('span', { class: 'chip cmp-chip' },
+          t,
+          h('button', {
+            class: 'cmp-rm', type: 'button', 'aria-label': `Gỡ ${t}`,
+            onclick: () => removeTarget(t),
+          }, '×'))),
+      );
+
       if (picksEl) {
-        picksEl.replaceChildren(...picks.map((t) => h('button', {
-          class: 'chip', type: 'button', 'aria-pressed': String(cmpTarget === t),
-          onclick: () => { cmpErr = ''; cmpTarget = t; inp.value = t; paint(); },
-        }, t)));
+        picksEl.replaceChildren(...picks.map((t) => {
+          const on = cmpTargets.includes(t);
+          return h('button', {
+            class: 'chip', type: 'button', 'aria-pressed': String(on),
+            onclick: () => { if (on) removeTarget(t); else if (addTarget(t)) paint(); },
+          }, t);
+        }));
       }
-      const other = cmpTarget && cmpTarget !== stock.t ? findStock(dataset, cmpTarget).stock : null;
-      if (!other) {
-        resultEl.replaceChildren(foot(picks.length ? 'Chọn nhanh mã cùng ngành hoặc gõ mã bất kỳ để so sánh cạnh nhau.' : 'Gõ mã cổ phiếu cần so sánh với ' + stock.t + '.'));
+
+      const others = cmpTargets.filter((t) => t !== stock.t).map((t) => findStock(dataset, t).stock).filter(Boolean);
+      if (!others.length) {
+        resultEl.replaceChildren(foot(picks.length ? 'Chọn thêm 1–2 mã cùng ngành hoặc gõ mã bất kỳ để so sánh cạnh nhau.' : `Gõ thêm 1–2 mã cổ phiếu cần so sánh với ${stock.t}.`));
         return;
       }
-      const rows = compareTickers(stock, other, dataset);
-      resultEl.replaceChildren(h('div', { class: 'scroll' }, h('table', { class: 'cmp-tbl' },
-        h('thead', null, h('tr', null,
-          h('th', { scope: 'col' }, 'Chỉ số'),
-          h('th', { scope: 'col' }, stock.t),
-          h('th', { scope: 'col' }, other.t))),
-        h('tbody', null, rows.map((r) => h('tr', null,
-          h('th', { scope: 'row' }, r.label),
-          h('td', r.tone && fin(r.a) ? { class: tone(r.a) } : null, formatCmp(r.a, r.fmt)),
-          h('td', r.tone && fin(r.b) ? { class: tone(r.b) } : null, formatCmp(r.b, r.fmt))))))));
+      const cmp = compareTickers(dataset, [stock, ...others], { scoreFn: scoreTicker });
+      const colSpan = cmp.tickers.length + 1;
+      const bodyRows = [];
+      for (const g of cmp.groups) {
+        bodyRows.push(h('tr', { class: 'cmp-group-row' },
+          h('th', { scope: 'colgroup', colspan: colSpan, class: 'cmp-group-h' }, g.title)));
+        for (const r of g.rows) {
+          bodyRows.push(h('tr', null,
+            h('th', { scope: 'row', class: 'cmp-sticky' }, r.label),
+            ...r.values.map((v) => h('td', r.tone && fin(v) ? { class: tone(v) } : null, formatCmp(v, r.fmt)))));
+        }
+      }
+      resultEl.replaceChildren(...[
+        h('div', { class: 'scroll cmp-scroll' }, h('table', { class: 'cmp-tbl' },
+          h('thead', null, h('tr', null,
+            h('th', { scope: 'col', class: 'cmp-sticky' }, 'Chỉ số'),
+            ...cmp.tickers.map((t) => h('th', { scope: 'col' }, t)))),
+          h('tbody', null, bodyRows))),
+        cmp.isAllBanks ? foot('Đang so sánh toàn ngân hàng: nhóm Hiệu quả tự động hiện các chỉ số ngân hàng.') : null,
+      ].filter(Boolean));
     };
 
     const onSubmit = (e) => {
       e.preventDefault();
-      const raw = String(inp.value ?? '').trim().toUpperCase();
-      if (!raw) { cmpErr = 'Nhập mã cổ phiếu.'; paint(); return; }
-      if (raw === stock.t) { cmpErr = `Chọn mã khác ${stock.t}.`; paint(); return; }
-      const found = findStock(dataset, raw);
-      if (found.error) { cmpErr = found.error; paint(); return; }
-      cmpErr = '';
-      cmpTarget = found.stock.t;
-      inp.value = cmpTarget;
-      inp.blur?.();
-      paint();
+      if (addTarget(inp.value)) {
+        inp.value = '';
+        inp.blur?.();
+        paint();
+      }
     };
 
     const form = h('form', { class: 'cmp-bar', onsubmit: onSubmit },
       inp,
-      h('button', { class: 'btn primary', type: 'submit' }, 'So'),
+      h('button', { class: 'btn primary', type: 'submit' }, 'Thêm'),
       h('button', { class: 'btn ghost', type: 'button', onclick: () => { cmpOpen = false; cmpErr = ''; paint(); } }, 'Đóng'));
 
-    box.replaceChildren(...[form, errEl, picksEl, resultEl].filter(Boolean));
+    box.replaceChildren(...[form, selectedEl, errEl, picksEl, resultEl].filter(Boolean));
     paint();
     return { box, paint };
   }
@@ -587,7 +627,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const scores = scoreTicker({ stock, dataset });
     const rest = SCORES.filter(([k]) => scores[k].reasons.length > SHOWN);
     const flags = riskFlags(stock);
-    const notes = [...tickerNotes({ stock }), flags.some((x) => x.id === 'peak') ? null : peakProfitNote(stock)].filter(Boolean); // the flag already says it
+    const notes = [...tickerNotes({ stock, dataset }), flags.some((x) => x.id === 'peak') ? null : peakProfitNote(stock)].filter(Boolean); // the flag already says it
     const el = card('Nhận xét',
       h('div', { class: 'scores' }, SCORES.map(([k, name, hint]) => scoreRow(name, hint, scores[k]))),
       fold('why', 'fold', h('summary', null, 'Lý do khác và cách chấm'),
@@ -671,7 +711,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       peerSort = { key: 'mc', dir: 'desc' };
       peerFilter = { maxPe: '', maxPb: '', minRoe: '' };
       cmpOpen = false;
-      cmpTarget = null;
+      cmpTargets = [];
       cmpErr = '';
     }
     const focusKey = document.activeElement?.getAttribute?.('data-key');

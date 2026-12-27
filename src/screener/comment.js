@@ -3,6 +3,9 @@
 // Thiếu dữ liệu -> bỏ dòng, không đoán, không ném lỗi.
 import { withDefaults } from './model.js';
 import { sma, rsiWilder, avgTradedValue } from '../indicators/indicators.js';
+import { rrgForStock } from '../dash/rrg.js';
+import { pricePosition } from '../dash/stats.js';
+import { tickerFlow } from '../dash/ticker.js';
 import { fmtNum } from '../shared/format.js';
 
 // ---- ngưỡng (đặc tả bước 5) ----
@@ -11,6 +14,11 @@ export const RSI_OVERBOUGHT = 75; // RSI14 từ mức này là vùng quá mua
 export const LOW_LIQUIDITY_BN = 1; // GTGD TB20 dưới mức này (tỉ đồng/phiên) là thanh khoản thấp
 export const LONG_UPPER_WICK_RATIO = 0.6; // râu trên chiếm từ mức này trở lên của biên độ nến là dài
 export const LONG_UPPER_WICK_PCT = 2; // râu trên dài ít nhất chừng này % giá đóng cửa (tránh nhiễu nến biên độ siêu nhỏ)
+export const FLOW_SURGE_RATIO = 1.8; // GTGD phiên / TB20 từ mức này kèm giá tăng là tiền vào mạnh
+export const FLOW_DRY_RATIO = 0.5; // GTGD TB5 / TB20 từ mức này trở xuống là thanh khoản co hẹp rõ
+export const NEAR_HIGH_PCT = 5; // cách đỉnh lịch sử trong vòng (%)
+export const NEAR_LOW_PCT = 15; // cách đáy lịch sử trong vòng (%)
+export const ORG_OWN_HIGH_PCT = 50; // tổ chức nắm từ mức này (%) thì ghi chú tham khảo
 export const MAX_NOTES = 3; // số dòng nhận xét tối đa cho một mã
 const STRETCH_MA_N = 20;
 const RSI_PERIOD = 14;
@@ -61,9 +69,9 @@ const activeConds = (preset) => (Array.isArray(preset?.conditions) ? preset.cond
 const checksRsi = (conds) => conds.some((c) => (c.type === 'rsiRange' || c.type === 'rsiCrossUp') && c.period === RSI_PERIOD);
 const checksMaGap = (conds) => conds.some((c) => c.type === 'priceMaDist' && c.unit === 'D' && c.n === STRETCH_MA_N && c.ma === 'sma');
 
-// stock: { ex, d: { open, high, low, close, volume } } (một mã của dataset); preset: { base, conditions }.
+// stock: { ex, d: { open, high, low, close, volume }, w, m, f } (một mã của dataset); preset: { base, conditions }; dataset?: toàn bộ dữ liệu (cho RRG).
 // -> mảng ≤ MAX_NOTES chuỗi, theo thứ tự ưu tiên.
-export function tickerNotes({ stock = null, preset = null } = {}) {
+export function tickerNotes({ stock = null, preset = null, dataset = null } = {}) {
   const out = [];
   try {
     const d = stock?.d;
@@ -109,6 +117,55 @@ export function tickerNotes({ stock = null, preset = null } = {}) {
       const wickPct = (upperWick / price) * 100;
       if (wickRatio >= LONG_UPPER_WICK_RATIO && wickPct >= LONG_UPPER_WICK_PCT) {
         out.push(`Nến có râu trên dài (${fmtNum(wickRatio * 100, 0)}% biên độ phiên) — có áp lực bán ở vùng giá cao.`);
+      }
+    }
+
+    // 5–8. Nhận xét mở rộng cho tab Mã (chỉ chạy khi truyền dataset, giữ tấm xem nhanh ở tab Lọc gọn)
+    if (dataset) {
+      // 5. RRG (ưu tiên khung Tuần, sau đó Ngày) khi ở vùng Dẫn sóng hoặc Suy yếu
+      const ix = dataset?.market?.vnindex;
+      if (ix) {
+        const rrgW = rrgForStock(stock, ix, { timeframe: 'w', trail: 1 });
+        const rrgD = rrgForStock(stock, ix, { timeframe: 'd', trail: 1 });
+        const hit = rrgW && (rrgW.phase === 'lead' || rrgW.phase === 'lag')
+          ? { tf: 'Tuần', ...rrgW }
+          : rrgD && (rrgD.phase === 'lead' || rrgD.phase === 'lag')
+            ? { tf: 'Ngày', ...rrgD }
+            : null;
+        if (hit) {
+          out.push(hit.phase === 'lead'
+            ? `RRG ${hit.tf} ở vùng Dẫn sóng — mạnh hơn VN-Index và đà vẫn tăng.`
+            : `RRG ${hit.tf} ở vùng Suy yếu — yếu hơn VN-Index và đà còn giảm.`);
+        }
+      }
+
+      // 6. Nhịp giao dịch nổi bật (tickerFlow)
+      const flow = tickerFlow(stock);
+      if (flow) {
+        const priceUp = n >= 2 && fin(d.close[n - 2]) && price > d.close[n - 2];
+        if (fin(flow.ratio) && flow.ratio >= FLOW_SURGE_RATIO && priceUp) {
+          out.push(`GTGD phiên gấp ${fmtNum(flow.ratio, 1)} lần TB20 kèm giá tăng — thanh khoản tăng mạnh.`);
+        } else if (fin(flow.flow5v20) && flow.flow5v20 <= FLOW_DRY_RATIO) {
+          out.push(`GTGD TB5 bằng ${fmtNum(flow.flow5v20, 2)} lần TB20 — thanh khoản co hẹp rõ.`);
+        }
+      }
+
+      // 7. Vị trí dài hạn (pricePosition)
+      const pos = pricePosition(stock);
+      if (pos) {
+        if (pos.hasHistory && fin(pos.fromHighPct) && pos.fromHighPct >= -NEAR_HIGH_PCT && pos.fromHighPct <= 0) {
+          out.push(`Giá sát đỉnh lịch sử (cách ${fmtNum(Math.abs(pos.fromHighPct), 1)}%).`);
+        } else if (pos.hasHistory && fin(pos.fromLowPct) && pos.fromLowPct >= 0 && pos.fromLowPct <= NEAR_LOW_PCT) {
+          out.push(`Giá gần đáy lịch sử (cách ${fmtNum(pos.fromLowPct, 1)}%).`);
+        } else if (fin(pos.ma200wPct) && pos.ma200wPct < 0) {
+          out.push(`Giá đang dưới MA200 tuần (${fmtNum(pos.ma200wPct, 1)}%).`);
+        }
+      }
+
+      // 8. Sở hữu tổ chức (chỉ thông tin, không phán tốt/xấu)
+      const orgOwn = stock?.f?.orgOwn;
+      if (fin(orgOwn) && orgOwn >= ORG_OWN_HIGH_PCT) {
+        out.push(`Tổ chức nắm ước tính ${fmtNum(orgOwn, 1)}% cổ phần (thông tin tham khảo).`);
       }
     }
   } catch { return out.slice(0, MAX_NOTES); }

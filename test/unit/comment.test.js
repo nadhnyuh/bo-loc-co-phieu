@@ -174,3 +174,84 @@ test('ceilingOf: a band smaller than one price step has no usable ceiling', () =
   assert.equal(ceilingOf(600, 'UPCOM'), null); // +15% = 690, floored to 600
   assert.equal(ceilingOf(1000, 'HNX'), 1100);
 });
+
+test('tickerNotes: trading flow surge (>=1.8x with price up) and drying liquidity (TB5/TB20 <= 0.5)', () => {
+  const surge = mk({
+    mut: (d) => {
+      d.volume = d.volume.map(() => 100000);
+      d.close[59] = 51000;
+      d.volume[59] = 200000; // ratio = (51000*200000) / (50000*100000) = 2.04
+    },
+  });
+  const surgeNotes = tickerNotes({ stock: surge, preset: TRADE, dataset: {} });
+  assert.ok(surgeNotes.some((x) => /TB20.*giá tăng|tăng mạnh/i.test(x)), surgeNotes.join('|'));
+
+  // Same volume surge but price down -> no surge note
+  const surgeDown = mk({
+    mut: (d) => {
+      d.volume = d.volume.map(() => 100000);
+      d.close[59] = 49000;
+      d.volume[59] = 200000;
+    },
+  });
+  assert.ok(!tickerNotes({ stock: surgeDown, preset: TRADE, dataset: {} }).some((x) => /TB20.*giá tăng/i.test(x)));
+
+  // Drying liquidity: TB5 <= 0.5 * TB20 (last 5 bars have tiny volume)
+  const dry = mk({
+    mut: (d) => {
+      d.volume = d.volume.map((_, i) => (i >= 55 ? 20000 : 100000));
+    },
+  });
+  const dryNotes = tickerNotes({ stock: dry, preset: TRADE, dataset: {} });
+  assert.ok(dryNotes.some((x) => /co hẹp/i.test(x)), dryNotes.join('|'));
+});
+
+test('tickerNotes: long-term price position (below MA200w, near historical high, near historical low)', () => {
+  const belowMa200w = {
+    ...mk({ px: 50000 }),
+    w: { close: Array(200).fill(60000) },
+  };
+  assert.ok(tickerNotes({ stock: belowMa200w, preset: TRADE, dataset: {} }).some((x) => /MA200 tuần/.test(x)));
+
+  const nearHigh = {
+    ...mk({ px: 50000 }),
+    m: { close: [40000, 50000], high: [52000, 50000], low: [20000, 40000] },
+  };
+  assert.ok(tickerNotes({ stock: nearHigh, preset: TRADE, dataset: {} }).some((x) => /đỉnh lịch sử/.test(x)));
+
+  const nearLow = {
+    ...mk({ px: 50000 }),
+    m: { close: [80000, 50000], high: [100000, 60000], low: [46000, 48000] },
+  };
+  assert.ok(tickerNotes({ stock: nearLow, preset: TRADE, dataset: {} }).some((x) => /đáy lịch sử/.test(x)));
+});
+
+test('tickerNotes: org ownership >= 50% gives neutral informational note', () => {
+  const high = { ...mk(), f: { orgOwn: 55.4 } };
+  const notes = tickerNotes({ stock: high, preset: TRADE, dataset: {} });
+  const line = notes.find((x) => /Tổ chức/.test(x));
+  assert.ok(line, notes.join('|'));
+  assert.match(line, /55,4%/);
+  assert.doesNotMatch(line, /tốt|xấu|nên mua|nên bán/i);
+
+  const low = { ...mk(), f: { orgOwn: 49.9 } };
+  assert.ok(!tickerNotes({ stock: low, preset: TRADE, dataset: {} }).some((x) => /Tổ chức/.test(x)));
+});
+
+test('tickerNotes: RRG phase note when leading or lagging', () => {
+  const n = 320;
+  const dsDays = Array.from({ length: n }, (_, i) => new Date(Date.parse('2026-09-07') - (n - 1 - i) * 86400000).toISOString().slice(0, 10));
+  const ixClose = Array.from({ length: n }, () => 1200);
+  // Accelerating upward -> RS-Ratio > 100 and RS-Momentum > 100 (lead)
+  const strongClose = Array.from({ length: n }, (_, i) => 10000 + i * 10 + (i > 250 ? (i - 250) * (i - 250) * 0.8 : 0));
+  // Accelerating downward -> RS-Ratio < 100 and RS-Momentum < 100 (lag)
+  const weakClose = Array.from({ length: n }, (_, i) => 50000 - i * 10 - (i > 250 ? (i - 250) * (i - 250) * 0.8 : 0));
+  const ds = { market: { vnindex: { date: dsDays, open: ixClose, high: ixClose, low: ixClose, close: ixClose, volume: ixClose.map(() => 1e6) } } };
+  const strong = { t: 'STR', ex: 'HOSE', d: { date: dsDays, open: strongClose, high: strongClose, low: strongClose, close: strongClose, volume: strongClose.map(() => 200000) } };
+  const weak = { t: 'WEK', ex: 'HOSE', d: { date: dsDays, open: weakClose, high: weakClose, low: weakClose, close: weakClose, volume: weakClose.map(() => 200000) } };
+
+  const sNotes = tickerNotes({ stock: strong, dataset: ds });
+  assert.ok(sNotes.some((x) => /RRG.*Dẫn sóng/.test(x)), sNotes.join('|'));
+  const wNotes = tickerNotes({ stock: weak, dataset: ds });
+  assert.ok(wNotes.some((x) => /RRG.*Suy yếu/.test(x)), wNotes.join('|'));
+});

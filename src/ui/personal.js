@@ -171,6 +171,20 @@ export function updateWatch(data, t, patch) {
   return { ...data, watch: data.watch.map((w) => (w.t === key ? { ...w, ...next } : w)) };
 }
 
+// Moves `fromTicker` to the position of `toTicker` without mutating input.
+export function moveWatch(data, fromTicker, toTicker) {
+  const from = ticker(fromTicker);
+  const to = ticker(toTicker);
+  if (!from || !to || from === to) return data;
+  const fromIdx = data.watch.findIndex((w) => w.t === from);
+  const toIdx = data.watch.findIndex((w) => w.t === to);
+  if (fromIdx < 0 || toIdx < 0) return data;
+  const watch = [...data.watch];
+  const [item] = watch.splice(fromIdx, 1);
+  watch.splice(toIdx, 0, item);
+  return { ...data, watch };
+}
+
 export const exportPersonal = (data) => JSON.stringify(cleanPersonal(data).data, null, 2);
 
 export function importPersonal(text) {
