@@ -1470,7 +1470,8 @@ try {
       const { page, done } = await newPage({ hash: '#nganh', viewport: { width: 360, height: 780 } });
       await unlock(page);
       const card = page.locator('#tab-nganh .mkt');
-      await card.locator('.ch-svg').waitFor();
+      const maChart = card.locator('.chart', { has: page.locator('.ch-svg[aria-label^="Số mã trên MA"]') });
+      await maChart.locator('.ch-svg').waitFor();
       const pe = marketPe(fx.dataset.stocks);
       assert.ok(pe.v > 0, 'the fixture must give a P/E, or the scenario proves nothing');
       assert.equal(await card.locator('.kpi.hero .v').textContent(), fmtNum(pe.v, 1));
@@ -1478,7 +1479,7 @@ try {
       for (const n of [50, 20, 200]) {
         await card.getByRole('button', { name: `MA${n}`, exact: true }).click();
         const p = breadthMa(fx.dataset.stocks, { n, session: fx.dataset.session.date }).at(-1);
-        assert.equal(await card.locator('.ch-read').textContent(), `${fmtDate(p.date)}${p.above}/${p.total} mã${fmtNum(p.pct)}%`);
+        assert.equal(await maChart.locator('.ch-read').textContent(), `${fmtDate(p.date)}${p.above}/${p.total} mã${fmtNum(p.pct)}%`);
       }
       assert.ok((await card.getByRole('button', { name: 'MA200', exact: true }).boundingBox()).height >= 44);
       const how = card.locator('details.fold');
@@ -3101,11 +3102,12 @@ try {
       await unlockOk(page);
       await page.evaluate(() => { location.hash = '#ma/AAA'; });
       await page.waitForSelector('[data-sec="rrg"] svg.rrg-svg');
-      const strip = page.locator('.flow-strip');
-      assert.equal(await strip.isVisible(), true);
-      const stripBox = await strip.boundingBox();
-      const chartBox = await page.locator('.card:has(.flow-strip) .chart svg.ch-svg').first().boundingBox();
-      assert.ok(stripBox && chartBox && stripBox.y >= chartBox.y + chartBox.height - 2, '.flow-strip sits under the price/volume chart');
+      await page.waitForFunction(() => {
+        const c = document.querySelector('#tab-ma .card:has(.flow-strip)');
+        const s = c?.querySelector('.flow-strip')?.getBoundingClientRect();
+        const ch = c?.querySelector('.chart svg.ch-svg')?.getBoundingClientRect();
+        return Boolean(s && ch && ch.height > 0 && s.height > 0 && s.y >= ch.y + ch.height - 2);
+      });
       // Compare panel: new metrics present, old LNST 4 quý removed, .cmp-wrap bounded
       await page.getByRole('button', { name: 'So sánh', exact: true }).click();
       await page.locator('.cmp-box input').fill('BBB');
