@@ -141,3 +141,33 @@ test('orgOwnership: tu khoa ngan (ag, bo, co, quy) khong bat nham ten nguoi', ()
   assert.deepEqual(r.holders, [{ name: 'Eco Group', pct: 2 }]);
 });
 
+test('masked <SENSITIVE_ENTITY>: tat ca bi che -> null cho ca stateOwnership va orgOwnership; che 1 phan -> bo dong che', () => {
+  const maskedAll = [
+    { ticker: 'REE', name: '<SENSITIVE_ENTITY>', ownPercent: 0.4167 },
+    { ticker: 'REE', name: '<SENSITIVE_ENTITY>', ownPercent: 0.1286 },
+    { ticker: 'REE', name: 'Khác', ownPercent: 0.4547 },
+  ];
+  assert.equal(stateOwnership(maskedAll), null);
+  assert.equal(orgOwnership(maskedAll, 'REE'), null);
+  assert.equal(orgOwnership(maskedAll), null);
+
+  const mixed = [
+    { ticker: 'REE', name: '<SENSITIVE_ENTITY>', ownPercent: 0.4167 },
+    { ticker: 'SCIC', name: 'SCIC', ownPercent: 0.0667 },
+  ];
+  assert.deepEqual(stateOwnership(mixed), { pct: 6.67, holders: [{ name: 'SCIC', pct: 6.67 }] });
+  assert.deepEqual(orgOwnership(mixed, 'REE'), { pct: 6.67, holders: [{ name: 'SCIC', pct: 6.67 }] });
+});
+
+test('orgOwnership: bo qua ticker trung ma co phieu dang xem (ca nhan khong bi tinh nham la to chuc)', () => {
+  const r = orgOwnership(FPT, 'FPT');
+  assert.deepEqual(r, {
+    pct: 5.67,
+    holders: [{ name: 'Tổng Công ty Đầu Tư Và Kinh Doanh Vốn Nhà Nước - Công ty TNHH', pct: 5.67 }],
+  });
+  const b = orgOwnership(BMP, 'BMP');
+  assert.equal(b.pct, 45);
+  assert.deepEqual(b.holders.map((h) => h.name), ['Kwe Beteiligungen AG', 'Nan Yang Investment Pte']);
+});
+
+

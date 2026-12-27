@@ -303,10 +303,10 @@ function divByYearOf(divRaw) {
 }
 
 // getLargeShareHolders payload (or its list) -> { stateOwn, stateHolders, orgOwn, orgHolders }: nulls without usable data.
-function ownershipFields(holders) {
+function ownershipFields(holders, stockTicker) {
   const list = Array.isArray(holders) ? holders : holders?.listShareHolder;
   const own = stateOwnership(list);
-  const org = orgOwnership(list);
+  const org = orgOwnership(list, stockTicker);
   if (!own && !org) return { stateOwn: null, stateHolders: null, orgOwn: null, orgHolders: null };
   const top = own
     ? [...own.holders].sort((a, b) => b.pct - a.pct).slice(0, MAX_HOLDERS)
@@ -320,27 +320,39 @@ function ownershipFields(holders) {
   };
 }
 
+// Sort rows newest-first by (year, quarter) without mutating input; rows without valid quarter stay at the end.
+function newestFirst(list) {
+  return list.slice().sort((a, b) => (qIndex(b) ?? -Infinity) - (qIndex(a) ?? -Infinity));
+}
+const newerQuarter = (a, b) => {
+  if (!a) return b;
+  if (!b) return a;
+  return (a.y * 4 + a.q) >= (b.y * 4 + b.q) ? a : b;
+};
+
 // PEG = P/E divided by the 3-year EPS growth (% a year). Only when both are positive; else null.
 const pegOf = (pe, g3) => (pe !== null && g3 !== null && pe > 0 && g3 > 0 ? round2(pe / g3) : null);
 
 export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {}, nowMs) {
   const r = ratio || {};
   const bank = isBank(r);
-  const q = rows(fin)[0] || {};
+  const finRows = newestFirst(rows(fin));
+  const incRows = rows(inc);
+  const q = finRows[0] || {};
   const netProfit = num(r.netProfit);
-  const cf = bank ? { cfo: null, fcf: null, cfoProfit: null } : cashFlow(rows(cash), netProfit);
+  const cashRows = bank ? [] : newestFirst(rows(cash));
+  const cf = bank ? { cfo: null, fcf: null, cfoProfit: null } : cashFlow(cashRows, netProfit);
   const pe = num(r.priceToEarning);
-  const growth = growthSeries(rows(fin), rows(inc), bank);
-  const roic = bank ? NO_SERIES() : roicOf(rows(inc), rows(bal));
-  const own = bank ? bankSeries(rows(fin), rows(inc)) : daySeries(rows(fin));
+  const growth = growthSeries(finRows, incRows, bank);
+  const roic = bank ? NO_SERIES() : roicOf(incRows, rows(bal));
+  const own = bank ? bankSeries(finRows, incRows) : daySeries(finRows);
   // Revenue of the 4 newest consecutive quarters (bank: total operating income), billion VND; null if one is missing.
-  const revenue = ttm(quarterly(rows(inc), (x) => (bank ? x.totalOperationIncome : x.revenue)), 0);
+  const revenue = ttm(quarterly(incRows, (x) => (bank ? x.totalOperationIncome : x.revenue)), 0);
   // Core profit (pre-tax): operating profit minus interest, 4 newest quarters. Non-bank only; any missing quarter -> null.
-  const core = bank ? null : round2(ttm(quarterly(rows(inc), (x) => (num(x.operationProfit) === null ? null : x.operationProfit - Math.abs(num(x.interestExpense) ?? 0))), 0));
-  const preTax = bank ? null : ttm(quarterly(rows(inc), (x) => x.preTaxProfit), 0);
-  const profitSeries = quarterly(rows(inc), (x) => x.shareHolderIncome);
+  const core = bank ? null : round2(ttm(quarterly(incRows, (x) => (num(x.operationProfit) === null ? null : x.operationProfit - Math.abs(num(x.interestExpense) ?? 0))), 0));
+  const preTax = bank ? null : ttm(quarterly(incRows, (x) => x.preTaxProfit), 0);
+  const profitSeries = quarterly(incRows, (x) => x.shareHolderIncome);
   // Cash flow counts back from its own newest quarter, so while one report is late it can sit a quarter off the profit series.
-  const cashRows = bank ? [] : rows(cash);
   const cfoSeries = quarterly(cashRows, (x) => x.fromSale);
   const fcfSeries = quarterly(cashRows, (x) => (num(x.fromSale) === null || num(x.investCost) === null ? null : x.fromSale + x.investCost));
   const years = (s) => range(5).map((j) => round2(ttm(s, 4 * j)));
@@ -353,6 +365,7 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
       .map((d) => ({ date: parseDivDate(d.exerciseDate), pct: d.cashDividendPercentage }))
       .filter((d) => d.date !== null)
     : null);
+  const lastQ = newerQuarter(latestQuarter(finRows), latestQuarter(incRows));
   return dropByIndustry({
     pe,
     pb: num(r.priceToBook),
@@ -362,7 +375,7 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
     ebitInt: num(r.ebitOnInterest),
     evEbitda: num(r.valueBeforeEbitda),
     roa: scale(q.roa, 100),
-    epsGrowth: epsGrowth(rows(fin)),
+    epsGrowth: epsGrowth(finRows),
     debtEq: bank ? null : num(q.debtOnEquity),
     grossMargin: bank ? null : scale(q.grossProfitMargin, 100),
     netMargin: bank ? null : scale(q.postTaxMargin, 100),
@@ -382,18 +395,18 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
     eps: num(q.earningPerShare) ?? num(r.earningPerShare),
     revenue,
     ...growth,
-    gq: { ...growth.gq, roic, cfo: rolling(cfoSeries), fcf: rolling(fcfSeries), ...own, ...((() => { const lastQ = latestQuarter(rows(fin)) ?? latestQuarter(rows(inc)); return lastQ ? { last: lastQ } : {}; })()) }, // cfo, fcf: 4-quarter totals
+    gq: { ...growth.gq, roic, cfo: rolling(cfoSeries), fcf: rolling(fcfSeries), ...own, ...(lastQ ? { last: lastQ } : {}) }, // cfo, fcf: 4-quarter totals
     peg: pegOf(pe, growth.cagr.eps[2]),
     coreProfit: core,
     coreShare: preTax !== null && preTax > 0 && core !== null ? round2(core / preTax * 100) : null,
     corePe: pe !== null && pe > 0 && preTax !== null && preTax > 0 && core !== null && core !== 0 ? round2(pe * preTax / core) : null,
     roic: roic[0],
-    newCap: newCapital(quarterly(rows(fin), (r) => r.bookValuePerShare), quarterly(rows(fin), (r) => r.earningPerShare)),
+    newCap: newCapital(quarterly(finRows, (x) => x.bookValuePerShare), quarterly(finRows, (x) => x.earningPerShare)),
     yr: { profit: years(profitSeries), cfo: years(cfoSeries), fcf: years(fcfSeries) },
     div: divOf(['cash']),
     divByYear: divByYearOf(divRaw),
     divShare: divOf(['share', 'stock']),
-    ...ownershipFields(holders),
+    ...ownershipFields(holders, r.ticker),
     ...overviewFields(ov ?? null),
     at: nowMs,
   });

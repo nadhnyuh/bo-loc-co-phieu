@@ -65,7 +65,7 @@ git switch -c <ten-nhanh>
 npm test
 ```
 
-Đúng: `# fail 0`, và `# pass` từ **1243** trở lên.
+Đúng: `# fail 0`, và `# pass` từ **1252** trở lên.
 
 Lần đầu trên máy, cài trình duyệt để chạy e2e:
 
@@ -85,6 +85,8 @@ npm run e2e -- --trace off
 Đúng: mọi kịch bản đạt, từ **93** trở lên. Dữ liệu trong e2e là dữ liệu giả, không cần mật khẩu.
 
 Đổi giao diện thì chụp và **tự xem** ảnh khổ 390 × 844, cả nền sáng lẫn nền tối.
+
+**Soát kỹ trước khi đẩy/gộp (bắt buộc):** Tự rà lại toàn bộ diff và kiểm tra các trường hợp biên với dữ liệu TCBS thật (phân trang/giới hạn số quý, thứ tự mảng, trường rỗng/null, tên bị che `<...>`, dữ liệu cũ từ `prev` khi fallback). Chỉ đẩy và xin duyệt gộp khi code, logic và toàn bộ test đã ổn — không gộp vội để sót lỗi.
 
 **Bước 5. Ghi lại:** thêm 1–3 dòng lên đầu `HANDOVER.md` mục 8. Cập nhật ngay sau mỗi việc xong, không dồn đến cuối. Đổi tính năng thì sửa `FEATURES.md`. Xong một việc trong `docs/ban-giao.md` E thì xoá dòng đó. Số test tăng thì sửa hai con số ở bước 4.
 
@@ -142,3 +144,4 @@ Nhánh: <ten-nhanh>. Bạn duyệt gộp vào main không?
 - Workflow "Quet co phieu" dùng phiên đăng nhập TCBS thật. Ô `rotate_data` luôn để tắt.
 - Trên điện thoại chỉ `#page` cuộn, `body` đứng yên. Dùng `window.scrollTo` sẽ không có tác dụng; gọi `scroller()`.
 - Dữ liệu trên máy bạn không mở được là bình thường: bạn không có mật khẩu. Việc cần số thật thì nhờ chủ dự án xem trên điện thoại.
+- TCBS MCP có thể giới hạn số quý trả về mỗi lần gọi (vd `getFinancialRatioForNonBank` trả 8 quý từ `fromYear`) và có thể che tên cổ đông lớn thành `<SENSITIVE_ENTITY>`, đồng thời điền chính mã cổ phiếu đang xem vào cột `ticker` của cổ đông cá nhân. Luôn xử lý nối chặng theo năm, lọc tên bị che và kiểm tra biên khi đụng nguồn TCBS.

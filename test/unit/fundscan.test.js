@@ -245,3 +245,21 @@ test('overview: khi loi, chi so khong hop nganh van bi bo theo nganh cua lan que
   assert.deepEqual(await scan('8600'), [null, 0.4]);
   assert.deepEqual(await scan('8700'), [null, null]);
 });
+
+test('largeHolders: khong tai su dung prev.orgHolders/stateHolders chua <SENSITIVE_ENTITY>', async () => {
+  const masked = { listShareHolder: [{ ticker: 'REE', name: '<SENSITIVE_ENTITY>', ownPercent: 0.4167 }] };
+  const prevBad = {
+    REE: {
+      pe: 1, at: 0,
+      stateOwn: 0, stateHolders: [{ name: '<SENSITIVE_ENTITY>', pct: 6.67 }],
+      orgOwn: 77.28, orgHolders: [{ name: '<SENSITIVE_ENTITY>', pct: 41.67 }],
+    },
+  };
+  const { client } = fake({ largeHolders: async () => masked });
+  const r = await runFund({ client, tickers: ['REE'], prev: prevBad, nowMs: NOW, sleep: noSleep });
+  assert.equal(r.f.REE.orgOwn, null);
+  assert.equal(r.f.REE.orgHolders, null);
+  assert.equal(r.f.REE.stateOwn, null);
+  assert.equal(r.f.REE.stateHolders, null);
+});
+

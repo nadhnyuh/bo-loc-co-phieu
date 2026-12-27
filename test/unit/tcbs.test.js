@@ -165,3 +165,70 @@ test('largeHolders goi getLargeShareHolders {ticker, size: 20}', async () => {
     assert.deepEqual(fake.calls.map((c) => [c.tool, c.args]), [['getLargeShareHolders', { ticker: 'FPT', size: 20 }]]);
   } finally { await fake.close(); }
 });
+
+test('finRatio: khi TCBS cat 8 quy moi lan goi, tu noi chang den quy moi nhat va xep moi nhat truoc', async () => {
+  const now = new Date().getFullYear();
+  const all = [];
+  for (let y = now - 7; y <= now; y++) {
+    for (let q = 1; q <= (y === now ? 3 : 4); q++) all.push({ year: y, quarter: q, grossProfitMargin: y / 100 });
+  }
+  const { fake, client } = await setup({
+    fixtures: {
+      getFinancialRatioForNonBank: (a) => {
+        const chunk = all.filter((r) => r.year >= a.fromYear).slice(0, 8).reverse();
+        return { result: chunk };
+      },
+    },
+  });
+  try {
+    const out = await client.finRatio('REE', false);
+    assert.equal(out.length, all.length);
+    assert.deepEqual([out[0].year, out[0].quarter], [now, 3]);
+    assert.deepEqual([out.at(-1).year, out.at(-1).quarter], [now - 7, 1]);
+    assert.equal(fake.calls.length, 4);
+    assert.deepEqual(fake.calls.map((c) => c.args.fromYear), [now - 7, now - 5, now - 3, now - 1]);
+  } finally { await fake.close(); }
+});
+
+test('finRatio: khi TCBS cat le nam (6 quy), khong bo sot Q3/Q4 va khong trung lap', async () => {
+  const now = new Date().getFullYear();
+  const all = [];
+  for (let y = now - 3; y <= now; y++) {
+    for (let q = 1; q <= (y === now ? 3 : 4); q++) all.push({ year: y, quarter: q });
+  }
+  const { fake, client } = await setup({
+    fixtures: {
+      getFinancialRatioForNonBank: (a) => all.filter((r) => r.year >= a.fromYear).slice(0, 6).reverse(),
+    },
+  });
+  try {
+    const out = await client.finRatio('AAA', false);
+    assert.equal(out.length, all.length);
+    assert.deepEqual([out[0].year, out[0].quarter], [now, 3]);
+    assert.deepEqual([out.at(-1).year, out.at(-1).quarter], [now - 3, 1]);
+    assert.ok(fake.calls.length >= 3);
+  } finally { await fake.close(); }
+});
+
+test('finRatio: tra du trong 1 lan thi khong goi them; ma ngung bao cao dung sach se', async () => {
+  const now = new Date().getFullYear();
+  const full = [{ year: now, quarter: 3 }, { year: now - 7, quarter: 1 }];
+  const stale = [{ year: now - 4, quarter: 4 }, { year: now - 5, quarter: 1 }];
+  const { fake, client } = await setup({
+    fixtures: {
+      getFinancialRatioForNonBank: (a) => {
+        if (a.ticker === 'FULL') return { result: full };
+        return { result: stale.filter((r) => r.year >= a.fromYear) };
+      },
+    },
+  });
+  try {
+    const a = await client.finRatio('FULL', false);
+    assert.equal(a.length, 2);
+    assert.equal(fake.calls.length, 1);
+    const b = await client.finRatio('STALE', false);
+    assert.equal(b.length, 2);
+    assert.equal(fake.calls.length, 3); // 1 lan lay stale + 1 lan hoi tiep rong -> dung
+  } finally { await fake.close(); }
+});
+

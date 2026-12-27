@@ -4,6 +4,7 @@ import { UNITS_BY_TYPE, FUND_GROUPS, FUND_HIDDEN, FUND_N, clampN, withDefaults, 
 import { maCondOf, POSITIVE_ONLY, OVER_EQUITY } from '../screener/evaluate.js';
 import { FOOTNOTE } from '../screener/comment.js';
 import { sumLast, FOREIGN_KEEP, FOREIGN_DEFAULT_N, TICKER_FOREIGN_KEEP } from '../shared/foreign.js';
+import { isMaskedName } from '../shared/state-own.js';
 import { sparkline } from './charts.js';
 
 export function h(tag, attrs, ...kids) {
@@ -693,10 +694,13 @@ export function fundRows(fund) {
 // "Nhà nước (ước tính)" block of the detail panel: the total, the matching holders (names as plain text) and the caveat.
 const pct2 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 export function ownershipRows(f) {
-  const own = fin(f?.stateOwn) ? f.stateOwn : null;
-  const holders = Array.isArray(f?.stateHolders) ? f.stateHolders.filter((x) => x && typeof x.name === 'string' && fin(x.pct)) : [];
-  const org = fin(f?.orgOwn) ? f.orgOwn : null;
-  const orgHolders = Array.isArray(f?.orgHolders) ? f.orgHolders.filter((x) => x && typeof x.name === 'string' && fin(x.pct)) : [];
+  const rawState = Array.isArray(f?.stateHolders) ? f.stateHolders.filter((x) => x && typeof x.name === 'string' && fin(x.pct)) : [];
+  const holders = rawState.filter((x) => !isMaskedName(x.name));
+  const rawOrg = Array.isArray(f?.orgHolders) ? f.orgHolders.filter((x) => x && typeof x.name === 'string' && fin(x.pct)) : [];
+  const orgHolders = rawOrg.filter((x) => !isMaskedName(x.name));
+  const allOrgMasked = rawOrg.length > 0 && orgHolders.length === 0;
+  const own = !(allOrgMasked && f?.stateOwn === 0) && fin(f?.stateOwn) ? f.stateOwn : null;
+  const org = !allOrgMasked && fin(f?.orgOwn) ? f.orgOwn : null;
   const foreign = fin(f?.foreign) ? `${pct2.format(f.foreign)}%` : '—';
   const fmtH = (x) => `${x.name} — ${pct2.format(x.pct)}%`;
   const note = org !== null

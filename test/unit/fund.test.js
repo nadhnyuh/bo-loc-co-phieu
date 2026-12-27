@@ -374,3 +374,21 @@ test('gq.last, formatQuarter, quarterLabels', () => {
   assert.equal(quarterLabels({ y: 2026, q: 0 }, 8), null);
   assert.equal(quarterLabels({ y: 2026, q: 3 }, 0), null);
 });
+
+test('computeFund: fin/cash dao nguoc thu tu van ra cung ket qua; gq.last lay quy moi nhat giua fin va inc', () => {
+  const fin = quarters(8, (i) => ({ earningPerShare: 1000 - i * 50, grossProfitMargin: 0.3 - i * 0.01, postTaxMargin: 0.15, roa: 0.1 }));
+  const cash = quarters(8, (i) => ({ fromSale: 100 + i, investCost: -20 }));
+  const a = computeFund({ ratio: NB, fin, cash }, NOW);
+  const b = computeFund({ ratio: NB, fin: fin.slice().reverse(), cash: cash.slice().reverse() }, NOW);
+  assert.equal(b.grossMargin, a.grossMargin);
+  assert.equal(b.epsGrowth, a.epsGrowth);
+  assert.equal(b.cfo, a.cfo);
+  assert.equal(b.fcf, a.fcf);
+  assert.deepEqual(b.gq.last, a.gq.last);
+
+  const staleFin = quarters(8, () => ({ roe: 0.15 }), 2020, 4);
+  const freshInc = quarters(8, () => ({ revenue: 100, shareHolderIncome: 20 }), 2026, 3);
+  const c = computeFund({ ratio: NB, fin: staleFin, inc: freshInc }, NOW);
+  assert.deepEqual(c.gq.last, { y: 2026, q: 3 });
+});
+

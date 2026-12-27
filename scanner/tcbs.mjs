@@ -76,6 +76,50 @@ export function createTcbsClient(mcp) {
   const empty = (msg) => fail('empty', msg);
   // Quarterly history for growth, ROIC and cash flow: 24 quarters even in January, when the newest quarter is still last year's Q3.
   const histYear = () => new Date().getFullYear() - 7;
+  const rowList = (p) => (Array.isArray(p) ? p : Array.isArray(p?.result) ? p.result : null);
+  // TCBS MCP may cap a single quarterly call (e.g. 8 quarters from fromYear). When a call stops before the current year,
+  // keep advancing fromYear until reaching the newest available quarter; uncapped endpoints still finish in 1 call.
+  async function fetchQuarterly(tool, t, startYear) {
+    const curYear = new Date().getFullYear();
+    const first = await call(tool, { ticker: t, yearly: 0, fromYear: startYear });
+    const initial = rowList(first);
+    if (!initial) return first;
+    const byKey = new Map();
+    const ingest = (arr) => {
+      let maxY = -Infinity;
+      let maxQ = 0;
+      let added = 0;
+      for (const r of arr) {
+        if (!r || typeof r !== 'object' || !Number.isInteger(r.year) || !Number.isInteger(r.quarter) || r.quarter < 1 || r.quarter > 4) continue;
+        const k = r.year * 4 + r.quarter - 1;
+        if (!byKey.has(k)) { byKey.set(k, r); added++; }
+        if (r.year > maxY || (r.year === maxY && r.quarter > maxQ)) { maxY = r.year; maxQ = r.quarter; }
+      }
+      return { maxY, maxQ, added };
+    };
+    const cap = initial.length;
+    let { maxY, maxQ } = ingest(initial);
+    let from = startYear;
+    let lastLen = initial.length;
+    for (let step = 0; step < 8 && maxY > -Infinity; step++) {
+      const mayHaveMoreThisYear = step > 0 && maxY === curYear && maxQ < 4 && maxY > from && lastLen >= cap;
+      if (maxY >= curYear && !mayHaveMoreThisYear) break;
+      if (step > 0 && lastLen < cap) break;
+      const nextFrom = maxQ < 4 && maxY > from ? maxY : maxY + 1;
+      if (nextFrom <= from || nextFrom > curYear) break;
+      from = nextFrom;
+      let more;
+      try { more = await call(tool, { ticker: t, yearly: 0, fromYear: from }); } catch (e) { if (e?.code === 'empty') break; throw e; }
+      const arr = rowList(more);
+      if (!arr || arr.length === 0) break;
+      lastLen = arr.length;
+      const res = ingest(arr);
+      if (res.added === 0 || res.maxY < from) break;
+      maxY = res.maxY;
+      maxQ = res.maxQ;
+    }
+    return [...byKey.entries()].sort((a, b) => b[0] - a[0]).map(([, r]) => r);
+  }
   return {
     async snapshot(ex) {
       const p = await call('getMarketVolatility', { exchange: ex, industrys: 'ALL' });
@@ -98,11 +142,11 @@ export function createTcbsClient(mcp) {
       if (Array.isArray(p) || typeof p.ticker !== 'string') throw empty(`Không có dữ liệu cơ bản cho ${t}`);
       return p;
     },
-    finRatio(t, bank) { return call(bank ? 'getFinancialRatioForBank' : 'getFinancialRatioForNonBank', { ticker: t, yearly: 0, fromYear: histYear() }); },
-    cashFlow(t) { return call('getCashFlowForNonBank', { ticker: t, yearly: 0, fromYear: histYear() }); },
-    incomeStatement(t, bank) { return call(bank ? 'getIncomeStatementForBank' : 'getIncomeStatementForNonBank', { ticker: t, yearly: 0, fromYear: histYear() }); },
+    finRatio(t, bank) { return fetchQuarterly(bank ? 'getFinancialRatioForBank' : 'getFinancialRatioForNonBank', t, histYear()); },
+    cashFlow(t) { return fetchQuarterly('getCashFlowForNonBank', t, histYear()); },
+    incomeStatement(t, bank) { return fetchQuarterly(bank ? 'getIncomeStatementForBank' : 'getIncomeStatementForNonBank', t, histYear()); },
     // Non-bank only, for ROIC over 8 quarters: 12 balance sheets. Four years back, because early in the year the newest quarter is last year's Q3.
-    balanceSheet(t) { return call('getBalanceSheetForNonBank', { ticker: t, yearly: 0, fromYear: new Date().getFullYear() - 4 }); },
+    balanceSheet(t) { return fetchQuarterly('getBalanceSheetForNonBank', t, new Date().getFullYear() - 4); },
     dividends(t) { return call('getDividendPaymentHistories', { ticker: t, size: 40 }); },
     largeHolders(t) { return call('getLargeShareHolders', { ticker: t, size: 20 }); },
     foreignVal(exchange, industry) { return call('getMarketForeignVal', { exchange, industry }); },
