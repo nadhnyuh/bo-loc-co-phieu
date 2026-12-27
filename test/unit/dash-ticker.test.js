@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { peerMedians, peerGap, returnsVsIndex, cumulative, quarterLabels, growthBars, hasQuarters, averagePe, peakProfitNote, searchTickers, industryPeers, filterSortPeers, tickerFlow } from '../../src/dash/ticker.js';
+import { peerMedians, peerGap, returnsVsIndex, cumulative, quarterLabels, growthBars, hasQuarters, averagePe, peakProfitNote, searchTickers, industryPeers, filterSortPeers, tickerFlow, compareTickers } from '../../src/dash/ticker.js';
 import { mount, tone, gapText, peerRows, findStock } from '../../src/ui/dash-ticker.js';
 import { quotesOf, pricePosition } from '../../src/dash/stats.js';
 import { emptyPersonal, toggleWatch, hasWatch } from '../../src/ui/personal.js';
@@ -202,8 +202,9 @@ test('one ticker: sections in order, data stays text, follow, growth choice is k
   const { el, view, mine } = tab(ds);
   view.render('fpt');
   sound(el);
-  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Nhận xét', 'Nhịp giao dịch', 'Sức mạnh tương đối (RRG)', 'Tăng trưởng và ROE theo quý', 'Định giá so với ngành', 'Mã cùng ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
+  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Nhận xét', 'Nhịp giao dịch', 'Sức mạnh tương đối (RRG)', 'Tăng trưởng và ROE theo quý', 'Mã cùng ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
   assert.match(el.textContent, /<b>x<\/b>/);
+  assert.match(el.textContent, /So với trung vị ngành/);
   assert.match(el.textContent, /Trung vị tính trên 4 mã cùng ngành đã quét, gồm cả FPT/);
   assert.doesNotMatch(el.textContent, /Chưa có giá phiên mới/);
   const follow = button(el, 'Theo dõi');
@@ -458,7 +459,7 @@ test('jump row: one button per section that is on the page', () => {
   view.render('AAA');
   let [buttons, sections] = keys();
   assert.deepEqual(buttons, sections);
-  assert.ok(buttons.includes('dinh-gia') && !buttons.includes('ngan-hang') && !buttons.includes('cung-nganh')); // no other stock in the industry
+  assert.ok(!buttons.includes('dinh-gia') && !buttons.includes('ngan-hang') && !buttons.includes('cung-nganh')); // no other stock in the industry
   view.render('BBB');
   [buttons, sections] = keys();
   assert.deepEqual(buttons, ['gia', 'nhan-xet', 'nhip-gd', 'rrg', 'co-ban', 'khoi-ngoai']);
@@ -569,8 +570,9 @@ test('sameIndustryCard: collapsed on ticker switch, shows all peers (>8), sorts 
   sound(el);
   const peersBox = () => cardByTitle(el, 'Mã cùng ngành');
   const peersFold = () => peersBox().all((n) => n.tag === 'details')[0];
-  const rowTickers = () => peersBox().all((n) => n.tag === 'tbody')[0].all((n) => n.tag === 'tr').map((tr) => tr.all((n) => n.tag === 'th')[0].textContent);
-  const sortThs = () => peersBox().all((n) => n.tag === 'thead')[0].all((n) => n.tag === 'th' && n.all((b) => b.tag === 'button').length > 0);
+  const sameTbl = () => peersBox().all((n) => n.tag === 'table' && n.className === 'peers same-ind')[0];
+  const rowTickers = () => sameTbl().all((n) => n.tag === 'tbody')[0].all((n) => n.tag === 'tr').map((tr) => tr.all((n) => n.tag === 'th')[0].textContent);
+  const sortThs = () => sameTbl().all((n) => n.tag === 'thead')[0].all((n) => n.tag === 'th' && n.all((b) => b.tag === 'button').length > 0);
   const sortBtn = (label) => peersBox().all((n) => n.tag === 'button' && n.className === 'sort-th' && n.textContent.startsWith(label))[0];
   const filterInput = (label) => peersBox().all((n) => n.tag === 'input' && (n.attrs['aria-label'] ?? '').includes(label))[0];
   const countText = () => peersBox().all((n) => n.className === 'sub peer-count')[0].textContent;
@@ -818,6 +820,150 @@ test('ownership foldCard shows estimated org ownership and org holders when pres
   assert.doesNotMatch(oldCard.textContent, /Tổ chức/);
 });
 
+test('compareTickers: returns 16 key metrics comparing two stocks side by side, null-safe', () => {
+  assert.deepEqual(compareTickers(null, stock('AAA'), data([])), []);
+  assert.deepEqual(compareTickers(stock('AAA'), null, data([])), []);
 
+  const n = 320;
+  const dsDays = days(n);
+  const ixClose = Array.from({ length: n }, (_, i) => 1200 + i * 0.5 + Math.sin(i / 8) * 15);
+  const makeCandles = (base, step) => {
+    const close = Array.from({ length: n }, (_, i) => base + i * step);
+    return { date: dsDays, open: close, high: close, low: close, close, volume: close.map(() => 200000) };
+  };
+  const a = stock('VCB', {
+    mc: 500e12,
+    d: makeCandles(50000, 100),
+    w: { close: Array(200).fill(60000) },
+    m: { close: [40000, 80000], high: [90000, 85000], low: [35000, 70000] },
+    f: fund({ pe: 14.5, pb: 2.8, roe: 21.3, netProfit: 35000, div: [{ date: '2026-06-01', pct: 0.1 }] }),
+  });
+  const b = stock('TCB', {
+    mc: 200e12,
+    d: makeCandles(20000, 50),
+    f: fund({ pe: -3, pb: 0, roe: -2.1, netProfit: null, div: null }),
+  });
+  const ds = {
+    session: { date: SESSION, closed: true },
+    market: { vnindex: { date: dsDays, open: ixClose, high: ixClose, low: ixClose, close: ixClose, volume: ixClose.map(() => 1e6) } },
+    stocks: [a, b],
+  };
 
+  const rows = compareTickers(a, b, ds);
+  const labels = rows.map((r) => r.label);
+  assert.deepEqual(labels, [
+    'Giá đóng cửa', '% phiên', 'MA20', 'MA50', 'MA200', 'MA200 tuần',
+    'Cách đỉnh lịch sử', 'Cách đáy lịch sử', 'Vốn hoá (tỉ)', 'P/E', 'P/B',
+    'ROE %', 'LNST 4 quý (tỉ)', 'Cổ tức %', 'RRG Ngày', 'RRG Tuần',
+  ]);
+  const byLabel = (l) => rows.find((r) => r.label === l);
+  assert.equal(byLabel('Giá đóng cửa').a, 50000 + (n - 1) * 100);
+  assert.equal(byLabel('Vốn hoá (tỉ)').a, 500000);
+  assert.equal(byLabel('Vốn hoá (tỉ)').b, 200000);
+  assert.equal(byLabel('P/E').a, 14.5);
+  assert.equal(byLabel('P/E').b, null); // non-positive multiple blanked
+  assert.equal(byLabel('P/B').a, 2.8);
+  assert.equal(byLabel('P/B').b, null);
+  assert.equal(byLabel('ROE %').b, -2.1); // negative ROE kept
+  assert.equal(byLabel('LNST 4 quý (tỉ)').a, 35000);
+  assert.equal(byLabel('LNST 4 quý (tỉ)').b, null);
+  assert.ok(byLabel('Cổ tức %').a > 0);
+  assert.equal(byLabel('Cổ tức %').b, null);
+  assert.ok(byLabel('MA200 tuần').a !== null);
+  assert.equal(byLabel('MA200 tuần').b, null);
+  assert.match(byLabel('RRG Ngày').a, /Dẫn sóng|Tăng nhiệt|Hạ nhiệt|Suy yếu/);
+  assert.match(byLabel('RRG Tuần').a, /Dẫn sóng|Tăng nhiệt|Hạ nhiệt|Suy yếu/);
+  assert.equal(byLabel('% phiên').tone, true);
+  assert.equal(byLabel('MA20').tone, true);
+  assert.equal(byLabel('Giá đóng cửa').tone, false);
+});
 
+test('Mã cùng ngành card includes valuation vs industry median at the top and no separate Định giá card exists', () => {
+  const ds = data([
+    stock('TCB', { mc: 200e12, f: fund({ pe: 8.5, pb: 1.3, roe: 16 }) }),
+    stock('VCB', { mc: 500e12, f: fund({ pe: 14.0, pb: 2.8, roe: 21 }) }),
+    stock('BID', { mc: 300e12, f: fund({ pe: 12.0, pb: 2.0, roe: 18 }) }),
+    stock('CTG', { mc: 250e12, f: fund({ pe: 9.5, pb: 1.5, roe: 17 }) }),
+  ]);
+  const { el, view } = tab(ds);
+  view.render('TCB');
+  sound(el);
+  assert.equal(cardByTitle(el, 'Định giá so với ngành'), undefined);
+  assert.equal(el.all((n) => n.attrs['data-jump'] === 'dinh-gia').length, 0);
+  const peersBox = cardByTitle(el, 'Mã cùng ngành');
+  assert.ok(peersBox);
+  assert.match(peersBox.textContent, /So với trung vị ngành/);
+  assert.ok(peersBox.all((n) => n.tag === 'table' && n.className === 'peers').length === 1);
+  assert.match(peersBox.textContent, /Trung vị tính trên 4 mã cùng ngành đã quét, gồm cả TCB/);
+});
+
+test('So sánh 2 mã: toggle button, max 5 peer chips, chip click renders 3-col table, form submit & errors, close & reset on switch', () => {
+  const peers = [
+    stock('TCB', { mc: 200e12, f: fund({ pe: 8.5, pb: 1.3, roe: 16 }) }),
+    stock('VCB', { mc: 500e12, f: fund({ pe: 14.0, pb: 2.8, roe: 21 }) }),
+    stock('BID', { mc: 300e12, f: fund({ pe: 12.0, pb: 2.0, roe: 18 }) }),
+    stock('CTG', { mc: 250e12, f: fund({ pe: 9.5, pb: 1.5, roe: 17 }) }),
+    stock('MBB', { mc: 180e12, f: fund({ pe: 7.5, pb: 1.2, roe: 20 }) }),
+    stock('VPB', { mc: 170e12, f: fund({ pe: 10.5, pb: 1.4, roe: 15 }) }),
+    stock('ACB', { mc: 160e12, f: fund({ pe: 6.5, pb: 1.1, roe: 22 }) }),
+    stock('FPT', { mc: 150e12, f: fund({ indId: '9501', ind: 'CNTT', pe: 20, pb: 5, roe: 28 }) }),
+  ];
+  const ds = data(peers);
+  const { el, view } = tab(ds);
+
+  view.render('TCB');
+  sound(el);
+  const toggleBtn = () => el.all((n) => n.tag === 'button' && n.className === 'btn cmp-toggle')[0];
+  assert.ok(toggleBtn());
+  assert.equal(toggleBtn().textContent, 'So sánh');
+  assert.equal(toggleBtn().attrs['aria-expanded'], 'false');
+  const cmpBox = () => el.all((n) => n.className === 'card cmp-box')[0];
+  assert.equal(cmpBox().hidden, true);
+
+  // Open compare box
+  toggleBtn().on.click();
+  assert.equal(toggleBtn().attrs['aria-expanded'], 'true');
+  assert.equal(cmpBox().hidden, false);
+
+  // At most 5 peer suggestion chips, largest first, excluding TCB
+  const pickChips = () => cmpBox().all((n) => n.className === 'cmp-picks')[0].all((n) => n.tag === 'button');
+  assert.deepEqual(pickChips().map((b) => b.textContent), ['VCB', 'BID', 'CTG', 'MBB', 'VPB']);
+
+  // Click VCB chip -> table renders immediately
+  pickChips()[0].on.click();
+  sound(el);
+  const tbl = () => cmpBox().all((n) => n.tag === 'table' && n.className === 'cmp-tbl')[0];
+  assert.ok(tbl());
+  assert.deepEqual(tbl().all((n) => n.tag === 'thead')[0].all((n) => n.tag === 'th').map((n) => n.textContent), ['Chỉ số', 'TCB', 'VCB']);
+  assert.equal(tbl().all((n) => n.tag === 'tbody')[0].all((n) => n.tag === 'tr').length, 16);
+  assert.equal(pickChips()[0].attrs['aria-pressed'], 'true');
+
+  // Form submit with valid ticker from another industry
+  const cmpForm = () => cmpBox().all((n) => n.tag === 'form')[0];
+  const cmpInput = () => cmpBox().all((n) => n.tag === 'input')[0];
+  cmpInput().value = 'fpt';
+  cmpForm().on.submit({ preventDefault() {} });
+  assert.deepEqual(tbl().all((n) => n.tag === 'thead')[0].all((n) => n.tag === 'th').map((n) => n.textContent), ['Chỉ số', 'TCB', 'FPT']);
+
+  // Form submit with same ticker -> error
+  cmpInput().value = 'TCB';
+  cmpForm().on.submit({ preventDefault() {} });
+  assert.match(cmpBox().textContent, /Chọn mã khác TCB/);
+
+  // Form submit with unknown ticker -> error
+  cmpInput().value = 'ZZZ';
+  cmpForm().on.submit({ preventDefault() {} });
+  assert.match(cmpBox().textContent, /Không có mã ZZZ/);
+
+  // Close button hides compare box
+  button(cmpBox(), 'Đóng').on.click();
+  assert.equal(cmpBox().hidden, true);
+  assert.equal(toggleBtn().attrs['aria-expanded'], 'false');
+
+  // Switching ticker resets compare box
+  toggleBtn().on.click();
+  pickChips()[0].on.click();
+  view.render('VCB');
+  assert.equal(cmpBox().hidden, true);
+  assert.equal(toggleBtn().attrs['aria-expanded'], 'false');
+});

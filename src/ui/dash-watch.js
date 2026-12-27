@@ -57,7 +57,7 @@ export function mount(el, ctx) {
   let passing = { names: new Map(), skipped: [] }; // filter sets each followed ticker passes, see ctx.passing
   let fresh = new Map(); // tickers that newly entered a preset compared with the previous recorded session
 
-  const rowOf = (t) => watchRows(ctx.personal().watch.filter((w) => w.t === t), ctx.quotes())[0];
+  const rowOf = (t) => watchRows(ctx.personal().watch.filter((w) => w.t === t), ctx.quotes(), { dataset: ctx.dataset() })[0];
 
   function chips(r) {
     const n = passing.names.get(r.t)?.length;
@@ -121,7 +121,10 @@ export function mount(el, ctx) {
     return h('div', { class: 'watch-more' },
       r.missing ? null : h('div', { class: 'kpis' },
         pct('5 phiên', r.c5), pct('20 phiên', r.c20), kpi('RSI (14)', fmtNum(r.rsi, 1)),
-        pct('So với MA20', r.ma20Pct), pct('So với MA50', r.ma50Pct),
+        pct('So với MA20', r.ma20Pct), pct('So với MA50', r.ma50Pct), pct('So với MA200', r.ma200Pct),
+        pct('MA200 tuần', r.ma200wPct),
+        pct(r.hasHistory ? 'Cách đỉnh lịch sử' : 'Cách đỉnh 250 phiên', r.fromHighPct),
+        pct(r.hasHistory ? 'Cách đáy lịch sử' : 'Cách đáy 250 phiên', r.fromLowPct),
         kpi('Khối ngoại 5 phiên (tỉ)', signed(r.f5), tone(r.f5))),
       r.missing ? null : h('p', { class: 'watch-sets' }, h('b', null, 'Bộ lọc đang lọt: '), passing.names.get(r.t)?.join(', ') ?? 'không bộ nào',
         '.', passing.skipped.length ? h('span', { class: 'sub' }, ` Chưa xét ${passing.skipped.join(', ')}: cần nến tuần/tháng, mở bộ đó ở tab Lọc để tải.`) : null),
@@ -224,7 +227,7 @@ export function mount(el, ctx) {
     }
     passing = ctx.passing();
     fresh = freshWatchSets(ctx.journal?.(), ctx.presets?.(), ctx.dataset().session?.date, passing?.names);
-    const rows = watchRows(ctx.personal().watch, ctx.quotes(), { sort, flip });
+    const rows = watchRows(ctx.personal().watch, ctx.quotes(), { sort, flip, dataset: ctx.dataset() });
     shownOrder = rows.filter((r) => !r.missing).map((r) => r.t);
     const down = (sort === 't' || sort === 'near') === flip; // big to small, far to near, or Z to A
     const ends = sort === 't' ? ['A đến Z', 'Z đến A'] : sort === 'near' ? ['gần đến xa', 'xa đến gần'] : ['thấp đến cao', 'cao đến thấp'];

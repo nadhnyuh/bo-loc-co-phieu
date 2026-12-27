@@ -1,7 +1,9 @@
 // Numbers of the "Mã" tab. Pure: no DOM, no network. Anything that cannot be computed is null, never 0.
-import { fin, median, pctChange, vsIndex } from './stats.js';
+import { fin, last, median, pctChange, vsIndex, quoteOf, pricePosition } from './stats.js';
+import { rrgForStock } from './rrg.js';
 import { avgTradedValue } from '../indicators/indicators.js';
 import { fmtNum } from '../shared/format.js';
+import { divYield, listedSince } from '../shared/fund.js';
 import { normName } from '../shared/state-own.js';
 
 export const MIN_PEERS = 4; // fewer finite values than this: no industry median (the viewed stock counts: itself and 3 others)
@@ -178,3 +180,58 @@ export function growthBars(gq, key) {
   const names = quarterLabels(gq[key].length);
   return gq[key].map((v, i) => ({ label: names[i], value: fin(v) ? v : null })).reverse();
 }
+
+// Side-by-side comparison metrics for two stocks. Pure: no DOM, returns [] if either stock is missing.
+// Each row: { label, a, b, fmt: 'num0'|'num1'|'num2'|'pct'|'text', tone: boolean }.
+export function compareTickers(stockA, stockB, dataset) {
+  if (!stockA || !stockB) return [];
+  const session = dataset?.session?.date ?? null;
+  const ix = dataset?.market?.vnindex ?? null;
+  const pick = (s) => {
+    const f = s.f ?? {};
+    const q = quoteOf(s, session);
+    const pos = pricePosition(s);
+    const rrgD = rrgForStock(s, ix, { timeframe: 'd', trail: 1 });
+    const rrgW = rrgForStock(s, ix, { timeframe: 'w', trail: 1 });
+    return {
+      price: q?.price ?? null,
+      chgPct: q?.chgPct ?? null,
+      ma20Pct: pos?.ma20Pct ?? null,
+      ma50Pct: pos?.ma50Pct ?? null,
+      ma200Pct: pos?.ma200Pct ?? null,
+      ma200wPct: pos?.ma200wPct ?? null,
+      fromHighPct: pos?.fromHighPct ?? null,
+      fromLowPct: pos?.fromLowPct ?? null,
+      capBn: fin(s.mc) ? s.mc / 1e9 : null,
+      pe: usableMetric('pe', f.pe) ? f.pe : null,
+      pb: usableMetric('pb', f.pb) ? f.pb : null,
+      roe: fin(f.roe) ? f.roe : null,
+      netProfit: fin(f.netProfit) ? f.netProfit : null,
+      divYield: divYield(f.div, last(s.d?.close), session, listedSince(s.d)),
+      rrgD: rrgD?.label ?? null,
+      rrgW: rrgW?.label ?? null,
+    };
+  };
+  const a = pick(stockA);
+  const b = pick(stockB);
+  const row = (label, key, fmt, useTone = false) => ({ label, a: a[key], b: b[key], fmt, tone: useTone });
+  return [
+    row('Giá đóng cửa', 'price', 'num0'),
+    row('% phiên', 'chgPct', 'pct', true),
+    row('MA20', 'ma20Pct', 'pct', true),
+    row('MA50', 'ma50Pct', 'pct', true),
+    row('MA200', 'ma200Pct', 'pct', true),
+    row('MA200 tuần', 'ma200wPct', 'pct', true),
+    row('Cách đỉnh lịch sử', 'fromHighPct', 'pct', true),
+    row('Cách đáy lịch sử', 'fromLowPct', 'pct', true),
+    row('Vốn hoá (tỉ)', 'capBn', 'num0'),
+    row('P/E', 'pe', 'num1'),
+    row('P/B', 'pb', 'num2'),
+    row('ROE %', 'roe', 'num1'),
+    row('LNST 4 quý (tỉ)', 'netProfit', 'num0'),
+    row('Cổ tức %', 'divYield', 'num1'),
+    row('RRG Ngày', 'rrgD', 'text'),
+    row('RRG Tuần', 'rrgW', 'text'),
+  ];
+}
+
