@@ -1,5 +1,5 @@
 // Rows and input parsing of the "Theo dõi" tab. Pure: no DOM.
-import { fin } from './stats.js';
+import { fin, pricePosition } from './stats.js';
 
 export const WATCH_SORTS = [['t', 'Mã'], ['chgPct', '% ngày'], ['c20', '% 20 phiên'], ['rsi', 'RSI'], ['near', 'Gần mức']];
 
@@ -17,14 +17,24 @@ function nearest(price, above, below) {
 
 // Rows that reached an alert price come first, then the chosen order. `flip` turns it round (numbers start descending,
 // tickers A–Z, distance to an alert nearest first). A row without a number is last either way.
-export function watchRows(watch, quotes, { sort = 't', flip = false } = {}) {
+export function watchRows(watch, quotes, { sort = 't', flip = false, dataset = null } = {}) {
+  const stockMap = watch?.length && dataset?.stocks ? new Map(dataset.stocks.map((s) => [s.t, s])) : null;
   const rows = (watch ?? []).map((w) => {
     const q = quotes?.get(w.t) ?? null;
+    const stock = stockMap?.get(w.t) ?? null;
+    const pos = stock ? pricePosition(stock) : null;
     const price = q && fin(q.price) ? q.price : null;
     const above = w.above ?? null;
     const below = w.below ?? null;
     return {
       ...(q ?? { price: null, chgPct: null, c20: null, rsi: null }),
+      ma20Pct: pos ? pos.ma20Pct : (q?.ma20Pct ?? null),
+      ma50Pct: pos ? pos.ma50Pct : (q?.ma50Pct ?? null),
+      ma200Pct: pos ? pos.ma200Pct : (q?.ma200Pct ?? null),
+      ma200wPct: pos ? pos.ma200wPct : (q?.ma200wPct ?? null),
+      fromHighPct: pos ? pos.fromHighPct : (q?.fromHighPct ?? null),
+      fromLowPct: pos ? pos.fromLowPct : (q?.fromLowPct ?? null),
+      hasHistory: pos ? pos.hasHistory : Boolean(q?.hasHistory),
       t: w.t, note: w.note ?? '', above, below,
       hitAbove: price !== null && above !== null && price >= above,
       hitBelow: price !== null && below !== null && price <= below,

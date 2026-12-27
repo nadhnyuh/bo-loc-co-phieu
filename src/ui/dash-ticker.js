@@ -3,7 +3,7 @@ import { h, stepBar, fundRows, isBank, ownershipRows, divYearRows, tickerForeign
 import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf, pricePosition } from '../dash/stats.js';
-import { searchTickers, industryPeers, filterSortPeers, tickerFlow, usableMetric, peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote } from '../dash/ticker.js';
+import { searchTickers, industryPeers, filterSortPeers, tickerFlow, usableMetric, peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote, compareTickers } from '../dash/ticker.js';
 import { rrgForStock, rrgForSectors } from '../dash/rrg.js';
 import { rrgChart } from './rrg-chart.js';
 import { scoreTicker } from '../dash/score.js';
@@ -112,6 +112,9 @@ export function mount(el, ctx) {
   let peerSort = { key: 'mc', dir: 'desc' };
   let peerFilter = { maxPe: '', maxPb: '', minRoe: '' };
   let rrgTf = 'd';
+  let cmpOpen = false;
+  let cmpTarget = null;
+  let cmpErr = '';
 
   const error = h('p', { class: 'err', role: 'alert', id: 'ticker-err' });
   error.hidden = true;
@@ -195,13 +198,85 @@ export function mount(el, ctx) {
     return btn;
   }
 
-  function header(stock, q) {
+  const formatCmp = (v, fmt) => {
+    if (v === null || v === undefined) return DASH;
+    if (fmt === 'text') return String(v);
+    if (fmt === 'pct') return fmtPct(v);
+    if (fmt === 'num2') return fmtNum(v, 2);
+    if (fmt === 'num1') return fmtNum(v, 1);
+    return fmtNum(v, 0);
+  };
+
+  function compareSection(stock, dataset, toggleBtn) {
+    const picks = industryPeers(dataset, stock, 6).list.map((x) => x.stock.t).filter((t) => t !== stock.t).slice(0, 5);
+    const errEl = h('p', { class: 'err', role: 'alert' });
+    const inp = h('input', {
+      type: 'text', list: 'lookup-list', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
+      maxlength: 20, placeholder: 'Nhập mã so sánh', 'aria-label': 'Mã cần so sánh',
+    });
+    const picksEl = picks.length ? h('div', { class: 'cmp-picks', role: 'group', 'aria-label': 'Gợi ý mã cùng ngành' }) : null;
+    const resultEl = h('div', { class: 'cmp-result' });
+    const box = h('section', { class: 'card cmp-box', 'aria-label': 'So sánh 2 mã' });
+
+    const paint = () => {
+      box.hidden = !cmpOpen;
+      toggleBtn.setAttribute('aria-expanded', String(cmpOpen));
+      errEl.hidden = !cmpErr;
+      errEl.textContent = cmpErr;
+      if (picksEl) {
+        picksEl.replaceChildren(...picks.map((t) => h('button', {
+          class: 'chip', type: 'button', 'aria-pressed': String(cmpTarget === t),
+          onclick: () => { cmpErr = ''; cmpTarget = t; inp.value = t; paint(); },
+        }, t)));
+      }
+      const other = cmpTarget && cmpTarget !== stock.t ? findStock(dataset, cmpTarget).stock : null;
+      if (!other) {
+        resultEl.replaceChildren(foot(picks.length ? 'Chọn nhanh mã cùng ngành hoặc gõ mã bất kỳ để so sánh cạnh nhau.' : 'Gõ mã cổ phiếu cần so sánh với ' + stock.t + '.'));
+        return;
+      }
+      const rows = compareTickers(stock, other, dataset);
+      resultEl.replaceChildren(h('div', { class: 'scroll' }, h('table', { class: 'cmp-tbl' },
+        h('thead', null, h('tr', null,
+          h('th', { scope: 'col' }, 'Chỉ số'),
+          h('th', { scope: 'col' }, stock.t),
+          h('th', { scope: 'col' }, other.t))),
+        h('tbody', null, rows.map((r) => h('tr', null,
+          h('th', { scope: 'row' }, r.label),
+          h('td', r.tone && fin(r.a) ? { class: tone(r.a) } : null, formatCmp(r.a, r.fmt)),
+          h('td', r.tone && fin(r.b) ? { class: tone(r.b) } : null, formatCmp(r.b, r.fmt))))))));
+    };
+
+    const onSubmit = (e) => {
+      e.preventDefault();
+      const raw = String(inp.value ?? '').trim().toUpperCase();
+      if (!raw) { cmpErr = 'Nhập mã cổ phiếu.'; paint(); return; }
+      if (raw === stock.t) { cmpErr = `Chọn mã khác ${stock.t}.`; paint(); return; }
+      const found = findStock(dataset, raw);
+      if (found.error) { cmpErr = found.error; paint(); return; }
+      cmpErr = '';
+      cmpTarget = found.stock.t;
+      inp.value = cmpTarget;
+      inp.blur?.();
+      paint();
+    };
+
+    const form = h('form', { class: 'cmp-bar', onsubmit: onSubmit },
+      inp,
+      h('button', { class: 'btn primary', type: 'submit' }, 'So'),
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => { cmpOpen = false; cmpErr = ''; paint(); } }, 'Đóng'));
+
+    box.replaceChildren(...[form, errEl, picksEl, resultEl].filter(Boolean));
+    paint();
+    return { box, paint };
+  }
+
+  function header(stock, q, cmpToggle) {
     const f = stock.f ?? {};
     return h('section', { class: 'card ticker-head' },
       h('div', { class: 'ticker-top' },
         h('div', { class: 'main' }, h('h2', { class: 'tkr' }, stock.t),
           h('p', { class: 'sub' }, [f.name, f.ind, stock.ex].filter(Boolean).join(' · '))),
-        followButton(stock.t)),
+        h('div', { class: 'ticker-actions' }, cmpToggle, followButton(stock.t))),
       h('p', { class: 'ticker-price' }, h('b', { class: 'num' }, fmtNum(q?.price)), ' ',
         h('span', { class: tone(q?.chgPct) }, `${signedNum(q?.chg, 0)} (${fmtPct(q?.chgPct)})`),
         q?.stale ? h('span', { class: 'chip warn' }, 'Chưa có giá phiên mới') : null),
@@ -281,17 +356,6 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       foot(stock.f.indId ? `Trung vị tính trên ${count} mã cùng ngành đã quét, gồm cả ${stock.t}. ` : null, 'Nợ xấu, CIR (chi phí trên thu nhập) càng thấp càng tốt. Bao phủ nợ xấu, NIM (biên lãi) càng cao càng tốt. LDR (cho vay trên tiền gửi) quá cao là căng thanh khoản. CASA và CAR: TCBS không cung cấp.'));
   }
 
-  function peersCard(stock, dataset) {
-    const f = stock.f;
-    const { count, medians } = peerMedians(dataset, f.indId, PEER_METRICS.map(([m]) => m));
-    const rows = peerRows(f, medians);
-    if (rows.length === 0) return card('Định giá so với ngành', foot('Chưa có số liệu.'));
-    return card('Định giá so với ngành',
-      peerTable(stock.t, rows),
-      foot(f.indId ? `Trung vị tính trên ${count} mã cùng ngành đã quét, gồm cả ${stock.t}, không phải toàn thị trường, nên có thể lệch với số trên TCInvest. ` : 'Chưa rõ ngành của mã này. ',
-        `Cần ít nhất ${MIN_PEERS} mã có số. Trung vị bỏ qua P/E, P/B, EV/EBITDA, PEG không dương. Cao hay thấp hơn ngành chưa nói lên đắt hay rẻ.`));
-  }
-
   const PEER_SORT_COLS = [['mc', 'Vốn hoá (tỉ)', 'desc'], ['pe', 'P/E', 'asc'], ['pb', 'P/B', 'asc'], ['roe', 'ROE %', 'desc']];
   const parseOpt = (raw) => {
     const s = String(raw ?? '').trim().replace(',', '.');
@@ -363,8 +427,18 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       return th;
     });
 
+    const { count: medCount, medians } = peerMedians(dataset, stock.f.indId, PEER_METRICS.map(([m]) => m));
+    const valRows = peerRows(stock.f, medians);
+    const valBlock = valRows.length ? [
+      h('h4', { class: 'fund-h' }, 'So với trung vị ngành'),
+      peerTable(stock.t, valRows),
+      foot(stock.f.indId ? `Trung vị tính trên ${medCount} mã cùng ngành đã quét, gồm cả ${stock.t}, không phải toàn thị trường, nên có thể lệch với số trên TCInvest. ` : 'Chưa rõ ngành của mã này. ',
+        `Cần ít nhất ${MIN_PEERS} mã có số. Trung vị bỏ qua P/E, P/B, EV/EBITDA, PEG không dương. Cao hay thấp hơn ngành chưa nói lên đắt hay rẻ.`),
+    ] : [];
+
     paint();
     return foldCard('peers', 'Mã cùng ngành', `${stock.f.ind ? `${stock.f.ind}: ` : ''}${total} mã, ${stock.t} đứng thứ ${own.rank} về vốn hoá`,
+      ...valBlock,
       h('div', { class: 'peer-filters' },
         filterField('maxPe', 'P/E ≤', 'Lọc P/E tối đa'),
         filterField('maxPb', 'P/B ≤', 'Lọc P/B tối đa'),
@@ -565,14 +639,21 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
         ['ngan-hang', 'Ngân hàng', bankCard(stock, dataset)],
         ['tang-truong', 'Tăng trưởng', half(growthCard(stock.f))],
         ['bien-lai', 'Biên lãi', marginCard(stock.f)],
-        ['dinh-gia', 'Định giá', half(peersCard(stock, dataset))],
         ['cung-nganh', 'Cùng ngành', sameIndustryCard(stock, dataset)],
       ] : [['co-ban', 'Cơ bản', card('Số liệu cơ bản', foot('Chưa có số liệu cơ bản của mã này.'))]]),
       ['khoi-ngoai', 'Khối ngoại', foreignCard(stock)],
       ['co-ban', 'Cơ bản', figures], ['so-huu', 'Sở hữu', owners], ['co-tuc', 'Cổ tức', dividends],
     ].filter(([, , el]) => el);
+    let paintCmp;
+    const cmpToggle = h('button', {
+      class: 'btn cmp-toggle', type: 'button', 'aria-expanded': String(cmpOpen),
+      onclick: () => { cmpOpen = !cmpOpen; cmpErr = ''; paintCmp?.(); },
+    }, 'So sánh');
+    const cmp = compareSection(stock, dataset, cmpToggle);
+    paintCmp = cmp.paint;
     return [
-      header(stock, q),
+      header(stock, q, cmpToggle),
+      cmp.box,
       jumpRow(sections),
       returns(stock, dataset.market),
       fold('returns', 'fold', h('summary', null, 'Cách đọc'),
@@ -589,6 +670,9 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       opened.delete('peers');
       peerSort = { key: 'mc', dir: 'desc' };
       peerFilter = { maxPe: '', maxPb: '', minRoe: '' };
+      cmpOpen = false;
+      cmpTarget = null;
+      cmpErr = '';
     }
     const focusKey = document.activeElement?.getAttribute?.('data-key');
     const { stock, error: message } = arg ? findStock(dataset, arg) : {};

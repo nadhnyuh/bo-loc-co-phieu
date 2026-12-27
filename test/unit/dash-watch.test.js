@@ -98,3 +98,56 @@ test('freshWatchSets: danh dau ma moi lot bo loc mau so voi phien truoc trong nh
   // Khong co nhat ky -> rong
   assert.equal(freshWatchSets(null, [setA], '2026-12-24', passingNames).size, 0);
 });
+
+test('watchRows includes MA and historical high/low fields from pricePosition', () => {
+  const daily = Array.from({ length: 200 }, (_, i) => 100 + i * 0.5); // ends at 199.5
+  const weekly = Array.from({ length: 200 }, () => 100);
+  const stockWithHistory = {
+    t: 'AAA',
+    d: { close: daily, high: daily.map((v) => v + 1), low: daily.map((v) => v - 1) },
+    w: { close: weekly, high: weekly.map((v) => v + 10), low: weekly.map((v) => v - 10) },
+    m: { close: [150, 250], high: [250, 250], low: [50, 80] },
+  };
+  const stockNoHistory = {
+    t: 'BBB',
+    d: { close: [100, 120], high: [130, 125], low: [80, 110] },
+  };
+  const dataset = { stocks: [stockWithHistory, stockNoHistory] };
+  const qs = new Map([
+    ['AAA', { t: 'AAA', price: 199.5, chgPct: 0.25, c20: 5, rsi: 60 }],
+    ['BBB', { t: 'BBB', price: 120, chgPct: 20, c20: null, rsi: null }],
+  ]);
+
+  const rows = watchRows([w('AAA'), w('BBB'), w('ZZZ')], qs, { dataset });
+  const a = rows.find((r) => r.t === 'AAA');
+  const b = rows.find((r) => r.t === 'BBB');
+  const z = rows.find((r) => r.t === 'ZZZ');
+
+  assert.equal(a.hasHistory, true);
+  assert.ok(Number.isFinite(a.ma20Pct));
+  assert.ok(Number.isFinite(a.ma50Pct));
+  assert.ok(Number.isFinite(a.ma200Pct));
+  assert.equal(a.ma200wPct, 99.5); // (199.5 - 100) / 100 * 100
+  assert.equal(a.fromHighPct, ((199.5 - 250) / 250) * 100);
+  assert.equal(a.fromLowPct, ((199.5 - 50) / 50) * 100);
+
+  assert.equal(b.hasHistory, false);
+  assert.equal(b.ma20Pct, null);
+  assert.equal(b.ma50Pct, null);
+  assert.equal(b.ma200Pct, null);
+  assert.equal(b.ma200wPct, null);
+  assert.equal(b.fromHighPct, ((120 - 130) / 130) * 100);
+  assert.equal(b.fromLowPct, ((120 - 80) / 80) * 100);
+
+  assert.deepEqual(
+    [z.ma20Pct, z.ma50Pct, z.ma200Pct, z.ma200wPct, z.fromHighPct, z.fromLowPct, z.hasHistory],
+    [null, null, null, null, null, null, false],
+  );
+  // Without dataset, fields are still present and fall back to quote values
+  const [fallback] = watchRows([w('AAA')], new Map([['AAA', { t: 'AAA', price: 100, ma20Pct: 1.5, ma50Pct: -2.5 }]]));
+  assert.deepEqual(
+    [fallback.ma20Pct, fallback.ma50Pct, fallback.ma200Pct, fallback.ma200wPct, fallback.fromHighPct, fallback.fromLowPct, fallback.hasHistory],
+    [1.5, -2.5, null, null, null, null, false],
+  );
+});
+
