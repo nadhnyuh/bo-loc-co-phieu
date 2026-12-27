@@ -354,3 +354,104 @@ test('multi-sector mode: dense cluster pushes labels to outer rings with leader 
     assert.ok(Number.isFinite(Number(l.attrs.x2)) && Number.isFinite(Number(l.attrs.y2)));
   }
 });
+
+const textBox = (el) => {
+  const x = Number(el.attrs.x);
+  const y = Number(el.attrs.y);
+  const anchor = el.attrs['text-anchor'] || 'start';
+  const estW = Math.max(12, el.textContent.length * 6.2);
+  const left = anchor === 'start' ? x : anchor === 'end' ? x - estW : x - estW / 2;
+  return { left, right: left + estW, top: y - 10, bottom: y + 2 };
+};
+
+test('multi-sector mode: labels never touch or cross center axes (x=cx, y=cy)', () => {
+  const sectors = [
+    mkItem('1', 'Thực phẩm và đồ uống', 99.6, 101.4, 'improve'),
+    mkItem('2', 'Bán lẻ', 100.4, 101.1, 'lead'),
+    mkItem('3', 'Xây dựng và Vật liệu', 99.7, 98.7, 'lag'),
+    mkItem('4', 'Ngân hàng', 102.5, 100.2, 'lead'),
+    mkItem('5', 'Hóa chất', 97.6, 99.8, 'lag'),
+    mkItem('6', 'Dầu khí', 100.5, 98.4, 'weaken'),
+  ];
+  const el = sound(rrgChart(sectors));
+  const axes = el.all((n) => n.tag === 'line' && cls('rrg-axis')(n));
+  const cx = Number(axes.find((a) => a.attrs.x1 === a.attrs.x2).attrs.x1);
+  const cy = Number(axes.find((a) => a.attrs.y1 === a.attrs.y2).attrs.y1);
+
+  const labels = el.all((n) => n.tag === 'text' && cls('rrg-lbl')(n));
+  for (const l of labels) {
+    const b = textBox(l);
+    const hitsV = b.left < cx && b.right > cx;
+    const hitsH = b.top < cy && b.bottom > cy;
+    assert.ok(!hitsV, `label "${l.textContent}" [${b.left.toFixed(1)}, ${b.right.toFixed(1)}] crosses vertical axis cx=${cx}`);
+    assert.ok(!hitsH, `label "${l.textContent}" [${b.top.toFixed(1)}, ${b.bottom.toFixed(1)}] crosses horizontal axis cy=${cy}`);
+  }
+});
+
+test('multi-sector mode: 8 tightly crowded dots in lag quadrant all get either text label or numbered badge + clickable overflow legend', () => {
+  const picked = [];
+  const crowded = [
+    mkItem('1', 'Ngân hàng', 98.6, 98.6, 'lag'),
+    mkItem('2', 'Bất động sản', 98.7, 98.4, 'lag'),
+    mkItem('3', 'Chứng khoán', 98.5, 98.3, 'lag'),
+    mkItem('4', 'Thực phẩm và đồ uống', 98.8, 98.7, 'lag'),
+    mkItem('5', 'Xây dựng và Vật liệu', 98.4, 98.5, 'lag'),
+    mkItem('6', 'Tài nguyên Cơ bản', 98.6, 98.2, 'lag'),
+    mkItem('7', 'Hàng & Dịch vụ Công nghiệp', 98.3, 98.8, 'lag'),
+    mkItem('8', 'Điện, nước & xăng dầu khí đốt', 98.9, 98.5, 'lag'),
+  ];
+  const el = sound(rrgChart(crowded, { onSelect: (id) => picked.push(id) }));
+
+  const axes = el.all((n) => n.tag === 'line' && cls('rrg-axis')(n));
+  const cx = Number(axes.find((a) => a.attrs.x1 === a.attrs.x2).attrs.x1);
+  const cy = Number(axes.find((a) => a.attrs.y1 === a.attrs.y2).attrs.y1);
+
+  const labels = el.all((n) => n.tag === 'text' && cls('rrg-lbl')(n));
+  const nums = el.all((n) => n.tag === 'text' && cls('rrg-num')(n));
+  const overflowItems = el.all((n) => cls('rrg-overflow-item')(n));
+
+  // Every single dot must be represented by either a text label or a numbered badge
+  assert.equal(
+    labels.length + nums.length,
+    crowded.length,
+    `expected ${crowded.length} total labels+numbers, got ${labels.length} labels + ${nums.length} numbers`
+  );
+  // Numbered badges must match overflow legend items 1-to-1
+  assert.equal(overflowItems.length, nums.length, 'overflow legend count must match SVG number badges');
+
+  // If overflow occurred, legend container must be present and clickable
+  if (nums.length > 0) {
+    assert.equal(el.all(cls('rrg-overflow')).length, 1, 'expected .rrg-overflow container');
+    const first = overflowItems[0];
+    assert.match(first.textContent, /^1\.\s+\S/);
+    first.on.click({ stopPropagation() {} });
+    assert.equal(picked.length, 1);
+    assert.ok(crowded.some((c) => c.id === picked[0]), `clicked overflow item selected unknown id ${picked[0]}`);
+  } else {
+    assert.equal(el.all(cls('rrg-overflow')).length, 0, 'no .rrg-overflow when everything fits');
+  }
+
+  // No text label crosses center axes
+  for (const l of labels) {
+    const b = textBox(l);
+    assert.ok(!(b.left < cx && b.right > cx), `label "${l.textContent}" crosses vertical axis cx=${cx}`);
+    assert.ok(!(b.top < cy && b.bottom > cy), `label "${l.textContent}" crosses horizontal axis cy=${cy}`);
+  }
+});
+
+test('multi-sector mode: overflow legend is omitted when all dots fit or when a sector is selected', () => {
+  const crowded = [
+    mkItem('1', 'Ngân hàng', 98.6, 98.6, 'lag'),
+    mkItem('2', 'Bất động sản', 98.7, 98.4, 'lag'),
+    mkItem('3', 'Chứng khoán', 98.5, 98.3, 'lag'),
+    mkItem('4', 'Thực phẩm và đồ uống', 98.8, 98.7, 'lag'),
+    mkItem('5', 'Xây dựng và Vật liệu', 98.4, 98.5, 'lag'),
+    mkItem('6', 'Tài nguyên Cơ bản', 98.6, 98.2, 'lag'),
+    mkItem('7', 'Hàng & Dịch vụ Công nghiệp', 98.3, 98.8, 'lag'),
+    mkItem('8', 'Điện, nước & xăng dầu khí đốt', 98.9, 98.5, 'lag'),
+  ];
+  const selectedEl = sound(rrgChart(crowded, { selectedId: '1' }));
+  assert.equal(selectedEl.all(cls('rrg-overflow')).length, 0, 'no overflow legend when sector selected');
+  assert.equal(selectedEl.all(cls('rrg-num')).length, 0, 'no numbered badges when sector selected');
+});
+

@@ -2,10 +2,10 @@
 import { h } from './view.js';
 import { sectorRows, sortSectors, unknownCount, GROUPS, WEIGHTS, FAR } from '../dash/sector.js';
 import { fin, changeSince, isStaleSeries } from '../dash/stats.js';
-import { marketPe, breadthMa, moneyFlow, recentFlow, flowStatus, flowHistory, foreignByStock, FLOW_SESSIONS } from '../dash/market.js';
+import { marketPe, breadthMa, peHistory, foreignByStock } from '../dash/market.js';
 import { rrgForSectors, RRG_PHASES } from '../dash/rrg.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
-import { shareChart } from './charts.js';
+import { shareChart, peHistoryChart } from './charts.js';
 import { rrgChart } from './rrg-chart.js';
 import { scroller } from './scroller.js';
 
@@ -19,25 +19,8 @@ const WEIGHT_NOTE = {
   cap: 'Theo vốn hoá = mã càng lớn càng nặng, giống cách tính VN-Index. Vài mã lớn có thể quyết định cả ngành.',
 };
 const FIRST_TICKERS = 15;
-const FIRST_FLOWS = 5;
-const ONE_STOCK = 50; // % of a sector's value in one stock, from which the row says so
 const CHIP = { lead: 'chip good', improve: 'chip', weaken: 'chip warn', lag: 'chip bad' };
 const LABEL = Object.fromEntries(GROUPS);
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const r1 = (x) => Math.round(x * 10) / 10 + 0;
-const shortDate = (d) => (typeof d === 'string' && d.length >= 10 ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : fmtDate(d));
-function svgEl(tag, attrs, ...children) {
-  const el = document.createElementNS ? document.createElementNS(SVG_NS, tag) : document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, String(v));
-  }
-  for (const kid of children.flat(Infinity)) {
-    if (kid != null && kid !== false) el.append(typeof kid === 'string' || typeof kid === 'number' ? document.createTextNode(String(kid)) : kid);
-  }
-  return el;
-}
 
 // Colour follows the printed sign, so a value that rounds to 0 stays neutral.
 const tone = (text) => (text.startsWith('+') ? 'up' : text.startsWith('−') ? 'down' : null);
@@ -60,11 +43,9 @@ export function mount(el, ctx) {
   let fromSummary = null;
   let showAll = false;
   let ma = 50;
-  let allFlows = false;
   let fgnWin = 1;
   let rrgTf = 'd';
   let rrgPick = null;
-  let flowPick = null;
   const openSector = (id, source = null) => {
     openId = id;
     fromSummary = source === 'summary' ? id : null;
@@ -79,8 +60,9 @@ export function mount(el, ctx) {
 
   // P/E of the whole market and the share of stocks above their moving average. `refs`: controls to refocus.
   const marketCard = (refs) => {
-    const { stocks, session } = ctx.dataset();
+    const { stocks, session, market } = ctx.dataset();
     const pe = marketPe(stocks);
+    const peH = peHistory(market, pe, session?.date);
     const points = breadthMa(stocks, { n: ma, session: session?.date });
     const now = points[points.length - 1];
     const bar = h('div', { class: 'seg', role: 'group', 'aria-label': 'Đường trung bình' },
@@ -95,217 +77,15 @@ export function mount(el, ctx) {
       h('p', { class: 'foot' },
         `Tính trên ${fmtNum(pe.n)}/${fmtNum(pe.total)} mã HOSE và HNX đang quét`,
         fin(pe.share) ? ` (${fmtNum(pe.share * 100)}% vốn hoá nhóm này)` : '',
-        `, gồm cả mã lỗ; trung vị chỉ tính ${fmtNum(pe.nMedian)} mã có lãi. Lịch sử P/E mới được ghi từ nay nên chưa so được cao hay thấp.`),
+        `, gồm cả mã lỗ; trung vị chỉ tính ${fmtNum(pe.nMedian)} mã có lãi.`),
+      peH.points.length >= 2
+        ? peHistoryChart(peH.points, { avg: peH.avg, label: 'Lịch sử P/E thị trường' })
+        : h('p', { class: 'foot' }, `Đã ghi ${fmtNum(peH.points.length)} phiên — cần ít nhất 2 phiên để vẽ biểu đồ lịch sử P/E.`),
       h('h3', { class: 'mkt-sub' }, 'Số mã trên đường trung bình'),
       bar,
       now ? shareChart(points, { label: `Số mã trên MA${ma}` }) : h('p', { class: 'foot' }, `Chưa đủ giá để tính MA${ma}.`),
       howTo('market', 'P/E = vốn hoá chia lãi 4 quý gần nhất, tức số đồng phải trả cho 1 đồng lãi một năm.',
         `Trên vạch 50%: quá nửa số mã đang cao hơn giá trung bình ${ma} phiên, đà tăng lan rộng. Dưới 50%: phần đông đang yếu, dù chỉ số có thể vẫn tăng. Quá khứ tính lại trên các mã đang quét hôm nay.`));
-  };
-
-  const flowHistBlock = (dataset) => {
-    const hist = flowHistory(dataset, FLOW_SESSIONS);
-    if (!hist.days.length || !(hist.maxVal > 0)) return null;
-    const W = 360;
-    const H = 148;
-    const padL = 8;
-    const padR = 8;
-    const padT = 16;
-    const padB = 22;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
-    const baseY = padT + plotH;
-    const count = hist.days.length;
-    const step = plotW / count;
-    const barW = Math.max(4, Math.min(14, step * 0.68));
-    const yOf = (val) => baseY - (val / hist.maxVal) * plotH;
-    const picked = flowPick !== null ? hist.days.find((d) => d.date === flowPick) ?? null : null;
-
-    const kids = [];
-    for (let i = 0; i < count; i++) {
-      const d = hist.days[i];
-      const cx = padL + i * step + step / 2;
-      const x = cx - barW / 2;
-      const active = picked?.date === d.date;
-      const dim = picked !== null && !active;
-      const gCls = `flow-hist-col${active ? ' active' : ''}${dim ? ' dim' : ''}`;
-      const colKids = [];
-      if (active) {
-        colKids.push(svgEl('rect', { class: 'flow-hist-sel', x: r1(padL + i * step), y: padT, width: r1(step), height: plotH, rx: 2 }));
-      }
-      let curY = baseY;
-      for (const [cls, val] of [['up', d.upVal], ['flat', d.flatVal], ['down', d.downVal]]) {
-        if (!(val > 0)) continue;
-        const hBar = (val / hist.maxVal) * plotH;
-        curY -= hBar;
-        colKids.push(svgEl('rect', {
-          class: `flow-hist-seg ${cls}`,
-          x: r1(x),
-          y: r1(curY),
-          width: r1(barW),
-          height: r1(Math.max(0.5, hBar)),
-        }));
-      }
-      const toggle = (e) => {
-        e?.stopPropagation?.();
-        flowPick = flowPick === d.date ? null : d.date;
-        draw();
-      };
-      colKids.push(svgEl('rect', {
-        class: 'flow-hist-hit',
-        x: r1(padL + i * step),
-        y: padT,
-        width: r1(step),
-        height: plotH,
-        fill: 'transparent',
-        tabindex: 0,
-        role: 'button',
-        'data-date': d.date,
-        'aria-label': `Phiên ${fmtDate(d.date)}: tổng ${fmtNum(d.totalVal, 0)} tỉ`,
-        onclick: toggle,
-        onkeydown: (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            toggle(e);
-          }
-        },
-      }));
-      kids.push(svgEl('g', { class: gCls }, colKids));
-    }
-
-    if (fin(hist.avg20) && hist.avg20 > 0) {
-      const avgY = r1(yOf(hist.avg20));
-      kids.push(svgEl('line', {
-        class: 'flow-hist-avg',
-        x1: padL,
-        y1: avgY,
-        x2: W - padR,
-        y2: avgY,
-        'stroke-width': 1,
-        'stroke-dasharray': '4 3',
-      }));
-      const lblY = avgY - 4 >= 10 ? avgY - 4 : avgY + 11;
-      kids.push(svgEl('text', { class: 'ch-ax flow-hist-ax', x: W - padR, y: lblY, 'text-anchor': 'end' }, `TB${FLOW_SESSIONS} ${fmtNum(hist.avg20, 0)} tỉ`));
-    }
-
-    kids.push(svgEl('line', { class: 'flow-hist-base', x1: padL, y1: baseY, x2: W - padR, y2: baseY, 'stroke-width': 1 }));
-    const labelIdxs = count >= 10 ? [0, Math.floor((count - 1) / 2), count - 1] : count > 1 ? [0, count - 1] : [0];
-    for (const idx of labelIdxs) {
-      const anchor = idx === 0 ? 'start' : idx === count - 1 ? 'end' : 'middle';
-      const lx = idx === 0 ? padL : idx === count - 1 ? W - padR : padL + idx * step + step / 2;
-      kids.push(svgEl('text', { class: 'ch-ax flow-hist-ax', x: r1(lx), y: H - 5, 'text-anchor': anchor }, shortDate(hist.days[idx].date)));
-    }
-
-    const svg = svgEl('svg', {
-      class: 'ch-svg flow-hist-svg',
-      viewBox: `0 0 ${W} ${H}`,
-      role: 'img',
-      'aria-label': `Dòng tiền ${count} phiên gần nhất`,
-      onclick: (e) => {
-        if (flowPick === null || e?.target?.closest?.('.flow-hist-hit')) return;
-        flowPick = null;
-        draw();
-      },
-    }, kids);
-
-    const legend = h('div', { class: 'flow-hist-legend' },
-      h('span', { class: 'flow-hist-lg' }, h('span', { class: 'flow-dot up', 'aria-hidden': 'true' }), 'Tăng'),
-      h('span', { class: 'flow-hist-lg' }, h('span', { class: 'flow-dot flat', 'aria-hidden': 'true' }), 'Đứng'),
-      h('span', { class: 'flow-hist-lg' }, h('span', { class: 'flow-dot down', 'aria-hidden': 'true' }), 'Giảm'),
-      h('span', { class: 'flow-hist-lg' }, h('span', { class: 'flow-hist-lg-avg', 'aria-hidden': 'true' }), `TB${FLOW_SESSIONS}`));
-
-    const detailBox = picked
-      ? h('div', { class: 'flow-hist-detail' },
-        h('div', { class: 'flow-hist-detail-h' },
-          h('strong', null, fmtDate(picked.date)),
-          h('span', null, `Tổng ${fmtNum(picked.totalVal, 0)} tỉ`)),
-        h('div', { class: 'flow-hist-detail-row sub' },
-          h('span', { class: 'up' }, `Tăng ${fmtNum(picked.upVal, 0)} tỉ (${fmtNum(picked.upN)})`),
-          ' · ',
-          h('span', null, `Đứng ${fmtNum(picked.flatVal, 0)} tỉ (${fmtNum(picked.flatN)})`),
-          ' · ',
-          h('span', { class: 'down' }, `Giảm ${fmtNum(picked.downVal, 0)} tỉ (${fmtNum(picked.downN)})`)))
-      : h('p', { class: 'foot flow-hist-hint' }, 'Chạm vào một cột để xem chi tiết phiên.');
-
-    return h('div', { class: 'flow-hist' },
-      h('h3', { class: 'mkt-sub' }, `Dòng tiền ${count} phiên gần nhất`),
-      legend,
-      h('div', { class: 'chart flow-hist-wrap' }, svg),
-      detailBox);
-  };
-
-  // How busy trading was this session. Says what the numbers are not: they do not show money going in or out.
-  const flowCard = (refs) => {
-    const dataset = ctx.dataset();
-    const { stocks, session, market } = dataset;
-    const when = { calendar: market?.vnindex?.date, session: session?.date };
-    const f = moneyFlow(stocks, when);
-    const bn = (x, d = 0) => (fin(x) ? `${fmtNum(x / 1e9, d)} tỉ` : '—');
-    const times = (x) => (fin(x) ? `${fmtNum(x, 2)} lần` : '—');
-    const share = (x) => (fin(x) ? `${fmtNum(x)}%` : '—');
-    const title = h('div', { class: 'card-h' }, f.date ? `Dòng tiền phiên ${fmtDate(f.date)}` : 'Dòng tiền');
-    if (!f.n) return h('div', { class: 'card flow' }, title, h('p', { class: 'foot' }, `Chưa đủ giá ${FLOW_SESSIONS} phiên để so.`));
-    const sessText = session?.closed === true ? 'Đóng cửa' : session?.closed === false ? 'Trong phiên' : null;
-    const st = flowStatus(f);
-    const segs = [['up', f.up], ['flat', f.flat], ['down', f.down]].filter(([, p]) => fin(p) && p > 0);
-    const col = (cls, label, count, val, pct) => h('div', { class: `flow-col ${cls}` },
-      h('div', { class: 'flow-col-h' }, h('span', { class: `flow-dot ${cls}`, 'aria-hidden': 'true' }), `${label} · ${fmtNum(count)} mã`),
-      h('div', { class: 'flow-col-v' }, bn(val)),
-      h('div', { class: 'flow-col-p' }, share(pct)));
-    const vsText = fin(f.vsAvg) ? fmtPct(f.vsAvg, 0) : null;
-    const vsTone = vsText ? tone(vsText) : null;
-    const tiltLabel = { up: 'dồn vào mã tăng', down: 'dồn vào mã giảm', even: 'phân bổ khá đều' };
-    const tiltCls = { up: 'up', down: 'down', even: 'sub' };
-    const past = recentFlow(stocks, when);
-    const shown = allFlows ? f.sectors : f.sectors.slice(0, FIRST_FLOWS);
-    const sectorFold = f.sectors.length
-      ? h('details', {
-        class: 'fold flow-sectors-fold',
-        open: unfolded.has('flow-sectors'),
-        ontoggle: (e) => { if (e.target.open) unfolded.add('flow-sectors'); else unfolded.delete('flow-sectors'); },
-      },
-      refs.flowsHead = h('summary', null, 'Từng ngành so với mức quen thuộc'),
-      h('div', { class: 'rows' }, shown.map((r) => h('div', { class: 'rowi' },
-        h('span', { class: 'main' }, h('span', { class: 'sec-name' }, r.name),
-          h('span', { class: 'sub' }, `${bn(r.value)} · tăng ${share(r.up)}, giảm ${share(r.down)}`),
-          r.top?.share >= ONE_STOCK ? h('span', { class: 'sub' }, `${r.top.t} chiếm ${share(r.top.share)} giá trị ngành`) : null),
-        h('span', { class: 'end' }, h('span', { class: 'num' }, times(r.ratio)))))),
-      f.sectors.length > shown.length
-        ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { allFlows = true; draw(); } },
-          `Xem thêm ${fmtNum(f.sectors.length - shown.length)} ngành`)
-        : null)
-      : null;
-    return h('div', { class: 'card flow' },
-      h('div', { class: 'flow-top' }, title, sessText ? h('span', { class: 'flow-sess' }, sessText) : null),
-      st ? h('div', { class: 'flow-status' },
-        h('strong', { class: st.tone === 'up' || st.tone === 'down' ? st.tone : null }, st.title),
-        h('span', { class: 'sub' }, ` · ${st.sub}`)) : null,
-      segs.length ? h('div', { class: 'flow-bar', 'aria-hidden': 'true' },
-        segs.map(([cls, p]) => h('span', { class: `flow-seg ${cls}`, style: `flex:${p} 1 0` }))) : null,
-      h('div', { class: 'flow-cols' },
-        col('up', 'Tăng', f.upN, f.upValue, f.up),
-        col('flat', 'Đứng', f.flatN, f.flatValue, f.flat),
-        col('down', 'Giảm', f.downN, f.downValue, f.down)),
-      h('div', { class: 'flow-rows' },
-        h('div', { class: 'flow-row' },
-          h('span', { class: 'flow-k' }, 'GT giao dịch'),
-          h('span', { class: 'flow-v' },
-            h('strong', { class: 'flow-num' }, bn(f.value)),
-            vsText ? h('span', { class: vsTone ? `flow-vs ${vsTone}` : 'flow-vs' }, `${vsText} so TB${FLOW_SESSIONS}`) : null)),
-        h('div', { class: 'flow-row' },
-          h('span', { class: 'flow-k' }, 'GT TB mỗi mã'),
-          h('span', { class: 'flow-v' },
-            h('span', { class: 'flow-avg' }, h('span', { class: 'up' }, bn(f.avgUp, 1)), ' · ', h('span', { class: 'down' }, bn(f.avgDown, 1))),
-            f.tilt ? h('span', { class: `flow-tilt ${tiltCls[f.tilt]}` }, tiltLabel[f.tilt]) : null))),
-      past.length > 1
-        ? h('p', { class: 'foot flow-past' }, `${past.length} phiên gần đây, cũ → mới: ${past.map((x) => (fin(x.ratio) ? fmtNum(x.ratio, 2) : '—')).join(' · ')} lần.`)
-        : null,
-      session?.closed === false ? h('p', { class: 'foot' }, 'Phiên này chưa đóng cửa nên giá trị còn tăng, chưa so được với các phiên trước.') : null,
-      flowHistBlock(dataset),
-      sectorFold,
-      h('p', { class: 'foot' }, `GTGD ước tính (giá đóng cửa × khối lượng) trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét có giao dịch phiên này và đủ ${FLOW_SESSIONS} phiên trước đó; không tách khớp lệnh và thoả thuận. Tăng, giảm so với giá đóng cửa phiên trước.`),
-      howTo('flow', `Số dương so TB${FLOW_SESSIONS} (hay trên 1 lần) là giao dịch sôi động hơn mức quen thuộc, không phải tiền đang vào: lệnh nào cũng có người mua và người bán.`,
-        f.sectors.some((r) => r.small) ? 'Ngành thường chiếm dưới 1% giá trị giao dịch xếp cuối, vì vài tỉ cũng làm số lần nhảy mạnh.' : null));
   };
 
   // Per-stock foreign net buy/sell (estimated billion VND).
@@ -507,7 +287,7 @@ export function mount(el, ctx) {
     }
     const rows = sectorRows(dataset);
     const refs = {};
-    const overview = [marketCard(refs), flowCard(refs), foreignCard(refs)];
+    const overview = [marketCard(refs), foreignCard(refs)];
     if (!rows.length) {
       el.replaceChildren(...overview, empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
       if (s && y !== undefined) s.scrollTop = y;

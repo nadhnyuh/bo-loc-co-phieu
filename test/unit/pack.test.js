@@ -45,3 +45,15 @@ test('goi cu con truong bp van doc duoc: bp bi bo qua', () => {
   assert.equal(Object.hasOwn(du.stocks[0], 'bp'), false);
   assert.deepEqual(du.stocks[0], { t: 'FPT', ex: 'HOSE', avgrs: 80, mc: 7e13, d: FPT });
 });
+
+test('packStocks/unpackStocks giu nguyen market.peHist va tuong thich goi cu thieu peHist', () => {
+  const stocks = [{ t: 'FPT', ex: 'HOSE', avgrs: 80, mc: 7e13, d: FPT }];
+  const peHist = [{ s: '2026-12-24', v: 13.4, n: 320 }, { s: '2026-12-25', v: 13.6, n: 322 }];
+  const dj = JSON.parse(JSON.stringify(packStocks(stocks, ['d'], { vnindex: FPT, peHist })));
+  assert.deepEqual(dj.market.peHist, peHist);
+  const du = unpackStocks(dj);
+  assert.deepEqual(du.market.peHist, peHist);
+  const old = JSON.parse(JSON.stringify(packStocks(stocks, ['d'], { vnindex: FPT })));
+  assert.equal(Object.hasOwn(unpackStocks(old).market, 'peHist'), false);
+});
+

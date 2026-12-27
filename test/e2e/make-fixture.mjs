@@ -222,7 +222,8 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], jou
     fund = await runFund({ client, tickers: daily.stocks.map((s) => s.t), nowMs, sleep: noSleep });
   } finally { await fake.close(); }
 
-  const dPacked = packStocks(daily.stocks, ['d'], daily.market);
+  const peHist = daily.market.vnindex.date.slice(-6).map((s, i) => ({ s, v: Number((12.4 + i * 0.2).toFixed(2)), n: 375 + i }));
+  const dPacked = packStocks(daily.stocks, ['d'], { ...daily.market, peHist });
   const wmPacked = packStocks(daily.stocks, ['w', 'm']);
   const o = await openPackage({ dir, passphrase, iter: ITER });
   const manifest = await writePackage({
@@ -237,7 +238,7 @@ export async function makeFixture(dir, { passphrase = PASSPHRASE, omit = [], jou
   const make = (withWM) => ({
     session: { date: daily.session.date, closed: daily.session.closed },
     stocks: dd.stocks.map((s) => ({ ...s, ...(withWM ? { w: wmBy.get(s.t)?.w, m: wmBy.get(s.t)?.m } : {}), f: fund.f[s.t] })),
-    market: { ...marketOf(dd.market.vnindex), vnindex: dd.market.vnindex, foreign: dd.market.foreign ?? null },
+    market: { ...marketOf(dd.market.vnindex), vnindex: dd.market.vnindex, foreign: dd.market.foreign ?? null, peHist: dd.market.peHist ?? null },
     universe: daily.universe, loaded: daily.loaded, hasWM: withWM,
   });
   const { journal, peSession } = fakeJournal(make(true));

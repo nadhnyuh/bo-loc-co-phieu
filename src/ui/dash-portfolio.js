@@ -143,13 +143,23 @@ export function mount(el, ctx) {
       return;
     }
     const session = dataset.session?.date;
+    const pctSpan = (x) => {
+      if (!fin(x)) return null;
+      const text = fmtPct(x, 2);
+      const t = tone(text);
+      return t ? h('span', { class: t }, text) : text;
+    };
     const dayNotes = [
       fin(sum.dayPnl) ? `${signed(sum.dayPnl)} đ` : null,
-      fin(sum.dayPct) ? fmtPct(sum.dayPct, 2) : null,
+      pctSpan(sum.dayPct),
       sum.boughtInSession ? `${fmtNum(sum.boughtInSession)} mã có mua trong phiên` : null,
       sum.dayUnknown ? `chưa tính ${fmtNum(sum.dayUnknown)} mã` : null,
     ];
     const line = (parts) => parts.filter(Boolean).join(' · ');
+    const joinLine = (parts) => {
+      const list = parts.filter(Boolean);
+      return list.length ? list.flatMap((x, i) => (i ? [' · ', x] : [x])) : null;
+    };
     const notes = [
       sum.missing.length ? `Không có giá: ${sum.missing.join(', ')}. Chưa tính vào các con số trên.` : null,
       sum.stale ? `${fmtNum(sum.stale)} mã đang dùng giá phiên cũ.` : null,
@@ -160,11 +170,11 @@ export function mount(el, ctx) {
     totals.replaceChildren(...[
       h('div', { class: 'kpis' },
         kpi('Tổng giá trị', short(sum.value), fin(sum.value) ? `${fmtNum(sum.value)} đ` : null, true),
-        kpi('Lãi/lỗ tạm tính', signed(sum.gain, short), line([
-          fin(sum.gain) ? `${signed(sum.gain)} đ` : null, fin(sum.gainPct) ? fmtPct(sum.gainPct, 2) : null,
+        kpi('Lãi/lỗ tạm tính', signed(sum.gain, short), joinLine([
+          fin(sum.gain) ? `${signed(sum.gain)} đ` : null, pctSpan(sum.gainPct),
           fin(sum.pnl) ? `bán hết lúc này còn ${signed(sum.pnl)} đ` : null,
         ])),
-        kpi(session ? `Lãi/lỗ phiên ${fmtDate(session).slice(0, 5)}` : 'Lãi/lỗ trong phiên', signed(sum.dayPnl, short), line(dayNotes)),
+        kpi(session ? `Lãi/lỗ phiên ${fmtDate(session).slice(0, 5)}` : 'Lãi/lỗ trong phiên', signed(sum.dayPnl, short), joinLine(dayNotes)),
         kpi('Nếu chạm mọi cắt lỗ', signed(sum.atStops, short), line([
           fin(sum.atStops) ? `${signed(sum.atStops)} đ so với vốn` : null,
           sum.noStop ? `chưa tính ${fmtNum(sum.noStop)} mã chưa đặt cắt lỗ` : null,

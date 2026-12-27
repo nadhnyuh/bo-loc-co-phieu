@@ -233,47 +233,34 @@ test('render: the market card sits first, shows P/E with its coverage and "—" 
   dataset = DS([S('A1', 'A', 1, 1)]);
   tab.render();
   assert.match(textOf(card()), /P\/E thị trường—P\/E trung vị \(mã đứng giữa\)—/);
-  assert.match(textOf(el.children[1]), /^Dòng tiềnChưa đủ giá 20 phiên để so/); // no dates in these series
+  assert.match(textOf(card()), /Đã ghi 0 phiên — cần ít nhất 2 phiên để vẽ biểu đồ lịch sử P\/E/);
+  assert.doesNotMatch(textOf(el.children[1]), /^Dòng tiền/);
 });
 
-test('the money card: status, 3-way bar, % vs TB20, avg per stock, sectors behind a button, open-session note, no advice', () => {
+test('render: marketCard draws peHistoryChart when >= 2 sessions, note when < 2 sessions', () => {
+  fakeSvgDom();
   const el = document.createElement('div');
-  const date = Array.from({ length: 22 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
-  const ind = (k) => [1, 2, 3].map((i) => ({ t: `${k}${i}`, f: { indId: k, ind: `Ngành ${k}` },
-    d: { date, close: [...Array(21).fill(10000), 11000], volume: [...Array(21).fill(1e6), 1e6 * k] } }));
-  const dataset = { stocks: [1, 2, 3, 4, 5, 6, 7].flatMap(ind), market: { vnindex: { date, close: Array(22).fill(1000) } }, session: { date: date.at(-1), closed: false } };
+  const f = (indId, p) => ({ indId, ind: indId, yr: { profit: [p] } });
+  const stocks = [S('A1', 'A', 1, 1, { ex: 'HOSE', mc: 1e12, f: f('A', 100) })];
+  const dataset = {
+    stocks,
+    session: { date: '2026-12-24', closed: true },
+    market: { vnindex: series(closes()), peHist: [{ s: '2026-12-24', v: 10.0, n: 1 }] },
+  };
   const tab = mount(el, { dataset: () => dataset, openTicker() {}, filterIndustry() {} });
   tab.render();
-  const card = () => el.children[1];
-  const rows = () => find(card(), 'rowi').map((r) => textOf(r));
-  const txt = () => textOf(card());
-  assert.match(txt(), /^Dòng tiền phiên 22\/01\/2026Trong phiên/);
-  assert.match(txt(), /Tăng mạnh · Đà tăng lan rộng/);
-  assert.match(txt(), /Tăng · 21 mã924 tỉ100%/);
-  assert.match(txt(), /Đứng · 0 mã0 tỉ0%/);
-  assert.match(txt(), /Giảm · 0 mã0 tỉ0%/);
-  assert.match(txt(), /GT giao dịch924 tỉ\+340% so TB20/);
-  assert.match(txt(), /GT TB mỗi mã44,0 tỉ · —dồn vào mã tăng/);
-  assert.match(txt(), /chưa đóng cửa/);
-  assert.match(txt(), /GTGD ước tính.*21\/21 mã đang quét.*không tách khớp lệnh và thoả thuận/);
-  assert.match(txt(), /không phải tiền đang vào/);
-  assert.equal(rows().length, 5);
-  assert.equal(rows()[0], 'Ngành 7231 tỉ · tăng 100%, giảm 0%7,70 lần');
-  assert.doesNotMatch(txt(), /chiếm|xếp cuối/);
-  assert.match(txt(), /5 phiên gần đây, cũ → mới: — · — · — · 1,00 · 4,40 lần\./);
-  find(card(), 'btn')[0].on.click();
-  assert.equal(rows().length, 7);
-  assert.equal(find(card(), 'btn').length, 0);
-  // One stock flat and far larger than the rest: named in its sector, and counted in Đứng.
-  const big = dataset.stocks.find((s) => s.t === '71').d;
-  big.close[21] = 10000; big.volume[21] = 1e8;
+  const card = () => el.children[0];
+  assert.match(textOf(card()), /Đã ghi 1 phiên — cần ít nhất 2 phiên để vẽ biểu đồ lịch sử P\/E/);
+  assert.equal(find(card(), 'ch-mid').length, 0);
+
+  dataset.market.peHist = [
+    { s: '2026-12-23', v: 9.5, n: 1 },
+    { s: '2026-12-24', v: 10.0, n: 1 },
+  ];
   tab.render();
-  assert.match(rows().find((r) => r.startsWith('Ngành 7')), /71 chiếm 87% giá trị ngành/);
-  assert.match(txt(), /Đứng · 1 mã1\.000 tỉ/);
-  dataset.session.closed = true;
-  tab.render();
-  assert.match(txt(), /^Dòng tiền phiên 22\/01\/2026Đóng cửa/);
-  assert.doesNotMatch(txt(), /chưa đóng cửa/);
+  assert.doesNotMatch(textOf(card()), /cần ít nhất 2 phiên/);
+  assert.ok(all(card()).some((n) => n.tag === 'svg' && String(n.attrs['aria-label'] || '').includes('Lịch sử P/E thị trường')));
+  assert.equal(find(card(), 'ch-mid').length, 1);
 });
 
 test('the long explanations are in "Cách đọc" folds that stay open across redraws; units and counts stay outside', () => {
@@ -452,7 +439,7 @@ test('foreignCard: empty state, 1/5/20 switch, net total, buys/sells, openTicker
   dataset = { stocks, session: { date: '2026-01-20', closed: true }, market: { vnindex: series(closes()) } };
   tab.render();
 
-  assert.equal(el.children[2], card(), 'placed right after flowCard in overview');
+  assert.equal(el.children[1], card(), 'placed right after marketCard in overview');
   assert.equal(find(card(), 'fgn-net').length, 0, 'Tổng ròng line removed');
   assert.doesNotMatch(textOf(card()), /Tổng ròng/);
   assert.match(textOf(card()), /Ước tính = KL ròng × giá đóng cửa trên 3\/5 mã đang quét, không phải toàn sàn\. Chưa có dữ liệu tự doanh\./);

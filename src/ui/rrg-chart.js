@@ -15,6 +15,7 @@ const CHAR_W = 6.8;
 const SM_CHAR_W = 6.2;
 const SM_H = 12;
 const LABEL_GAP = 3;
+const AXIS_PAD = 1; // + LABEL_GAP = 4px each side (~8px band around x=cx and y=cy)
 const MIN_HALF = 2;
 const PAD_RATIO = 1.15;
 const PAD = { l: 10, r: 10, t: 10, b: 18 };
@@ -173,14 +174,14 @@ const LABEL_DIRS = [
   [0.5, -0.866, 'start'], [-0.5, -0.866, 'end'], [0.5, 0.866, 'start'], [-0.5, 0.866, 'end'],
 ];
 
-// Try 12 directions across 3 rings so multi-sector charts show as many non-overlapping labels as fit.
+// Try 12 directions across 4 rings so multi-sector charts show as many non-overlapping labels as fit.
 function placeMultiLabel(px, py, str, box, placed, offset = 8, selfId = null) {
   const estW = Math.max(12, str.length * SM_CHAR_W);
   const h = SM_H;
   const inside = (c) => c.left >= box.x0 + 1 && c.right <= box.x1 - 1 && c.top >= box.y0 + 1 && c.bottom <= box.y1 - 1;
   const free = (c) => inside(c) && !placed.some((p) => p.dotId !== selfId && overlaps(p, c, LABEL_GAP));
 
-  for (const r of [offset, offset + 12, offset + 24]) {
+  for (const r of [offset, offset + 10, offset + 20, offset + 32]) {
     const far = r > offset;
     for (const [dx, dy, anchor] of LABEL_DIRS) {
       const lx = dx === 0 ? px : px + dx * r;
@@ -196,6 +197,26 @@ function placeMultiLabel(px, py, str, box, placed, offset = 8, selfId = null) {
     }
   }
   return null;
+}
+
+// Compact fallback placement for numeric badges (1, 2, ...) when a sector name does not fit.
+function placeBadge(px, py, str, box, placed, selfId) {
+  const estW = Math.max(8, str.length * 6);
+  const h = 10;
+  const inside = (c) => c.left >= box.x0 + 1 && c.right <= box.x1 - 1 && c.top >= box.y0 + 1 && c.bottom <= box.y1 - 1;
+  const tryFree = (skipAxis, gap) => {
+    for (const r of [6, 12, 18, 26]) {
+      for (const [dx, dy, anchor] of LABEL_DIRS) {
+        const lx = dx === 0 ? px : px + dx * r;
+        const ly = dy === 0 ? py + 3 : dy < 0 ? py + dy * r - 1 : py + dy * r + h - 2;
+        const c = labelBox(lx, ly, anchor, estW, h);
+        if (!inside(c)) continue;
+        if (!placed.some((p) => p.dotId !== selfId && !(skipAxis && p.isAxis) && overlaps(p, c, gap))) return c;
+      }
+    }
+    return null;
+  };
+  return tryFree(false, 2) || tryFree(true, 1) || labelBox(clamp(px + 6, box.x0 + 2, box.x1 - estW - 2), clamp(py - 5, box.y0 + h, box.y1 - 2), 'start', estW, h);
 }
 
 function trailNodes(item, sx, sy, extraCls = '') {
@@ -329,11 +350,12 @@ export function rrgChart(items, { selectedId = null, onSelect = null, label = 'B
         }));
       }
 
+      const overflow = [];
       if (selected) {
         const pos = placeLabel(sx(selected.ratio), sy(selected.mom), selected.name, box, 9);
         kids.push(text(pos.x, pos.y, pos.anchor, selected.name, 'rrg-lbl active'));
       } else {
-        // Reserve the 4 quadrant labels, axis captions, and all sector dots so labels don't cover them
+        // Reserve quadrant labels, axis captions, center axes, and all sector dots so labels don't cover them
         const placed = [
           labelBox(x1 - 6, y0 + 14, 'end', 60, 14),
           labelBox(x0 + 6, y0 + 14, 'start', 68, 14),
@@ -341,6 +363,8 @@ export function rrgChart(items, { selectedId = null, onSelect = null, label = 'B
           labelBox(x0 + 6, y1 - 6, 'start', 56, 14),
           labelBox(cx - 4, y0 + 14, 'end', 78, 14),
           labelBox(x1, H - 4, 'end', 52, 13),
+          { isAxis: true, left: cx - AXIS_PAD, right: cx + AXIS_PAD, top: y0, bottom: y1 },
+          { isAxis: true, left: x0, right: x1, top: cy - AXIS_PAD, bottom: cy + AXIS_PAD },
         ];
         const dotPad = 4.5 + 3;
         for (const it of list) {
@@ -352,12 +376,21 @@ export function rrgChart(items, { selectedId = null, onSelect = null, label = 'B
         const byDist = [...list].sort((a, b) => Math.hypot(b.ratio - 100, b.mom - 100) - Math.hypot(a.ratio - 100, a.mom - 100));
         const leaders = [];
         const lblNodes = [];
+        const numNodes = [];
         for (const it of byDist) {
           const px = sx(it.ratio);
           const py = sy(it.mom);
           const name = shortSectorName(it.name);
           const pos = placeMultiLabel(px, py, name, box, placed, 8, it.id);
-          if (!pos) continue;
+          if (!pos) {
+            const idx = overflow.length + 1;
+            const idxStr = String(idx);
+            const bpos = placeBadge(px, py, idxStr, box, placed, it.id);
+            placed.push(bpos);
+            overflow.push({ idx, item: it });
+            numNodes.push(text(bpos.x, bpos.y, bpos.anchor, idxStr, `rrg-num ${it.phase}`));
+            continue;
+          }
           placed.push(pos);
           if (pos.far) {
             const ex = clamp(px, pos.left, pos.right);
@@ -373,8 +406,7 @@ export function rrgChart(items, { selectedId = null, onSelect = null, label = 'B
           }
           lblNodes.push(text(pos.x, pos.y, pos.anchor, name, 'rrg-lbl rrg-lbl-sm'));
         }
-        // Draw leaders underneath labels (and after dots? put before labels)
-        kids.push(...leaders, ...lblNodes);
+        kids.push(...leaders, ...lblNodes, ...numNodes);
       }
 
       // Invisible r=13 hit targets on top for touch & keyboard selection
@@ -404,10 +436,34 @@ export function rrgChart(items, { selectedId = null, onSelect = null, label = 'B
           },
         }));
       }
+
+      svg.setAttribute('viewBox', `0 0 ${w} ${H}`);
+      svg.replaceChildren(...kids);
+      if (overflow.length > 0) {
+        const legend = h(
+          'div',
+          { class: 'rrg-overflow', 'aria-label': 'Chú thích ngành thu gọn' },
+          overflow.map(({ idx, item }) => h('button', {
+            type: 'button',
+            class: `rrg-overflow-item ${item.phase}`,
+            'data-id': item.id,
+            'aria-label': `${idx}. ${item.name}`,
+            onclick: (e) => {
+              e?.stopPropagation?.();
+              onSelect?.(item.rawId);
+            },
+          }, `${idx}. ${item.name}`)),
+        );
+        root.replaceChildren(svg, legend);
+      } else {
+        root.replaceChildren(svg);
+      }
+      return;
     }
 
     svg.setAttribute('viewBox', `0 0 ${w} ${H}`);
     svg.replaceChildren(...kids);
+    root.replaceChildren(svg);
   });
 
   return root;

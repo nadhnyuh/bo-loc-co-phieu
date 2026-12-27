@@ -41,7 +41,7 @@ const under = (r, sort) => {
 };
 const PRICE_ERROR = 'Giá chưa đúng. Ví dụ: 48.350.';
 const BAD_TICKER = 'Mã không hợp lệ. Mã gồm 2–10 chữ hoặc số.';
-const LONG_PRESS_MS = 350;
+const LONG_PRESS_MS = 150;
 const MOVE_CANCEL_PX = 8;
 
 export function mount(el, ctx) {
@@ -63,8 +63,10 @@ export function mount(el, ctx) {
 
   const blockTouchMove = (e) => { if (drag?.active) e.preventDefault(); };
   function clearDragVisuals() {
-    for (const node of el.querySelectorAll('.watch-item.dragging, .watch-item.drag-over')) {
-      node.classList.remove('dragging', 'drag-over');
+    for (const node of el.querySelectorAll('.watch-item.dragging, .watch-item.drag-over, .watch-item.drag-over-above, .watch-item.drag-over-below')) {
+      node.classList.remove('dragging', 'drag-over', 'drag-over-above', 'drag-over-below');
+      node.style.transform = '';
+      node.style.willChange = '';
     }
   }
   function cancelDrag() {
@@ -96,12 +98,21 @@ export function mount(el, ctx) {
       return;
     }
     e.preventDefault();
+    const dy = Math.round(e.clientY - drag.startY);
+    drag.node.style.transform = `translate3d(0, ${dy}px, 0)`;
+    const items = [...el.querySelectorAll('.watch-item')];
     const hit = globalThis.document?.elementFromPoint?.(e.clientX, e.clientY)?.closest?.('.watch-item');
     const target = hit && el.contains(hit) ? hit : null;
     const overTicker = target?.getAttribute('data-ticker') ?? drag.overTicker;
     if (overTicker !== drag.overTicker) {
-      for (const node of el.querySelectorAll('.watch-item.drag-over')) node.classList.remove('drag-over');
-      if (target && overTicker !== drag.fromTicker) target.classList.add('drag-over');
+      for (const node of el.querySelectorAll('.watch-item.drag-over, .watch-item.drag-over-above, .watch-item.drag-over-below')) {
+        node.classList.remove('drag-over', 'drag-over-above', 'drag-over-below');
+      }
+      if (target && overTicker !== drag.fromTicker) {
+        const fromIdx = items.indexOf(drag.node);
+        const overIdx = items.indexOf(target);
+        target.classList.add('drag-over', fromIdx < overIdx ? 'drag-over-below' : 'drag-over-above');
+      }
       drag.overTicker = overTicker;
     }
   }
@@ -206,6 +217,7 @@ export function mount(el, ctx) {
         if (e.target.closest?.('.watch-more, .swipe-del, input, textarea, select')) return;
         cancelDrag();
         const state = {
+          node: wrap,
           fromTicker: r.t,
           overTicker: r.t,
           pointerId: e.pointerId,
@@ -219,9 +231,10 @@ export function mount(el, ctx) {
           state.active = true;
           suppressClick = true;
           wrap.classList.add('dragging');
+          wrap.style.willChange = 'transform';
           if (slide.scrollLeft > 0) slide.scrollLeft = 0;
           try { wrap.setPointerCapture?.(state.pointerId); } catch { /* ignore */ }
-          try { globalThis.navigator?.vibrate?.(15); } catch { /* ignore */ }
+          try { globalThis.navigator?.vibrate?.(10); } catch { /* ignore */ }
           globalThis.document?.addEventListener?.('touchmove', blockTouchMove, { passive: false });
         }, LONG_PRESS_MS);
         drag = state;

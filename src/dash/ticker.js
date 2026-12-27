@@ -259,9 +259,10 @@ export function compareTickers(arg1, arg2, arg3) {
       riskFlags: flags === null ? null : (flags.length ? flags.map((x) => x.label).join(', ') : 'Không'),
       roe: fin(f.roe) ? f.roe : null,
       roic: fin(f.roic) ? f.roic : null,
+      grossMargin: fin(f.grossMargin) ? f.grossMargin : null,
       netMargin: fin(f.netMargin) ? f.netMargin : null,
+      profitCagr3y: fin(f.cagr?.profit?.[2]) ? f.cagr.profit[2] : null,
       netDebtEq: fin(f.netDebtEq) ? f.netDebtEq : null,
-      netProfit: fin(f.netProfit) ? f.netProfit : null,
       nim: fin(f.nim) ? f.nim : null,
       npl: fin(f.npl) ? f.npl : null,
       coverage: fin(f.coverage) ? f.coverage : null,
@@ -270,9 +271,9 @@ export function compareTickers(arg1, arg2, arg3) {
     };
   });
 
-  const row = (label, key, fmt, useTone = false) => {
+  const row = (label, key, fmt, useTone = false, wrap = false) => {
     const values = picked.map((p) => p[key]);
-    return { label, values, a: values[0] ?? null, b: values[1] ?? null, fmt, tone: useTone };
+    return { label, values, a: values[0] ?? null, b: values[1] ?? null, fmt, tone: useTone, ...(wrap ? { wrap: true } : {}) };
   };
 
   const groups = [
@@ -298,7 +299,7 @@ export function compareTickers(arg1, arg2, arg3) {
         row('Điểm Định giá', 'scoreVal', 'num1'),
         row('Điểm Chất lượng', 'scoreQual', 'num1'),
         row('Điểm Kỹ thuật', 'scoreTech', 'num1'),
-        row('Cờ rủi ro', 'riskFlags', 'text'),
+        row('Cờ rủi ro', 'riskFlags', 'text', false, true),
       ],
     },
     {
@@ -315,9 +316,10 @@ export function compareTickers(arg1, arg2, arg3) {
         : [
           row('ROE %', 'roe', 'num1'),
           row('ROIC %', 'roic', 'num1'),
+          row('Biên LN gộp %', 'grossMargin', 'num1'),
           row('Biên LN ròng %', 'netMargin', 'num1'),
+          row('Tăng trưởng LNST 3 năm %/năm', 'profitCagr3y', 'num1'),
           row('Nợ vay ròng/Vốn chủ', 'netDebtEq', 'num2'),
-          row('LNST 4 quý (tỉ)', 'netProfit', 'num0'),
         ],
     },
   ];
