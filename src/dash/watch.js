@@ -1,5 +1,6 @@
 // Rows and input parsing of the "Theo dõi" tab. Pure: no DOM.
 import { fin, pricePosition } from './stats.js';
+import { riskFlags } from './flags.js';
 
 export const WATCH_SORTS = [['t', 'Mã'], ['chgPct', '% ngày'], ['c20', '% 20 phiên'], ['rsi', 'RSI'], ['near', 'Gần mức'], ['custom', 'Tự xếp']];
 
@@ -36,6 +37,10 @@ export function watchRows(watch, quotes, { sort = 't', flip = false, dataset = n
       fromHighPct: pos ? pos.fromHighPct : (q?.fromHighPct ?? null),
       fromLowPct: pos ? pos.fromLowPct : (q?.fromLowPct ?? null),
       hasHistory: pos ? pos.hasHistory : Boolean(q?.hasHistory),
+      flags: stock ? riskFlags(stock) : [],
+      pe: stock ? (stock.f?.pe ?? null) : null,
+      pb: stock ? (stock.f?.pb ?? null) : null,
+      roe: stock ? (stock.f?.roe ?? null) : null,
       t: w.t, note: w.note ?? '', above, below,
       hitAbove: price !== null && above !== null && price >= above,
       hitBelow: price !== null && below !== null && price <= below,

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPersonalSync, mergePersonal, PSYNC_KEY, PSYNC_MESSAGES } from '../../src/ui/personal-sync.js';
+import { createPersonalSync, mergePersonal, samePersonal, PSYNC_KEY, PSYNC_MESSAGES } from '../../src/ui/personal-sync.js';
 import { addBuy, applyDividend, removeBuy } from '../../src/dash/portfolio.js';
 import { createSyncer, PRIVATE_FILE, API } from '../../src/ui/sync.js';
 import { badCopies, emptyPersonal, loadPersonal, writePersonal, PERSONAL_KEY } from '../../src/ui/personal.js';
@@ -441,4 +441,24 @@ test('mergePersonal: "Bo qua" co tuc o hai may thi gop lai, khong hoi', () => {
   const at = (...skipDivs) => data({ positions: [pos('AAA', { skipDivs })] });
   const r = mergePersonal(base, at('2026-12-03', '2026-12-09'), at('2026-12-03', '2026-12-05'), { localNewer: true });
   assert.deepEqual([r.data.positions[0].skipDivs, r.conflicts], [['2026-12-03', '2026-12-05', '2026-12-09'], []]);
+});
+
+test('mergePersonal & samePersonal: tien mat cho mua (settings.cash) theo dung quy tac gop', () => {
+  const set = (cash, feePct = 0.03, sellPct = 0.13) => data({ settings: { feePct, sellPct, cash } });
+  // One side changed relative to base -> take the changed side without conflict
+  const r1 = mergePersonal(set(0), set(0), set(50000000), { localNewer: true });
+  assert.deepEqual([r1.data.settings.cash, r1.conflicts.length], [50000000, 0]);
+  // Both sides changed differently -> newer wins and conflict is reported
+  const r2 = mergePersonal(set(10000000), set(20000000), set(30000000), { localNewer: false });
+  assert.deepEqual([r2.data.settings.cash, r2.conflicts.length], [30000000, 1]);
+  assert.match(r2.conflicts[0], /Tiền mặt/);
+  // No base: non-zero cash beats default 0
+  const r3 = mergePersonal(null, set(0), set(40000000), { localNewer: true });
+  assert.deepEqual([r3.data.settings.cash, r3.conflicts.length], [40000000, 1]);
+  // Fee edited on one device, cash edited on the other -> both kept
+  const r4 = mergePersonal(set(0, 0.03, 0.13), set(0, 0.15, 0.25), set(60000000, 0.03, 0.13), { localNewer: true });
+  assert.deepEqual([r4.data.settings.feePct, r4.data.settings.sellPct, r4.data.settings.cash, r4.conflicts.length], [0.15, 0.25, 60000000, 0]);
+  // samePersonal sees cash difference, treats missing cash and 0 as equal
+  assert.equal(samePersonal(set(0), data({ settings: { feePct: 0.03, sellPct: 0.13 } })), true);
+  assert.equal(samePersonal(set(1000000), set(0)), false);
 });

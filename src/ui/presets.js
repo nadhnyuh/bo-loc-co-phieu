@@ -99,6 +99,27 @@ export const STRICT_PAIR = { loose: 'breakoutT', strict: 'breakoutTA' };
 // The button to show as pressed for the open set: a strict set without its own button lights the loose one.
 export const pressedId = (shown, openId) => (openId === STRICT_PAIR.strict && !shown.some((p) => p.id === openId) ? STRICT_PAIR.loose : openId ?? null);
 
+// Purpose groups shown when the preset list is expanded ("Tất cả bộ mẫu").
+export const PRESET_GROUPS = [
+  { label: 'Xu hướng & Ngắn hạn', ids: ['minervini', 'cross50', 'rsiOversold', 'breakoutT', 'breakoutTA', 'pullbackT', 'tightBase', 'vcp'] },
+  { label: 'Tăng trưởng & Định giá', ids: ['quality', 'cleanGrowth', 'profitAccel', 'garp', 'assetValue'] },
+  { label: 'Phòng thủ & Đặc thù', ids: ['cashDividend', 'netCashDiv', 'bankQuality', 'cycleTurn', 'foreignBuy', 'weakMarket'] },
+];
+const PRESET_GROUP_OF = new Map(PRESET_GROUPS.flatMap((g) => g.ids.map((id) => [id, g.label])));
+export const USER_GROUP_LABEL = 'Bộ lọc của bạn';
+
+// -> [{ label, items }] in PRESET_GROUPS order, then user/unlisted sets under "Bộ lọc của bạn". Empty groups are omitted.
+export function groupPresets(presets) {
+  const by = new Map();
+  for (const p of presets || []) {
+    const label = p.builtIn && PRESET_GROUP_OF.has(p.id) ? PRESET_GROUP_OF.get(p.id) : USER_GROUP_LABEL;
+    if (!by.has(label)) by.set(label, []);
+    by.get(label).push(p);
+  }
+  const order = [...PRESET_GROUPS.map((g) => g.label), USER_GROUP_LABEL];
+  return order.filter((label) => by.has(label)).map((label) => ({ label, items: by.get(label) }));
+}
+
 export const INVALID_MSG = 'Không lưu được: bộ lọc có điều kiện chưa hợp lệ, đã tắt hết điều kiện hoặc chưa chọn sàn. Sửa rồi lưu lại.';
 
 // state: { base, conditions } as in the page. Returns the new id.

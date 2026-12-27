@@ -8,7 +8,7 @@ import { rrgForStock, rrgForSectors } from '../dash/rrg.js';
 import { rrgChart } from './rrg-chart.js';
 import { scoreTicker } from '../dash/score.js';
 import { riskFlags } from '../dash/flags.js';
-import { divYield, shareDiv, listedSince, closedDivYear } from '../shared/fund.js';
+import { divYield, shareDiv, listedSince, closedDivYear, formatQuarter } from '../shared/fund.js';
 import { tickerNotes, FOOTNOTE } from '../screener/comment.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
@@ -288,7 +288,15 @@ export function mount(el, ctx) {
         h('div', { class: 'scroll cmp-scroll' }, h('table', { class: 'cmp-tbl' },
           h('thead', null, h('tr', null,
             h('th', { scope: 'col', class: 'cmp-sticky' }, 'Chỉ số'),
-            ...cmp.tickers.map((t) => h('th', { scope: 'col' }, t)))),
+            ...cmp.tickers.map((t) => h('th', { scope: 'col' },
+              t === stock.t
+                ? h('button', { type: 'button', class: 'cmp-tkr-btn is-current', 'aria-current': 'page' }, t)
+                : h('button', {
+                  type: 'button',
+                  class: 'cmp-tkr-btn',
+                  'aria-label': `Mở trang phân tích ${t}`,
+                  onclick: () => ctx.openTicker(t, { name: 'So sánh', list: [...cmp.tickers] }),
+                }, t))))),
           h('tbody', null, bodyRows))),
         cmp.isAllBanks ? foot('Đang so sánh toàn ngân hàng: nhóm Hiệu quả tự động hiện các chỉ số ngân hàng.') : null,
       ].filter(Boolean));
@@ -598,10 +606,11 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const rows = fundRows({ f, mc: stock.mc }).filter(([l]) => !(bank && BANK_METRICS.some(([, label]) => label === l)));
     const keys = KEY_TILES[bank ? 'bank' : 'other'];
     const more = rows.filter(([l]) => !keys.includes(l));
+    const qLabel = formatQuarter(f.gq?.last);
     const tiles = (list) => h('div', { class: 'kv fund' }, list.map(([l, v]) => kv(l, v)));
     return [
       card('Chỉ số cơ bản', tiles(keys.map((k) => rows.find(([l]) => l === k))),
-        foot(f.at != null && fin(f.at) ? `Cập nhật ${ictDate(f.at)}. ` : 'Chưa rõ ngày cập nhật. ', bank || f.netDebtEq == null ? null : 'Nợ vay ròng = nợ vay − tiền − đầu tư ngắn hạn; số âm là tiền nhiều hơn nợ vay.'),
+        foot(qLabel ? `BCTC ${qLabel}. ` : null, f.at != null && fin(f.at) ? `Cập nhật ${ictDate(f.at)}. ` : 'Chưa rõ ngày cập nhật. ', bank || f.netDebtEq == null ? null : 'Nợ vay ròng = nợ vay − tiền − đầu tư ngắn hạn; số âm là tiền nhiều hơn nợ vay.'),
         fold('more', 'fold', h('summary', null, `Xem thêm ${more.length} chỉ số`), tiles(more),
           foot('PEG = P/E ÷ tăng trưởng kép EPS 3 năm (gần bằng LNST kép 3 năm, chưa tính pha loãng). TT EPS % = EPS quý mới nhất so cùng kỳ.'))),
       foldCard('own', 'Sở hữu', `Nhà nước ${own.total}${own.orgTotal !== null ? ` · Tổ chức ${own.orgTotal}` : ''} · Nước ngoài ${own.foreign}`,

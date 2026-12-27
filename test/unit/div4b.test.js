@@ -212,27 +212,23 @@ const textOf = (n) => (n.text ?? '') + n.children.map(textOf).join('|');
 const find = (n, tag) => (n.tag === tag ? [n] : []).concat(n.children.flatMap((c) => find(c, tag)));
 const detail = (f, year = 2026) => ({ t: 'FPT', ex: 'HOSE', close: 100, ma: {}, rsi: 50, hi52: 1, lo52: 1, bars: 250, checks: [], fund: { f, mc: 1e12, year } });
 
-test('chi tiet: bang "Co tuc theo nam" (table that, 5 nam, 2 cot), khong con dong "CT co phieu 3 nam %"', () => {
+test('chi tiet: renderDetail tam xem nhanh khong con ve bang "Co tuc theo nam" (da chuyen sang Tab Ma)', () => {
   fakeDom();
   const el = document.createElement('div');
   renderDetail(el, detail({ divByYear: DBY, stockDiv3y: 10 }), () => {});
   const t = textOf(el);
-  assert.match(t, /Cổ tức theo năm/);
+  assert.ok(!/Cổ tức theo năm/.test(t));
   assert.ok(!/CT cổ phiếu 3 năm/.test(t));
-  const [table] = find(el, 'table');
-  assert.ok(table);
-  assert.equal(find(table, 'tr').length, 6); // 1 tieu de + 5 nam
-  assert.match(textOf(table), /2026 \(đang chia\)/);
-  assert.match(textOf(table), /Tiền mặt %/);
-  assert.match(textOf(table), /Cổ phiếu %/);
-  assert.match(t, /Theo năm tài chính được chia, % mệnh giá 10\.000đ/);
+  assert.equal(find(el, 'table').length, 0);
+  // Du lieu bang co tuc theo nam van duoc export qua divYearRows
+  const rows = divYearRows({ divByYear: DBY }, 2026);
+  assert.equal(rows.length, 5);
+  assert.equal(rows[0].label, '2026 (đang chia)');
+  assert.deepEqual([rows[1].cash, rows[1].stock], ['20', '0']);
 });
 
-test('chi tiet: khong biet phien -> khong ve bang nam; du lieu cu khong co divByYear -> dau gach', () => {
-  fakeDom();
-  const el = document.createElement('div');
-  renderDetail(el, detail({ divByYear: DBY }, null), () => {});
-  assert.equal(find(el, 'table').length, 0);
-  renderDetail(el, detail({}), () => {});
-  assert.match(textOf(find(el, 'table')[0]), /—/);
+test('divYearRows: khong biet phien -> null; du lieu cu khong co divByYear -> dau gach', () => {
+  assert.equal(divYearRows({ divByYear: DBY }, null), null);
+  const old = divYearRows({}, 2026);
+  assert.ok(old.every((r) => r.cash === '—' && r.stock === '—'));
 });

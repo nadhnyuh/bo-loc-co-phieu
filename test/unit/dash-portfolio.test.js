@@ -721,3 +721,71 @@ test('man hinh: drawTotals to mau xanh/do rieng cho phan % o Lai/lo tam tinh va 
   assert.equal(flat.day.children.find((n) => n.tag === 'span'), undefined);
 });
 
+test('summarize: tien mat cho mua cong vao totalCapital va tinh lai ti trong', () => {
+  // FPT 82.5tr + VCB 9tr + HPG 1.2tr = 92.7tr; cash 7.3tr -> totalCapital = 100tr
+  const s = summarize(book(), quotes(), { feePct: 0, sellPct: 0, cash: 7300000 });
+  assert.equal(s.value, 92700000);
+  assert.equal(s.cash, 7300000);
+  assert.equal(s.totalCapital, 100000000);
+  near(s.cashPct, 7.3);
+  near(s.byTicker.reduce((a, x) => a + x.pct, 0) + s.cashPct, 100);
+  near(s.byIndustry.reduce((a, x) => a + x.pct, 0) + s.cashPct, 100);
+  near(s.byTicker.find((x) => x.t === 'FPT').pct, 82.5);
+
+  // cash = 0 or invalid -> totalCapital === value, cash === 0, cashPct === 0
+  const zero = summarize(book(), quotes(), { feePct: 0, sellPct: 0, cash: -5 });
+  assert.deepEqual([zero.cash, zero.totalCapital, zero.cashPct], [0, 92700000, 0]);
+  near(zero.byTicker.reduce((a, x) => a + x.pct, 0), 100);
+
+  // empty positions with cash > 0
+  const onlyCash = summarize([], quotes(), { feePct: 0, sellPct: 0, cash: 50000000 });
+  assert.deepEqual([onlyCash.value, onlyCash.cash, onlyCash.totalCapital, onlyCash.cashPct], [null, 50000000, 50000000, 100]);
+
+  // empty positions with cash = 0
+  const empty = summarize([], quotes(), { feePct: 0, sellPct: 0, cash: 0 });
+  assert.deepEqual([empty.value, empty.cash, empty.totalCapital, empty.cashPct], [null, 0, null, 0]);
+});
+
+test('man hinh: o nhap Tien mat cho mua, hien Tong von va tu dien vao form tinh so luong mua', () => {
+  fakeDom();
+  const el = document.createElement('div');
+  const state = { data: { v: 1, watch: [], positions: [pos({ t: 'AAA', qty: 1000, cost: 50000, date: '2026-01-02' })], trades: [], settings: { feePct: 0, sellPct: 0, cash: 50000000 } } };
+  const ds = { session: { date: '2026-12-24' }, stocks: [{ t: 'AAA' }], market: { vnindex: { date: [] } } };
+  const q = new Map([['AAA', { t: 'AAA', price: 50000, chg: 0, chgPct: 0, ind: 'Ngân hàng', stale: false }]]);
+  const ctx = {
+    dataset: () => ds, quotes: () => q, personal: () => state.data,
+    savePersonal: (d) => { state.data = d; return true; },
+    message() {}, storageNote: () => document.createElement('p'), syncOn: () => false, openTicker() {},
+  };
+  const tab = mount(el, ctx);
+  tab.render();
+
+  const cashInput = all(el).find((n) => n.attrs['data-key'] === 'cash');
+  assert.ok(cashInput, 'phai co o nhap data-key="cash"');
+  assert.equal(cashInput.value, '50.000.000');
+
+  // Tổng vốn = 50tr cổ phiếu + 50tr tiền mặt = 100tr; tỉ trọng tiền mặt 50%
+  assert.match(textOf(el), /Tổng vốn/);
+  assert.match(textOf(el), /Tiền mặt chờ mua/);
+  assert.match(textOf(el), /50%/);
+
+  // Tự điền sẵn Tổng vốn vào form tính số lượng mua
+  const sizeFormEl = all(find(el, 'pf-size')[0]).find((n) => n.tag === 'form');
+  const capitalInput = all(sizeFormEl).find((n) => n.attrs.name === 'capital');
+  assert.equal(capitalInput.value, '100.000.000');
+
+  // Lưu giá trị mới cho tiền mặt
+  const cashForm = find(el, 'pf-cash-row')[0];
+  cashInput.value = '25.000.000';
+  cashForm.fire('submit');
+  assert.equal(state.data.settings.cash, 25000000);
+  // Chưa tự sửa ô capital -> cập nhật theo totalCapital mới (75tr)
+  assert.equal(capitalInput.value, '75.000.000');
+
+  // Khi người dùng đã tự gõ ô capital -> không ghi đè khi vẽ lại
+  capitalInput.value = '200.000.000';
+  capitalInput.fire('input');
+  cashInput.value = '10.000.000';
+  cashForm.fire('submit');
+  assert.equal(capitalInput.value, '200.000.000');
+});
