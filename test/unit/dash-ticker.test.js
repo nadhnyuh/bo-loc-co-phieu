@@ -202,7 +202,7 @@ test('one ticker: sections in order, data stays text, follow, growth choice is k
   const { el, view, mine } = tab(ds);
   view.render('fpt');
   sound(el);
-  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Nhận xét', 'Nhịp giao dịch', 'Sức mạnh tương đối (RRG)', 'Tăng trưởng và ROE theo quý', 'Mã cùng ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
+  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Nhận xét', 'Sức mạnh tương đối (RRG)', 'Tăng trưởng và ROE theo quý', 'Mã cùng ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
   assert.match(el.textContent, /<b>x<\/b>/);
   assert.match(el.textContent, /So với trung vị ngành/);
   assert.match(el.textContent, /Trung vị tính trên 4 mã cùng ngành đã quét, gồm cả FPT/);
@@ -462,7 +462,7 @@ test('jump row: one button per section that is on the page', () => {
   assert.ok(!buttons.includes('dinh-gia') && !buttons.includes('ngan-hang') && !buttons.includes('cung-nganh')); // no other stock in the industry
   view.render('BBB');
   [buttons, sections] = keys();
-  assert.deepEqual(buttons, ['gia', 'nhan-xet', 'nhip-gd', 'rrg', 'co-ban', 'khoi-ngoai']);
+  assert.deepEqual(buttons, ['gia', 'nhan-xet', 'rrg', 'co-ban', 'khoi-ngoai']);
   assert.deepEqual(sections, buttons);
 });
 
@@ -638,7 +638,7 @@ test('sameIndustryCard: collapsed on ticker switch, shows all peers (>8), sorts 
   assert.equal(peersBox().all((n) => n.tag === 'tr' && n.className === 'me')[0].all((n) => n.tag === 'th')[0].textContent, 'P02');
 });
 
-test('flowCard: shows trading pace KPIs, flow-bar and objective footnote; hidden without 21 bars; safe at zero volume', () => {
+test('flowStrip: shows compact summary strip and flow-bar inside price card; no standalone card; hidden without 21 bars; safe at zero volume', () => {
   const close = Array(25).fill(10000); close[24] = 10500; close[23] = 9800;
   const vol = Array(25).fill(100000); vol[24] = 200000;
   const dActive = { date: days(25), open: close, high: close, low: close, close, volume: vol };
@@ -653,26 +653,28 @@ test('flowCard: shows trading pace KPIs, flow-bar and objective footnote; hidden
 
   view.render('ACT');
   sound(el);
-  const fc = cardByTitle(el, 'Nhịp giao dịch');
-  assert.ok(fc);
-  assert.ok(el.all((n) => n.attrs['data-jump'] === 'nhip-gd').length === 1);
-  assert.match(fc.textContent, /Phiên này \/ TB20/);
-  assert.match(fc.textContent, /5 phiên \/ 20 phiên/);
-  assert.match(fc.textContent, /lần/);
-  assert.match(fc.textContent, /% GTGD phiên tăng/);
-  assert.match(fc.textContent, /GTGD ước tính \(giá đóng cửa × KL\)\. Đo mức độ sôi động giao dịch, không chứng minh tiền vào hay ra\./);
-  assert.ok(fc.all((n) => n.className === 'flow-bar').length === 1);
-  assert.ok(fc.all((n) => n.className.startsWith('flow-seg ')).length >= 2);
+  assert.equal(cardByTitle(el, 'Nhịp giao dịch'), undefined);
+  assert.equal(el.all((n) => n.attrs['data-jump'] === 'nhip-gd').length, 0);
+  const priceCard = cardByTitle(el, 'Giá 25 phiên');
+  const strip = priceCard.all((n) => n.className === 'flow-strip')[0];
+  assert.ok(strip);
+  assert.match(strip.textContent, /GTGD phiên/);
+  assert.match(strip.textContent, /so TB20/);
+  assert.match(strip.textContent, /5p \/ 20p/);
+  assert.match(strip.textContent, /Tăng \/ giảm/);
+  assert.ok(strip.all((n) => n.className === 'flow-bar').length === 1);
+  assert.ok(strip.all((n) => n.className.startsWith('flow-seg ')).length >= 2);
 
   view.render('SHRT');
   sound(el);
   assert.equal(cardByTitle(el, 'Nhịp giao dịch'), undefined);
-  assert.equal(el.all((n) => n.attrs['data-jump'] === 'nhip-gd').length, 0);
+  assert.equal(el.all((n) => n.className === 'flow-strip').length, 0);
 
   view.render('ZERO');
   sound(el);
-  assert.ok(cardByTitle(el, 'Nhịp giao dịch'));
-  assert.match(cardByTitle(el, 'Nhịp giao dịch').textContent, /—/);
+  const zeroStrip = cardByTitle(el, 'Giá 25 phiên').all((n) => n.className === 'flow-strip')[0];
+  assert.ok(zeroStrip);
+  assert.match(zeroStrip.textContent, /—/);
 });
 
 test('rrgCard: shows phase chip, RS values, chart, sector comparison, help fold and toggles Ngày/Tuần', () => {
@@ -836,17 +838,17 @@ test('compareTickers: returns 3 groups for 2 or 3 stocks, legacy call compatibil
   const a = stock('FPT', {
     mc: 500e12,
     d: makeCandles(50000, 100),
-    f: fund({ pe: 14.5, pb: 2.8, roe: 21.3, roic: 16.4, netMargin: 18.2, netDebtEq: -0.25, netProfit: 35000, div: [{ date: '2026-06-01', pct: 0.1 }] }),
+    f: fund({ pe: 14.5, pb: 2.8, roe: 21.3, roic: 16.4, grossMargin: 38.5, netMargin: 18.2, cagr: { eps: [10, 12, 15, 14, 13], profit: [12, 14, 18.4, 16, 15], revenue: [11, 13, 14, 12, 10] }, netDebtEq: -0.25, div: [{ date: '2026-06-01', pct: 0.1 }] }),
   });
   const b = stock('CMG', {
     mc: 200e12,
     d: makeCandles(20000, 50),
-    f: fund({ pe: -3, pb: 0, roe: -2.1, roic: null, netMargin: 5.0, netDebtEq: 0.4, netProfit: null, div: null }),
+    f: fund({ pe: -3, pb: 0, roe: -2.1, roic: null, grossMargin: null, netMargin: 5.0, cagr: { eps: [], profit: [], revenue: [] }, netDebtEq: 0.4, div: null }),
   });
   const c = stock('ELC', {
     mc: 50e12,
     d: makeCandles(15000, 20),
-    f: fund({ pe: 10.2, pb: 1.5, roe: 14.0, roic: 11.1, netMargin: 9.5, netDebtEq: 0.1, netProfit: 120, cfo: -50 }),
+    f: fund({ pe: 10.2, pb: 1.5, roe: 14.0, roic: 11.1, grossMargin: 22.0, netMargin: 9.5, cagr: { profit: [5, 8, -4.2] }, netDebtEq: 0.1, cfo: -50 }),
   });
   const ds = {
     session: { date: SESSION, closed: true },
@@ -866,7 +868,7 @@ test('compareTickers: returns 3 groups for 2 or 3 stocks, legacy call compatibil
     'P/E', 'P/B', 'Cổ tức %', 'Điểm Định giá', 'Điểm Chất lượng', 'Điểm Kỹ thuật', 'Cờ rủi ro',
   ]);
   assert.deepEqual(cmp3.groups[2].rows.map((r) => r.label), [
-    'ROE %', 'ROIC %', 'Biên LN ròng %', 'Nợ vay ròng/Vốn chủ', 'LNST 4 quý (tỉ)',
+    'ROE %', 'ROIC %', 'Biên LN gộp %', 'Biên LN ròng %', 'Tăng trưởng LNST 3 năm %/năm', 'Nợ vay ròng/Vốn chủ',
   ]);
 
   const byLabel = (l) => cmp3.rows.find((r) => r.label === l);
@@ -879,15 +881,19 @@ test('compareTickers: returns 3 groups for 2 or 3 stocks, legacy call compatibil
   assert.equal(byLabel('P/B').values[1], null);
   assert.equal(byLabel('ROE %').values[1], -2.1); // negative ROE kept
   assert.equal(byLabel('ROIC %').values[0], 16.4);
+  assert.equal(byLabel('Biên LN gộp %').values[0], 38.5);
+  assert.equal(byLabel('Biên LN gộp %').values[1], null);
   assert.equal(byLabel('Biên LN ròng %').values[0], 18.2);
+  assert.equal(byLabel('Tăng trưởng LNST 3 năm %/năm').values[0], 18.4);
+  assert.equal(byLabel('Tăng trưởng LNST 3 năm %/năm').values[1], null);
+  assert.equal(byLabel('Tăng trưởng LNST 3 năm %/năm').values[2], -4.2);
   assert.equal(byLabel('Nợ vay ròng/Vốn chủ').values[0], -0.25);
-  assert.equal(byLabel('LNST 4 quý (tỉ)').values[0], 35000);
-  assert.equal(byLabel('LNST 4 quý (tỉ)').values[1], null);
   assert.ok(byLabel('Cổ tức %').values[0] > 0);
   assert.equal(byLabel('Cổ tức %').values[1], null);
   assert.match(byLabel('RRG Ngày').values[0], /Dẫn sóng|Tăng nhiệt|Hạ nhiệt|Suy yếu/);
   assert.match(byLabel('RRG Tuần').values[0], /Dẫn sóng|Tăng nhiệt|Hạ nhiệt|Suy yếu/);
   assert.equal(byLabel('Cờ rủi ro').values[0], 'Không');
+  assert.equal(byLabel('Cờ rủi ro').wrap, true);
   assert.match(byLabel('Cờ rủi ro').values[2], /Dòng tiền âm/);
   assert.equal(byLabel('% phiên').tone, true);
   assert.equal(byLabel('Cách MA50 %').tone, true);
@@ -906,7 +912,7 @@ test('compareTickers: auto-switches Hiệu quả group to bank metrics only when
   const bankF = (o = {}) => fund({ indId: '8300', ind: 'Ngân hàng', roe: 20, nim: 3.5, npl: 1.2, coverage: 140, cir: 33, loanGrowth: 15, ...o });
   const vcb = stock('VCB', { f: bankF({ npl: 0.9, coverage: 220 }) });
   const tcb = stock('TCB', { f: bankF({ npl: 1.3, coverage: 110 }) });
-  const fpt = stock('FPT', { f: fund({ indId: '9500', roe: 25, roic: 18, netMargin: 19, netDebtEq: -0.2, netProfit: 8000 }) });
+  const fpt = stock('FPT', { f: fund({ indId: '9500', roe: 25, roic: 18, grossMargin: 36, netMargin: 19, cagr: { profit: [10, 12, 17] }, netDebtEq: -0.2 }) });
   const ds = data([vcb, tcb, fpt]);
 
   const bankCmp = compareTickers(ds, [vcb, tcb]);
@@ -919,7 +925,7 @@ test('compareTickers: auto-switches Hiệu quả group to bank metrics only when
   const mixedCmp = compareTickers(ds, [vcb, fpt]);
   assert.equal(mixedCmp.isAllBanks, false);
   assert.deepEqual(mixedCmp.groups[2].rows.map((r) => r.label), [
-    'ROE %', 'ROIC %', 'Biên LN ròng %', 'Nợ vay ròng/Vốn chủ', 'LNST 4 quý (tỉ)',
+    'ROE %', 'ROIC %', 'Biên LN gộp %', 'Biên LN ròng %', 'Tăng trưởng LNST 3 năm %/năm', 'Nợ vay ròng/Vốn chủ',
   ]);
 });
 
@@ -981,6 +987,10 @@ test('So sánh tối đa 3 mã: toggle button, max 5 peer chips, chip & form add
   assert.ok(tbl());
   assert.deepEqual(tbl().all((n) => n.tag === 'thead')[0].all((n) => n.tag === 'th').map((n) => n.textContent), ['Chỉ số', 'TCB', 'VCB']);
   assert.deepEqual(tbl().all((n) => n.className === 'cmp-group-h').map((n) => n.textContent), ['Giá & Giao dịch', 'Định giá & An toàn', 'Hiệu quả']);
+  const flagRow = tbl().all((n) => n.tag === 'tr' && n.textContent.startsWith('Cờ rủi ro'))[0];
+  assert.ok(flagRow);
+  assert.equal(flagRow.className, 'cmp-wrap');
+  assert.ok(flagRow.all((n) => n.tag === 'td').every((td) => td.className.includes('cmp-wrap')));
   assert.equal(pickChips()[0].attrs['aria-pressed'], 'true');
 
   // Add 3rd stock via form (another industry)

@@ -165,3 +165,157 @@ test('custom sort: WATCH_SORTS co custom, giu dung thu tu watch va khong day ma 
   assert.equal(order(watchRows(list, quotes, { sort: 't' })), 'BBB,CCC,AAA,ZZZ');
 });
 
+test('keo tha theo doi: bam giu 150ms, rung nhe 10ms, translate3d muot, class above/below va huy khi di chuyen som', async () => {
+  const { mount } = await import('../../src/ui/dash-watch.js');
+  const timers = [];
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const origDoc = globalThis.document;
+  const origNode = globalThis.Node;
+  const origNav = globalThis.navigator;
+  const vibrated = [];
+
+  class N {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.attrs = {};
+      this.className = '';
+      this.style = {};
+      this.on = {};
+      this.parentNode = null;
+      this.value = '';
+      this.scrollLeft = 0;
+      const sync = (arr) => { this.className = arr.join(' '); };
+      const list = () => this.className.split(/\s+/).filter(Boolean);
+      this.classList = {
+        add: (...cs) => { const s = new Set(list()); for (const c of cs) s.add(c); sync([...s]); },
+        remove: (...cs) => { const s = new Set(list()); for (const c of cs) s.delete(c); sync([...s]); },
+        contains: (c) => list().includes(c),
+      };
+    }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    removeAttribute(k) { delete this.attrs[k]; }
+    addEventListener(k, f) { (this.on[k] ??= []).push(f); }
+    removeEventListener(k, f) { if (this.on[k]) this.on[k] = this.on[k].filter((x) => x !== f); }
+    append(...kids) { for (const k of kids) { if (k) { k.parentNode = this; this.children.push(k); } } }
+    replaceChildren(...kids) { this.children = []; this.append(...kids); }
+    closest(sel) {
+      for (let n = this; n; n = n.parentNode) {
+        if (sel.split(',').some((part) => {
+          const t = part.trim();
+          if (t.startsWith('.')) return n.classList?.contains(t.slice(1));
+          return n.tag === t;
+        })) return n;
+      }
+      return null;
+    }
+    contains(n) { return allNodes(this).includes(n); }
+    querySelectorAll(sel) {
+      const groups = sel.split(',').map((g) => g.trim().split('.').filter(Boolean));
+      return allNodes(this).filter((n) => groups.some((classes) => classes.every((c) => n.classList.contains(c))));
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
+    setPointerCapture() {}
+    fire(k, e = {}) {
+      const ev = { type: k, preventDefault() {}, target: this, pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10, ...e };
+      for (const f of this.on[k] ?? []) f(ev);
+    }
+  }
+  class T extends N { constructor(t) { super('#text'); this.text = t; } }
+  const allNodes = (n) => [n, ...n.children.flatMap(allNodes)];
+
+  let hitTarget = null;
+  globalThis.Node = N;
+  globalThis.document = {
+    activeElement: null,
+    createElement: (tag) => new N(tag),
+    createElementNS: (_ns, tag) => new N(tag),
+    createTextNode: (t) => new T(t),
+    addEventListener() {},
+    removeEventListener() {},
+    elementFromPoint: () => hitTarget,
+  };
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { vibrate: (ms) => vibrated.push(ms) },
+  });
+  globalThis.setTimeout = (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; };
+  globalThis.clearTimeout = (t) => { if (t) t.cleared = true; };
+
+  try {
+    const el = new N('div');
+    const state = { data: { v: 1, watch: [w('AAA'), w('BBB'), w('CCC')], positions: [], trades: [], settings: { feePct: 0.5 } } };
+    const ds = { session: { date: '2026-12-24' }, stocks: [{ t: 'AAA' }, { t: 'BBB' }, { t: 'CCC' }] };
+    const ctx = {
+      dataset: () => ds,
+      quotes: () => quotes,
+      personal: () => state.data,
+      passing: () => ({ names: new Map(), skipped: [] }),
+      savePersonal: (d) => { state.data = d; return true; },
+      toggleWatch: () => true,
+      storageNote: () => new N('p'),
+      openTicker() {},
+    };
+    const tab = mount(el, ctx);
+    tab.render();
+
+    const items = el.querySelectorAll('.watch-item');
+    assert.equal(items.length, 3);
+    const [itemA, itemB, itemC] = items;
+
+    // 1. Di chuyển > 8px trước 150ms -> huỷ hẹn giờ bấm giữ (giữ cuộn dọc & vuốt ngang)
+    itemA.fire('pointerdown', { pointerId: 1, clientX: 10, clientY: 10 });
+    assert.equal(timers[0].ms, 150);
+    itemA.fire('pointermove', { pointerId: 1, clientX: 25, clientY: 10 });
+    assert.equal(timers[0].cleared, true);
+    timers[0].fn();
+    assert.equal(itemA.classList.contains('dragging'), false);
+
+    // 2. Bấm giữ đủ 150ms -> kích hoạt dragging, willChange, rung 10ms
+    timers.length = 0;
+    itemA.fire('pointerdown', { pointerId: 2, clientX: 10, clientY: 10 });
+    assert.equal(timers[0].ms, 150);
+    timers[0].fn();
+    assert.equal(itemA.classList.contains('dragging'), true);
+    assert.equal(itemA.style.willChange, 'transform');
+    assert.deepEqual(vibrated, [10]);
+
+    // 3. Kéo xuống qua BBB -> translate3d theo dy + class drag-over-below
+    hitTarget = itemB;
+    itemA.fire('pointermove', { pointerId: 2, clientX: 10, clientY: 54 });
+    assert.equal(itemA.style.transform, 'translate3d(0, 44px, 0)');
+    assert.equal(itemB.classList.contains('drag-over-below'), true);
+    assert.equal(itemB.classList.contains('drag-over-above'), false);
+
+    // 4. Thả tay -> reset transform/willChange/class và đổi thứ tự
+    itemA.fire('pointerup', { pointerId: 2, clientX: 10, clientY: 54 });
+    assert.equal(itemA.classList.contains('dragging'), false);
+    assert.equal(itemA.style.transform, '');
+    assert.equal(itemA.style.willChange, '');
+    assert.equal(itemB.classList.contains('drag-over-below'), false);
+    assert.deepEqual(state.data.watch.map((x) => x.t), ['BBB', 'AAA', 'CCC']);
+
+    // 5. Kéo lên từ CCC qua AAA -> class drag-over-above
+    timers.length = 0;
+    itemC.fire('pointerdown', { pointerId: 3, clientX: 10, clientY: 100 });
+    timers[0].fn();
+    hitTarget = itemA;
+    itemC.fire('pointermove', { pointerId: 3, clientX: 10, clientY: 20 });
+    assert.equal(itemC.style.transform, 'translate3d(0, -80px, 0)');
+    assert.equal(itemA.classList.contains('drag-over-above'), true);
+    assert.equal(itemA.classList.contains('drag-over-below'), false);
+    itemC.fire('pointercancel', { pointerId: 3 });
+    assert.equal(itemC.style.transform, '');
+    assert.equal(itemC.style.willChange, '');
+    assert.equal(itemA.classList.contains('drag-over-above'), false);
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+    globalThis.document = origDoc;
+    globalThis.Node = origNode;
+    if (origNav === undefined) delete globalThis.navigator;
+    else Object.defineProperty(globalThis, 'navigator', { configurable: true, value: origNav });
+  }
+});

@@ -18,12 +18,14 @@ import { openPackage, writePackage, DEFAULT_ITER, FILE_NAMES, LEGACY_FILE_NAMES 
 import { planRun, FUND_STALE_MS, COMPLETE_RATIO, CRON_MAIN } from './schedule.mjs';
 import { runDaily, runForeign, KEEP_DAYS } from './daily.mjs';
 import { runFund } from './fundscan.mjs';
-import { openJournal, recordSession, saveJournal } from './journal.mjs';
+import { openJournal, readJournal, recordSession, saveJournal } from './journal.mjs';
+import { JOURNAL_FILE } from '../src/shared/journal.js';
 import { sendTelegram, resolveChatId, alertText } from './telegram.mjs';
 import { keepalive, REMIND_TEXT } from './keepalive.mjs';
 import { ictToday, resolveSession } from '../src/data/session.js';
 import { packStocks, unpackStocks } from '../src/shared/pack.js';
 import { settleJournal } from '../src/dash/journal.js';
+import { marketPe, peHistory } from '../src/dash/market.js';
 import { PRESETS } from '../src/screener/model.js';
 import { isStaleSeries } from '../src/dash/stats.js';
 import { fmtDate } from '../src/shared/format.js';
@@ -361,6 +363,29 @@ export async function main({
           log(`fund: fresh=${fundFresh}/${universeTickers.length} failed=${res.failed.length} skipped=${res.skipped.length}`);
           note(`Cơ bản: ${fundFresh}/${universeTickers.length} mã mới`);
         }
+      }
+    }
+
+    // 8a. Lich su P/E thi truong: chi DOC journal.bin (khong bao gio ghi de/xoa) lam du lieu nen,
+    // ghep dOld.market.peHist va upsert phien da dong vao d.market.peHist (toi da 500 phien).
+    if (daily && daily.universe > 0) {
+      const fAll = changed.f || files.f || {};
+      const seed = [];
+      try {
+        const jBytes = new Uint8Array(await fs.readFile(path.join(dataDir, JOURNAL_FILE)));
+        const j = await readJournal(jBytes, pass);
+        for (const day of j?.days || []) {
+          if (day?.pe && Number.isFinite(day.pe.v) && day.pe.v > 0) seed.push({ s: day.s, v: day.pe.v, n: day.pe.n });
+        }
+      } catch { /* khong co journal hoac khong doc duoc: bo qua, khong dong journal*.bin */ }
+      if (Array.isArray(dOld?.market?.peHist)) seed.push(...dOld.market.peHist);
+      const livePe = daily.session.closed
+        ? marketPe(daily.stocks.map((s) => ({ ...s, f: fAll[s.t] })))
+        : null;
+      const { points: peHist } = peHistory({ peHist: seed }, livePe, daily.session.closed ? daily.session.date : null);
+      if (peHist.length > 0) {
+        daily.market = { ...daily.market, peHist };
+        changed.d = packStocks(daily.stocks, ['d'], daily.market);
       }
     }
 

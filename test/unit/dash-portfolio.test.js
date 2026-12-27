@@ -667,3 +667,57 @@ test('co tuc chua ghi: du lieu thieu, hong thi khong nhac, dot cu van nhac; phan
   const sold = { ...p, buys: [{ date: '2020-01-02', qty: 50, cost: 1e4 }, { date: '2026-12-15', qty: 100, cost: 1e4 }] };
   assert.deepEqual(pendingDividends(sold, { div: [{ date: '2026-12-10', pct: 0.1 }] }, '2026-12-24'), []);
 });
+
+test('man hinh: drawTotals to mau xanh/do rieng cho phan % o Lai/lo tam tinh va Lai/lo phien', () => {
+  const renderTotals = (gainPrice, prevClose) => {
+    fakeDom();
+    const el = document.createElement('div');
+    const state = { data: { v: 1, watch: [], positions: [pos({ t: 'AAA', qty: 100, cost: 10000, date: '2026-01-02' })], trades: [], settings: { feePct: 0, sellPct: 0 } } };
+    const ds = { session: { date: '2026-12-24' }, stocks: [{ t: 'AAA' }], market: { vnindex: { date: [] } } };
+    const chg = gainPrice - prevClose;
+    const chgPct = prevClose ? (chg / prevClose) * 100 : 0;
+    const q = new Map([['AAA', { t: 'AAA', price: gainPrice, chg, chgPct, stale: false }]]);
+    const ctx = {
+      dataset: () => ds, quotes: () => q, personal: () => state.data,
+      savePersonal: (d) => { state.data = d; return true; },
+      message() {}, storageNote: () => document.createElement('p'), syncOn: () => false, openTicker() {},
+    };
+    const tab = mount(el, ctx);
+    tab.render();
+    const kpis = find(el, 'kpi');
+    const subOf = (label) => {
+      const k = kpis.find((n) => textOf(find(n, 'k')[0]) === label);
+      return find(k, 's')[0];
+    };
+    return { gain: subOf('Lãi/lỗ tạm tính'), day: subOf('Lãi/lỗ phiên 24/12') };
+  };
+
+  // Dương: cả 2 span % mang class "up", phần chữ còn lại trung tính
+  const up = renderTotals(12000, 10000);
+  const upGainSpan = up.gain.children.find((n) => n.tag === 'span');
+  const upDaySpan = up.day.children.find((n) => n.tag === 'span');
+  assert.ok(upGainSpan, 'Lai/lo tam tinh phai co span rieng cho %');
+  assert.equal(upGainSpan.className, 'up');
+  assert.equal(textOf(upGainSpan), '+20,00%');
+  assert.ok(upDaySpan, 'Lai/lo phien phai co span rieng cho %');
+  assert.equal(upDaySpan.className, 'up');
+  assert.equal(textOf(upDaySpan), '+20,00%');
+  assert.match(textOf(up.gain), /bán hết lúc này còn/);
+
+  // Âm: cả 2 span % mang class "down"
+  const dn = renderTotals(9000, 10000);
+  const dnGainSpan = dn.gain.children.find((n) => n.tag === 'span');
+  const dnDaySpan = dn.day.children.find((n) => n.tag === 'span');
+  assert.ok(dnGainSpan);
+  assert.equal(dnGainSpan.className, 'down');
+  assert.equal(textOf(dnGainSpan), '−10,00%');
+  assert.ok(dnDaySpan);
+  assert.equal(dnDaySpan.className, 'down');
+  assert.equal(textOf(dnDaySpan), '−10,00%');
+
+  // Bằng 0: trung tính, không tạo span up/down
+  const flat = renderTotals(10000, 10000);
+  assert.equal(flat.gain.children.find((n) => n.tag === 'span'), undefined);
+  assert.equal(flat.day.children.find((n) => n.tag === 'span'), undefined);
+});
+

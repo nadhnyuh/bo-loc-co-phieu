@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { scale, domainOf, niceTicks, linePath, areaPath, barPath, maSeries, dateTicks, isoOf, signedNum, fmtVol,
-  sparkline, priceChart, barChart, areaChart, shareChart } from '../../src/ui/charts.js';
+  sparkline, priceChart, barChart, areaChart, shareChart, peHistoryChart } from '../../src/ui/charts.js';
 
 // ---- a small DOM: enough for h() and the SVG builder ----
 class N {
@@ -188,3 +188,28 @@ test('shareChart: 0-100 scale with the 50% mark, newest day in the readout, odd 
   assert.match(el.textContent, /06\/01\/2026.*312\/690 mã.*45%/);
   for (const v of [[], null, p.slice(0, 1)]) sound(shareChart(v));
 });
+
+test('peHistoryChart: line, wash, dashed average, crosshair readout and odd input', () => {
+  const pts = [
+    { s: '2026-12-22', v: 12.4, n: 310 },
+    { s: '2026-12-23', v: 13.0, n: 315 },
+    { s: '2026-12-24', v: 13.6, n: 320 },
+  ];
+  const el = sound(peHistoryChart(pts, { avg: 13.0, label: 'Lịch sử P/E thị trường' }));
+  const svg = svgOf(el);
+  assert.match(svg.attrs['aria-label'], /Lịch sử P\/E thị trường: 13,6 \(320 mã\) ngày 24\/12\/2026, 3 phiên, TB 13,0/);
+  assert.equal(el.all(cls('ch-mid')).length, 1);
+  assert.equal(el.all(cls('ch-wash')).length, 1);
+  assert.equal(el.all(cls('ch-line')).length, 1);
+  const read = () => el.all(cls('ch-read'))[0];
+  assert.match(read().textContent, /24\/12\/2026.*P\/E 13,6.*320 mã.*TB 13,0/);
+  svg.on.pointermove({ clientX: 0 });
+  assert.match(read().textContent, /22\/12\/2026.*P\/E 12,4.*310 mã/);
+  assert.equal(el.all(cls('ch-hair')).length, 1);
+  svg.on.keydown({ key: 'ArrowRight', preventDefault() {} });
+  assert.match(read().textContent, /23\/12\/2026.*P\/E 13,0.*315 mã/);
+  svg.on.keydown({ key: 'Escape', preventDefault() {} });
+  assert.equal(el.all(cls('ch-hair')).length, 0);
+  for (const v of [[], null, pts.slice(0, 1), [{ s: '2026-12-22', v: 0, n: 1 }]]) sound(peHistoryChart(v));
+});
+

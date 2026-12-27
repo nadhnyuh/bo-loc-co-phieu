@@ -276,9 +276,12 @@ export function mount(el, ctx) {
         bodyRows.push(h('tr', { class: 'cmp-group-row' },
           h('th', { scope: 'colgroup', colspan: colSpan, class: 'cmp-group-h' }, g.title)));
         for (const r of g.rows) {
-          bodyRows.push(h('tr', null,
+          bodyRows.push(h('tr', r.wrap ? { class: 'cmp-wrap' } : null,
             h('th', { scope: 'row', class: 'cmp-sticky' }, r.label),
-            ...r.values.map((v) => h('td', r.tone && fin(v) ? { class: tone(v) } : null, formatCmp(v, r.fmt)))));
+            ...r.values.map((v) => {
+              const cls = [r.tone && fin(v) ? tone(v) : null, r.wrap ? 'cmp-wrap' : null].filter(Boolean).join(' ');
+              return h('td', cls ? { class: cls } : null, formatCmp(v, r.fmt));
+            })));
         }
       }
       resultEl.replaceChildren(...[
@@ -492,29 +495,26 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       total > list.length ? h('button', { class: 'btn', type: 'button', onclick: () => ctx.filterIndustry(stock.f.indId, stock.f.ind) }, 'Lọc trong ngành này') : null);
   }
 
-  function flowCard(stock) {
+  function flowStrip(stock) {
     const f = tickerFlow(stock);
     if (!f) return null;
     const segs = [['up', f.up], ['flat', f.flat], ['down', f.down]].filter(([, p]) => fin(p) && p > 0);
-    const pace = (v) => (fin(v) ? `${fmtNum(v, 2)} lần` : DASH);
+    const pace = (v) => (fin(v) ? `${fmtNum(v, 2)}x` : DASH);
     const pct = (v) => (fin(v) ? `${fmtNum(v, 0)}%` : DASH);
-    return card('Nhịp giao dịch',
-      h('div', { class: 'kpis' },
-        h('div', { class: 'kpi' },
-          h('div', { class: 'k' }, 'Phiên này / TB20'),
-          h('div', { class: 'v' }, pace(f.ratio)),
-          h('div', { class: ['s', tone(f.vsAvg, 0)].filter(Boolean).join(' ') }, fin(f.vsAvg) ? `${fmtPct(f.vsAvg, 0)} so TB20` : DASH)),
-        h('div', { class: 'kpi' },
-          h('div', { class: 'k' }, '5 phiên / 20 phiên'),
-          h('div', { class: 'v' }, pace(f.flow5v20)),
-          h('div', { class: 's' }, 'So GTGD bình quân')),
-        h('div', { class: 'kpi' },
-          h('div', { class: 'k' }, '% GTGD phiên tăng / giảm'),
-          h('div', { class: 'v' }, fin(f.up) ? `${pct(f.up)} / ${pct(f.down)}` : DASH),
-          h('div', { class: 's' }, `${f.upN} phiên tăng · ${f.downN} phiên giảm${f.flatN ? ` · ${f.flatN} đứng` : ''}`))),
+    return h('div', { class: 'flow-strip', 'aria-label': 'Nhịp giao dịch' },
+      h('div', { class: 'flow-strip-row' },
+        h('span', { class: 'flow-strip-item' },
+          h('span', { class: 'k' }, 'GTGD phiên '),
+          h('b', null, pace(f.ratio)),
+          fin(f.vsAvg) ? h('span', { class: ['flow-strip-sub', tone(f.vsAvg, 0)].filter(Boolean).join(' ') }, ` (${fmtPct(f.vsAvg, 0)} so TB20)`) : null),
+        h('span', { class: 'flow-strip-item' },
+          h('span', { class: 'k' }, '5p / 20p '),
+          h('b', null, pace(f.flow5v20))),
+        h('span', { class: 'flow-strip-item' },
+          h('span', { class: 'k' }, 'Tăng / giảm '),
+          h('b', null, fin(f.up) ? `${pct(f.up)} / ${pct(f.down)}` : DASH))),
       segs.length ? h('div', { class: 'flow-bar', 'aria-hidden': 'true' },
-        segs.map(([cls, p]) => h('span', { class: `flow-seg ${cls}`, style: `flex:${p} 1 0` }))) : null,
-      foot('GTGD ước tính (giá đóng cửa × KL). Đo mức độ sôi động giao dịch, không chứng minh tiền vào hay ra.'));
+        segs.map(([cls, p]) => h('span', { class: `flow-seg ${cls}`, style: `flex:${p} 1 0` }))) : null);
   }
 
   function rrgCard(stock, dataset) {
@@ -670,10 +670,10 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     // [key, button, card]: a card this stock does not have gets no button.
     const sections = [
       ['gia', 'Giá', card(`Giá ${bars} phiên`, priceChart(stock.d, { bars: 250, mas: [20, 50, 200], label: `Giá ${stock.t}` }),
+        flowStrip(stock),
         pricePositionBox(stock, bars),
         foot('Chạm hoặc rê ngang để xem từng phiên. Trên bàn phím dùng phím ← →. KL là khối lượng.'))],
       ['nhan-xet', 'Nhận xét', notesCard(stock, dataset)],
-      ['nhip-gd', 'Nhịp GD', flowCard(stock)],
       ['rrg', 'RRG', rrgCard(stock, dataset)],
       ...(stock.f ? [
         ['ngan-hang', 'Ngân hàng', bankCard(stock, dataset)],

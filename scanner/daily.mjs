@@ -217,7 +217,8 @@ export async function runDaily({
   // San khong tra danh sach chi la thieu khi goi truoc cung khong biet gi ve san do; HNX rong han sau khi don sang HOSE la binh thuong.
   const gaps = snapshotErrors.filter((e) => !prev || (e.code !== 'empty' && ![...prevAll.values()].some((p) => p.ex === e.ex)));
   const complete = universe > 0 && loaded === universe && failed.length === 0 && gaps.length === 0 && !aborted;
-  return { session, stocks, market: fv.foreign ? { vnindex: vn, foreign: fv.foreign } : { vnindex: vn }, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignTotal: tf.total, universe, loaded, fresh, kept: keptRows.length, oldBars: oldBars.size, failed, complete, snapshotErrors, fatal, aborted };
+  const market = { vnindex: vn, ...(fv.foreign ? { foreign: fv.foreign } : {}), ...(Array.isArray(prev?.market?.peHist) && prev.market.peHist.length > 0 ? { peHist: prev.market.peHist } : {}) };
+  return { session, stocks, market, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignTotal: tf.total, universe, loaded, fresh, kept: keptRows.length, oldBars: oldBars.size, failed, complete, snapshotErrors, fatal, aborted };
 }
 const lastBarYmd = (d) => {
   const m = hasBars(d) ? /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d.date.at(-1))) : null;

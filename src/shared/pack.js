@@ -42,6 +42,7 @@ export function packStocks(stocks, units, market) {
   if (market) {
     out.market = { vnindex: market.vnindex ? packSeries(market.vnindex) : null };
     if (market.foreign && typeof market.foreign === 'object') out.market.foreign = market.foreign; // plain JSON: { ex: {HOSE:[[ymd, ti]]}, ind: {...} }
+    if (Array.isArray(market.peHist) && market.peHist.length > 0) out.market.peHist = market.peHist;
   }
   return out;
 }
@@ -59,6 +60,8 @@ export function unpackStocks(json) {
     out.market = { vnindex: json.market.vnindex ? unpackSeries(json.market.vnindex) : null };
     const f = json.market.foreign; // an old pack has none
     if (f && typeof f === 'object' && !Array.isArray(f)) out.market.foreign = f;
+    const ph = json.market.peHist; // an old pack has none
+    if (Array.isArray(ph)) out.market.peHist = ph;
   }
   return out;
 }

@@ -423,3 +423,60 @@ export function shareChart(points, { label = '' } = {}) {
   });
   return root;
 }
+
+// Market P/E history over time: line + light wash + dashed average. points = peHistory().points: [{ s, v, n }].
+export function peHistoryChart(points, { avg = null, label = 'Lịch sử P/E thị trường' } = {}) {
+  const list = arr(points).filter((p) => p && typeof p.s === 'string' && p.s.length >= 10 && fin(p.v) && p.v > 0);
+  const n = list.length;
+  if (n === 0) return emptyChart(label);
+  const vals = list.map((p) => p.v);
+  const avgVal = fin(avg) && avg > 0 ? avg : vals.reduce((sum, v) => sum + v, 0) / n;
+  const dates = list.map((p) => p.s);
+  const countText = (p) => (fin(p.n) ? `${fmtNum(p.n)} mã` : DASH);
+  const end = list[n - 1];
+  const aria = `${label ? `${label}: ` : ''}${fmtNum(end.v, 1)} (${countText(end)}) ngày ${fmtDate(end.s)}, ${n} phiên, TB ${fmtNum(avgVal, 1)}`;
+  const svg = svgRoot('ch-svg ch-touch', aria, { tabindex: 0 });
+  const date = h('span', { class: 'ch-date' });
+  const val = h('b', null);
+  const many = h('span', { class: 'ch-item' });
+  const avgEl = h('span', { class: 'ch-item' }, `TB ${fmtNum(avgVal, 1)}`);
+  const read = h('div', { class: 'ch-read' },
+    h('div', { class: 'ch-row' }, date, h('span', { class: 'ch-item' }, 'P/E ', val), many, avgEl));
+  const root = h('div', { class: 'chart' }, read, svg);
+  const dom = domainOf([...vals, avgVal]);
+  const ticks = niceTicks(dom[0], dom[1]);
+  const digits = stepDigits(ticks);
+  const names = ticks.map((t) => fmtNum(t, digits));
+  const right = Math.max(0, ...names.map((t) => t.length)) * CHAR_W + 8;
+  const cross = s('g', { class: 'ch-cross' });
+  let g = null;
+  const show = (i) => {
+    const k = i ?? n - 1;
+    const p = list[k];
+    date.textContent = fmtDate(p.s);
+    val.textContent = fmtNum(p.v, 1);
+    many.textContent = countText(p);
+    cross.replaceChildren(...(i === null ? [] : [rule('ch-hair', g.x(k), g.top, g.x(k), g.bottom)]),
+      s('circle', { class: 'ch-pt px', cx: r1(g.x(k)), cy: r1(g.y(p.v)), r: 4, 'stroke-width': 2 }));
+  };
+  const at = cursor(svg, n, () => g, show, read);
+  responsive(root, (w) => {
+    const top = 8; const bottom = w < 600 ? 158 : 208;
+    const slot = (w - right) / n;
+    const x = (i) => (i + 0.5) * slot;
+    const y = scale(dom[0], dom[1], bottom, top);
+    g = { w, x0: 0, slot, x, y, top, bottom };
+    const pts = list.map((p, i) => [x(i), y(p.v)]);
+    put(svg, w, bottom + 20,
+      ticks.map((t) => rule('ch-grid', 0, y(t), w - right, y(t))),
+      rule('ch-mid', 0, y(avgVal), w - right, y(avgVal)),
+      s('path', { class: 'ch-wash px', d: areaPath(pts, bottom) }),
+      line('ch-line px', linePath(pts)),
+      ticks.map((t, i) => text(w, clamp(y(t) + 4, 10, bottom), 'end', names[i])),
+      xTicks(dateTicks(dates, w < 600 ? 4 : 6), x, bottom + 16, w - right),
+      cross);
+    show(at());
+  });
+  return root;
+}
+

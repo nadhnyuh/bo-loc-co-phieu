@@ -10,7 +10,7 @@ import { keepalive } from '../../scanner/keepalive.mjs';
 import { AS, RESOURCE } from '../../scanner/tcbs.mjs';
 import { save, fingerprint } from '../../scanner/token-store.mjs';
 import { openPackage } from '../../scanner/package.mjs';
-import { openJournal, readJournal } from '../../scanner/journal.mjs';
+import { openJournal, readJournal, saveJournal } from '../../scanner/journal.mjs';
 import { PRESETS } from '../../src/screener/model.js';
 import { unpackSeries } from '../../src/shared/pack.js';
 import { startFakeTcbs } from '../helpers/fake-tcbs.mjs';
@@ -977,3 +977,47 @@ test('che do foreign (chay tay va lich sang 7h45): chi quet khoi ngoai, khong go
     assert.deepEqual(pkg2.files.d.market.foreign.ex.HOSE, [[20261216, 300]]);
   } finally { await t.close(); }
 });
+
+test('peHist: luu P/E thi truong vao d.market.peHist, ke thua tu journal.bin (chi doc) va giu qua luot sau', async () => {
+  const t = await setup({ fixtures: {
+    getIncomeStatementForNonBank: () => ({ result: [4, 3, 2, 1].map((quarter) => ({ year: 2026, quarter, revenue: 200, shareHolderIncome: 50 })) }),
+  } });
+  try {
+    // 1. Lan dau chay ALL (2026-12-16, phien da dong) -> ghi peHist cho 2026-12-16
+    const r1 = await t.run({ env: ALL });
+    assert.equal(r1.code, 0);
+    const pkg1 = await pkgOf(t);
+    const hist1 = pkg1.files.d.market.peHist;
+    assert.ok(Array.isArray(hist1) && hist1.length >= 1);
+    assert.equal(hist1.at(-1).s, SESSION);
+    assert.ok(Number.isFinite(hist1.at(-1).v) && hist1.at(-1).v > 0);
+
+    // 2. Gia lap journal.bin co san phien cu (2026-12-15) de test back-fill chi doc
+    const clone = dumpBranch(t);
+    const pkg = await openPackage({ dir: clone, passphrase: SECRETS.DATA_PASSPHRASE });
+    const j = await readJournal(new Uint8Array(fs.readFileSync(path.join(clone, 'journal.bin'))), SECRETS.DATA_PASSPHRASE);
+    const seeded = {
+      ...j,
+      days: [
+        { s: '2026-12-15', at: NOW - 86400000, n: [6, 6, 6], vni: 1200, hits: {}, groups: {}, px: {}, pe: { v: 11.5, n: 123 } },
+        ...j.days,
+      ],
+    };
+    await saveJournal({ dir: clone, key: pkg.key, salt: pkg.salt, iter: pkg.manifest.kdf.iter, journal: seeded });
+    const { pushData } = await import('../../scanner/gitdata.mjs');
+    await pushData({ repoDir: t.g.repoDir, srcDir: clone, message: 'seed journal', sleep: noSleep });
+
+    // 3. Chay daily phien moi 2026-12-17 -> peHist phai gom ca 2026-12-15 (tu journal), 2026-12-16, 2026-12-17
+    t.state.end = '2026-12-17';
+    const r2 = await t.run({ env: DAILY, nowMs: Date.parse('2026-12-17T09:00:00Z') });
+    assert.equal(r2.code, 0);
+    const pkg2 = await pkgOf(t);
+    const hist2 = pkg2.files.d.market.peHist;
+    assert.deepEqual(hist2.map((x) => x.s), ['2026-12-15', '2026-12-16', '2026-12-17']);
+    assert.deepEqual(hist2[0], { s: '2026-12-15', v: 11.5, n: 123 });
+    // journal.bin van con nguyen entry 2026-12-15
+    const jAfter = await readJournal(new Uint8Array(fs.readFileSync(path.join(dumpBranch(t), 'journal.bin'))), SECRETS.DATA_PASSPHRASE);
+    assert.equal(jAfter.days.find((d) => d.s === '2026-12-15').pe.v, 11.5);
+  } finally { await t.close(); }
+});
+

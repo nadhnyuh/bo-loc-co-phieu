@@ -16,7 +16,7 @@ import { fmtNum, fmtPct, fmtDate } from '../../src/shared/format.js';
 import { foreignRows, industryNames } from '../../src/ui/view.js';
 import { quotesOf } from '../../src/dash/stats.js';
 import { sectorRows } from '../../src/dash/sector.js';
-import { marketPe, breadthMa, moneyFlow, recentFlow } from '../../src/dash/market.js';
+import { marketPe, breadthMa } from '../../src/dash/market.js';
 import { scoreTicker } from '../../src/dash/score.js';
 import { filterByScore, normScoreFilter, createScorer } from '../../src/dash/score-filter.js';
 import { summarize, positionSize, settleDay } from '../../src/dash/portfolio.js';
@@ -1491,33 +1491,16 @@ try {
       await done();
     }],
 
-    ['Nganh: money card equals Node moneyFlow, more sectors, fits 360px', async () => {
-      const { page, done } = await newPage({ hash: '#nganh', viewport: { width: 360, height: 780 } });
+    ['Nganh: P/E history chart in market card, no money card, fits 390px', async () => {
+      const { page, done } = await newPage({ hash: '#nganh', viewport: { width: 390, height: 844 } });
       await unlock(page);
-      const card = page.locator('#tab-nganh .card.flow');
-      await card.locator('.flow-num').waitFor();
-      const f = moneyFlow(fx.dataset.stocks, { calendar: fx.dataset.market.vnindex.date, session: fx.dataset.session.date });
-      assert.ok(Number.isFinite(f.ratio) && f.ratio > 0, 'the fixture must give a ratio, or the scenario proves nothing');
-      const pctOf = (x) => (x === null ? '—' : `${fmtNum(x)}%`);
-      assert.equal(await card.locator('.card-h').textContent(), `Dòng tiền phiên ${fmtDate(f.date)}`);
-      assert.equal(await card.locator('.flow-num').textContent(), `${fmtNum(f.value / 1e9)} tỉ`);
-      assert.equal(await card.locator('.flow-vs').textContent(), `${fmtPct(f.vsAvg, 0)} so TB20`);
-      assert.deepEqual(await card.locator('.flow-col-p').allTextContents(), [pctOf(f.up), pctOf(f.flat), pctOf(f.down)]);
-      assert.match(await card.textContent(), new RegExp(`${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét`));
-      const past = recentFlow(fx.dataset.stocks, { calendar: fx.dataset.market.vnindex.date, session: fx.dataset.session.date });
-      assert.ok(past.every((x) => Number.isFinite(x.ratio)));
-      assert.equal(await card.locator('.flow-past').textContent(), `5 phiên gần đây, cũ → mới: ${past.map((x) => fmtNum(x.ratio, 2)).join(' · ')} lần.`);
-      const names = card.locator('.rowi .sec-name');
-      assert.deepEqual(await names.allTextContents(), f.sectors.slice(0, 5).map((r) => r.name));
-      const more = card.getByRole('button', { name: /^Xem thêm .* ngành$/ });
-      if (f.sectors.length > 5) {
-        assert.equal(await more.textContent(), `Xem thêm ${fmtNum(f.sectors.length - 5)} ngành`);
-        await more.click();
-        await names.nth(f.sectors.length - 1).waitFor();
-        assert.deepEqual(await names.allTextContents(), f.sectors.map((r) => r.name));
-        assert.match(await page.evaluate(() => document.activeElement.textContent), /^Từng ngành/);
-      } else assert.equal(await more.count(), 0);
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
+      const card = page.locator('#tab-nganh .card.mkt');
+      const peSvg = card.locator('.chart svg.ch-svg[aria-label^="Lịch sử P/E thị trường"]');
+      await peSvg.waitFor();
+      assert.equal(await peSvg.isVisible(), true);
+      assert.equal(await page.locator('#tab-nganh .card.flow').count(), 0);
+      assert.equal(await page.locator('#tab-nganh .card-h', { hasText: 'Dòng tiền phiên' }).count(), 0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
       // The VN-Index line, shown on this tab too.
       const m = fx.dataset.market;
       const side = (want) => [20, 50, 200].filter((n) => m.over?.[n] === want).map((n) => `MA${n}`).join(', ');
@@ -3113,12 +3096,29 @@ try {
       assert.notEqual(await page.evaluate(() => document.activeElement?.id ?? ''), 'ticker-q');
       await done();
     }],
-    ['Ma at 390 px: Nhịp giao dịch, RRG ngày/tuần, và Mã cùng ngành gập mặc định + xếp/lọc không tràn', async () => {
+    ['Ma at 390 px: dải .flow-strip, So sánh mã, RRG ngày/tuần, và Mã cùng ngành gập mặc định + xếp/lọc không tràn', async () => {
       const { page, done } = await newPage({ folds: false, viewport: { width: 390, height: 844 } });
       await unlockOk(page);
       await page.evaluate(() => { location.hash = '#ma/AAA'; });
       await page.waitForSelector('[data-sec="rrg"] svg.rrg-svg');
-      assert.equal(await page.locator('[data-sec="nhip-gd"]').isVisible(), true);
+      const strip = page.locator('.flow-strip');
+      assert.equal(await strip.isVisible(), true);
+      const stripBox = await strip.boundingBox();
+      const chartBox = await page.locator('.card:has(.flow-strip) .chart svg.ch-svg').first().boundingBox();
+      assert.ok(stripBox && chartBox && stripBox.y >= chartBox.y + chartBox.height - 2, '.flow-strip sits under the price/volume chart');
+      // Compare panel: new metrics present, old LNST 4 quý removed, .cmp-wrap bounded
+      await page.getByRole('button', { name: 'So sánh', exact: true }).click();
+      await page.locator('.cmp-box input').fill('BBB');
+      await page.locator('.cmp-box button[type="submit"]').click();
+      const cmpTbl = page.locator('.cmp-tbl');
+      await cmpTbl.waitFor();
+      const cmpText = await cmpTbl.textContent();
+      assert.match(cmpText, /Biên LN gộp %/);
+      assert.match(cmpText, /Tăng trưởng LNST 3 năm %\/năm/);
+      assert.doesNotMatch(cmpText, /LNST 4 quý \(tỉ\)/);
+      const wrapWidths = await cmpTbl.locator('td.cmp-wrap').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+      assert.ok(wrapWidths.length > 0, 'compare table must render .cmp-wrap cells');
+      for (const w of wrapWidths) assert.ok(w <= 165, `.cmp-wrap cell width should stay compact (${w}px)`);
       await page.locator('[data-sec="rrg"] button', { hasText: 'Tuần' }).click();
       await page.waitForSelector('[data-sec="rrg"] button[aria-pressed="true"]', { hasText: 'Tuần' });
       const peerDetails = page.locator('[data-sec="cung-nganh"] details.fold-box');
