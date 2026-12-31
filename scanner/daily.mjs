@@ -120,9 +120,14 @@ export async function runDaily({
     const a = listed.get(r.t);
     listed.set(r.t, a ? { ...a, val: Math.max(finiteVal(a.val), finiteVal(r.val)), avgrs: a.avgrs ?? r.avgrs, mc: a.mc ?? r.mc } : r);
   }
+  // HOSE: lay du ma dang giao dich (GTGD > 0); UPCOM/HNX giu nguong 250 trieu/ngay.
   // Snapshot bao GTGD thap nhung nen cua goi truoc noi khac (vua doi san, TCBS dem lai tu dau): tin nen.
-  const liquid = (r) => finiteVal(r.val) / COARSE_DAYS >= MIN_AVG_VALUE
-    || (recent(r.t) && avgTradedValue(prevAll.get(r.t).d.close, prevAll.get(r.t).d.volume, 20) >= MIN_AVG_VALUE);
+  const liquid = (r) => {
+    const val = finiteVal(r.val);
+    const prevVal = recent(r.t) ? avgTradedValue(prevAll.get(r.t).d.close, prevAll.get(r.t).d.volume, 20) : 0;
+    if (r.ex === 'HOSE') return val > 0 || prevVal >= MIN_AVG_VALUE;
+    return val / COARSE_DAYS >= MIN_AVG_VALUE || prevVal >= MIN_AVG_VALUE;
+  };
   const keptRows = [...prevAll.values()].filter((p) => !listed.has(p.t) && recent(p.t)).map(({ t, ex, avgrs, mc }) => ({ t, ex, avgrs, mc }));
   const universeRows = [...[...listed.values()].filter(liquid), ...keptRows];
 

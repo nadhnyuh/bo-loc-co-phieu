@@ -124,9 +124,9 @@ test('vua sang HOSE ma TCBS dem lai GTGD tu dau: giu theo GTGD tinh tu nen, nhie
     r = await scan(day, { ...MOVED, HOSE: [...OLD.HOSE, ...rows(HNX, 'HOSE', 1e9)] }, { prev: asPrev(r) });
     full(r);
   }
-  // ma it giao dich that thi van bi loai
-  const thin = { ...asPrev(r), stocks: r.stocks.map((s) => (s.t === 'N00' ? { ...s, d: series('2026-12-30', { vol: 100 }) } : s)) };
-  r = await scan('2026-12-31', { ...MOVED, HOSE: [...OLD.HOSE, ...rows(HNX, 'HOSE', 1e9)] }, { prev: thin });
+  // ma ngung giao dich that (val=0 va nen cu khong co khoi luong) thi van bi loai
+  const thin = { ...asPrev(r), stocks: r.stocks.map((s) => (s.t === 'N00' ? { ...s, d: series('2026-12-30', { vol: 0 }) } : s)) };
+  r = await scan('2026-12-31', { ...MOVED, HOSE: [...OLD.HOSE, ...rows(HNX, 'HOSE', 0)] }, { prev: thin });
   assert.equal(r.by.has('N00'), false);
   assert.equal(r.by.has('N01'), true);
 });
