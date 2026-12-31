@@ -3,7 +3,7 @@
 // Token values are never logged except through ::add-mask::; errors carry only status codes.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { AS, RESOURCE } from './tcbs.mjs';
+import { AS, BROWSER_UA, RESOURCE } from './tcbs.mjs';
 import { fingerprint, jwtExpiry, load, save } from './token-store.mjs';
 
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
@@ -26,13 +26,21 @@ export async function renew({ env, tokenFile, tokenEndpoint = AS + '/token', fet
     res = await fetchImpl(tokenEndpoint, {
       method: 'POST',
       signal: AbortSignal.timeout(timeoutMs), // dung mot lan, khong thu lai: het gio van tinh la da dung ma
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+        'User-Agent': BROWSER_UA,
+        'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+      },
       body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: id, client_secret: clientSecret, resource: RESOURCE }),
     });
   } catch (e) {
     throw fail('renew_failed', `Không gọi được endpoint token: ${e.cause?.code || e.name || 'lỗi mạng'}`);
   }
-  if (!res.ok) throw fail('renew_failed', `Gia hạn mã thất bại (HTTP ${res.status}, nguồn mã: ${source})`, { status: res.status });
+  if (!res.ok) {
+    const contentType = String(res.headers?.get?.('content-type') || '').split(';')[0].trim().slice(0, 60) || undefined;
+    throw fail('renew_failed', `Gia hạn mã thất bại (HTTP ${res.status}, nguồn mã: ${source})`, { status: res.status, contentType });
+  }
   let body;
   try { body = await res.json(); } catch { body = null; }
   if (!body?.access_token || !body?.refresh_token) throw fail('renew_failed', 'Phản hồi token thiếu access_token/refresh_token', { status: res.status });
