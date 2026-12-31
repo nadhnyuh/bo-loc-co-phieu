@@ -77,13 +77,55 @@ test('saved token works without the refresh-token secret', async () => {
   } finally { await fake.close(); }
 });
 
-test('rejected token -> renew_failed with status, exactly one /token call, nothing saved', async () => {
+const noSleep = async () => {};
+
+test('rejected token (502) -> retries 2 times (3 calls), renew_failed with status & attempts, nothing saved', async () => {
   const { fake, tokenFile, mk } = await setup([]);
+  const waits = [];
   try {
-    await assert.rejects(() => renew(mk()), (e) => e.code === 'renew_failed' && e.status === 502 && !e.message.includes('seed-rt'));
-    assert.equal(fake.tokenRequests.length, 1);
+    await assert.rejects(
+      () => renew({ ...mk(), sleep: async (ms) => { waits.push(ms); } }),
+      (e) => e.code === 'renew_failed' && e.status === 502 && e.attempts === 3 && !e.message.includes('seed-rt'),
+    );
+    assert.equal(fake.tokenRequests.length, 3);
+    assert.deepEqual(waits, [5000, 15000]);
     assert.equal(load(tokenFile, KEY), null);
   } finally { await fake.close(); }
+});
+
+test('transient 502/503 then 200 -> recovers on retry and saves new token', async () => {
+  const { fake, tokenFile, mk, dir } = await setup(['seed-rt']);
+  let calls = 0;
+  const waits = [];
+  const fetchImpl = async (url, init) => {
+    calls++;
+    if (calls === 1) return new Response(JSON.stringify({ error_name: 'origin_bad_gateway', title: 'Error 502: Bad gateway' }), { status: 502, headers: { 'content-type': 'application/json' } });
+    if (calls === 2) return new Response('unavailable', { status: 503, headers: { 'content-type': 'text/plain' } });
+    return fetch(url, init);
+  };
+  try {
+    const { result: r } = await captureStdout(() => renew({ ...mk(), fetchImpl, sleep: async (ms) => { waits.push(ms); } }));
+    assert.equal(calls, 3);
+    assert.deepEqual(waits, [5000, 15000]);
+    assert.equal(r.source, 'secret');
+    assert.equal(load(tokenFile, KEY).rt, fake.issuedRefreshTokens[0]);
+  } finally { await fake.close(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('HTTP 400 -> does not retry, fails on first call', async () => {
+  const { fake, mk, dir } = await setup(['seed-rt']);
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    return new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    await assert.rejects(
+      () => renew({ ...mk(), fetchImpl, sleep: noSleep }),
+      (e) => e.code === 'renew_failed' && e.status === 400 && e.attempts === 1 && e.errDetail === 'invalid_grant',
+    );
+    assert.equal(calls, 1);
+  } finally { await fake.close(); await fs.rm(dir, { recursive: true, force: true }); }
 });
 
 test('missing secrets -> missing_secret before any network call, message names the variable', async () => {
@@ -130,7 +172,7 @@ test('endpoint /token treo: het gio, loi renew_failed, dung mot lan goi, khong t
   const { fake, tokenFile, mk, dir } = await setup(['seed-rt']);
   let calls = 0;
   const fetchImpl = (_u, init) => { calls++; return new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason))); };
-  await assert.rejects(renew({ ...mk(), fetchImpl, timeoutMs: 30 }), (e) => e.code === 'renew_failed');
+  await assert.rejects(renew({ ...mk(), fetchImpl, timeoutMs: 30, sleep: noSleep }), (e) => e.code === 'renew_failed');
   assert.equal(calls, 1);
   assert.equal(load(tokenFile, KEY), null);
   await fake.close();
@@ -150,13 +192,33 @@ test('renew gui User-Agent giong trinh duyet va ghi nhan contentType/errDetail k
     });
   };
   await assert.rejects(
-    renew({ ...mk({ TCBS_CLIENT_ID: ' cid ', TCBS_REFRESH_TOKEN: ' seed-rt\n' }), fetchImpl }),
+    renew({ ...mk({ TCBS_CLIENT_ID: ' cid ', TCBS_REFRESH_TOKEN: ' seed-rt\n' }), fetchImpl, sleep: noSleep }),
     (e) => e.code === 'renew_failed' && e.status === 502 && e.contentType === 'application/json'
       && e.source === 'secret' && e.errDetail === 'invalid_grant: Token expired' && !e.message.includes('seed-rt'),
   );
   assert.match(seenHeaders['User-Agent'] || '', /Mozilla\/5\.0/);
   assert.match(seenBody, /client_id=cid&/);
   assert.match(seenBody, /refresh_token=seed-rt&/);
+  await fake.close();
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('renew doc duoc chi tiet loi JSON cua Cloudflare 502 (error_name/title)', async () => {
+  const { fake, mk, dir } = await setup(['seed-rt']);
+  const fetchImpl = async () => new Response(JSON.stringify({
+    title: 'Error 502: Bad gateway',
+    status: 502,
+    error_name: 'origin_bad_gateway',
+    cloudflare_error: true,
+  }), {
+    status: 502,
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+  });
+  await assert.rejects(
+    renew({ ...mk(), fetchImpl, sleep: noSleep }),
+    (e) => e.code === 'renew_failed' && e.status === 502 && e.attempts === 3
+      && e.errDetail === 'origin_bad_gateway: Error 502: Bad gateway',
+  );
   await fake.close();
   await fs.rm(dir, { recursive: true, force: true });
 });

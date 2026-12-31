@@ -134,7 +134,7 @@ export async function main({
     let renewed;
     const hashBefore = await fileHash(tokenFile);
     try {
-      renewed = await renew({ env, tokenFile, fetchImpl, tmpDir });
+      renewed = await renew({ env, tokenFile, fetchImpl, tmpDir, sleep });
     } catch (e) {
       const code = errCode(e);
       const hashAfter = await fileHash(tokenFile);
@@ -147,7 +147,7 @@ export async function main({
         note(`Gia hạn đổi mã nhưng bước sau lỗi (${code}); mã mới ${tokenPushed ? 'đã' : 'CHƯA'} được lưu`);
         fail(2); return;
       }
-      log(`::error::${code}${Number.isInteger(e?.status) ? ` http=${e.status}` : ''}${e?.contentType ? ` ct=${e.contentType}` : ''}${e?.source ? ` src=${e.source}` : ''}${e?.errDetail ? ` err=${e.errDetail}` : ''}`);
+      log(`::error::${code}${Number.isInteger(e?.status) ? ` http=${e.status}` : ''}${e?.contentType ? ` ct=${e.contentType}` : ''}${e?.source ? ` src=${e.source}` : ''}${e?.attempts > 1 ? ` tries=${e.attempts}` : ''}${e?.errDetail ? ` err=${e.errDetail}` : ''}`);
       if (code === 'missing_secret') {
         const names = ['TOKEN_KEY', 'TCBS_CLIENT_ID', 'TCBS_CLIENT_SECRET'].filter((k) => !env[k]);
         await alert('missing_secret', { names: names.length ? names : ['TCBS_REFRESH_TOKEN'] });
