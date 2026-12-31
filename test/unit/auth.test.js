@@ -137,18 +137,26 @@ test('endpoint /token treo: het gio, loi renew_failed, dung mot lan goi, khong t
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test('renew gui User-Agent giong trinh duyet va ghi nhan contentType khi bi tu choi', async () => {
+test('renew gui User-Agent giong trinh duyet va ghi nhan contentType/errDetail khi bi tu choi', async () => {
   const { fake, mk, dir } = await setup(['seed-rt']);
   let seenHeaders = null;
+  let seenBody = null;
   const fetchImpl = async (_u, init) => {
     seenHeaders = init.headers;
-    return new Response('<html>blocked</html>', { status: 502, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    seenBody = init.body.toString();
+    return new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'Token expired' }), {
+      status: 502,
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+    });
   };
   await assert.rejects(
-    renew({ ...mk(), fetchImpl }),
-    (e) => e.code === 'renew_failed' && e.status === 502 && e.contentType === 'text/html' && !e.message.includes('seed-rt'),
+    renew({ ...mk({ TCBS_CLIENT_ID: ' cid ', TCBS_REFRESH_TOKEN: ' seed-rt\n' }), fetchImpl }),
+    (e) => e.code === 'renew_failed' && e.status === 502 && e.contentType === 'application/json'
+      && e.source === 'secret' && e.errDetail === 'invalid_grant: Token expired' && !e.message.includes('seed-rt'),
   );
   assert.match(seenHeaders['User-Agent'] || '', /Mozilla\/5\.0/);
+  assert.match(seenBody, /client_id=cid&/);
+  assert.match(seenBody, /refresh_token=seed-rt&/);
   await fake.close();
   await fs.rm(dir, { recursive: true, force: true });
 });
