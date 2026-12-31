@@ -136,3 +136,20 @@ test('endpoint /token treo: het gio, loi renew_failed, dung mot lan goi, khong t
   await fake.close();
   await fs.rm(dir, { recursive: true, force: true });
 });
+
+test('renew gui User-Agent giong trinh duyet va ghi nhan contentType khi bi tu choi', async () => {
+  const { fake, mk, dir } = await setup(['seed-rt']);
+  let seenHeaders = null;
+  const fetchImpl = async (_u, init) => {
+    seenHeaders = init.headers;
+    return new Response('<html>blocked</html>', { status: 502, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  };
+  await assert.rejects(
+    renew({ ...mk(), fetchImpl }),
+    (e) => e.code === 'renew_failed' && e.status === 502 && e.contentType === 'text/html' && !e.message.includes('seed-rt'),
+  );
+  assert.match(seenHeaders['User-Agent'] || '', /Mozilla\/5\.0/);
+  await fake.close();
+  await fs.rm(dir, { recursive: true, force: true });
+});
+

@@ -4,6 +4,7 @@ import { parsePayload, toSeries, toUnixDay } from '../src/data/parse.js';
 
 export const RESOURCE = 'https://mcp.tcbs.com.vn/mcp/tcinvest';
 export const AS = 'https://mcp.tcbs.com.vn/tcinvest';
+export const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -15,7 +16,7 @@ function parseBody(text) {
 }
 
 export function createMcp({ accessToken, endpoint = RESOURCE + '/', fetchImpl = fetch, timeoutMs = 60000 }) {
-  const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${accessToken}` };
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'User-Agent': BROWSER_UA, Authorization: `Bearer ${accessToken}` };
   let id = 0;
   let ready = null;
   let names = null; // short tool name -> name the server lists (it may carry a prefix)

@@ -147,7 +147,7 @@ export async function main({
         note(`Gia hạn đổi mã nhưng bước sau lỗi (${code}); mã mới ${tokenPushed ? 'đã' : 'CHƯA'} được lưu`);
         fail(2); return;
       }
-      log(`::error::${code}${Number.isInteger(e?.status) ? ` http=${e.status}` : ''}`);
+      log(`::error::${code}${Number.isInteger(e?.status) ? ` http=${e.status}` : ''}${e?.contentType ? ` ct=${e.contentType}` : ''}`);
       if (code === 'missing_secret') {
         const names = ['TOKEN_KEY', 'TCBS_CLIENT_ID', 'TCBS_CLIENT_SECRET'].filter((k) => !env[k]);
         await alert('missing_secret', { names: names.length ? names : ['TCBS_REFRESH_TOKEN'] });
