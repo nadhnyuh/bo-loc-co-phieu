@@ -43,7 +43,7 @@ export function alertText(kind, data = {}) {
       // TCBS answers HTTP 502 both for a dead refresh token and for its own outages, so one failure is not proof.
       return `⚠️ TCBS từ chối gia hạn mã${Number.isInteger(data.status) ? ` (HTTP ${data.status})` : ''}. TCBS trả cùng lỗi này cho cả mã hết hiệu lực lẫn lúc máy chủ trục trặc, nên chưa chắc đã mất kết nối. Chạy lại workflow «Quet co phieu» một lần (chế độ daily); nếu lượt đó vẫn báo lỗi này thì mới đăng nhập lại ở trang login.html, rồi cập nhật cả ba secret TCBS_CLIENT_ID, TCBS_CLIENT_SECRET, TCBS_REFRESH_TOKEN (không đổi TOKEN_KEY).${data.pageUrl ? `\n${data.pageUrl}login.html` : ''}`;
     case 'refresh_expiring':
-      return `⚠️ Mã gia hạn TCBS còn dưới 2 ngày${data.daysLeft !== undefined ? ` (còn ${fmtNum(data.daysLeft, 1)} ngày)` : ''} — mở trang login.html đăng nhập lại, rồi cập nhật cả ba secret TCBS_CLIENT_ID, TCBS_CLIENT_SECRET, TCBS_REFRESH_TOKEN (không đổi TOKEN_KEY).${data.pageUrl ? `\n${data.pageUrl}login.html` : ''}`;
+      return `⚠️ Mã gia hạn TCBS còn dưới 3 ngày${data.daysLeft !== undefined ? ` (còn ${fmtNum(data.daysLeft, 1)} ngày)` : ''} — mở trang login.html đăng nhập lại, rồi cập nhật cả ba secret TCBS_CLIENT_ID, TCBS_CLIENT_SECRET, TCBS_REFRESH_TOKEN (không đổi TOKEN_KEY).${data.pageUrl ? `\n${data.pageUrl}login.html` : ''}`;
     case 'missing_secret':
       return `⚠️ Thiếu secret ${(data.names || []).join(', ') || 'cấu hình'} — thêm vào Settings → Secrets của repo rồi chạy lại.`;
     case 'catchup_incomplete':

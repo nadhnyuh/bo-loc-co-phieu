@@ -3,7 +3,8 @@ import { fin, last, median, pctChange, vsIndex, quoteOf, pricePosition } from '.
 import { rrgForStock } from './rrg.js';
 import { riskFlags, kindOf } from './flags.js';
 import { avgTradedValue } from '../indicators/indicators.js';
-import { fmtNum } from '../shared/format.js';
+import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
+import { sumLast } from '../shared/foreign.js';
 import { divYield, listedSince, formatQuarter, quarterLabels as realQuarterLabels } from '../shared/fund.js';
 import { normName } from '../shared/state-own.js';
 
@@ -337,5 +338,129 @@ export function compareTickers(arg1, arg2, arg3) {
     groups,
     rows: groups.flatMap((g) => g.rows),
   };
+}
+
+// Structured Markdown dossier of one ticker + critical-review prompt for external AI assistants (ChatGPT/Gemini/Claude).
+// Pure: uses only verified numbers from the package, never invents data or gives buy/sell advice.
+export function aiBriefText(stock, dataset, { scores = null, flags = null, notes = null, history = null } = {}) {
+  if (!stock || !stock.t) return '';
+  const f = stock.f ?? {};
+  const session = dataset?.session?.date ?? null;
+  const q = quoteOf(stock, session);
+  const pos = pricePosition(stock);
+  const flow = tickerFlow(stock);
+  const ix = dataset?.market?.vnindex ?? null;
+  const rrgD = ix ? rrgForStock(stock, ix, { timeframe: 'd', trail: 1 }) : null;
+  const rrgW = ix ? rrgForStock(stock, ix, { timeframe: 'w', trail: 1 }) : null;
+  const rets = returnsVsIndex(stock, dataset?.market);
+  const kind = kindOf(f);
+  const bank = kind === 'bank';
+  const n = (v, d = 1, unit = '') => (fin(v) ? `${fmtNum(v, d)}${unit}` : '—');
+  const p = (v, d = 1) => (fin(v) ? fmtPct(v, d) : '—');
+
+  const lines = [];
+  const meta = [f.name, f.ind, stock.ex].filter(Boolean).join(' · ');
+  lines.push(`# Hồ sơ cổ phiếu ${stock.t}${meta ? ` (${meta})` : ''}`);
+  if (q?.date) {
+    lines.push(`- **Ngày dữ liệu:** ${fmtDate(q.date)}${q.stale ? ' (chưa có giá phiên mới)' : ''} · **Giá đóng cửa:** ${fmtNum(q.price)} đ (${p(q.chgPct)})`);
+  }
+  if (fin(stock.mc) && stock.mc > 0) lines.push(`- **Vốn hoá:** ${fmtNum(stock.mc / 1e9, 0)} tỉ đồng · **GTGD TB20:** ${n(q?.tb20Bn, 1, ' tỉ/phiên')}`);
+
+  const retText = rets.filter((r) => fin(r.ret)).map((r) => `${r.n}p: ${p(r.ret)}${fin(r.rel) ? ` (so VNI: ${fmtPct(r.rel).replace('%', '')} đ%)` : ''}`).join(' | ');
+  if (retText) lines.push(`- **Diễn biến giá:** ${retText}`);
+  if (pos) {
+    lines.push(`- **Vị trí giá:** MA20 ${p(pos.ma20Pct)} · MA50 ${p(pos.ma50Pct)} · MA200 ${p(pos.ma200Pct)} · MA200 tuần ${p(pos.ma200wPct)} · Cách đỉnh ${p(pos.fromHighPct)} · Cách đáy ${p(pos.fromLowPct)}`);
+  }
+  if (rrgD || rrgW) {
+    const rPart = [
+      rrgD ? `Ngày: ${rrgD.label} (Ratio ${fmtNum(rrgD.ratio, 2)}, Mom ${fmtNum(rrgD.mom, 2)})` : null,
+      rrgW ? `Tuần: ${rrgW.label} (Ratio ${fmtNum(rrgW.ratio, 2)}, Mom ${fmtNum(rrgW.mom, 2)})` : null,
+    ].filter(Boolean).join(' | ');
+    lines.push(`- **RRG so VN-Index:** ${rPart}`);
+  }
+  if (flow) {
+    lines.push(`- **Nhịp giao dịch:** GTGD phiên ${n(flow.ratio, 2, 'x')} TB20 · 5p/20p ${n(flow.flow5v20, 2, 'x')} · Tăng/giảm ${n(flow.up, 0, '%')} / ${n(flow.down, 0, '%')}`);
+  }
+  if (Array.isArray(stock.fgn) && stock.fgn.length > 0) {
+    const fgnParts = [5, 20, 60].map((k) => { const v = sumLast(stock.fgn, k); return fin(v) ? `${k}p: ${v > 0 ? '+' : ''}${fmtNum(v, 1)} tỉ` : null; }).filter(Boolean);
+    if (fgnParts.length) lines.push(`- **Khối ngoại ước tính:** ${fgnParts.join(' · ')}`);
+  }
+
+  if (scores) {
+    lines.push('', '## Chấm điểm theo quy tắc (thang 10)');
+    for (const [k, label] of [['valuation', 'Định giá'], ['quality', 'Chất lượng'], ['technical', 'Kỹ thuật']]) {
+      const s = scores[k];
+      if (!s) continue;
+      const topReasons = (s.reasons ?? []).slice(0, 3).map((r) => r.text).join('; ');
+      lines.push(`- **${label}:** ${fin(s.score) ? `${fmtNum(s.score, 1)}/10` : '—'} (${s.label})${topReasons ? ` — ${topReasons}` : ''}`);
+    }
+  }
+
+  const fList = Array.isArray(flags) ? flags : riskFlags(stock);
+  if (fList.length > 0) {
+    lines.push('', '## Cờ rủi ro');
+    for (const fl of fList) lines.push(`- **${fl.label}:** ${fl.text}`);
+  }
+
+  if (Array.isArray(notes) && notes.length > 0) {
+    lines.push('', '## Lưu ý tự động');
+    for (const nt of notes) lines.push(`- ${nt}`);
+  }
+
+  if (history?.entries?.length > 0) {
+    lines.push('', `## Lịch sử lọt bộ lọc (${history.checked} phiên gần nhất)`);
+    for (const e of history.entries.slice(0, 5)) lines.push(`- ${fmtDate(e.date)}: ${e.sets.join(', ')}`);
+  }
+
+  const qLabel = formatQuarter(f.gq?.last);
+  const dy = divYield(f.div, last(stock.d?.close), session, listedSince(stock.d));
+  lines.push('', `## Chỉ số cơ bản${qLabel ? ` (BCTC ${qLabel})` : ''}`);
+  if (bank) {
+    lines.push(`- P/E: ${n(f.pe, 1)} · P/B: ${n(f.pb, 2)} · Cổ tức tiền mặt 12T: ${n(dy, 1, '%')}`);
+    lines.push(`- ROE: ${n(f.roe, 1, '%')} · NIM: ${n(f.nim, 1, '%')} · CIR: ${n(f.cir, 1, '%')} · LDR: ${n(f.ldr, 1, '%')} · TT tín dụng: ${n(f.loanGrowth, 1, '%')}`);
+    lines.push(`- Nợ xấu (NPL): ${n(f.npl, 2, '%')} · Bao phủ nợ xấu: ${n(f.coverage, 0, '%')} · Dự phòng/LN trước DP: ${n(f.provRate, 1, '%')} · Xoá nợ: ${n(f.writeoff, 2, '%')}`);
+  } else {
+    lines.push(`- P/E: ${n(f.pe, 1)} · P/E cốt lõi: ${n(f.corePe, 1)} · P/B: ${n(f.pb, 2)} · EV/EBITDA: ${n(f.evEbitda, 1)} · PEG: ${n(f.peg, 2)} · Cổ tức TM 12T: ${n(dy, 1, '%')}`);
+    lines.push(`- ROE: ${n(f.roe, 1, '%')} · ROA: ${n(f.roa, 1, '%')} · ROIC: ${n(f.roic, 1, '%')} · Biên gộp: ${n(f.grossMargin, 1, '%')} · Biên ròng: ${n(f.netMargin, 1, '%')}`);
+    lines.push(`- LNST 4Q: ${n(f.yr?.profit?.[0], 0, ' tỉ')} · LNST kép 3N: ${n(f.cagr?.profit?.[2], 1, '%/năm')} · Tỷ trọng LN cốt lõi: ${n(f.coreShare, 0, '%')}`);
+    lines.push(`- Nợ vay/VCSH: ${n(f.debtEq, 2)} · Nợ vay ròng/VCSH: ${n(f.netDebtEq, 2)} · CFO 4Q: ${n(f.cfo, 0, ' tỉ')} · FCF 4Q: ${n(f.fcf, 0, ' tỉ')} · CFO/LN: ${n(f.cfoProfit, 2)}`);
+  }
+
+  if (f.indId && dataset) {
+    const pm = peerMedians(dataset, f.indId, ['pe', 'pb', 'roe']);
+    if (pm.count >= MIN_PEERS) {
+      lines.push(`- **Trung vị ngành (${pm.count} mã):** P/E ${n(pm.medians.pe, 1)} · P/B ${n(pm.medians.pb, 2)} · ROE ${n(pm.medians.roe, 1, '%')}`);
+    }
+  }
+
+  if (f.gq) {
+    const qRow = (label, key, unit = '%') => {
+      const vals = Array.isArray(f.gq[key]) ? f.gq[key].slice(0, 4) : [];
+      if (!vals.some(fin)) return null;
+      return `${label} (mới → cũ): ${vals.map((v) => n(v, 1, unit)).join(' | ')}`;
+    };
+    const qLines = [
+      qRow('TT LNST YoY', 'profit'),
+      qRow('TT Doanh thu YoY', 'revenue'),
+      qRow('ROE', 'roe'),
+      bank ? qRow('Nợ xấu', 'npl') : qRow('Biên gộp', 'gm'),
+    ].filter(Boolean);
+    if (qLines.length) {
+      lines.push('', '## Xu hướng 4 quý gần nhất');
+      for (const l of qLines) lines.push(`- ${l}`);
+    }
+  }
+
+  lines.push(
+    '',
+    '---',
+    '## Yêu cầu phân tích phản biện',
+    `Dựa DUY NHẤT vào số liệu thực tế của ${stock.t} ở trên (không bịa thêm số liệu ngoài bảng, thiếu gì thì nói rõ là thiếu), hãy đóng vai chuyên gia phân tích đầu tư phản biện và trả lời ngắn gọn theo 3 mục:`,
+    '1. **3 điểm sáng đáng chú ý nhất** (gắn thẳng với con số cụ thể).',
+    '2. **3 rủi ro hoặc điểm mù BCTC / kỹ thuật lớn nhất** cần kiểm chứng thêm (đặc biệt soi kỹ các cờ rủi ro nếu có).',
+    '3. **3 câu hỏi then chốt** nhà đầu tư cần tự trả lời trước khi hành động.',
+    'Lưu ý: Không đưa giá mục tiêu, không đoán xác suất thắng, không khuyến nghị mua/bán.',
+  );
+  return lines.join('\n');
 }
 

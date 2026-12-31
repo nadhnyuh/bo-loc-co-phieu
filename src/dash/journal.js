@@ -219,3 +219,23 @@ export function journalStats(journal, dataset, n, { fresh = false } = {}) {
     })),
   };
 }
+
+// Recent preset hits of one ticker across the newest `sessions` recorded days in the journal.
+// -> { checked: number, entries: [{ date: 'YYYY-MM-DD', sets: string[] }] } (newest first), or null when journal has no days.
+export function tickerJournalHistory(journal, ticker, { sessions = 30 } = {}) {
+  if (!ticker || !journal) return null;
+  const days = daysOf(journal);
+  if (days.length === 0) return null;
+  const slice = days.slice(0, Math.max(1, sessions));
+  const entries = [];
+  for (const day of slice) {
+    const sets = [];
+    for (const set of setsOf(journal, days[0], day)) {
+      if (words(day.hits[set.key]?.t).includes(ticker)) {
+        sets.push(set.old ? `${set.name} (bản cũ)` : set.name);
+      }
+    }
+    if (sets.length > 0) entries.push({ date: day.s, sets });
+  }
+  return { checked: slice.length, entries };
+}

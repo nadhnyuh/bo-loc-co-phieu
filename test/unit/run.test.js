@@ -267,8 +267,8 @@ test('ma TCBS chet: exit khac 0, tin renew_rejected (chay lai truoc), goi khong 
     const r = await t.run({ env: { ...DAILY } });
     t.fake.url = orig;
     assert.notEqual(r.code, 0);
-    assert.equal(dead.tokenRequests.length, 3);
-    assert.ok(r.lines.some((l) => l.includes('::error::renew_failed') && l.includes('tries=3')));
+    assert.equal(dead.tokenRequests.length, 4);
+    assert.ok(r.lines.some((l) => l.includes('::error::renew_failed') && l.includes('tries=4')));
     assert.equal(dead.calls.length, 0);
     assert.equal(t.dataSha(), sha);
     assert.deepEqual(t.branchFiles(), files);

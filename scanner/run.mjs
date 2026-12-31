@@ -170,7 +170,7 @@ export async function main({
     }
     if (renewed.refreshExpiry) {
       const daysLeft = (renewed.refreshExpiry.getTime() - nowMs) / 86400000;
-      if (daysLeft < 2) await alert('refresh_expiring', { daysLeft });
+      if (daysLeft < 3) await alert('refresh_expiring', { daysLeft });
     }
 
     // Bo kiem thu loi (workflow cho chay run.mjs khi test loi/skipped, tru khi test bi huy: if always() && steps.test.outcome != 'cancelled'): chi gia han + luu ma + bao, khong quet.
@@ -292,7 +292,7 @@ export async function main({
           note(`Giữ ${daily.kept} mã TCBS tạm không liệt kê ở sàn nào, ${daily.oldBars} mã dùng nến cũ`);
         }
         if (daily.foreignTotal > 0) log(`foreign ok=${daily.foreignOk}/${daily.foreignTotal}`);
-        if (daily.tickerForeignTotal > 0) log(`ticker-foreign ok=${daily.tickerForeignOk}/${daily.tickerForeignTotal}`);
+        if (daily.tickerForeignTotal > 0) log(`ticker-foreign ok=${daily.tickerForeignOk}/${daily.tickerForeignTotal} fresh=${daily.tickerForeignFresh ?? 0}`);
         if (daily.fatal) { log(`::error::tcbs_fatal code=${daily.fatal.code}`); fail(); dailyFatal = daily.fatal; }
         const prevLoaded = Number(mf.loaded) || 0;
         if (daily.universe > 0 && mf.session && mf.session !== daily.session.date
@@ -307,7 +307,7 @@ export async function main({
         } else if (daily.universe > 0) {
           changed.d = packStocks(daily.stocks, ['d'], daily.market);
           changed.wm = packStocks(daily.stocks, ['w', 'm']);
-          Object.assign(mf, { session: daily.session.date, closed: daily.session.closed, scannedAt: nowMs, universe: daily.universe, loaded: daily.loaded, fresh: daily.fresh, fgnOk: daily.tickerForeignOk, fgnTotal: daily.tickerForeignTotal });
+          Object.assign(mf, { session: daily.session.date, closed: daily.session.closed, scannedAt: nowMs, universe: daily.universe, loaded: daily.loaded, fresh: daily.fresh, fgnOk: daily.tickerForeignOk, fgnFresh: daily.tickerForeignFresh, fgnTotal: daily.tickerForeignTotal });
           note(`Nến ngày: ${daily.loaded}/${daily.universe} mã đủ D/W/M (phiên ${fmtDate(daily.session.date)}${daily.session.closed ? '' : ', chưa đóng'})`);
         } else { log('::error::daily_empty_universe'); fail(); daily = null; }
       }
@@ -323,10 +323,10 @@ export async function main({
         } catch (e) { log(`::error::foreign_failed code=${errCode(e)}`); fail(); }
         if (res) {
           if (res.foreignTotal > 0) log(`foreign ok=${res.foreignOk}/${res.foreignTotal}`);
-          if (res.tickerForeignTotal > 0) log(`ticker-foreign ok=${res.tickerForeignOk}/${res.tickerForeignTotal}`);
+          if (res.tickerForeignTotal > 0) log(`ticker-foreign ok=${res.tickerForeignOk}/${res.tickerForeignTotal} fresh=${res.tickerForeignFresh ?? 0}`);
           if (res.updated) {
             changed.d = packStocks(res.stocks, ['d'], res.market);
-            Object.assign(mf, { fgnOk: res.tickerForeignOk, fgnTotal: res.tickerForeignTotal });
+            Object.assign(mf, { fgnOk: res.tickerForeignOk, fgnFresh: res.tickerForeignFresh, fgnTotal: res.tickerForeignTotal });
             note(`Khối ngoại: thị trường ${res.foreignOk}/${res.foreignTotal}, theo mã ${res.tickerForeignOk}/${res.tickerForeignTotal}`);
           } else {
             note('Khối ngoại: chưa lấy thêm được dữ liệu mới, giữ gói cũ');

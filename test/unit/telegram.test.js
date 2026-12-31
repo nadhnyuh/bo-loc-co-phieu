@@ -46,7 +46,7 @@ test('resolveChatId reads the newest update and prints nothing', async () => {
 test('alertText: all kinds, Vietnamese, renew_failed links login.html', () => {
   assert.match(alertText('renew_failed', { pageUrl: URL_ }), /Mất kết nối TCBS/);
   assert.ok(alertText('renew_failed', { pageUrl: URL_ }).endsWith(`${URL_}login.html`));
-  assert.match(alertText('refresh_expiring', { pageUrl: URL_ }), /dưới 2 ngày/);
+  assert.match(alertText('refresh_expiring', { pageUrl: URL_ }), /dưới 3 ngày/);
   assert.match(alertText('renew_rejected', { pageUrl: URL_, status: 502 }), /từ chối gia hạn mã \(HTTP 502\).*Chạy lại workflow/s);
   assert.ok(alertText('renew_rejected', { pageUrl: URL_, status: 502 }).endsWith(`${URL_}login.html`));
   assert.ok(!alertText('renew_rejected', {}).includes('HTTP'), 'khong co status thi khong ghi HTTP');

@@ -28,7 +28,7 @@ import { statusCopy, freshnessLabel, isStale, fundNote } from './copy.js';
 import { scroller } from './scroller.js';
 import { EXCHANGES, parseState, serializeState, resolveOpen, isDirty, canonical } from './persist.js';
 import {
-  h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket, renderForeign, foreignRows, industryNames,
+  h, parseCapBn, EMPTY_ROWS_TEXT, TYPE_LABELS, condRow, condGroupLabel, groupConds, setRowError, renderTable, renderDetail, renderMarket, renderForeign, foreignRows, foreignLastDate, industryNames,
   condColumns, addTree, parseAddValue, sortValue, resolveSort, checkText, industryOptions, industrySummary,
   removeConds, tickerForeignRows, describeCondition, matchList,
 } from './view.js';
@@ -287,7 +287,7 @@ function renderForeignBlock() {
     foreignN = clampSessions(raw);
     try { localStorage.setItem(FOREIGN_N_KEY, String(foreignN)); } catch { /* ignore */ }
     renderForeignBlock();
-  });
+  }, foreignLastDate(dataset?.market?.foreign));
 }
 
 // The market block belongs to the filter and industry tabs.

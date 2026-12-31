@@ -172,7 +172,7 @@ try {
       assert.equal(await page.locator('#foreign details').evaluate((d) => d.open), false);
       assert.equal(await page.evaluate(() => document.querySelector('#market').nextElementSibling.id), 'foreign');
       await page.locator('#foreign summary').click();
-      assert.equal(await page.locator('#foreign summary').textContent(), 'Khối ngoại mua/bán ròng (tỉ đồng)');
+      assert.match(await page.locator('#foreign summary').textContent(), /^Khối ngoại mua\/bán ròng \(tỉ đồng\) · \d{2}\/\d{2}\/\d{4}$/);
       const names = industryNames(fx.dataset.stocks);
       const f = (n) => (n === null ? '—' : `${n < 0 ? '−' : '+'}${fmtNum(Math.abs(n), 1)}`);
       const table = async () => page.locator('#foreign tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.children].map((td) => td.textContent)));
@@ -1485,28 +1485,25 @@ try {
       await done();
     }],
 
-    ['Nganh: market card equals Node marketPe and breadthMa, MA switch, fits 360px', async () => {
+    ['Nganh: market card equals Node marketPe, no MA breadth, session dates shown, fits 360px', async () => {
       const { page, done } = await newPage({ hash: '#nganh', viewport: { width: 360, height: 780 } });
       await unlock(page);
       const card = page.locator('#tab-nganh .mkt');
-      const maChart = card.locator('.chart', { has: page.locator('.ch-svg[aria-label^="Số mã trên MA"]') });
-      await maChart.locator('.ch-svg').waitFor();
+      await card.locator('.kpi.hero .v').waitFor();
       const pe = marketPe(fx.dataset.stocks);
       assert.ok(pe.v > 0, 'the fixture must give a P/E, or the scenario proves nothing');
       assert.equal(await card.locator('.kpi.hero .v').textContent(), fmtNum(pe.v, 1));
       assert.match(await card.textContent(), new RegExp(`${pe.n}/${pe.total} mã HOSE và HNX`));
-      for (const n of [50, 20, 200]) {
-        await card.getByRole('button', { name: `MA${n}`, exact: true }).click();
-        const p = breadthMa(fx.dataset.stocks, { n, session: fx.dataset.session.date }).at(-1);
-        assert.equal(await maChart.locator('.ch-read').textContent(), `${fmtDate(p.date)}${p.above}/${p.total} mã${fmtNum(p.pct)}%`);
-      }
-      assert.ok((await card.getByRole('button', { name: 'MA200', exact: true }).boundingBox()).height >= 44);
+      assert.equal(await card.getByText('Số mã trên đường trung bình').count(), 0);
+      assert.equal(await card.locator('.seg').count(), 0);
       const how = card.locator('details.fold');
-      assert.equal(await how.getByText('Trên vạch 50%').isVisible(), false);
+      assert.equal(await how.getByText('P/E = vốn hoá').isVisible(), false);
       await how.locator('summary').click();
-      await card.getByRole('button', { name: 'MA20', exact: true }).click(); // redraws the card
-      assert.equal(await how.getByText('Trên vạch 50%').isVisible(), true);
+      assert.equal(await how.getByText('P/E = vốn hoá').isVisible(), true);
       assert.ok((await how.locator('summary').boundingBox()).height >= 44);
+      const sessionText = fmtDate(fx.dataset.session.date);
+      assert.match(await page.locator('#tab-nganh .card-h', { hasText: 'Sức mạnh so VN-Index' }).textContent(), new RegExp(`· ${sessionText}$`));
+      assert.match(await page.locator('#tab-nganh .card.rrg .card-h').textContent(), new RegExp(`· \\d{2}/\\d{2}/\\d{4}$`));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
       await done();
     }],
@@ -3196,6 +3193,29 @@ try {
         await hit.click();
         assert.equal(await page.locator('.rrg-pick').isVisible(), true);
       }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(overflow <= 1, `no horizontal overflow at 390px (${overflow})`);
+      await done();
+    }],
+    ['Ma at 390 px: nút Chép cho AI xuất hồ sơ chuẩn và tiêu đề RRG có ngày phiên', async () => {
+      const { page, done } = await newPage({ hash: '#ma/AAA', viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      await page.waitForSelector('#tab-ma .ticker-head button[data-key="copy-ai"]');
+      assert.match(await page.locator('[data-sec="rrg"] .card-h').textContent(), /^Sức mạnh tương đối \(RRG\) · \d{2}\/\d{2}\/\d{4}$/);
+      await page.evaluate(() => {
+        window.__copiedText = '';
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: async (t) => { window.__copiedText = String(t); } },
+          configurable: true,
+        });
+      });
+      await page.click('#tab-ma .ticker-head button[data-key="copy-ai"]');
+      await page.waitForFunction(() => Boolean(window.__copiedText));
+      const copied = await page.evaluate(() => window.__copiedText);
+      assert.match(copied, /# Hồ sơ cổ phiếu AAA/);
+      assert.match(copied, /Yêu cầu phân tích phản biện/);
+      assert.doesNotMatch(copied, /\bundefined\b|\bNaN\b/);
+      assert.match(await page.locator('#toast').textContent(), /Đã chép hồ sơ AAA cho AI/);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(overflow <= 1, `no horizontal overflow at 390px (${overflow})`);
       await done();

@@ -8,8 +8,9 @@ import { fingerprint, jwtExpiry, load, save } from './token-store.mjs';
 
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const RETRY_DELAYS_MS = [5000, 15000];
+const RETRY_DELAYS_MS = [5000, 15000, 30000];
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
+const RETRYABLE_NET = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
 
 export async function renew({
   env, tokenFile, tokenEndpoint = AS + '/token', fetchImpl = fetch, tmpDir, timeoutMs = 60000, sleep = defaultSleep, retryDelaysMs = RETRY_DELAYS_MS,
@@ -47,6 +48,10 @@ export async function renew({
         body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: id, client_secret: clientSecret, resource: RESOURCE }),
       });
     } catch (e) {
+      if (RETRYABLE_NET.has(e?.cause?.code) && attempt < retryDelaysMs.length) {
+        await sleep(retryDelaysMs[attempt]);
+        continue;
+      }
       throw fail('renew_failed', `Không gọi được endpoint token: ${e.cause?.code || e.name || 'lỗi mạng'}`, { source, attempts });
     }
     if (res.ok) break;
