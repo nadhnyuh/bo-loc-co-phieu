@@ -9,7 +9,10 @@ import { fingerprint, jwtExpiry, load, save } from './token-store.mjs';
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
 
 export async function renew({ env, tokenFile, tokenEndpoint = AS + '/token', fetchImpl = fetch, tmpDir, timeoutMs = 60000 }) {
-  const { TCBS_CLIENT_ID: id, TCBS_CLIENT_SECRET: clientSecret, TCBS_REFRESH_TOKEN: secret, TOKEN_KEY: key } = env;
+  const id = env.TCBS_CLIENT_ID?.trim();
+  const clientSecret = env.TCBS_CLIENT_SECRET?.trim();
+  const secret = env.TCBS_REFRESH_TOKEN?.trim();
+  const key = env.TOKEN_KEY;
   if (!tmpDir) throw fail('missing_input', 'Thiếu tmpDir');
   if (!key) throw fail('missing_secret', 'Thiếu secret TOKEN_KEY');
   if (!id) throw fail('missing_secret', 'Thiếu secret TCBS_CLIENT_ID');
@@ -39,7 +42,16 @@ export async function renew({ env, tokenFile, tokenEndpoint = AS + '/token', fet
   }
   if (!res.ok) {
     const contentType = String(res.headers?.get?.('content-type') || '').split(';')[0].trim().slice(0, 60) || undefined;
-    throw fail('renew_failed', `Gia hạn mã thất bại (HTTP ${res.status}, nguồn mã: ${source})`, { status: res.status, contentType });
+    let errDetail;
+    if (contentType === 'application/json') {
+      try {
+        const j = await res.json();
+        const parts = [j?.error, j?.code, j?.error_description, j?.message].filter((v) => typeof v === 'string' && v.trim());
+        const clean = parts.join(': ').replace(/[^a-zA-Z0-9_.: -]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+        if (clean) errDetail = clean;
+      } catch { /* ignore unparseable error body */ }
+    }
+    throw fail('renew_failed', `Gia hạn mã thất bại (HTTP ${res.status}, nguồn mã: ${source})`, { status: res.status, contentType, source, errDetail });
   }
   let body;
   try { body = await res.json(); } catch { body = null; }
