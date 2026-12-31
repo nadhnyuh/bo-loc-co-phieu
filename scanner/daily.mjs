@@ -58,12 +58,18 @@ export async function fetchForeign({ client, sleep, clock = Date.now, deadlineMs
 async function fetchTickerForeign({ client, tickers, dOf, reuse, sleep, clock, deadlineMs, concurrency }) {
   const map = new Map();
   let ok = 0;
+  let fresh = 0;
+  const isFresh = (t, series) => {
+    const need = lastBarYmd(dOf(t));
+    const got = Array.isArray(series) && series.length > 0 ? series.at(-1)?.[0] : null;
+    return need !== null && typeof got === 'number' && got >= need;
+  };
   const todo = [];
   for (const t of tickers) {
     const old = reuse(t);
-    if (old) { map.set(t, old); ok++; } else todo.push(t);
+    if (old) { map.set(t, old); ok++; if (isFresh(t, old)) fresh++; } else todo.push(t);
   }
-  if (typeof client.volumeForeign !== 'function' || todo.length === 0) return { map, ok, total: tickers.length };
+  if (typeof client.volumeForeign !== 'function' || todo.length === 0) return { map, ok, fresh, total: tickers.length };
   const ctl = new AbortController();
   const remaining = deadlineMs - clock();
   const timer = Number.isFinite(remaining) ? setTimeout(() => ctl.abort(), Math.max(0, remaining)) : null;
@@ -75,13 +81,13 @@ async function fetchTickerForeign({ client, tickers, dOf, reuse, sleep, clock, d
     } catch (e) {
       if (FATAL.includes(e?.code)) throw e;
     }
-    if (series) { map.set(t, series); ok++; }
+    if (series) { map.set(t, series); ok++; if (isFresh(t, series)) fresh++; }
   };
   try {
     if (remaining <= 0) ctl.abort();
     await runQueue(todo, worker, { concurrency, sleep, signal: ctl.signal });
   } finally { if (timer) clearTimeout(timer); }
-  return { map, ok, total: tickers.length };
+  return { map, ok, fresh, total: tickers.length };
 }
 
 // prev: { session: key | {date, closed}, stocks: [{ t, ex, avgrs, mc, d, w, m }] } hoac null. Cung phien: chay tiep, chi tai phan thieu.
@@ -223,7 +229,7 @@ export async function runDaily({
   const gaps = snapshotErrors.filter((e) => !prev || (e.code !== 'empty' && ![...prevAll.values()].some((p) => p.ex === e.ex)));
   const complete = universe > 0 && loaded === universe && failed.length === 0 && gaps.length === 0 && !aborted;
   const market = { vnindex: vn, ...(fv.foreign ? { foreign: fv.foreign } : {}), ...(Array.isArray(prev?.market?.peHist) && prev.market.peHist.length > 0 ? { peHist: prev.market.peHist } : {}) };
-  return { session, stocks, market, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignTotal: tf.total, universe, loaded, fresh, kept: keptRows.length, oldBars: oldBars.size, failed, complete, snapshotErrors, fatal, aborted };
+  return { session, stocks, market, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignFresh: tf.fresh, tickerForeignTotal: tf.total, universe, loaded, fresh, kept: keptRows.length, oldBars: oldBars.size, failed, complete, snapshotErrors, fatal, aborted };
 }
 const lastBarYmd = (d) => {
   const m = hasBars(d) ? /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d.date.at(-1))) : null;
@@ -231,12 +237,12 @@ const lastBarYmd = (d) => {
 };
 
 // Quet rieng khoi ngoai (toan thi truong + bu cac ma thieu) dua tren goi nen da co, khong goi lai snapshot hay nen.
-// prev: { stocks, market } giai ma tu d.bin. Tra { stocks, market, foreignOk, foreignTotal, tickerForeignOk, tickerForeignTotal, updated }.
+// prev: { stocks, market } giai ma tu d.bin. Tra { stocks, market, foreignOk, foreignTotal, tickerForeignOk, tickerForeignFresh, tickerForeignTotal, updated }.
 export async function runForeign({
   client, prev = null, deadlineMs = Infinity, concurrency = 4, sleep = defaultSleep, clock = Date.now,
 }) {
   if (!prev || !Array.isArray(prev.stocks) || prev.stocks.length === 0) {
-    return { stocks: [], market: prev?.market ?? null, foreignOk: 0, foreignTotal: 0, tickerForeignOk: 0, tickerForeignTotal: 0, updated: false };
+    return { stocks: [], market: prev?.market ?? null, foreignOk: 0, foreignTotal: 0, tickerForeignOk: 0, tickerForeignFresh: 0, tickerForeignTotal: 0, updated: false };
   }
   const fv = await fetchForeign({ client, sleep, clock, deadlineMs });
   const prevBy = new Map(prev.stocks.map((s) => [s.t, s]));
@@ -262,7 +268,7 @@ export async function runForeign({
     ? { ...prev.market, ...(fv.foreign ? { foreign: fv.foreign } : {}) }
     : (fv.foreign ? { foreign: fv.foreign } : null);
   const updated = Boolean(fv.foreign) || tf.ok > 0;
-  return { stocks, market, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignTotal: tf.total, updated };
+  return { stocks, market, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignFresh: tf.fresh, tickerForeignTotal: tf.total, updated };
 }
 
 // 6. Khoi ngoai theo ma trong runDaily dung chung lastBarYmd o tren.

@@ -2,15 +2,14 @@
 import { h } from './view.js';
 import { sectorRows, sortSectors, unknownCount, GROUPS, WEIGHTS, FAR } from '../dash/sector.js';
 import { fin, changeSince, isStaleSeries } from '../dash/stats.js';
-import { marketPe, breadthMa, peHistory, foreignByStock } from '../dash/market.js';
+import { marketPe, peHistory, foreignByStock } from '../dash/market.js';
 import { rrgForSectors, RRG_PHASES } from '../dash/rrg.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
-import { shareChart, peHistoryChart } from './charts.js';
+import { peHistoryChart } from './charts.js';
 import { rrgChart } from './rrg-chart.js';
 import { scroller } from './scroller.js';
 
 const HORIZONS = [1, 5, 20, 60];
-const MAS = [20, 50, 200];
 const FGN_WINS = [1, 5, 20, 60];
 const RRG_TFS = [['d', 'Ngày'], ['w', 'Tuần']];
 const RRG_LABEL = Object.fromEntries(RRG_PHASES);
@@ -42,7 +41,6 @@ export function mount(el, ctx) {
   let openId = null;
   let fromSummary = null;
   let showAll = false;
-  let ma = 50;
   let fgnWin = 1;
   let rrgTf = 'd';
   let rrgPick = null;
@@ -58,17 +56,11 @@ export function mount(el, ctx) {
     ontoggle: (e) => { if (e.target.open) unfolded.add(key); else unfolded.delete(key); },
   }, h('summary', null, 'Cách đọc'), paragraphs.map((x) => (x ? h('p', { class: 'foot' }, x) : null)));
 
-  // P/E of the whole market and the share of stocks above their moving average. `refs`: controls to refocus.
-  const marketCard = (refs) => {
+  // P/E of the whole market and its recorded history.
+  const marketCard = () => {
     const { stocks, session, market } = ctx.dataset();
     const pe = marketPe(stocks);
     const peH = peHistory(market, pe, session?.date);
-    const points = breadthMa(stocks, { n: ma, session: session?.date });
-    const now = points[points.length - 1];
-    const bar = h('div', { class: 'seg', role: 'group', 'aria-label': 'Đường trung bình' },
-      MAS.map((n) => (refs[`ma${n}`] = h('button', {
-        type: 'button', 'aria-pressed': String(n === ma), onclick: () => { ma = n; draw(`ma${n}`); },
-      }, `MA${n}`))));
     const big = kpi('P/E thị trường', fmtNum(pe.v, 1));
     big.className = 'kpi hero';
     return h('div', { class: 'card mkt' },
@@ -81,11 +73,7 @@ export function mount(el, ctx) {
       peH.points.length >= 2
         ? peHistoryChart(peH.points, { avg: peH.avg, label: 'Lịch sử P/E thị trường' })
         : h('p', { class: 'foot' }, `Đã ghi ${fmtNum(peH.points.length)} phiên — cần ít nhất 2 phiên để vẽ biểu đồ lịch sử P/E.`),
-      h('h3', { class: 'mkt-sub' }, 'Số mã trên đường trung bình'),
-      bar,
-      now ? shareChart(points, { label: `Số mã trên MA${ma}` }) : h('p', { class: 'foot' }, `Chưa đủ giá để tính MA${ma}.`),
-      howTo('market', 'P/E = vốn hoá chia lãi 4 quý gần nhất, tức số đồng phải trả cho 1 đồng lãi một năm.',
-        `Trên vạch 50%: quá nửa số mã đang cao hơn giá trung bình ${ma} phiên, đà tăng lan rộng. Dưới 50%: phần đông đang yếu, dù chỉ số có thể vẫn tăng. Quá khứ tính lại trên các mã đang quét hôm nay.`));
+      howTo('market', 'P/E = vốn hoá chia lãi 4 quý gần nhất, tức số đồng phải trả cho 1 đồng lãi một năm.'));
   };
 
   // Per-stock foreign net buy/sell (estimated billion VND).
@@ -136,10 +124,10 @@ export function mount(el, ctx) {
       h('p', { class: 'foot' }, `Ước tính = KL ròng × giá đóng cửa trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét, không phải toàn sàn. Chưa có dữ liệu tự doanh.`));
   };
 
-  const summaryCard = (rows, refs) => {
+  const summaryCard = (rows, refs, sessionDate = null) => {
     const unranked = rows.filter((r) => !r.group).length;
     const card = h('div', { class: 'card' },
-      h('div', { class: 'card-h' }, `Sức mạnh so VN-Index, ${horizon} phiên`),
+      h('div', { class: 'card-h' }, `Sức mạnh so VN-Index, ${horizon} phiên${sessionDate ? ` · ${fmtDate(sessionDate)}` : ''}`),
       GROUPS.map(([key, label]) => {
         const names = rows.filter((r) => r.group === key);
         return h('div', { class: 'sec-group' },
@@ -159,7 +147,13 @@ export function mount(el, ctx) {
 
   const rrgCard = (dataset, refs) => {
     const items = rrgForSectors(dataset, { timeframe: rrgTf, trail: 5 });
-    const title = h('div', { class: 'card-h' }, 'Biểu đồ RRG ngành');
+    let rrgDate = null;
+    for (const it of items) {
+      const d = it.points?.at(-1)?.date;
+      if (d && (rrgDate === null || d > rrgDate)) rrgDate = d;
+    }
+    rrgDate ??= dataset.session?.date ?? null;
+    const title = h('div', { class: 'card-h' }, rrgDate ? `Biểu đồ RRG ngành · ${fmtDate(rrgDate)}` : 'Biểu đồ RRG ngành');
     if (!items.length && rrgTf === 'd') {
       return h('div', { class: 'card rrg' }, title, rrgChart([]));
     }
@@ -287,7 +281,7 @@ export function mount(el, ctx) {
     }
     const rows = sectorRows(dataset);
     const refs = {};
-    const overview = [marketCard(refs), foreignCard(refs)];
+    const overview = [marketCard(), foreignCard(refs)];
     if (!rows.length) {
       el.replaceChildren(...overview, empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
       if (s && y !== undefined) s.scrollTop = y;
@@ -306,7 +300,7 @@ export function mount(el, ctx) {
       ...overview,
       bar,
       weights,
-      summaryCard(sorted, refs),
+      summaryCard(sorted, refs, dataset.session?.date),
       rrgCard(dataset, refs),
       h('div', { class: 'card' }, h('div', { class: 'rows' }, sorted.map((r) => item(r, max, refs)))),
       h('p', { class: 'foot' },

@@ -79,16 +79,16 @@ test('saved token works without the refresh-token secret', async () => {
 
 const noSleep = async () => {};
 
-test('rejected token (502) -> retries 2 times (3 calls), renew_failed with status & attempts, nothing saved', async () => {
+test('rejected token (502) -> retries 3 times (4 calls), renew_failed with status & attempts, nothing saved', async () => {
   const { fake, tokenFile, mk } = await setup([]);
   const waits = [];
   try {
     await assert.rejects(
       () => renew({ ...mk(), sleep: async (ms) => { waits.push(ms); } }),
-      (e) => e.code === 'renew_failed' && e.status === 502 && e.attempts === 3 && !e.message.includes('seed-rt'),
+      (e) => e.code === 'renew_failed' && e.status === 502 && e.attempts === 4 && !e.message.includes('seed-rt'),
     );
-    assert.equal(fake.tokenRequests.length, 3);
-    assert.deepEqual(waits, [5000, 15000]);
+    assert.equal(fake.tokenRequests.length, 4);
+    assert.deepEqual(waits, [5000, 15000, 30000]);
     assert.equal(load(tokenFile, KEY), null);
   } finally { await fake.close(); }
 });
@@ -216,10 +216,26 @@ test('renew doc duoc chi tiet loi JSON cua Cloudflare 502 (error_name/title)', a
   });
   await assert.rejects(
     renew({ ...mk(), fetchImpl, sleep: noSleep }),
-    (e) => e.code === 'renew_failed' && e.status === 502 && e.attempts === 3
+    (e) => e.code === 'renew_failed' && e.status === 502 && e.attempts === 4
       && e.errDetail === 'origin_bad_gateway: Error 502: Bad gateway',
   );
   await fake.close();
   await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('transient ECONNREFUSED before request is sent -> retries and recovers', async () => {
+  const { fake, tokenFile, mk, dir } = await setup(['seed-rt']);
+  let calls = 0;
+  const fetchImpl = async (url, init) => {
+    calls++;
+    if (calls === 1) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    return fetch(url, init);
+  };
+  try {
+    const { result: r } = await captureStdout(() => renew({ ...mk(), fetchImpl, sleep: noSleep }));
+    assert.equal(calls, 2);
+    assert.equal(r.source, 'secret');
+    assert.equal(load(tokenFile, KEY).rt, fake.issuedRefreshTokens[0]);
+  } finally { await fake.close(); await fs.rm(dir, { recursive: true, force: true }); }
 });
 

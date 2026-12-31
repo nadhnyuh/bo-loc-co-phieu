@@ -497,15 +497,32 @@ export function foreignRows(foreign, names, n = FOREIGN_DEFAULT_N) {
 const tenth = (n) => Math.round(n * 10); // tenths of a billion: a value that shows as 0,0 has no sign and no colour
 const signed = (n) => (fin(n) ? (tenth(n) === 0 ? fmtNum(0, 1) : `${n < 0 ? '−' : '+'}${fmtNum(Math.abs(n), 1)}`) : '—');
 const signClass = (n) => (fin(n) && tenth(n) !== 0 ? (n > 0 ? 'good' : 'bad') : null);
+export function foreignLastDate(foreign) {
+  if (!foreign || typeof foreign !== 'object') return null;
+  let max = null;
+  const scan = (bag) => {
+    if (!bag || typeof bag !== 'object') return;
+    for (const s of Object.values(bag)) {
+      const ymd = Array.isArray(s) && s.length > 0 ? s[s.length - 1]?.[0] : null;
+      if (fin(ymd) && (max === null || ymd > max)) max = ymd;
+    }
+  };
+  scan(foreign.ex);
+  scan(foreign.ind);
+  if (max === null) return null;
+  const str = String(Math.trunc(max));
+  return str.length === 8 ? `${str.slice(0, 4)}-${str.slice(4, 6)}-${str.slice(6, 8)}` : null;
+}
 // onN(rawText) is called when the user commits a new session count (change event); the caller re-renders.
-export function renderForeign(el, rows, n = FOREIGN_DEFAULT_N, onN = null) {
+export function renderForeign(el, rows, n = FOREIGN_DEFAULT_N, onN = null, lastDate = null) {
   if (!Array.isArray(rows) || rows.length === 0) { el.hidden = true; el.replaceChildren(); return; }
   const wasOpen = Boolean(el.querySelector && el.querySelector('details')?.open);
   const input = h('input', { type: 'number', id: 'foreign-n', min: 1, max: FOREIGN_KEEP, step: 1, inputmode: 'numeric', value: n, 'aria-label': 'Số phiên' });
   input.value = String(n);
   if (onN) input.addEventListener('change', () => onN(input.value));
+  const title = lastDate ? `Khối ngoại mua/bán ròng (tỉ đồng) · ${fmtDate(lastDate)}` : 'Khối ngoại mua/bán ròng (tỉ đồng)';
   el.replaceChildren(h('details', { open: wasOpen },
-    h('summary', null, 'Khối ngoại mua/bán ròng (tỉ đồng)'),
+    h('summary', null, title),
     h('label', { class: 'fn' }, 'Số phiên ', input),
     h('div', { class: 'fscroll' }, h('table', null,
       h('thead', null, h('tr', null, h('th', null, 'Sàn/Ngành'), h('th', null, `Ròng ${n} phiên`))),

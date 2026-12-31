@@ -205,7 +205,9 @@ test('one ticker: sections in order, data stays text, follow, growth choice is k
   const { el, view, mine } = tab(ds);
   view.render('fpt');
   sound(el);
-  assert.deepEqual(titles(el), ['Giá 250 phiên', 'Nhận xét', 'Sức mạnh tương đối (RRG)', 'Tăng trưởng và ROE theo quý', 'Mã cùng ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
+  const gotTitles = titles(el);
+  assert.match(gotTitles[2], /^Sức mạnh tương đối \(RRG\) · \d{2}\/\d{2}\/\d{4}$/);
+  assert.deepEqual(gotTitles.map((t, i) => (i === 2 ? 'Sức mạnh tương đối (RRG)' : t)), ['Giá 250 phiên', 'Nhận xét', 'Sức mạnh tương đối (RRG)', 'Tăng trưởng và ROE theo quý', 'Mã cùng ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
   assert.match(el.textContent, /<b>x<\/b>/);
   assert.match(el.textContent, /So với trung vị ngành/);
   assert.match(el.textContent, /Trung vị tính trên 4 mã cùng ngành đã quét, gồm cả FPT/);
@@ -698,8 +700,9 @@ test('rrgCard: shows phase chip, RS values, chart, sector comparison, help fold 
 
   view.render('FPT');
   sound(el);
-  const rc = () => cardByTitle(el, 'Sức mạnh tương đối (RRG)');
+  const rc = () => el.all((n) => n.tag === 'section' && n.className?.includes('card') && n.kids?.[0]?.textContent?.startsWith('Sức mạnh tương đối (RRG)'))[0];
   assert.ok(rc());
+  assert.match(rc().kids[0].textContent, /^Sức mạnh tương đối \(RRG\) · \d{2}\/\d{2}\/\d{4}$/);
   assert.equal(el.all((n) => n.attrs['data-jump'] === 'rrg').length, 1);
   assert.equal(button(rc(), 'Ngày').attrs['aria-pressed'], 'true');
   assert.equal(button(rc(), 'Tuần').attrs['aria-pressed'], 'false');
@@ -716,10 +719,11 @@ test('rrgCard: shows phase chip, RS values, chart, sector comparison, help fold 
   assert.equal(button(rc(), 'Tuần').attrs['aria-pressed'], 'true');
   assert.equal(button(rc(), 'Ngày').attrs['aria-pressed'], 'false');
   assert.match(rc().textContent, /RS-Ratio/);
+  assert.match(rc().kids[0].textContent, /^Sức mạnh tương đối \(RRG\) · \d{2}\/\d{2}\/\d{4}$/);
 
   view.render('SHRT');
   sound(el);
-  assert.equal(cardByTitle(el, 'Sức mạnh tương đối (RRG)'), undefined);
+  assert.equal(rc(), undefined);
   assert.equal(el.all((n) => n.attrs['data-jump'] === 'rrg').length, 0);
 });
 

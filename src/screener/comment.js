@@ -6,6 +6,7 @@ import { sma, rsiWilder, avgTradedValue } from '../indicators/indicators.js';
 import { rrgForStock } from '../dash/rrg.js';
 import { pricePosition } from '../dash/stats.js';
 import { tickerFlow } from '../dash/ticker.js';
+import { kindOf } from '../dash/flags.js';
 import { fmtNum } from '../shared/format.js';
 
 // ---- ngưỡng (đặc tả bước 5) ----
@@ -19,6 +20,7 @@ export const FLOW_DRY_RATIO = 0.5; // GTGD TB5 / TB20 từ mức này trở xu�
 export const NEAR_HIGH_PCT = 5; // cách đỉnh lịch sử trong vòng (%)
 export const NEAR_LOW_PCT = 15; // cách đáy lịch sử trong vòng (%)
 export const ORG_OWN_HIGH_PCT = 50; // tổ chức nắm từ mức này (%) thì ghi chú tham khảo
+export const GM_TREND_PTS = 3; // biên gộp quý mới nhất chênh cùng kỳ từ mức này (điểm %) là mở rộng/thu hẹp rõ
 export const MAX_NOTES = 3; // số dòng nhận xét tối đa cho một mã
 const STRETCH_MA_N = 20;
 const RSI_PERIOD = 14;
@@ -71,7 +73,8 @@ const checksMaGap = (conds) => conds.some((c) => c.type === 'priceMaDist' && c.u
 
 // stock: { ex, d: { open, high, low, close, volume }, w, m, f } (một mã của dataset); preset: { base, conditions }; dataset?: toàn bộ dữ liệu (cho RRG).
 // -> mảng ≤ MAX_NOTES chuỗi, theo thứ tự ưu tiên.
-export function tickerNotes({ stock = null, preset = null, dataset = null } = {}) {
+export function tickerNotes({ stock = null, preset = null, dataset = null, max = MAX_NOTES } = {}) {
+  const limit = Number.isInteger(max) && max > 0 ? max : MAX_NOTES;
   const out = [];
   try {
     const d = stock?.d;
@@ -120,7 +123,7 @@ export function tickerNotes({ stock = null, preset = null, dataset = null } = {}
       }
     }
 
-    // 5–8. Nhận xét mở rộng cho tab Mã (chỉ chạy khi truyền dataset, giữ tấm xem nhanh ở tab Lọc gọn)
+    // 5–10. Nhận xét mở rộng cho tab Mã (chỉ chạy khi truyền dataset, giữ tấm xem nhanh ở tab Lọc gọn)
     if (dataset) {
       // 5. RRG (ưu tiên khung Tuần, sau đó Ngày) khi ở vùng Dẫn sóng hoặc Suy yếu
       const ix = dataset?.market?.vnindex;
@@ -162,12 +165,38 @@ export function tickerNotes({ stock = null, preset = null, dataset = null } = {}
         }
       }
 
-      // 8. Sở hữu tổ chức (chỉ thông tin, không phán tốt/xấu)
+      // 8. Xu hướng biên lợi nhuận gộp (doanh nghiệp thường)
+      const f = stock?.f;
+      if (isObj(f) && kindOf(f) === 'company') {
+        const gm = Array.isArray(f.gq?.gm) ? f.gq.gm : null;
+        if (gm && fin(gm[0]) && fin(gm[1]) && fin(gm[4]) && fin(gm[5])) {
+          const diff0 = gm[0] - gm[4];
+          const diff1 = gm[1] - gm[5];
+          if (diff0 >= GM_TREND_PTS && diff1 >= 1) {
+            out.push(`Biên gộp đang mở rộng (+${fmtNum(diff0, 1)} điểm % so với cùng kỳ năm trước) — sức định giá hoặc đầu vào cải thiện.`);
+          } else if (diff0 <= -GM_TREND_PTS && diff1 <= -1) {
+            out.push(`Biên gộp đang thu hẹp (−${fmtNum(Math.abs(diff0), 1)} điểm % so với cùng kỳ năm trước) — cần kiểm tra sức cạnh tranh hoặc giá vốn.`);
+          }
+        }
+
+        // 9. Bóc tách nguồn gốc ROE (tư duy DuPont)
+        if (fin(f.roe) && f.roe >= 15) {
+          if (fin(f.debtEq) && f.debtEq >= 1.5 && fin(f.roa) && f.roa < 6) {
+            out.push(`ROE cao (${fmtNum(f.roe, 1)}%) chủ yếu nhờ đòn bẩy nợ lớn (Nợ vay/VCSH ${fmtNum(f.debtEq, 1)} lần, ROA ${fmtNum(f.roa, 1)}%).`);
+          } else if (fin(f.netMargin) && f.netMargin >= 15 && fin(f.debtEq) && f.debtEq < 0.8) {
+            out.push(`ROE cao (${fmtNum(f.roe, 1)}%) đi cùng biên ròng dày (${fmtNum(f.netMargin, 1)}%) và nợ thấp — chất lượng sinh lời bền.`);
+          } else if (fin(f.netMargin) && f.netMargin > 0 && f.netMargin < 8 && fin(f.roa) && f.roa >= 10 && (!fin(f.debtEq) || f.debtEq < 1)) {
+            out.push(`ROE cao (${fmtNum(f.roe, 1)}%) nhờ vòng quay tài sản nhanh dù biên ròng mỏng (${fmtNum(f.netMargin, 1)}%).`);
+          }
+        }
+      }
+
+      // 10. Sở hữu tổ chức (chỉ thông tin, không phán tốt/xấu)
       const orgOwn = stock?.f?.orgOwn;
       if (fin(orgOwn) && orgOwn >= ORG_OWN_HIGH_PCT) {
         out.push(`Tổ chức nắm ước tính ${fmtNum(orgOwn, 1)}% cổ phần (thông tin tham khảo).`);
       }
     }
-  } catch { return out.slice(0, MAX_NOTES); }
-  return out.slice(0, MAX_NOTES);
+  } catch { return out.slice(0, limit); }
+  return out.slice(0, limit);
 }

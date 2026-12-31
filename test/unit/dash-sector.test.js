@@ -144,10 +144,10 @@ test('render: empty states, data stays text, open row and horizon survive render
   assert.equal(row().attrs['aria-expanded'], 'false');
   assert.equal(find(el, 'dbar-fill')[0].attrs.style, '--x:100%');
   row().on.click();
-  find(el, 'seg')[1].children[3].on.click(); // 60 sessions
+  find(el, 'seg')[0].children[3].on.click(); // 60 sessions
   tab.render(null);
   assert.equal(row().attrs['aria-expanded'], 'true');
-  assert.equal(find(el, 'seg')[1].children[3].attrs['aria-pressed'], 'true');
+  assert.equal(find(el, 'seg')[0].children[3].attrs['aria-pressed'], 'true');
   assert.match(find(el, 'dbar-fill')[0].className, /down/);
   assert.equal(find(el, 'sec-tkr').length, 15);
   assert.equal(textOf(find(el, 'sec-tkr')[0]), 'M00,0%'); // best over 60 sessions first
@@ -207,17 +207,18 @@ test('render: the group card names the chosen window and the weighting switch ch
   fakeDom();
   const el = document.createElement('div');
   const stocks = [S('BIG', 'A', -50, -50, { mc: 800 }), S('S1', 'A', 25, 25, { mc: 100 }), S('S2', 'A', 25, 25, { mc: 100 })];
-  mount(el, { dataset: () => DS(stocks), openTicker() {}, filterIndustry() {} }).render();
-  assert.match(textOf(el), /Sức mạnh so VN-Index, 20 phiên/);
+  const ds = { ...DS(stocks), session: { date: '2026-12-31', closed: true } };
+  mount(el, { dataset: () => ds, openTicker() {}, filterIndustry() {} }).render();
+  assert.match(textOf(el), /Sức mạnh so VN-Index, 20 phiên · 31\/12\/2026/);
   assert.match(textOf(find(el, 'sec-row')[0]), /Dẫn dắt.*\+25,0%/);
-  find(el, 'seg')[2].children[1].on.click();
-  assert.match(textOf(find(el, 'sec-row')[0]), /Tụt lại.*−/);
   find(el, 'seg')[1].children[1].on.click();
-  assert.match(textOf(el), /Sức mạnh so VN-Index, 5 phiên/);
+  assert.match(textOf(find(el, 'sec-row')[0]), /Tụt lại.*−/);
+  find(el, 'seg')[0].children[1].on.click();
+  assert.match(textOf(el), /Sức mạnh so VN-Index, 5 phiên · 31\/12\/2026/);
   assert.match(textOf(el), /Xét 5 và 20 phiên/);
 });
 
-test('render: the market card sits first, shows P/E with its coverage and "—" when unknown', () => {
+test('render: the market card sits first, shows P/E with its coverage and "—" when unknown, no MA breadth', () => {
   fakeDom();
   const el = document.createElement('div');
   const f = (indId, p) => ({ indId, ind: indId, yr: { profit: [p] } });
@@ -227,9 +228,9 @@ test('render: the market card sits first, shows P/E with its coverage and "—" 
   tab.render();
   const card = () => el.children[0];
   assert.match(textOf(card()), /^Thị trường chung/);
-  assert.match(textOf(card()), /P\/E thị trường10,0.*2\/2 mã HOSE và HNX.*Chưa đủ giá để tính MA50/);
-  find(card(), 'seg')[0].children[2].on.click();
-  assert.match(textOf(card()), /Chưa đủ giá để tính MA200/);
+  assert.match(textOf(card()), /P\/E thị trường10,0.*2\/2 mã HOSE và HNX/);
+  assert.doesNotMatch(textOf(card()), /Số mã trên đường trung bình/);
+  assert.equal(find(card(), 'seg').length, 0);
   dataset = DS([S('A1', 'A', 1, 1)]);
   tab.render();
   assert.match(textOf(card()), /P\/E thị trường—P\/E trung vị \(mã đứng giữa\)—/);
@@ -278,10 +279,10 @@ test('the long explanations are in "Cách đọc" folds that stay open across re
     assert.equal(d.attrs.open, undefined);
   }
   assert.match(outside(el), /Tính trên 0\/0 mã HOSE và HNX.*Xét 20 và 60 phiên.*Tính trên 3 mã đang quét/);
-  assert.doesNotMatch(outside(el), /Trên vạch 50%|Dẫn dắt: hơn|trung vị: mỗi mã/);
-  assert.match(textOf(el), /Trên vạch 50%.*Dẫn dắt: hơn VN-Index cả hai.*trung vị: mỗi mã tính như nhau/);
+  assert.doesNotMatch(outside(el), /P\/E = vốn hoá|Dẫn dắt: hơn|trung vị: mỗi mã/);
+  assert.match(textOf(el), /P\/E = vốn hoá.*Dẫn dắt: hơn VN-Index cả hai.*trung vị: mỗi mã tính như nhau/);
   folds()[1].on.toggle({ target: { open: true } });
-  find(el, 'seg')[1].children[1].on.click(); // 5 sessions
+  find(el, 'seg')[0].children[1].on.click(); // 5 sessions
   assert.deepEqual(folds().map((d) => d.attrs.open), [undefined, '', undefined]);
   folds()[1].on.toggle({ target: { open: false } });
   tab.render();
@@ -374,7 +375,7 @@ test('rrgCard: renders timeframe switch, chart, selection summary, opens sector 
 
   const card = () => find(el, 'rrg')[0];
   assert.ok(card(), 'rrg card rendered');
-  assert.match(textOf(card()), /^Biểu đồ RRG ngành/);
+  assert.match(textOf(card()), /^Biểu đồ RRG ngành · \d{2}\/\d{2}\/\d{4}/);
   assert.match(textOf(card()), /Chạm vào một chấm ngành để xem vệt di chuyển và mở nhanh\./);
   assert.equal(find(card(), 'rrg-pick').length, 0);
   const rrgFold = find(card(), 'fold')[0];

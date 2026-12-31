@@ -11,6 +11,8 @@ export const NEW_CAPITAL_PCT = 10; // new capital in 4 quarters, % of the equity
 export const CORE_PCT = 50; // core business, % of the profit before tax
 export const BANK_NPL_PCT = 3; // bank non-performing loan ratio, %
 export const BANK_COV_PCT = 60; // bank NPL coverage ratio, %
+export const REC_MIN_DAYS = 90; // receivable days threshold before flagging a surge
+export const REC_SURGE_PCT = 30; // % jump vs prior 4-quarter average
 export const MAX_FLAGS = 2; // chips shown beside a ticker
 const BANK = '8300';
 
@@ -35,6 +37,17 @@ export function steadyProfit(f) {
   return Boolean(list) && list.every((v) => v > 0) && Math.min(...list) >= STEADY * mean(list) && list[0] < PEAK * mean(list);
 }
 
+// Receivable days jump: newest quarter >= REC_MIN_DAYS and >= REC_SURGE_PCT% above the average of the prior 4 quarters (at least 2 valid).
+export function receivableSurge(f) {
+  const list = Array.isArray(f?.gq?.dRec) ? f.gq.dRec : null;
+  if (!list || !fin(list[0]) || list[0] < REC_MIN_DAYS) return null;
+  const prior = list.slice(1, 5).filter((v) => fin(v) && v > 0);
+  if (prior.length < 2) return null;
+  const base = mean(prior);
+  const pct = ((list[0] - base) / base) * 100;
+  return pct >= REC_SURGE_PCT ? { now: list[0], base, pct } : null;
+}
+
 const n1 = (v) => fmtNum(v, 1).replace('-', '−');
 
 export function riskFlags(stock) {
@@ -44,6 +57,7 @@ export function riskFlags(stock) {
   const company = kind === 'company';
   const bank = kind === 'bank';
   const peak = peakRatio(f);
+  const rec = company ? receivableSurge(f) : null;
   return [
     company && fin(f.cfo) && f.cfo < 0 && { id: 'cash', label: 'Dòng tiền âm',
       text: 'Kinh doanh 12 tháng qua chi ra nhiều hơn tiền thu về. Hay gặp ở công ty đang tăng tồn kho hoặc bán chịu nhiều; kéo dài thì phải vay thêm hoặc gọi thêm vốn.' },
@@ -53,6 +67,8 @@ export function riskFlags(stock) {
       text: `Ước tính 4 quý qua có thêm vốn mới bằng khoảng ${n1(f.newCap)}% vốn chủ đầu kỳ, ngoài phần lãi giữ lại. Vốn mới cần thời gian mới sinh lãi. Sáp nhập công ty cũng có thể làm số này tăng.` },
     company && fin(f.coreShare) && f.coreShare < CORE_PCT && { id: 'core', label: 'Ít lãi cốt lõi',
       text: `Kinh doanh chính góp ${f.coreShare <= 0 ? 'không đáng kể' : `${n1(f.coreShare)}%`} lợi nhuận trước thuế 12 tháng qua. Xem phần còn lại từ đâu và có lặp lại được không.` },
+    rec && { id: 'rec', label: 'Phải thu tăng nhanh',
+      text: `Số ngày phải thu quý mới nhất lên ${fmtNum(rec.now, 0)} ngày (tăng ${fmtNum(rec.pct, 0)}% so với bình quân ${fmtNum(rec.base, 0)} ngày của 4 quý trước). Cần kiểm tra xem công ty có bán chịu nhiều hoặc khó thu tiền không.` },
     bank && fin(f.npl) && f.npl >= BANK_NPL_PCT && { id: 'npl', label: 'Nợ xấu cao',
       text: `Tỷ lệ nợ xấu ở mức ${n1(f.npl)}% (từ ${BANK_NPL_PCT}% trở lên). Chất lượng tài sản yếu làm tăng áp lực trích lập dự phòng và bào mòn lợi nhuận.` },
     bank && fin(f.coverage) && f.coverage < BANK_COV_PCT && { id: 'coverage', label: 'Bao phủ nợ xấu thấp',

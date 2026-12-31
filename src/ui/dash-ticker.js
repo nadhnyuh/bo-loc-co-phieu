@@ -3,7 +3,8 @@ import { h, stepBar, fundRows, isBank, ownershipRows, divYearRows, tickerForeign
 import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf, pricePosition } from '../dash/stats.js';
-import { searchTickers, industryPeers, filterSortPeers, tickerFlow, usableMetric, peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote, compareTickers } from '../dash/ticker.js';
+import { searchTickers, industryPeers, filterSortPeers, tickerFlow, usableMetric, peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote, compareTickers, aiBriefText } from '../dash/ticker.js';
+import { tickerJournalHistory } from '../dash/journal.js';
 import { rrgForStock, rrgForSectors } from '../dash/rrg.js';
 import { rrgChart } from './rrg-chart.js';
 import { scoreTicker } from '../dash/score.js';
@@ -321,13 +322,13 @@ export function mount(el, ctx) {
     return { box, paint };
   }
 
-  function header(stock, q, cmpToggle) {
+  function header(stock, q, cmpToggle, copyAiBtn) {
     const f = stock.f ?? {};
     return h('section', { class: 'card ticker-head' },
       h('div', { class: 'ticker-top' },
         h('div', { class: 'main' }, h('h2', { class: 'tkr' }, stock.t),
           h('p', { class: 'sub' }, [f.name, f.ind, stock.ex].filter(Boolean).join(' · '))),
-        h('div', { class: 'ticker-actions' }, cmpToggle, followButton(stock.t))),
+        h('div', { class: 'ticker-actions' }, copyAiBtn, cmpToggle, followButton(stock.t))),
       h('p', { class: 'ticker-price' }, h('b', { class: 'num' }, fmtNum(q?.price)), ' ',
         h('span', { class: tone(q?.chgPct) }, `${signedNum(q?.chg, 0)} (${fmtPct(q?.chgPct)})`),
         q?.stale ? h('span', { class: 'chip warn' }, 'Chưa có giá phiên mới') : null),
@@ -529,6 +530,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const ix = dataset.market?.vnindex;
     const initial = rrgForStock(stock, ix, { timeframe: rrgTf, trail: 8 });
     if (!initial && !rrgForStock(stock, ix, { timeframe: rrgTf === 'd' ? 'w' : 'd', trail: 8 })) return null;
+    const titleEl = h('h3', { class: 'card-h' }, 'Sức mạnh tương đối (RRG)');
     const box = h('div', { class: 'rrg-box' });
     const tfs = [['d', 'Ngày'], ['w', 'Tuần']];
     const buttons = tfs.map(([k, label]) => h('button', { type: 'button', onclick: () => { rrgTf = k; paint(); } }, label));
@@ -536,6 +538,8 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const paint = (pre = null) => {
       tfs.forEach(([k], i) => buttons[i].setAttribute('aria-pressed', String(k === rrgTf)));
       const own = pre ?? rrgForStock(stock, ix, { timeframe: rrgTf, trail: 8 });
+      const lastDate = own?.points?.at(-1)?.date ?? null;
+      titleEl.textContent = lastDate ? `Sức mạnh tương đối (RRG) · ${fmtDate(lastDate)}` : 'Sức mạnh tương đối (RRG)';
       if (!own) {
         box.replaceChildren(foot(`Chưa đủ dữ liệu khung ${rrgTf === 'w' ? 'tuần' : 'ngày'} để vẽ RRG.`));
         return;
@@ -556,7 +560,8 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     };
 
     paint(initial);
-    return card('Sức mạnh tương đối (RRG)',
+    return h('section', { class: 'card' },
+      titleEl,
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Khung thời gian' }, buttons),
       box,
       fold('rrg-help', 'fold', h('summary', null, 'Cách đọc'),
@@ -632,11 +637,16 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     ];
   }
 
-  function notesCard(stock, dataset) {
-    const scores = scoreTicker({ stock, dataset });
+  function notesCard({ scores, flags, notes, history }) {
     const rest = SCORES.filter(([k]) => scores[k].reasons.length > SHOWN);
-    const flags = riskFlags(stock);
-    const notes = [...tickerNotes({ stock, dataset }), flags.some((x) => x.id === 'peak') ? null : peakProfitNote(stock)].filter(Boolean); // the flag already says it
+    const histBlock = history?.checked > 0
+      ? [
+        h('h4', null, `Lịch sử lọt bộ lọc (${history.checked} phiên gần nhất)`),
+        history.entries.length > 0
+          ? h('ul', { class: 'foot-list auto-notes' }, history.entries.slice(0, 5).map((e) => h('li', null, h('b', null, `${fmtDate(e.date).slice(0, 5)}: `), e.sets.join(', '))))
+          : foot(`Chưa lọt bộ lọc mẫu nào trong ${history.checked} phiên gần nhất.`),
+      ]
+      : [];
     const el = card('Nhận xét',
       h('div', { class: 'scores' }, SCORES.map(([k, name, hint]) => scoreRow(name, hint, scores[k]))),
       fold('why', 'fold', h('summary', null, 'Lý do khác và cách chấm'),
@@ -651,6 +661,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       flags.length ? h('ul', { class: 'foot-list auto-notes risk-flags' }, flags.map((x) => h('li', null, h('b', null, `${x.label}. `), x.text))) : null,
       notes.length ? h('h4', null, 'Lưu ý') : null,
       notes.length ? h('ul', { class: 'foot-list auto-notes' }, notes.map((x) => h('li', null, x))) : null,
+      ...histBlock,
       foot('Các mốc là quy ước, chưa kiểm chứng bằng lịch sử giá. ', FOOTNOTE));
     el.className += ' scores-card';
     return el;
@@ -676,13 +687,17 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const q = ctx.quotes().get(stock.t) ?? quoteOf(stock, session);
     const bars = Math.min(250, stock.d.close.length);
     const [figures, owners, dividends] = stock.f ? fundCards(stock, session) : [];
+    const scores = scoreTicker({ stock, dataset });
+    const flags = riskFlags(stock);
+    const notes = [...tickerNotes({ stock, dataset, max: 5 }), flags.some((x) => x.id === 'peak') ? null : peakProfitNote(stock)].filter(Boolean);
+    const history = tickerJournalHistory(ctx.journal?.(), stock.t, { sessions: 30 });
     // [key, button, card]: a card this stock does not have gets no button.
     const sections = [
       ['gia', 'Giá', card(`Giá ${bars} phiên`, priceChart(stock.d, { bars: 250, mas: [20, 50, 200], label: `Giá ${stock.t}` }),
         flowStrip(stock),
         pricePositionBox(stock, bars),
         foot('Chạm hoặc rê ngang để xem từng phiên. Trên bàn phím dùng phím ← →. KL là khối lượng.'))],
-      ['nhan-xet', 'Nhận xét', notesCard(stock, dataset)],
+      ['nhan-xet', 'Nhận xét', notesCard({ scores, flags, notes, history })],
       ['rrg', 'RRG', rrgCard(stock, dataset)],
       ...(stock.f ? [
         ['ngan-hang', 'Ngân hàng', bankCard(stock, dataset)],
@@ -698,10 +713,23 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
       class: 'btn cmp-toggle', type: 'button', 'aria-expanded': String(cmpOpen),
       onclick: () => { cmpOpen = !cmpOpen; cmpErr = ''; paintCmp?.(); },
     }, 'So sánh');
+    const copyAiBtn = h('button', {
+      class: 'btn ghost', type: 'button', 'data-key': 'copy-ai',
+      'aria-label': `Chép hồ sơ ${stock.t} cho AI`,
+      onclick: async () => {
+        const text = aiBriefText(stock, dataset, { scores, flags, notes, history });
+        try {
+          await navigator.clipboard.writeText(text);
+          ctx.message?.(`Đã chép hồ sơ ${stock.t} cho AI — dán vào ChatGPT/Gemini để phân tích.`);
+        } catch {
+          ctx.message?.('Trình duyệt không cho chép. Thử lại sau.');
+        }
+      },
+    }, 'Chép cho AI');
     const cmp = compareSection(stock, dataset, cmpToggle);
     paintCmp = cmp.paint;
     return [
-      header(stock, q, cmpToggle),
+      header(stock, q, cmpToggle, copyAiBtn),
       cmp.box,
       jumpRow(sections),
       returns(stock, dataset.market),
