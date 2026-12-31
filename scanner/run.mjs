@@ -18,14 +18,14 @@ import { openPackage, writePackage, DEFAULT_ITER, FILE_NAMES, LEGACY_FILE_NAMES 
 import { planRun, FUND_STALE_MS, COMPLETE_RATIO, CRON_MAIN } from './schedule.mjs';
 import { runDaily, runForeign, KEEP_DAYS } from './daily.mjs';
 import { runFund } from './fundscan.mjs';
-import { openJournal, readJournal, recordSession, saveJournal } from './journal.mjs';
+import { openJournal, readJournal, recordSession, backfillJournal, saveJournal } from './journal.mjs';
 import { JOURNAL_FILE } from '../src/shared/journal.js';
 import { sendTelegram, resolveChatId, alertText } from './telegram.mjs';
 import { keepalive, REMIND_TEXT } from './keepalive.mjs';
 import { ictToday, resolveSession } from '../src/data/session.js';
 import { packStocks, unpackStocks } from '../src/shared/pack.js';
 import { settleJournal } from '../src/dash/journal.js';
-import { marketPe, peHistory } from '../src/dash/market.js';
+import { marketPe, peHistory, backfillPeHistory } from '../src/dash/market.js';
 import { PRESETS } from '../src/screener/model.js';
 import { isStaleSeries } from '../src/dash/stats.js';
 import { fmtDate } from '../src/shared/format.js';
@@ -367,7 +367,7 @@ export async function main({
     }
 
     // 8a. Lich su P/E thi truong: chi DOC journal.bin (khong bao gio ghi de/xoa) lam du lieu nen,
-    // ghep dOld.market.peHist va upsert phien da dong vao d.market.peHist (toi da 500 phien).
+    // ghep dOld.market.peHist, bu toi da 10 phien da dong bi lo, va upsert phien da dong vao d.market.peHist (toi da 500 phien).
     if (daily && daily.universe > 0) {
       const fAll = changed.f || files.f || {};
       const seed = [];
@@ -379,10 +379,15 @@ export async function main({
         }
       } catch { /* khong co journal hoac khong doc duoc: bo qua, khong dong journal*.bin */ }
       if (Array.isArray(dOld?.market?.peHist)) seed.push(...dOld.market.peHist);
-      const livePe = daily.session.closed
-        ? marketPe(daily.stocks.map((s) => ({ ...s, f: fAll[s.t] })))
-        : null;
-      const { points: peHist } = peHistory({ peHist: seed }, livePe, daily.session.closed ? daily.session.date : null);
+      const stocksWithF = daily.stocks.map((s) => ({ ...s, f: fAll[s.t] }));
+      const vnDates = daily.market?.vnindex?.date;
+      const closedDates = Array.isArray(vnDates)
+        ? vnDates.filter((d) => (daily.session.closed ? d <= daily.session.date : d < daily.session.date))
+        : [];
+      const uptoClosed = closedDates.at(-1) ?? null;
+      const backfilled = uptoClosed ? backfillPeHistory(seed, stocksWithF, daily.market?.vnindex, { upto: uptoClosed }) : seed;
+      const livePe = daily.session.closed ? marketPe(stocksWithF) : null;
+      const { points: peHist } = peHistory({ peHist: backfilled }, livePe, daily.session.closed ? daily.session.date : null);
       if (peHist.length > 0) {
         daily.market = { ...daily.market, peHist };
         changed.d = packStocks(daily.stocks, ['d'], daily.market);
@@ -390,7 +395,8 @@ export async function main({
     }
 
     // 8b. Nhat ky tin hieu (journal.mjs): di cung lan day goi o buoc 9. Loi o day khong duoc chan viec ghi goi.
-    if (daily && daily.session.closed) {
+    // Chay ca khi giua phien de ghi bu cac phien da dong bi lo va settle ket qua; chi recordSession hom nay khi da dong cua.
+    if (daily && daily.universe > 0) {
       try {
         const wmBy = new Map(unpackStocks(changed.wm).stocks.map((s) => [s.t, s]));
         const fAll = changed.f || files.f || {};
@@ -401,11 +407,20 @@ export async function main({
           log('::warning::journal_set_aside');
           note('Nhật ký tín hiệu cũ không mở được: cất riêng, bắt đầu nhật ký mới');
         }
-        let next = recordSession(journal, { dataset, presets: PRESETS, loaded: daily.loaded, universe: daily.universe, fresh: daily.fresh, nowMs });
+        let next = backfillJournal(journal, { dataset, presets: PRESETS, loaded: daily.loaded, universe: daily.universe, nowMs });
+        if (daily.session.closed) {
+          next = recordSession(next, { dataset, presets: PRESETS, loaded: daily.loaded, universe: daily.universe, fresh: daily.fresh, nowMs });
+        }
         // Ket qua sau 5/10/20 phien; hong thi van phai ghi phien hom nay.
-        try { next = settleJournal(next, dataset); } catch (e) { log(`::warning::journal_settle_failed code=${errCode(e)}`); }
-        if (next !== journal) await saveJournal({ dir: dataDir, key: pkg.key, salt: pkg.salt, iter: pkg.manifest.kdf.iter ?? DEFAULT_ITER, journal: next });
-        log(`journal: sessions=${next.days.length} sets=${Object.keys(next.sets).length}`);
+        if (next.days.length > 0) {
+          try { next = settleJournal(next, dataset); } catch (e) { log(`::warning::journal_settle_failed code=${errCode(e)}`); }
+        }
+        if (next !== journal) {
+          await saveJournal({ dir: dataDir, key: pkg.key, salt: pkg.salt, iter: pkg.manifest.kdf.iter ?? DEFAULT_ITER, journal: next });
+          log(`journal: sessions=${next.days.length} sets=${Object.keys(next.sets).length}`);
+        } else if (daily.session.closed) {
+          log(`journal: sessions=${next.days.length} sets=${Object.keys(next.sets).length}`);
+        }
       } catch (e) {
         log(`::warning::journal_failed code=${errCode(e)}`);
         await send(ALERT.journal_failed);

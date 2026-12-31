@@ -75,6 +75,128 @@ export function recordSession(journal, { dataset, presets, loaded, universe, fre
   return { v: 1, sets, days };
 }
 
+export const JOURNAL_BACKFILL_MAX_DAYS = 5;
+
+const OHLCV_FIELDS = ['date', 'open', 'high', 'low', 'close', 'volume'];
+const isoToYmd = (s) => {
+  const m = typeof s === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  return m ? Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3]) : null;
+};
+const isoWeekKey = (iso) => {
+  const ms = Date.parse(`${iso}T00:00:00Z`);
+  if (!Number.isFinite(ms)) return null;
+  const dow = (new Date(ms).getUTCDay() + 6) % 7; // Mon = 0 .. Sun = 6
+  return new Date(ms - dow * 86400000).toISOString().slice(0, 10);
+};
+const monthKey = (iso) => (typeof iso === 'string' && iso.length >= 7 ? iso.slice(0, 7) : null);
+
+function sliceSeriesAt(series, targetDate) {
+  if (!series || !Array.isArray(series.date) || series.date.length === 0) return null;
+  let end = series.date.length;
+  while (end > 0 && series.date[end - 1] > targetDate) end -= 1;
+  if (end === 0) return null;
+  if (end === series.date.length) return series;
+  const out = {};
+  for (const k of OHLCV_FIELDS) if (Array.isArray(series[k])) out[k] = series[k].slice(0, end);
+  return out;
+}
+
+// Cat chuoi tuan/thang ve targetDate: giu nguyen cac ky truoc da dong, ky dang chay (cung tuan/thang voi targetDate)
+// duoc gop lai tu nen ngay da cat de khong lo du lieu tuong lai.
+function sliceAggSeriesAt(agg, slicedDaily, targetDate, keyFn) {
+  if (!agg || !Array.isArray(agg.date) || agg.date.length === 0) return null;
+  const targetKey = keyFn(targetDate);
+  if (!targetKey) return agg;
+  let end = agg.date.length;
+  while (end > 0 && keyFn(agg.date[end - 1]) >= targetKey) end -= 1;
+  const out = {};
+  for (const k of OHLCV_FIELDS) if (Array.isArray(agg[k])) out[k] = agg[k].slice(0, end);
+  if (slicedDaily && Array.isArray(slicedDaily.date)) {
+    let first = -1;
+    let hi = -Infinity;
+    let lo = Infinity;
+    let vol = 0;
+    let last = -1;
+    for (let i = 0; i < slicedDaily.date.length; i++) {
+      if (keyFn(slicedDaily.date[i]) !== targetKey) continue;
+      if (first < 0) first = i;
+      last = i;
+      const h = slicedDaily.high?.[i];
+      const l = slicedDaily.low?.[i];
+      const v = slicedDaily.volume?.[i];
+      if (Number.isFinite(h) && h > hi) hi = h;
+      if (Number.isFinite(l) && l < lo) lo = l;
+      if (Number.isFinite(v)) vol += v;
+    }
+    if (first >= 0) {
+      out.date.push(slicedDaily.date[last]);
+      if (out.open) out.open.push(slicedDaily.open?.[first] ?? slicedDaily.close?.[first]);
+      if (out.high) out.high.push(Number.isFinite(hi) ? hi : slicedDaily.close?.[last]);
+      if (out.low) out.low.push(Number.isFinite(lo) ? lo : slicedDaily.close?.[last]);
+      if (out.close) out.close.push(slicedDaily.close?.[last]);
+      if (out.volume) out.volume.push(vol);
+    }
+  }
+  return out.date.length > 0 ? out : null;
+}
+
+const lastPosClose = (series) => {
+  if (!series || !Array.isArray(series.close)) return null;
+  for (let i = series.close.length - 1; i >= 0; i--) {
+    if (Number.isFinite(series.close[i]) && series.close[i] > 0) return series.close[i];
+  }
+  return null;
+};
+
+export function sliceDatasetAt(dataset, targetDate) {
+  const targetYmd = isoToYmd(targetDate);
+  const stocks = (dataset?.stocks || []).map((s) => {
+    const d = sliceSeriesAt(s.d, targetDate);
+    const w = sliceAggSeriesAt(s.w, d, targetDate, isoWeekKey);
+    const m = sliceAggSeriesAt(s.m, d, targetDate, monthKey);
+    const fgn = Array.isArray(s.fgn) && targetYmd !== null
+      ? s.fgn.filter((p) => Array.isArray(p) && p[0] <= targetYmd)
+      : s.fgn;
+    let mc = s.mc;
+    const latestC = lastPosClose(s.d);
+    const atC = lastPosClose(d);
+    if (Number.isFinite(mc) && mc > 0 && latestC !== null && atC !== null) mc = mc * (atC / latestC);
+    const out = { ...s, mc, d, w, m };
+    if (Array.isArray(fgn) && fgn.length > 0) out.fgn = fgn; else delete out.fgn;
+    return out;
+  });
+  const vnindex = sliceSeriesAt(dataset?.market?.vnindex, targetDate);
+  return {
+    ...dataset,
+    session: { date: targetDate, closed: true, key: targetDate },
+    market: { ...dataset?.market, vnindex },
+    stocks,
+  };
+}
+
+// Ghi bu toi da maxDays phien da dong bi lo (sau phien dau tien cua nhat ky, khong ghi de phien da co, khong ghi phien chua dong).
+export function backfillJournal(journal, { dataset, presets, loaded, universe, nowMs, maxDays = JOURNAL_BACKFILL_MAX_DAYS }) {
+  if (!journal || !Array.isArray(journal.days) || journal.days.length === 0) return journal;
+  const cal = dataset?.market?.vnindex?.date;
+  if (!Array.isArray(cal) || cal.length === 0 || !Number.isInteger(maxDays) || maxDays <= 0) return journal;
+  const sessionDate = dataset?.session?.date;
+  const isClosed = dataset?.session?.closed !== false;
+  const closedCal = cal.filter((s) => typeof s === 'string' && (isClosed ? s <= sessionDate : s < sessionDate));
+  if (closedCal.length === 0) return journal;
+  const existing = new Set(journal.days.map((d) => d.s));
+  const earliest = journal.days.reduce((m, d) => (m === null || d.s < m ? d.s : m), null);
+  const missing = closedCal.slice(-maxDays).filter((s) => s > earliest && !existing.has(s));
+  if (missing.length === 0) return journal;
+
+  let next = journal;
+  for (const s of missing) {
+    const sliced = sliceDatasetAt(dataset, s);
+    const freshAt = sliced.stocks.filter((x) => x.d && !isStaleSeries(x.d, s)).length;
+    next = recordSession(next, { dataset: sliced, presets, loaded, universe, fresh: freshAt, nowMs });
+  }
+  return next;
+}
+
 export async function readJournal(bytes, passphrase) {
   const { salt, iter, body } = splitJournal(bytes);
   return decryptJournal(await deriveKey(passphrase, salt, iter), body);

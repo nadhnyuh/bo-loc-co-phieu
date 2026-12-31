@@ -1,7 +1,7 @@
 // Market-wide numbers of the "Ngành" tab. All data is made up.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { marketPe, breadthMa, peHistory, foreignByStock } from '../../src/dash/market.js';
+import { marketPe, breadthMa, peHistory, backfillPeHistory, foreignByStock } from '../../src/dash/market.js';
 
 // mc in VND, profit of the 4 newest quarters in billion VND.
 const S = (t, mcBn, profit, o = {}) => ({ t, ex: o.ex ?? 'HOSE', mc: mcBn === null ? null : mcBn * 1e9, f: profit === undefined ? o.f : { yr: { profit: [profit, 1, 1] } } });
@@ -253,5 +253,55 @@ test('foreignByStock: 60 sessions sums last 60 and skips shorter series', () => 
   assert.deepEqual(r.buys, [{ t: 'LONG', ind: 'Bank', v: 60 }]);
   assert.deepEqual(r.sells, [{ t: 'EXACT', ind: 'Steel', v: -30 }]);
 });
+
+test('foreignByStock: when session is newer than max fgn date (intraday), falls back to maxYmd instead of empty', () => {
+  const stocks = [
+    F('A', [[20261229, 5], [20261230, 12]], 'Ngân hàng'),
+    F('B', [[20261229, -2], [20261230, -8]], 'Thép'),
+  ];
+  const r = foreignByStock(stocks, { sessions: 1, session: '2026-12-31' });
+  assert.equal(r.date, '2026-12-30');
+  assert.equal(r.n, 2);
+  assert.equal(r.net, 4);
+  assert.deepEqual(r.buys.map((x) => x.t), ['A']);
+  assert.deepEqual(r.sells.map((x) => x.t), ['B']);
+});
+
+test('backfillPeHistory: fills missed closed sessions using scaled mc, preserves existing entries, respects empty/upto/maxDays', () => {
+  const vnindex = { date: ['2026-12-25', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'] };
+  const stocks = [
+    {
+      t: 'AAA', ex: 'HOSE', mc: 1200e9, f: { yr: { profit: [100] } }, // latest close 12 -> mc/12 = 100B per unit
+      d: { date: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'], close: [10, 11, 10.5, 12] },
+    },
+    {
+      t: 'BBB', ex: 'HNX', mc: 600e9, f: { yr: { profit: [50] } }, // latest close 20 -> mc/20 = 30B per unit
+      d: { date: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'], close: [20, 18, 21, 20] },
+    },
+    {
+      t: 'UPC', ex: 'UPCOM', mc: 500e9, f: { yr: { profit: [10] } },
+      d: { date: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'], close: [10, 10, 10, 10] },
+    },
+  ];
+  // Empty existing peHist -> does not invent past history
+  assert.deepEqual(backfillPeHistory([], stocks, vnindex, { upto: '2026-12-30' }), []);
+
+  // Existing has 2026-12-28 (v=9.99, n=2): should backfill 29 and 30, NOT 25 (before oldest), NOT 31 (> upto), NOT overwrite 28
+  const existing = [{ s: '2026-12-28', v: 9.99, n: 2 }];
+  const filled = backfillPeHistory(existing, stocks, vnindex, { upto: '2026-12-30', maxDays: 10 });
+  assert.deepEqual(filled.map((p) => p.s), ['2026-12-28', '2026-12-29', '2026-12-30']);
+  assert.equal(filled[0].v, 9.99);
+  // 2026-12-29: AAA mc = 1100B, BBB mc = 540B -> total 1640B / 150B = 10.9333...
+  assert.ok(Math.abs(filled[1].v - 1640 / 150) < 1e-9);
+  assert.equal(filled[1].n, 2);
+  // 2026-12-30: AAA mc = 1050B, BBB mc = 630B -> total 1680B / 150B = 11.2
+  assert.ok(Math.abs(filled[2].v - 1680 / 150) < 1e-9);
+  assert.equal(filled[2].n, 2);
+
+  // maxDays=1 -> only fills the newest missed closed session (2026-12-30)
+  const limited = backfillPeHistory(existing, stocks, vnindex, { upto: '2026-12-30', maxDays: 1 });
+  assert.deepEqual(limited.map((p) => p.s), ['2026-12-28', '2026-12-30']);
+});
+
 
 
