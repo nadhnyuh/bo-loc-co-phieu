@@ -484,9 +484,13 @@ test('foreignCard: empty state, 1/5/20 switch, net total, buys/sells, openTicker
   assert.match(textOf(sell5[0]), /^OLD.*−50,0 tỉ$/);
   assert.equal(find(sell5[0], 'fgn-bar-down')[0].attrs.style, 'width:100%');
 
-  // Switch back to 1 phiên when session date matches no stock: shows empty line AND keeps period switch.
+  // Switch back to 1 phiên when session date is newer than max fgn date: falls back to 20/01/2026.
   dataset.session.date = '2026-01-21';
   find(card(), 'seg')[0].children[0].on.click();
+  assert.match(textOf(card()), /Khối ngoại theo mã · 20\/01\/2026/);
+  assert.equal(find(find(card(), 'fgn-col')[0], 'fgn-row').length, 2);
+  // Switch to 60 phiên when no stock has 60 sessions: shows empty line AND keeps period switch.
+  find(card(), 'seg')[0].children[3].on.click();
   assert.match(textOf(card()), /Chưa có số liệu khối ngoại theo mã\./);
   assert.equal(find(card(), 'seg').length, 1);
 });

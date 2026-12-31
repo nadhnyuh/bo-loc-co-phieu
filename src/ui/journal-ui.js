@@ -60,8 +60,8 @@ export function mountJournal({ box, body, load, ctx }) {
       p('jr-facts', `VN-Index ${fmtNum(v.vni, 0)}`, v.index !== null && [v.after ? `, sau ${v.after} phiên ` : ', đến nay ', pct(v.index)],
         v.pe && ` · P/E thị trường ${fmtNum(v.pe.v, 1)}${v.pe.n === null ? '' : ` (tính từ ${fmtNum(v.pe.n)} mã)`}`,
         v.loaded !== null && v.universe !== null && ` · quét được ${fmtNum(v.loaded)}/${fmtNum(v.universe)} mã`),
-      p('hint', session === days[0] ? 'Phiên mới nhất nên chưa có giá về sau để so.'
-        : v.after ? `% là thay đổi giá sau ${v.after} phiên, lấy từ kết quả đã lưu vì phiên này cũ hơn dữ liệu giá đang có.`
+      p('hint', v.after ? `% là thay đổi giá sau ${v.after} phiên, lấy từ kết quả đã lưu vì phiên này cũ hơn dữ liệu giá đang có.`
+        : session === days[0] && v.index === null ? 'Phiên mới nhất nên chưa có giá về sau để so.'
           : '% là thay đổi giá từ phiên này đến giá mới nhất.'),
       v.sets.some((s) => s.picks.some((x) => x.fresh === true)) && p('hint', '“mới” là mã chưa lọt bộ lọc đó ở phiên ghi liền trước.'),
       hit.length > 0 ? h('div', { class: 'jr-sets' }, hit.map(setRow)) : p('hint', 'Không bộ lọc nào có mã lọt.'),

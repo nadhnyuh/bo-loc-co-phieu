@@ -827,7 +827,11 @@ test('nhat ky tin hieu: moi phien mot dong, du cac bo mau, cong don qua cac phie
     t.state.end = '2026-12-23';
     assert.equal((await t.run({ env: ALL, nowMs: Date.parse('2026-12-23T09:00:00Z') })).code, 0);
     const { days } = (await journalOf(t)).journal;
-    assert.deepEqual(days.map((d) => Object.keys(d.out ?? {})), [['5'], ['5'], []]);
+    assert.deepEqual(days[0].out ? Object.keys(days[0].out) : [], ['5']);
+    assert.deepEqual(days[1].out ? Object.keys(days[1].out) : [], ['5']);
+    assert.equal(days.at(-1).s, '2026-12-23');
+    assert.deepEqual(Object.keys(days.at(-1).out ?? {}), []);
+    assert.ok(days.length > 3, 'phien bi lo giua 17 va 23 duoc ghi bu');
     assert.ok(Number.isFinite(days[0].out[5].v));
     assert.deepEqual(days[0].hits, one.journal.days[0].hits);
   } finally { await t.close(); }
@@ -1020,4 +1024,24 @@ test('peHist: luu P/E thi truong vao d.market.peHist, ke thua tu journal.bin (ch
     assert.equal(jAfter.days.find((d) => d.s === '2026-12-15').pe.v, 11.5);
   } finally { await t.close(); }
 });
+
+test('bu lich su P/E va nhat ky tin hieu cho phien da dong bi lo, ke ca khi quet giua phien', async () => {
+  const t = await setup({ fixtures: {
+    getIncomeStatementForNonBank: () => ({ result: [4, 3, 2, 1].map((quarter) => ({ year: 2026, quarter, revenue: 200, shareHolderIncome: 50 })) }),
+  } });
+  try {
+    // 1. Quet phien 2026-12-16 (da dong)
+    assert.equal((await t.run({ env: ALL })).code, 0);
+    // 2. Gia lap mat 2 phien (2026-12-17, 2026-12-18), toi giua phien 2026-12-21 (04:00 UTC = 11:00 VN, chua dong) moi quet lai
+    t.state.end = '2026-12-21';
+    const r = await t.run({ env: DAILY, nowMs: Date.parse('2026-12-21T04:00:00Z') });
+    assert.equal(r.code, 0);
+    const pkg = await pkgOf(t);
+    assert.equal(pkg.manifest.closed, false);
+    assert.deepEqual(pkg.files.d.market.peHist.map((x) => x.s), ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20']);
+    const { journal } = await journalOf(t);
+    assert.deepEqual(journal.days.map((d) => d.s), ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20']);
+  } finally { await t.close(); }
+});
+
 

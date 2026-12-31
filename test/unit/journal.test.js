@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { emptyJournal, presetKey, recordSession, openJournal, readJournal, saveJournal } from '../../scanner/journal.mjs';
+import { emptyJournal, presetKey, recordSession, sliceDatasetAt, backfillJournal, openJournal, readJournal, saveJournal } from '../../scanner/journal.mjs';
 import { deriveKey, newSalt } from '../../src/shared/crypto.js';
 import { PRESETS } from '../../src/screener/model.js';
 
@@ -178,3 +178,76 @@ test('P/E thi truong: ghi { v, n } moi phien; khong tinh duoc thi bo truong; ban
   const j = rec(old, { dataset: withFund });
   assert.deepEqual(j.days.map((d) => d.pe), [undefined, { v: 10, n: 2 }]);
 });
+
+test('sliceDatasetAt: cat nen ngay/tuan/thang, fgn va quy doi mc ve dung ngay muc tieu', () => {
+  const dates = ['2026-12-24', '2026-12-25', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'];
+  const full = {
+    session: { date: '2026-12-31', closed: false, key: '2026-12-31~p' },
+    market: { vnindex: { date: dates, open: [1, 1, 1, 1, 1, 1], high: [2, 2, 2, 2, 2, 2], low: [1, 1, 1, 1, 1, 1], close: [1500, 1510, 1520, 1530, 1540, 1550], volume: [1, 1, 1, 1, 1, 1] } },
+    stocks: [{
+      t: 'AAA', ex: 'HOSE', mc: 2000e9, f: { yr: { profit: [100] } },
+      d: {
+        date: dates,
+        open: [10, 11, 12, 13, 14, 15],
+        high: [11, 12, 14, 15, 16, 25],
+        low: [9, 10, 11, 12, 13, 5],
+        close: [10, 11, 12, 15, 16, 20],
+        volume: [100, 200, 300, 400, 500, 999],
+      },
+      w: {
+        date: ['2026-12-25', '2026-12-31'],
+        open: [10, 12], high: [12, 25], low: [9, 5], close: [11, 20], volume: [300, 2199],
+      },
+      m: {
+        date: ['2026-11-30', '2026-12-31'],
+        open: [8, 10], high: [9, 25], low: [7, 5], close: [9, 20], volume: [500, 2499],
+      },
+      fgn: [[20261228, 1], [20261229, 2], [20261230, 3], [20261231, 9]],
+    }],
+  };
+  const s29 = sliceDatasetAt(full, '2026-12-29');
+  assert.deepEqual(s29.session, { date: '2026-12-29', closed: true, key: '2026-12-29' });
+  assert.deepEqual(s29.market.vnindex.date, ['2026-12-24', '2026-12-25', '2026-12-28', '2026-12-29']);
+  const st = s29.stocks[0];
+  assert.deepEqual(st.d.date, ['2026-12-24', '2026-12-25', '2026-12-28', '2026-12-29']);
+  // Weekly bar for week of 2026-12-28..2026-12-29 aggregated from daily (not including 30, 31)
+  assert.deepEqual(st.w.date, ['2026-12-25', '2026-12-29']);
+  assert.equal(st.w.open[1], 12);
+  assert.equal(st.w.high[1], 15);
+  assert.equal(st.w.low[1], 11);
+  assert.equal(st.w.close[1], 15);
+  assert.equal(st.w.volume[1], 700);
+  // Monthly bar for 2026-12 aggregated from daily up to 29
+  assert.deepEqual(st.m.date, ['2026-11-30', '2026-12-29']);
+  assert.equal(st.m.close[1], 15);
+  assert.equal(st.m.high[1], 15);
+  assert.equal(st.m.volume[1], 1000);
+  // Foreign sliced to <= 20261229, mc scaled 2000B * (15/20) = 1500B
+  assert.deepEqual(st.fgn, [[20261228, 1], [20261229, 2]]);
+  assert.equal(st.mc, 1500e9);
+});
+
+test('backfillJournal: chi bu phien da dong bi lo sau phien dau tien, khong ghi phien chua dong, khong ghi de phien cu', () => {
+  const dates = ['2026-12-25', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'];
+  const mkD = (closes) => ({ date: dates, open: closes, high: closes, low: closes, close: closes, volume: closes.map(() => 1e6) });
+  const ds31 = {
+    session: { date: '2026-12-31', closed: false, key: '2026-12-31~p' },
+    market: { vnindex: mkD([1500, 1510, 1520, 1530, 1540]) },
+    stocks: [
+      { t: 'AAA', ex: 'HOSE', mc: 1000e9, d: mkD([10000, 10100, 10200, 10300, 10400]), f: { yr: { profit: [100] } } },
+      { t: 'BBB', ex: 'HOSE', mc: 1000e9, d: mkD([20000, 20100, 20200, 20300, 20400]), f: { yr: { profit: [100] } } },
+    ],
+  };
+  const presets = [P('RS cao', 40)];
+  // Empty journal -> does not backfill
+  const empty = emptyJournal();
+  assert.equal(backfillJournal(empty, { dataset: ds31, presets, loaded: 2, universe: 2, nowMs: 99 }), empty);
+  // Existing has 2026-12-28 -> intraday 31/12 backfills 29 and 30, keeps 28 intact, skips 25 and 31
+  const j28 = recordSession(emptyJournal(), { dataset: sliceDatasetAt(ds31, '2026-12-28'), presets, loaded: 2, universe: 2, fresh: 2, nowMs: 10 });
+  const jFilled = backfillJournal(j28, { dataset: ds31, presets, loaded: 2, universe: 2, nowMs: 99, maxDays: 5 });
+  assert.deepEqual(jFilled.days.map((d) => d.s), ['2026-12-28', '2026-12-29', '2026-12-30']);
+  assert.deepEqual(jFilled.days[0], j28.days[0]);
+  assert.equal(jFilled.days[1].vni, 1520);
+  assert.equal(jFilled.days[2].vni, 1530);
+});
+

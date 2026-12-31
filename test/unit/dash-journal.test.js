@@ -311,3 +311,43 @@ test('giao diện nhật ký: mã rời gói có kết quả lưu vẫn hiện %
     delete globalThis.Node;
   }
 });
+
+test('giao diện nhật ký: phiên mới nhất trong nhật ký cũ hơn dữ liệu giá hiện có thì không báo chưa có giá về sau', async () => {
+  const { mountJournal } = await import('../../src/ui/journal-ui.js');
+  class N {
+    constructor(tag = '') { this.tag = tag; this.kids = []; this.attrs = {}; this.on = {}; this.className = ''; this.value = ''; this.dataset = {}; }
+    append(...k) { this.kids.push(...k); }
+    replaceChildren(...k) { this.kids = [...k]; }
+    setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'class') this.className = String(v); }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    addEventListener(k, f) { this.on[k] = f; }
+    contains() { return false; }
+    querySelector() { return null; }
+    get children() { return this.kids; }
+    get textContent() { return this.kids.map((k) => k.textContent).join(''); }
+    set textContent(t) { this.kids = [new T(t)]; }
+  }
+  class T extends N { constructor(t) { super('#text'); this.t = String(t); } get textContent() { return this.t; } set textContent(t) { this.t = t; } }
+  globalThis.Node = N;
+  globalThis.document = { activeElement: null, createElement: (t) => new N(t), createTextNode: (t) => new T(t) };
+  try {
+    const j = J([day(2, { k1: 'AAA' })]);
+    const data = ds(BIG, { index: IDX }); // dataset has bars up to index 29, much newer than day 2
+    const box = new N('details');
+    box.open = true;
+    const body = new N('div');
+    const api = mountJournal({
+      box, body,
+      load: async () => ({ status: 'ok', journal: j }),
+      ctx: { dataset: () => data, openTicker: () => {} },
+    });
+    api.refresh();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.ok(!body.textContent.includes('chưa có giá về sau để so'), `should not contradict index change: ${body.textContent}`);
+    assert.ok(body.textContent.includes('% là thay đổi giá từ phiên này đến giá mới nhất.'));
+  } finally {
+    delete globalThis.document;
+    delete globalThis.Node;
+  }
+});
+

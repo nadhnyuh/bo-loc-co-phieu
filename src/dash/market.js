@@ -77,6 +77,56 @@ export function peHistory(market, livePe = null, sessionDate = null) {
   return { points, avg };
 }
 
+export const PE_BACKFILL_MAX_DAYS = 10;
+
+// Estimate market P/E for recent missed closed sessions (up to maxDays) by scaling each stock's latest market cap
+// with its adjusted daily close ratio close(s) / close(latest). Never overwrites existing points and never invents
+// history before the oldest recorded point (or when peHist is empty).
+export function backfillPeHistory(peHist, stocks, vnindex, { upto = null, maxDays = PE_BACKFILL_MAX_DAYS } = {}) {
+  const { points: existing } = peHistory({ peHist });
+  if (existing.length === 0 || !Array.isArray(vnindex?.date) || !Number.isInteger(maxDays) || maxDays <= 0) return existing;
+  const byDate = new Map(existing.map((p) => [p.s, p]));
+  const oldest = existing[0].s;
+  const uptoValid = isoToYmd(upto) !== null ? upto : null;
+  const cal = vnindex.date.filter((s) => isoToYmd(s) !== null && (!uptoValid || s <= uptoValid));
+  const candidates = cal.slice(-maxDays).filter((s) => s > oldest && !byDate.has(s));
+  if (candidates.length === 0) return existing;
+
+  const pool = [];
+  for (const s of stocks ?? []) {
+    if (!PE_EXCHANGES.has(s.ex) || !fin(s.mc) || s.mc <= 0 || !fin(s.f?.yr?.profit?.[0])) continue;
+    const dates = s.d?.date;
+    const closes = s.d?.close;
+    if (!Array.isArray(dates) || !Array.isArray(closes) || dates.length === 0) continue;
+    let latestClose = null;
+    for (let i = closes.length - 1; i >= 0; i--) {
+      if (fin(closes[i]) && closes[i] > 0) { latestClose = closes[i]; break; }
+    }
+    if (latestClose === null) continue;
+    pool.push({ ex: s.ex, mc: s.mc, f: s.f, dates, closes, latestClose });
+  }
+  const closeAt = (dates, closes, target) => {
+    let lo = 0; let hi = dates.length - 1; let at = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (dates[mid] <= target) { at = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    while (at >= 0 && !(fin(closes[at]) && closes[at] > 0)) at -= 1;
+    return at >= 0 ? closes[at] : null;
+  };
+  for (const target of candidates) {
+    const scaled = [];
+    for (const s of pool) {
+      const c = closeAt(s.dates, s.closes, target);
+      if (c === null) continue;
+      scaled.push({ ex: s.ex, mc: s.mc * (c / s.latestClose), f: s.f });
+    }
+    const pe = marketPe(scaled);
+    if (pe.v !== null && fin(pe.v) && pe.v > 0) byDate.set(target, { s: target, v: pe.v, n: pe.n });
+  }
+  return peHistory({ peHist: [...byDate.values()] }).points;
+}
+
 const MS_PER_DAY = 86400000;
 const FOREIGN_STALE_DAYS = 14;
 const ymdToMs = (ymd) => Date.UTC(Math.floor(ymd / 10000), Math.floor((ymd % 10000) / 100) - 1, ymd % 100);
@@ -103,7 +153,8 @@ export function foreignByStock(stocks, { sessions = 1, session = null, limit = 1
     const ymd = s.fgn.at(-1)?.[0];
     if (fin(ymd) && (maxYmd === null || ymd > maxYmd)) maxYmd = ymd;
   }
-  const latestYmd = isoToYmd(session) ?? maxYmd;
+  const sessionYmd = isoToYmd(session);
+  const latestYmd = sessionYmd !== null && maxYmd !== null ? Math.min(sessionYmd, maxYmd) : (sessionYmd ?? maxYmd);
   if (!hasFgn || latestYmd === null) {
     return { date: null, n: 0, total: list.length, net: null, buys: [], sells: [], buyCount: 0, sellCount: 0 };
   }
