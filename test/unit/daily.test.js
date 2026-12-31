@@ -12,9 +12,9 @@ const bars = (res, n = 3) => Array.from({ length: n }, (_, i) => ({
 }));
 const row = (t, valPerDay) => ({ t, val: valPerDay * 22, avgrs: 50, mc: 1e12 });
 const SNAP = {
-  HOSE: [row('AAA', 1e9), row('BBB', 2e9), row('LOW', 0.1e9), row('DUP', 1e9)],
+  HOSE: [row('AAA', 1e9), row('BBB', 2e9), row('LOW', 0.1e9), row('ZERO', 0), row('DUP', 1e9)],
   HNX: [row('CCC', 0.25e9), row('DUP', 5e9)],
-  UPCOM: [row('DDD', 0.3e9)],
+  UPCOM: [row('DDD', 0.3e9), row('UP_LOW', 0.1e9)],
 };
 const fixtures = {
   getMarketVolatility: (a) => ({ data: [{ data: SNAP[a.exchange] }] }),
@@ -36,20 +36,20 @@ const flaky = (client, bad) => ({
   },
 });
 
-test('vu tru: loai val/22 < 0.25 ti, bo trung, tra market.vnindex', async () => {
+test('vu tru: HOSE lay du ma dang giao dich (loai val=0), UPCOM/HNX loai val/22 < 0.25 ti, bo trung, tra market.vnindex', async () => {
   const { fake, client } = await setup();
   try {
     const r = await runDaily({ client, nowMs: NOW, sleep: noSleep });
-    assert.deepEqual(r.stocks.map((s) => s.t), ['AAA', 'BBB', 'DUP', 'CCC', 'DDD']);
-    assert.equal(r.universe, 5);
-    assert.equal(r.loaded, 5);
+    assert.deepEqual(r.stocks.map((s) => s.t), ['AAA', 'BBB', 'LOW', 'DUP', 'CCC', 'DDD']);
+    assert.equal(r.universe, 6);
+    assert.equal(r.loaded, 6);
     assert.equal(r.complete, true);
     assert.equal(r.session.date, SESSION);
     assert.equal(r.session.closed, true);
     assert.equal(r.stocks.find((s) => s.t === 'DUP').ex, 'HOSE'); // ban dau thang
     assert.ok(r.market.vnindex.close.length > 0);
     assert.ok(r.stocks.every((s) => s.d && s.w && s.m));
-    assert.equal(stockCalls(fake).length, 15); // 5 ma x D/W/M
+    assert.equal(stockCalls(fake).length, 18); // 6 ma x D/W/M
     assert.ok(stockCalls(fake).every((c) => c.args.countBack === 250));
   } finally { await fake.close(); }
 });
@@ -60,14 +60,14 @@ test('mot ma loi 500 hai lan -> failed, complete:false; chay lai voi prev chi go
     const r1 = await runDaily({ client: flaky(client, 'BBB'), nowMs: NOW, sleep: noSleep });
     assert.deepEqual(r1.failed, [{ t: 'BBB', code: 'http_5xx' }]);
     assert.equal(r1.complete, false);
-    assert.equal(r1.loaded, 4);
+    assert.equal(r1.loaded, 5);
     const before = stockCalls(fake).length;
     const r2 = await runDaily({ client, prev: { session: r1.session, stocks: r1.stocks }, nowMs: NOW, sleep: noSleep });
     const later = stockCalls(fake).slice(before);
     assert.deepEqual([...new Set(later.map((c) => c.args.ticker))], ['BBB']);
     assert.equal(later.length, 3);
     assert.equal(r2.complete, true);
-    assert.equal(r2.loaded, 5);
+    assert.equal(r2.loaded, 6);
   } finally { await fake.close(); }
 });
 
@@ -77,7 +77,7 @@ test('prev khac phien thi tai lai tu dau', async () => {
     const r1 = await runDaily({ client, nowMs: NOW, sleep: noSleep });
     const before = stockCalls(fake).length;
     await runDaily({ client, prev: { session: '2026-12-15', stocks: r1.stocks }, nowMs: NOW, sleep: noSleep });
-    assert.equal(stockCalls(fake).length - before, 15);
+    assert.equal(stockCalls(fake).length - before, 18);
   } finally { await fake.close(); }
 });
 
@@ -88,7 +88,7 @@ test('deadlineMs da qua -> dung som, khong goi nen ma nao, complete:false', asyn
     assert.equal(stockCalls(fake).length, 0);
     assert.equal(r.complete, false);
     assert.equal(r.loaded, 0);
-    assert.equal(r.universe, 5);
+    assert.equal(r.universe, 6);
     assert.equal(r.aborted, true);
   } finally { await fake.close(); }
 });
