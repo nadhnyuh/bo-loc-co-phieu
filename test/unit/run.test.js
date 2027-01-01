@@ -1045,4 +1045,32 @@ test('bu lich su P/E va nhat ky tin hieu cho phien da dong bi lo, ke ca khi quet
   } finally { await t.close(); }
 });
 
+test('khoi ngoai san/nganh: loi o phien sau van giu du lieu cu tu prev.market.foreign', async () => {
+  let failForeign = false;
+  const t = await setup({ fixtures: {
+    getMarketForeignVal: (a) => {
+      if (failForeign) return { data: [] };
+      const [y, m, d] = t.state.end.split('-');
+      const v = a.exchange === 'HOSE' ? 120e9 : a.industry === '8300' ? 45e9 : 0;
+      return v ? { data: [{ t: `${d}/${m}/${y.slice(2)}`, v }] } : { data: [] };
+    },
+  } });
+  try {
+    // Phien 16/12: lay duoc HOSE va nganh 8300
+    assert.equal((await t.run({ env: DAILY })).code, 0);
+    const pkg1 = await pkgOf(t);
+    assert.deepEqual(pkg1.files.d.market.foreign.ex.HOSE, [[20261216, 120]]);
+    assert.deepEqual(pkg1.files.d.market.foreign.ind['8300'], [[20261216, 45]]);
+
+    // Phien 17/12: getMarketForeignVal tra rong het -> phai giu nguyen so phien 16/12
+    failForeign = true;
+    t.state.end = '2026-12-17';
+    assert.equal((await t.run({ env: DAILY, nowMs: Date.parse('2026-12-17T09:00:00Z') })).code, 0);
+    const pkg2 = await pkgOf(t);
+    assert.deepEqual(pkg2.files.d.market.foreign.ex.HOSE, [[20261216, 120]]);
+    assert.deepEqual(pkg2.files.d.market.foreign.ind['8300'], [[20261216, 45]]);
+  } finally { await t.close(); }
+});
+
+
 

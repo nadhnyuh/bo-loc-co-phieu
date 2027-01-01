@@ -53,7 +53,7 @@ test('roic: ghep theo dung quy; thieu quy can dung hay thieu so -> null', () => 
   assert.equal(roic({ bal: b.filter((_, i) => i !== 2) }), 20); // a quarter in between does not matter
   // Balance sheet one quarter ahead of the income statement: still the income statement's quarters.
   assert.equal(roic({ bal: [{ year: 2026, quarter: 4, totalEquity: 9, shortDebt: 0, longDebt: 0 }, ...b] }), 20);
-  assert.equal(roic({ bal: bal({ longDebt: null }) }), null);
+  assert.equal(roic({ bal: bal({ longDebt: null }) }), 21.33); // A2: longDebt null -> 0 khi totalEquity hop le
   assert.equal(roic({ bal: bal({}, { totalEquity: null }) }), null);
   assert.equal(roic({ inc: quarters(8, (i) => ({ ...INC, operationProfit: i === 2 ? null : 100 })) }), null);
   assert.equal(roic({ bal: null }), null);

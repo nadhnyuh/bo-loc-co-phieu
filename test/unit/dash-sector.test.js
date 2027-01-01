@@ -48,6 +48,7 @@ test('four groups, and 0 counts as not behind', () => {
   assert.deepEqual(['LE', 'IM', 'WE', 'LA', 'Z0', 'Z1', 'Z2'].map((k) => rows[k].group),
     ['lead', 'improve', 'weaken', 'lag', 'lead', 'improve', 'weaken']);
   assert.deepEqual(GROUPS.map((g) => g[0]), ['lead', 'improve', 'weaken', 'lag']);
+  assert.deepEqual(GROUPS, [['lead', 'Dẫn dắt'], ['improve', 'Đang lên'], ['weaken', 'Hạ nhiệt'], ['lag', 'Tụt lại']]);
 });
 
 test('under minStocks: medians, breadth and group are null; unknown industry is only counted', () => {
@@ -280,7 +281,8 @@ test('the long explanations are in "Cách đọc" folds that stay open across re
   }
   assert.match(outside(el), /Tính trên 0\/0 mã HOSE và HNX.*Xét 20 và 60 phiên.*Tính trên 3 mã đang quét/);
   assert.doesNotMatch(outside(el), /P\/E = vốn hoá|Dẫn dắt: hơn|trung vị: mỗi mã/);
-  assert.match(textOf(el), /P\/E = vốn hoá.*Dẫn dắt: hơn VN-Index cả hai.*trung vị: mỗi mã tính như nhau/);
+  assert.match(textOf(el), /P\/E = vốn hoá.*Dẫn dắt: hơn VN-Index cả hai.*Hạ nhiệt: chỉ hơn 60 phiên\..*trung vị: mỗi mã tính như nhau/);
+  assert.doesNotMatch(textOf(folds()[1]), /Suy yếu/);
   folds()[1].on.toggle({ target: { open: true } });
   find(el, 'seg')[0].children[1].on.click(); // 5 sessions
   assert.deepEqual(folds().map((d) => d.attrs.open), [undefined, '', undefined]);

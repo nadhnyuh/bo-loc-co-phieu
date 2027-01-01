@@ -1,9 +1,10 @@
 // Dong goi chuoi gia dang mang cot gon, dung chung scanner (Node) va trang (trinh duyet).
 // Khong import module Node. Series: { date:['YYYY-MM-DD'], open, high, low, close, volume } (nhu toSeries).
-// Packed: { date:[ngay ke tu 1970], o, h, l, c, v } gia lam tron thanh so nguyen, volume giu null.
+// Packed: { date:[ngay ke tu 1970], o, h, l, c, v } gia va volume lam tron thanh so nguyen, giu null.
 
 const DAY_MS = 86400000;
 const PRICE = [['o', 'open'], ['h', 'high'], ['l', 'low'], ['c', 'close']];
+const roundOrNull = (x) => (x === null || x === undefined ? null : Math.round(x));
 
 const toDay = (s) => {
   const [y, m, d] = s.split('-').map(Number);
@@ -13,8 +14,8 @@ const fromDay = (n) => new Date(n * DAY_MS).toISOString().slice(0, 10);
 
 export function packSeries(series) {
   const p = { date: series.date.map(toDay) };
-  for (const [k, long] of PRICE) p[k] = series[long].map((x) => Math.round(x));
-  p.v = series.volume.map((x) => (x === null || x === undefined ? null : Math.round(x)));
+  for (const [k, long] of PRICE) p[k] = series[long].map(roundOrNull);
+  p.v = series.volume.map(roundOrNull);
   return p;
 }
 

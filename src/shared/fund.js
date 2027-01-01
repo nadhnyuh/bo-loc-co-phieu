@@ -183,13 +183,16 @@ function ttm(s, back) {
 // of %. Tax is the effective rate of the same 4 quarters, kept within 0-50%, and 20% (the standard rate) when it cannot be read. A value is null when any quarter or figure it needs is missing.
 const TAX_DEFAULT = 0.2;
 const TAX_MAX = 0.5;
+const optNum = (x) => (x == null ? 0 : num(x));
 function roicOf(inc, bal) {
   const op = quarterly(inc, (r) => r.operationProfit);
   const pre = quarterly(inc, (r) => r.preTaxProfit);
   const post = quarterly(inc, (r) => r.postTaxProfit);
   const capital = quarterly(bal, (r) => {
-    const parts = [r.totalEquity, r.shortDebt, r.longDebt].map(num);
-    return parts.includes(null) ? null : parts[0] + parts[1] + parts[2];
+    const equity = num(r.totalEquity);
+    const short = optNum(r.shortDebt);
+    const long = optNum(r.longDebt);
+    return equity === null || short === null || long === null ? null : equity + short + long;
   }).by;
   return range(GQ_LEN).map((i) => {
     const profit = ttm(op, i);
@@ -244,8 +247,12 @@ function daySeries(fin) {
 // (loans - cash - short-term investments) / equity at the newest quarter; negative = more cash than loans. null when a part is missing.
 function netDebtOnEquity(bal) {
   const s = quarterly(bal, (r) => {
-    const [short, long, cash, invest, equity] = [r.shortDebt, r.longDebt, r.cash, r.shortInvest, r.totalEquity].map(num);
-    return [short, long, cash, invest, equity].includes(null) || equity <= 0 ? null : (short + long - cash - invest) / equity;
+    const equity = num(r.totalEquity);
+    const cash = num(r.cash);
+    const short = optNum(r.shortDebt);
+    const long = optNum(r.longDebt);
+    const invest = optNum(r.shortInvest);
+    return [equity, cash, short, long, invest].includes(null) || equity <= 0 ? null : (short + long - cash - invest) / equity;
   });
   return round2(at(s, 0));
 }
@@ -329,6 +336,13 @@ const newerQuarter = (a, b) => {
   if (!b) return a;
   return (a.y * 4 + a.q) >= (b.y * 4 + b.q) ? a : b;
 };
+const alignTo = (arr, srcLast, targetLast) => {
+  if (!arr || !srcLast || !targetLast) return arr;
+  const lag = (targetLast.y * 4 + targetLast.q) - (srcLast.y * 4 + srcLast.q);
+  if (lag <= 0) return arr;
+  if (lag >= GQ_LEN) return NO_SERIES();
+  return [...Array(lag).fill(null), ...arr.slice(0, GQ_LEN - lag)];
+};
 
 // PEG = P/E divided by the 3-year EPS growth (% a year). Only when both are positive; else null.
 const pegOf = (pe, g3) => (pe !== null && g3 !== null && pe > 0 && g3 > 0 ? round2(pe / g3) : null);
@@ -365,7 +379,36 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
       .map((d) => ({ date: parseDivDate(d.exerciseDate), pct: d.cashDividendPercentage }))
       .filter((d) => d.date !== null)
     : null);
-  const lastQ = newerQuarter(latestQuarter(finRows), latestQuarter(incRows));
+  const finLast = latestQuarter(finRows);
+  const incLast = latestQuarter(incRows);
+  const cashLast = latestQuarter(cashRows);
+  const lastQ = newerQuarter(newerQuarter(finLast, incLast), cashLast);
+  const alignedOwn = bank
+    ? {
+      npl: alignTo(own.npl, finLast, lastQ),
+      coverage: alignTo(own.coverage, finLast, lastQ),
+      nim: alignTo(own.nim, finLast, lastQ),
+      cir: alignTo(own.cir, finLast, lastQ),
+      provRate: alignTo(own.provRate, incLast, lastQ),
+      writeoff: alignTo(own.writeoff, finLast, lastQ),
+    }
+    : {
+      dInv: alignTo(own.dInv, finLast, lastQ),
+      dRec: alignTo(own.dRec, finLast, lastQ),
+    };
+  const gq = {
+    eps: alignTo(growth.gq.eps, finLast, lastQ),
+    profit: alignTo(growth.gq.profit, incLast, lastQ),
+    revenue: alignTo(growth.gq.revenue, incLast, lastQ),
+    roe: alignTo(growth.gq.roe, finLast, lastQ),
+    gm: alignTo(growth.gq.gm, finLast, lastQ),
+    nm: alignTo(growth.gq.nm, finLast, lastQ),
+    roic: alignTo(roic, incLast, lastQ),
+    cfo: alignTo(rolling(cfoSeries), cashLast, lastQ),
+    fcf: alignTo(rolling(fcfSeries), cashLast, lastQ),
+    ...alignedOwn,
+    ...(lastQ ? { last: lastQ } : {}),
+  };
   return dropByIndustry({
     pe,
     pb: num(r.priceToBook),
@@ -395,11 +438,11 @@ export function computeFund({ ratio, fin, cash, div, ov, inc, bal, holders } = {
     eps: num(q.earningPerShare) ?? num(r.earningPerShare),
     revenue,
     ...growth,
-    gq: { ...growth.gq, roic, cfo: rolling(cfoSeries), fcf: rolling(fcfSeries), ...own, ...(lastQ ? { last: lastQ } : {}) }, // cfo, fcf: 4-quarter totals
+    gq, // cfo, fcf: 4-quarter totals
     peg: pegOf(pe, growth.cagr.eps[2]),
     coreProfit: core,
     coreShare: preTax !== null && preTax > 0 && core !== null ? round2(core / preTax * 100) : null,
-    corePe: pe !== null && pe > 0 && preTax !== null && preTax > 0 && core !== null && core !== 0 ? round2(pe * preTax / core) : null,
+    corePe: pe !== null && pe > 0 && preTax !== null && preTax > 0 && core !== null && core > 0 ? round2(pe * preTax / core) : null,
     roic: roic[0],
     newCap: newCapital(quarterly(finRows, (x) => x.bookValuePerShare), quarterly(finRows, (x) => x.earningPerShare)),
     yr: { profit: years(profitSeries), cfo: years(cfoSeries), fcf: years(fcfSeries) },

@@ -279,6 +279,7 @@ export async function main({
         prev = {
           session: `${mf.session}${mf.closed === false ? '~p' : ''}`,
           stocks: dOld.stocks.map((s) => ({ t: s.t, ex: s.ex, avgrs: s.avgrs, mc: s.mc, d: s.d, w: wmBy.get(s.t)?.w, m: wmBy.get(s.t)?.m, fgn: s.fgn })),
+          market: dOld?.market,
         };
       }
       try {

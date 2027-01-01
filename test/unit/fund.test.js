@@ -337,7 +337,12 @@ test('so ngay ton kho/phai thu va no vay rong; bo theo nganh', () => {
   assert.equal(f.gq.dRec[7], 40);
   near(f.netDebtEq, 0.2);
   near(run({ ...bal, cash: 600 }, '2700').netDebtEq, -0.3); // more cash than debt
-  for (const o of [{ cash: null }, { longDebt: undefined }, { totalEquity: 0 }, { totalEquity: -5 }]) assert.equal(run({ ...bal, ...o }, '2700').netDebtEq, null);
+  // debt and shortInvest null/undefined are treated as 0 when totalEquity is valid
+  near(run({ ...bal, longDebt: undefined }, '2700').netDebtEq, 0.1);
+  near(run({ ...bal, shortDebt: null }, '2700').netDebtEq, -0.2);
+  near(run({ ...bal, shortInvest: undefined }, '2700').netDebtEq, 0.4);
+  near(run({ cash: 300, shortInvest: null, shortDebt: null, longDebt: undefined, totalEquity: 1000 }, '2700').netDebtEq, -0.3);
+  for (const o of [{ cash: null }, { longDebt: 'x' }, { totalEquity: 0 }, { totalEquity: -5 }, { totalEquity: null }]) assert.equal(run({ ...bal, ...o }, '2700').netDebtEq, null);
   assert.equal(run(null, '2700').netDebtEq, null);
   for (const id of ['8500', '8700', '8600']) {
     const g = run(bal, id);
@@ -391,4 +396,136 @@ test('computeFund: fin/cash dao nguoc thu tu van ra cung ket qua; gq.last lay qu
   const c = computeFund({ ratio: NB, fin: staleFin, inc: freshInc }, NOW);
   assert.deepEqual(c.gq.last, { y: 2026, q: 3 });
 });
+
+test('roicOf: shortDebt/longDebt null hoac undefined duoc coi la 0 khi totalEquity hop le', () => {
+  const inc = quarters(12, () => ({ operationProfit: 25, preTaxProfit: 25, postTaxProfit: 20 }));
+  const balNoDebt = quarters(12, () => ({ totalEquity: 1000, shortDebt: null, longDebt: undefined }));
+  const f = computeFund({ ratio: NB, inc, bal: balNoDebt }, NOW);
+  // TTM op = 100, effective tax = 20%, NOPAT = 80, avg capital = 1000 -> ROIC = 8%
+  near(f.roic, 8);
+  near(f.gq.roic[0], 8);
+  // Garbage debt string still invalidates capital -> null
+  const balBadDebt = quarters(12, () => ({ totalEquity: 1000, shortDebt: 'x', longDebt: 0 }));
+  assert.equal(computeFund({ ratio: NB, inc, bal: balBadDebt }, NOW).roic, null);
+  // Missing totalEquity still invalidates capital -> null
+  const balNoEq = quarters(12, () => ({ totalEquity: null, shortDebt: 0, longDebt: 0 }));
+  assert.equal(computeFund({ ratio: NB, inc, bal: balNoEq }, NOW).roic, null);
+});
+
+test('corePe: yeu cau core > 0 (khong tinh P/E cot loi am khi lai bat thuong keo preTax > 0)', () => {
+  const ratio = { ticker: 'AAA', priceToEarning: 10 };
+  const incLoss = quarters(4, () => ({ operationProfit: -10, interestExpense: -5, preTaxProfit: 20 }));
+  const fLoss = computeFund({ ratio, inc: incLoss }, NOW);
+  near(fLoss.coreProfit, -60);
+  assert.equal(fLoss.corePe, null);
+
+  const incZero = quarters(4, () => ({ operationProfit: 5, interestExpense: -5, preTaxProfit: 20 }));
+  const fZero = computeFund({ ratio, inc: incZero }, NOW);
+  assert.equal(fZero.coreProfit, 0);
+  assert.equal(fZero.corePe, null);
+
+  const incPos = quarters(4, () => ({ operationProfit: 30, interestExpense: -10, preTaxProfit: 40 }));
+  const fPos = computeFund({ ratio, inc: incPos }, NOW);
+  near(fPos.coreProfit, 80);
+  near(fPos.corePe, 20); // pe 10 * preTax 160 / core 80
+});
+
+test('gq: dong bo lastQ khi cac bang BCTC ve lech quy (pad null o dau chuoi)', () => {
+  // inc at Q3/26, fin and cash lag by 1 quarter (Q2/26)
+  const inc = quarters(12, (i) => ({
+    revenue: 100,
+    shareHolderIncome: i < 4 ? 200 : 100,
+    operationProfit: 25,
+    preTaxProfit: 25,
+    postTaxProfit: 20,
+  }), 2026, 3);
+  const fin = quarters(12, (i) => ({
+    earningPerShare: 1000,
+    roe: 0.2 + i * 0.01,
+    grossProfitMargin: 0.3,
+    postTaxMargin: 0.1,
+    daysInventory: 50 + i,
+    daysReceivable: 30 + i,
+  }), 2026, 2);
+  const cash = quarters(12, () => ({ fromSale: 100, investCost: -20 }), 2026, 2);
+  const bal = quarters(12, () => ({ totalEquity: 1000, shortDebt: 0, longDebt: 0 }), 2026, 3);
+
+  const f = computeFund({ ratio: NB, fin, inc, cash, bal }, NOW);
+  assert.deepEqual(f.gq.last, { y: 2026, q: 3 });
+  // inc-based series are aligned at index 0
+  near(f.gq.profit[0], 100);
+  near(f.gq.revenue[0], 0);
+  near(f.gq.roic[0], 8);
+  // fin-based series padded with 1 null at index 0
+  assert.equal(f.gq.roe[0], null);
+  near(f.gq.roe[1], 20);
+  assert.equal(f.gq.gm[0], null);
+  near(f.gq.gm[1], 30);
+  assert.equal(f.gq.nm[0], null);
+  near(f.gq.nm[1], 10);
+  assert.equal(f.gq.eps[0], null);
+  near(f.gq.eps[1], 0);
+  assert.equal(f.gq.dInv[0], null);
+  assert.equal(f.gq.dInv[1], 50);
+  assert.equal(f.gq.dRec[0], null);
+  assert.equal(f.gq.dRec[1], 30);
+  // cash-based series padded with 1 null at index 0
+  assert.equal(f.gq.cfo[0], null);
+  near(f.gq.cfo[1], 400);
+  assert.equal(f.gq.fcf[0], null);
+  near(f.gq.fcf[1], 320);
+
+  // Reverse: fin at Q3/26, inc lags 1 quarter (Q2/26) and cash lags 2 quarters (Q1/26)
+  const f2 = computeFund({
+    ratio: NB,
+    fin: quarters(12, () => ({ roe: 0.25 }), 2026, 3),
+    inc: quarters(12, () => ({ revenue: 100, shareHolderIncome: 50, operationProfit: 25, preTaxProfit: 25, postTaxProfit: 20 }), 2026, 2),
+    cash: quarters(12, () => ({ fromSale: 100, investCost: -20 }), 2026, 1),
+    bal: quarters(12, () => ({ totalEquity: 1000, shortDebt: 0, longDebt: 0 }), 2026, 2),
+  }, NOW);
+  assert.deepEqual(f2.gq.last, { y: 2026, q: 3 });
+  near(f2.gq.roe[0], 25);
+  assert.equal(f2.gq.profit[0], null);
+  near(f2.gq.profit[1], 0);
+  assert.equal(f2.gq.roic[0], null);
+  near(f2.gq.roic[1], 8);
+  near(f2.roic, 8); // scalar keeps latest reported value
+  assert.deepEqual(f2.gq.cfo.slice(0, 3), [null, null, 400]);
+
+  // cash newer than fin and inc -> lastQ follows cash, fin/inc padded with 1 null
+  const f3 = computeFund({
+    ratio: NB,
+    fin: quarters(12, () => ({ roe: 0.18 }), 2026, 2),
+    inc: quarters(12, () => ({ revenue: 100, shareHolderIncome: 50 }), 2026, 2),
+    cash: quarters(12, () => ({ fromSale: 100, investCost: -20 }), 2026, 3),
+  }, NOW);
+  assert.deepEqual(f3.gq.last, { y: 2026, q: 3 });
+  near(f3.gq.cfo[0], 400);
+  assert.equal(f3.gq.roe[0], null);
+  near(f3.gq.roe[1], 18);
+  assert.equal(f3.gq.profit[0], null);
+  near(f3.gq.profit[1], 0);
+
+  // stale fin (> GQ_LEN behind inc) -> all fin series null
+  const fStale = computeFund({
+    ratio: NB,
+    fin: quarters(8, () => ({ roe: 0.15 }), 2020, 4),
+    inc: quarters(8, () => ({ revenue: 100, shareHolderIncome: 20 }), 2026, 3),
+  }, NOW);
+  assert.deepEqual(fStale.gq.last, { y: 2026, q: 3 });
+  assert.deepEqual(fStale.gq.roe, Array(8).fill(null));
+});
+
+test('gq: ngan hang dong bo lastQ khi inc ve cham hon fin', () => {
+  const fin = quarters(12, () => ({ nonPerformingLoans: 0.015, roe: 0.18, writeoffDebt: 0.005 }), 2026, 3);
+  const inc = quarters(12, () => ({ provisionExpense: -20, preProvisionOperatingProfit: 100, totalOperationIncome: 200, shareHolderIncome: 50 }), 2026, 2);
+  const f = computeFund({ ratio: BK, fin, inc }, NOW);
+  assert.deepEqual(f.gq.last, { y: 2026, q: 3 });
+  near(f.gq.npl[0], 1.5);
+  near(f.gq.writeoff[0], 0.5);
+  assert.equal(f.gq.provRate[0], null);
+  near(f.gq.provRate[1], 20);
+  near(f.provRate, 20); // scalar keeps latest reported value
+});
+
 

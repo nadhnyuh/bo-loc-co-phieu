@@ -53,6 +53,13 @@ export async function fetchForeign({ client, sleep, clock = Date.now, deadlineMs
   return { foreign: ok > 0 ? foreign : null, ok, total: keys.length };
 }
 
+const objOrEmpty = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
+function mergeForeign(fresh, prev) {
+  const ex = { ...objOrEmpty(prev?.ex), ...objOrEmpty(fresh?.ex) };
+  const ind = { ...objOrEmpty(prev?.ind), ...objOrEmpty(fresh?.ind) };
+  return Object.keys(ex).length > 0 || Object.keys(ind).length > 0 ? { ex, ind } : null;
+}
+
 // Khoi ngoai theo tung ma (rieng, sau hang doi nen): chi cho ma da co nen D. Loi thuong -> ma do khong co `fgn`;
 // loi FATAL hoac het gio -> dung lai, giu phan da co. Tra { map: Map(t -> series), ok, total }. Khong ghi log du lieu.
 async function fetchTickerForeign({ client, tickers, dOf, reuse, sleep, clock, deadlineMs, concurrency }) {
@@ -228,7 +235,8 @@ export async function runDaily({
   // San khong tra danh sach chi la thieu khi goi truoc cung khong biet gi ve san do; HNX rong han sau khi don sang HOSE la binh thuong.
   const gaps = snapshotErrors.filter((e) => !prev || (e.code !== 'empty' && ![...prevAll.values()].some((p) => p.ex === e.ex)));
   const complete = universe > 0 && loaded === universe && failed.length === 0 && gaps.length === 0 && !aborted;
-  const market = { vnindex: vn, ...(fv.foreign ? { foreign: fv.foreign } : {}), ...(Array.isArray(prev?.market?.peHist) && prev.market.peHist.length > 0 ? { peHist: prev.market.peHist } : {}) };
+  const foreign = mergeForeign(fv.foreign, prev?.market?.foreign);
+  const market = { vnindex: vn, ...(foreign ? { foreign } : {}), ...(Array.isArray(prev?.market?.peHist) && prev.market.peHist.length > 0 ? { peHist: prev.market.peHist } : {}) };
   return { session, stocks, market, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignFresh: tf.fresh, tickerForeignTotal: tf.total, universe, loaded, fresh, kept: keptRows.length, oldBars: oldBars.size, failed, complete, snapshotErrors, fatal, aborted };
 }
 const lastBarYmd = (d) => {
@@ -264,9 +272,10 @@ export async function runForeign({
     if (f) out.fgn = f; else delete out.fgn;
     return out;
   });
+  const foreign = mergeForeign(fv.foreign, prev?.market?.foreign);
   const market = prev.market
-    ? { ...prev.market, ...(fv.foreign ? { foreign: fv.foreign } : {}) }
-    : (fv.foreign ? { foreign: fv.foreign } : null);
+    ? { ...prev.market, ...(foreign ? { foreign } : {}) }
+    : (foreign ? { foreign } : null);
   const updated = Boolean(fv.foreign) || tf.ok > 0;
   return { stocks, market, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignFresh: tf.fresh, tickerForeignTotal: tf.total, updated };
 }

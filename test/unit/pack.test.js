@@ -23,6 +23,31 @@ test('volume null duoc giu, khong thanh 0', () => {
   assert.deepEqual(unpackSeries(packSeries(s)), s);
 });
 
+test('gia OHLC null/undefined duoc giu thanh null, khong thanh 0', () => {
+  const s = {
+    date: ['2026-01-02', '2026-01-05', '2026-01-06'],
+    open: [null, 10.4, undefined],
+    high: [12.6, null, 15],
+    low: [null, null, 13.2],
+    close: [11.5, undefined, 14.8],
+    volume: [100, null, 200],
+  };
+  const p = packSeries(s);
+  assert.deepEqual(p.o, [null, 10, null]);
+  assert.deepEqual(p.h, [13, null, 15]);
+  assert.deepEqual(p.l, [null, null, 13]);
+  assert.deepEqual(p.c, [12, null, 15]);
+  assert.deepEqual(p.v, [100, null, 200]);
+  assert.deepEqual(unpackSeries(p), {
+    date: s.date,
+    open: [null, 10, null],
+    high: [13, null, 15],
+    low: [null, null, 13],
+    close: [12, null, 15],
+    volume: [100, null, 200],
+  });
+});
+
 test('packStocks/unpackStocks cho d.bin (kem market) va wm.bin', () => {
   const stocks = [{ t: 'FPT', ex: 'HOSE', avgrs: 80, mc: 7e13, d: FPT, w: FPT, m: FPT }];
   const dj = JSON.parse(JSON.stringify(packStocks(stocks, ['d'], { vnindex: FPT })));
