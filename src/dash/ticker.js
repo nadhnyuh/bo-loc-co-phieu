@@ -8,6 +8,7 @@ import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { sumLast } from '../shared/foreign.js';
 import { divYield, listedSince, formatQuarter, quarterLabels as realQuarterLabels, closedDivYear } from '../shared/fund.js';
 import { normName } from '../shared/state-own.js';
+import { chartAssessment } from './chart-analysis.js';
 
 export const MIN_PEERS = 4; // fewer finite values than this: no industry median (the viewed stock counts: itself and 3 others)
 // A zero or negative multiple means a loss or negative equity, not a low valuation.
@@ -798,6 +799,15 @@ export function aiBriefText(stock, dataset, { scores = null, flags = null, notes
   if (Array.isArray(notes) && notes.length > 0) {
     lines.push('', '## Lưu ý tự động');
     for (const nt of notes) lines.push(`- ${nt}`);
+  }
+
+  const ca = chartAssessment(stock, dataset);
+  if (ca) {
+    lines.push('', '## Phân tích biểu đồ kỹ thuật');
+    if (ca.overview) lines.push(`- **Tổng quan:** ${ca.overview}`);
+    for (const t of ca.priceVol.slice(0, 2)) lines.push(`- **Giá & KL:** ${t}`);
+    for (const t of ca.structure.slice(0, 3)) lines.push(`- **Cấu trúc & Mốc:** ${t}`);
+    for (const t of ca.momentum.slice(0, 2)) lines.push(`- **Động lượng & RS:** ${t}`);
   }
 
   if (history?.entries?.length > 0) {

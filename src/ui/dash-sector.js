@@ -6,6 +6,8 @@ import { marketPe, peHistory, foreignByStock } from '../dash/market.js';
 import { rrgForSectors, RRG_PHASES } from '../dash/rrg.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 import { peHistoryChart } from './charts.js';
+import { interactiveChartCard } from './chart-card.js';
+import { vnindexAssessment } from '../dash/chart-analysis.js';
 import { rrgChart } from './rrg-chart.js';
 import { scroller } from './scroller.js';
 
@@ -292,7 +294,16 @@ export function mount(el, ctx) {
     }
     const rows = sectorRows(dataset);
     const refs = {};
-    const overview = [marketCard(), foreignCard(refs)];
+    const vni = vnindexAssessment(dataset);
+    const vnindexCard = vni ? interactiveChartCard({
+      ticker: 'VN-Index',
+      daily: vni.stock.d,
+      weekly: vni.stock.w,
+      assessment: vni.assessment,
+      isIndex: true,
+      titlePrefix: 'VN-Index',
+    }) : null;
+    const overview = [marketCard(), foreignCard(refs), vnindexCard].filter(Boolean);
     if (!rows.length) {
       el.replaceChildren(...overview, empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
       if (s && y !== undefined) s.scrollTop = y;

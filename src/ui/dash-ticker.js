@@ -1,6 +1,8 @@
 // "Mã" tab: one stock on one page. Drawing only; the numbers come from ../dash/ticker.js and ../dash/stats.js.
 import { h, stepBar, fundRows, isBank, ownershipRows, divYearRows, tickerForeignRows, matchList } from './view.js';
 import { priceChart, barChart, areaChart, signedNum } from './charts.js';
+import { interactiveChartCard } from './chart-card.js';
+import { chartAssessment } from '../dash/chart-analysis.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf, pricePosition } from '../dash/stats.js';
 import { searchTickers, industryPeers, filterSortPeers, tickerFlow, usableMetric, peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote, compareTickers, aiBriefText, quickAssessment } from '../dash/ticker.js';
@@ -696,12 +698,16 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const flags = riskFlags(stock);
     const notes = [...tickerNotes({ stock, dataset, max: 5 }), flags.some((x) => x.id === 'peak') ? null : peakProfitNote(stock)].filter(Boolean);
     const history = tickerJournalHistory(ctx.journal?.(), stock.t, { sessions: 30 });
+    const chartAssess = chartAssessment(stock, dataset);
     // [key, button, card]: a card this stock does not have gets no button.
     const sections = [
-      ['gia', 'Giá', card(`Giá ${bars} phiên`, priceChart(stock.d, { bars: 250, mas: [20, 50, 200], label: `Giá ${stock.t}` }),
-        flowStrip(stock),
-        pricePositionBox(stock, bars),
-        foot('Chạm hoặc rê ngang để xem từng phiên. Trên bàn phím dùng phím ← →. KL là khối lượng.'))],
+      ['gia', 'Giá', interactiveChartCard({
+        ticker: stock.t,
+        daily: stock.d,
+        weekly: stock.w,
+        assessment: chartAssess,
+        middleEls: [flowStrip(stock), pricePositionBox(stock, bars)],
+      })],
       ['nhan-xet', 'Nhận xét', notesCard({ scores, flags, notes, history })],
       ['rrg', 'RRG', rrgCard(stock, dataset)],
       ...(stock.f ? [

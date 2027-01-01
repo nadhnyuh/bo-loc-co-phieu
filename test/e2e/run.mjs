@@ -1077,7 +1077,7 @@ try {
       await unlock(page);
       const box = page.locator('.scores-card');
       await box.waitFor();
-      assert.deepEqual((await page.locator('.ticker-body .card-h').allTextContents()).slice(0, 2), ['Giá 250 phiên', 'Nhận xét']);
+      assert.deepEqual((await page.locator('.ticker-body .card-h').allTextContents()).slice(0, 2), ['Giá 120 phiên', 'Nhận xét']);
       const scoresOnPage = async (t) => {
         await page.evaluate((x) => { location.hash = `#ma/${x}`; }, t);
         await page.waitForFunction((x) => document.querySelector('#tab-ma h2')?.textContent === x, t);
@@ -3239,6 +3239,51 @@ try {
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(overflow <= 1, `no horizontal overflow at 390px (${overflow})`);
+      await done();
+    }],
+    ['interactive candle chart, overlays, MACD/RSI and chart assessment on Ticker and VN-Index (390px)', async () => {
+      const { page, done } = await newPage({ hash: '#ma/AAA', viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      await page.waitForSelector('#tab-ma .ch-card');
+
+      // Default daily candle chart (120 bars) + chart assessment open
+      assert.match(await page.locator('#tab-ma .ch-card .card-h').textContent(), /^Giá 120 phiên$/);
+      assert.ok(await page.locator('#tab-ma .ch-card .ch-body').count() >= 1, 'renders candlesticks by default');
+      const assessText = await page.locator('#tab-ma .ch-assess').textContent();
+      assert.match(assessText, /Nhận định biểu đồ · AAA/);
+      assert.match(assessText, /Giá & Khối lượng \(VSA\)/);
+      assert.match(assessText, /Xu hướng đa khung/);
+      assert.match(assessText, /Hỗ trợ \/ Kháng cự & Kênh xu hướng/);
+
+      // Toggle Weekly, Line, Overlays, MACD, RSI
+      await page.locator('#tab-ma .ch-card button[data-key="tf-w"]').click();
+      assert.match(await page.locator('#tab-ma .ch-card .card-h').textContent(), /^Giá \d+ tuần$/);
+      await page.locator('#tab-ma .ch-card button[data-key="mode-line"]').click();
+      assert.equal(await page.locator('#tab-ma .ch-card .ch-body').count(), 0);
+      await page.locator('#tab-ma .ch-card button[data-key="sub-macd"]').click();
+      assert.ok(await page.locator('#tab-ma .ch-card .macd').count() >= 1);
+      await page.locator('#tab-ma .ch-card button[data-key="sub-rsi"]').click();
+      assert.ok(await page.locator('#tab-ma .ch-card .rsi').count() >= 1);
+      await page.locator('#tab-ma .ch-card button[data-key="ov-toggle"]').click();
+      assert.equal(await page.locator('#tab-ma .ch-card button[data-key="ov-toggle"]').getAttribute('aria-pressed'), 'false');
+
+      const ov1 = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(ov1 <= 1, `ticker chart no horizontal overflow at 390px (${ov1})`);
+
+      // Dedicated VN-Index chart card on Sector tab
+      await page.locator('a[href="#nganh"]').click();
+      await page.waitForSelector('#tab-nganh .ch-card');
+      assert.match(await page.locator('#tab-nganh .ch-card .card-h').textContent(), /^VN-Index \d+ phiên$/);
+      const vniAssess = await page.locator('#tab-nganh .ch-assess').textContent();
+      assert.match(vniAssess, /Nhận định biểu đồ · VN-Index/);
+      assert.match(vniAssess, /Độ rộng thị trường & Động lượng/);
+      await page.locator('#tab-nganh .ch-card button[data-key="tf-w"]').click();
+      assert.match(await page.locator('#tab-nganh .ch-card .card-h').textContent(), /^VN-Index \d+ tuần$/);
+      await page.locator('#tab-nganh .ch-card button[data-key="sub-macd"]').click();
+      assert.ok(await page.locator('#tab-nganh .ch-card .macd').count() >= 1);
+
+      const ov2 = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(ov2 <= 1, `vnindex chart no horizontal overflow at 390px (${ov2})`);
       await done();
     }],
   ];

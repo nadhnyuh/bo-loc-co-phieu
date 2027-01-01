@@ -113,6 +113,33 @@ test('priceChart: legend, warm-up from all candles, odd series', () => {
   sound(priceChart(null));
 });
 
+test('priceChart: candle mode, VSA volume, overlays and MACD/RSI sub-pane stay SVG-sound', () => {
+  const c = ramp(80);
+  const s = {
+    date: days(80),
+    open: c.map((v) => v - 5),
+    high: c.map((v) => v + 12),
+    low: c.map((v) => v - 12),
+    close: c,
+    volume: c.map((_, i) => (i === 79 ? 5000 : i === 78 ? 3000 : i === 77 ? 300 : 1000)),
+  };
+  const overlays = {
+    window: 60,
+    resistances: [{ price: 1760, strength: 'major' }, { price: 1720, strength: 'minor' }],
+    supports: [{ price: 1500, strength: 'major' }],
+    trendlines: [{ i1: 5, v1: 1200, i2: 59, v2: 1750, kind: 'sup', role: 'support', strength: 'major' }],
+  };
+  const elMacd = sound(priceChart(s, { bars: 60, mas: [20, 50], mode: 'candle', overlays, sub: 'macd', volMa: true, label: 'Giá FPT' }));
+  assert.ok(elMacd.all(cls('ch-body')).length >= 1);
+  assert.ok(elMacd.all(cls('ch-lv')).length >= 2);
+  assert.ok(elMacd.all(cls('ch-tl')).length === 1);
+  assert.ok(elMacd.all(cls('macd')).length >= 1);
+  assert.ok(elMacd.all(cls('climax')).length >= 1);
+
+  const elRsi = sound(priceChart(s, { bars: 60, mas: [50], mode: 'candle', overlays, sub: 'rsi', volMa: true, label: 'Giá FPT' }));
+  assert.ok(elRsi.all(cls('rsi')).length >= 1);
+});
+
 test('priceChart: crosshair by pointer and by keyboard', () => {
   const el = priceChart(series(ramp(100)), { mas: [20] });
   const svg = svgOf(el);

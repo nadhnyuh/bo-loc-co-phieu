@@ -2,7 +2,7 @@
 // One viewBox unit is one CSS pixel: a chart is drawn at 360 units, then redrawn at the real container width, so text never stretches.
 // The geometry helpers are pure and exported for the tests. Data text goes in through text nodes only.
 import { h } from './view.js';
-import { sma } from '../indicators/indicators.js';
+import { sma, rsiWilder, macd } from '../indicators/indicators.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -111,7 +111,7 @@ export function fmtVol(v) {
 
 // ---------- DOM helpers ----------
 function s(tag, attrs, ...kids) {
-  const el = document.createElementNS(NS, tag);
+  const el = typeof document.createElementNS === 'function' ? document.createElementNS(NS, tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) el.setAttribute(k, String(v));
   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(typeof kid === 'string' ? document.createTextNode(kid) : kid);
   return el;
@@ -205,15 +205,33 @@ export function sparkline(values, { label = '' } = {}) {
   return svg;
 }
 
-// Close + moving averages over volume bars. series = { date, close, volume }, oldest first.
-export function priceChart(series, { bars = 250, mas = [20, 50, 200], label = 'Giá' } = {}) {
+// Close (or OHLC candles) + moving averages over volume bars, optional S/R & trendline overlays and MACD/RSI sub-pane.
+// series = { date, open?, high?, low?, close, volume }, oldest first.
+export function priceChart(series, {
+  bars = 250, mas = [20, 50, 200], label = 'Giá', mode = 'line', overlays = null, sub = 'none', volMa = false,
+} = {}) {
   const all = arr(series?.close);
   const n = Math.min(bars, all.length);
   const close = n > 0 ? all.slice(-n) : [];
   const dates = arr(series?.date).slice(-all.length).slice(-n);
   if (n === 0 || dates.length !== n || !close.some(fin)) return emptyChart(label);
-  const volume = arr(series.volume).length === all.length ? series.volume.slice(-n) : Array(n).fill(null);
+  const hasOhlc = mode === 'candle'
+    && arr(series?.open).length === all.length
+    && arr(series?.high).length === all.length
+    && arr(series?.low).length === all.length;
+  const open = hasOhlc ? series.open.slice(-n) : null;
+  const high = hasOhlc ? series.high.slice(-n) : null;
+  const low = hasOhlc ? series.low.slice(-n) : null;
+  const allVol = arr(series.volume).length === all.length ? series.volume : Array(all.length).fill(null);
+  const volume = allVol.slice(-n);
+  const volMaArr = volMa ? maSeries(allVol, 20).slice(-n) : null;
   const ma = mas.map((k, j) => ({ name: `MA${k}`, cls: `ma${j + 1}`, v: maSeries(all, k).slice(-n) }));
+
+  const macdData = sub === 'macd' ? (() => {
+    const m = macd(all, 12, 26, 9);
+    return { macd: m.macd.slice(-n), signal: m.signal.slice(-n), hist: m.hist.slice(-n) };
+  })() : null;
+  const rsiData = sub === 'rsi' ? rsiWilder(all, 14).slice(-n) : null;
 
   const good = close.filter(fin);
   const [a, z] = [good[0], good[good.length - 1]];
@@ -224,57 +242,243 @@ export function priceChart(series, { bars = 250, mas = [20, 50, 200], label = 'G
   // Readout and legend: the newest session by default, the session under the crosshair otherwise.
   const cell = (key, name) => { const b = h('b', null); return { b, el: h('span', { class: 'ch-item' }, key && h('i', { class: `ch-key ${key}`, 'aria-hidden': 'true' }), `${name} `, b) }; };
   const date = h('span', { class: 'ch-date' });
-  const px = cell('px', 'Giá');
+  const px = cell(hasOhlc ? null : 'px', hasOhlc ? 'Đ' : 'Giá');
+  const oCell = hasOhlc ? cell(null, 'M') : null;
+  const hCell = hasOhlc ? cell(null, 'C') : null;
+  const lCell = hasOhlc ? cell(null, 'T') : null;
   const vol = cell('vol', 'KL');
   const legend = ma.map((m) => cell(m.cls, m.name));
-  const read = h('div', { class: 'ch-read' }, h('div', { class: 'ch-row' }, date, px.el, vol.el), h('div', { class: 'ch-row ch-legend' }, legend.map((l) => l.el)));
+  const subCell1 = sub === 'macd' ? cell('macd', 'MACD') : sub === 'rsi' ? cell('rsi', 'RSI') : null;
+  const subCell2 = sub === 'macd' ? cell('sig', 'Sig') : null;
+
+  const row1 = hasOhlc
+    ? h('div', { class: 'ch-row' }, date, oCell.el, hCell.el, lCell.el, px.el, vol.el)
+    : h('div', { class: 'ch-row' }, date, px.el, vol.el);
+  const row2Items = [...legend.map((l) => l.el), ...(subCell1 ? [subCell1.el] : []), ...(subCell2 ? [subCell2.el] : [])];
+  const read = h('div', { class: 'ch-read' }, row1, h('div', { class: 'ch-row ch-legend' }, row2Items));
   const fill = (i) => {
     date.textContent = fmtDate(dates[i]);
+    if (hasOhlc) {
+      oCell.b.textContent = fmtNum(open[i]);
+      hCell.b.textContent = fmtNum(high[i]);
+      lCell.b.textContent = fmtNum(low[i]);
+    }
     px.b.textContent = fmtNum(close[i]);
     vol.b.textContent = fmtVol(volume[i]);
     ma.forEach((m, j) => { legend[j].b.textContent = fmtNum(m.v[i]); });
+    if (sub === 'macd' && macdData) {
+      subCell1.b.textContent = fin(macdData.macd[i]) ? fmtNum(macdData.macd[i], 2) : DASH;
+      subCell2.b.textContent = fin(macdData.signal[i]) ? fmtNum(macdData.signal[i], 2) : DASH;
+    } else if (sub === 'rsi' && rsiData) {
+      subCell1.b.textContent = fin(rsiData[i]) ? fmtNum(rsiData[i], 1) : DASH;
+    }
   };
 
   const root = h('div', { class: 'chart' }, read, svg);
-  const dom = domainOf([...close, ...ma.flatMap((m) => m.v)]);
+  const domVals = hasOhlc
+    ? [...high, ...low, ...close, ...ma.flatMap((m) => m.v)]
+    : [...close, ...ma.flatMap((m) => m.v)];
+  const dom = domainOf(domVals);
   const ticks = niceTicks(dom[0], dom[1]);
   const digits = stepDigits(ticks);
   const names = ticks.map((t) => fmtNum(t, digits));
-  const right = Math.max(0, ...names.map((t) => t.length)) * CHAR_W + 8;
-  const vMax = Math.max(0, ...volume.filter(fin));
+  const right = Math.max(0, ...names.map((t) => t.length)) * CHAR_W + 10;
+  const vMax = Math.max(0, ...volume.filter(fin), ...(volMaArr ? volMaArr.filter(fin) : []));
   let g = null;
   const cross = s('g', { class: 'ch-cross' });
   const show = (i) => {
     fill(i ?? n - 1);
     if (i === null) { cross.replaceChildren(); return; }
-    cross.replaceChildren(rule('ch-hair', g.x(i), g.top, g.x(i), g.base),
+    cross.replaceChildren(rule('ch-hair', g.x(i), g.top, g.x(i), g.crossEnd),
       ...[...ma.map((m) => [m.v[i], m.cls]), [close[i], 'px']].filter(([v]) => fin(v))
-        .map(([v, cls]) => s('circle', { class: `ch-pt ${cls}`, cx: r1(g.x(i)), cy: r1(g.y(v)), r: 4, 'stroke-width': 2 })));
+        .map(([v, cls]) => s('circle', { class: `ch-pt ${cls}`, cx: r1(g.x(i)), cy: r1(g.y(v)), r: 3.5, 'stroke-width': 2 })));
   };
   const at = cursor(svg, n, () => g, show, read);
   responsive(root, (w) => {
     const top = 8;
-    const ph = w < 600 ? 190 : 260;
-    const vh = w < 600 ? 40 : 56;
+    const ph = w < 600 ? 196 : 260;
+    const vh = w < 600 ? 42 : 56;
     const bottom = top + ph;
     const base = bottom + 10 + vh;
-    const slot = (w - right) / n;
+    const sh = sub !== 'none' ? (w < 600 ? 64 : 78) : 0;
+    const subTop = base + 12;
+    const subBase = sh > 0 ? subTop + sh : base;
+    const plotW = w - right;
+    const slot = plotW / n;
     const x = (i) => (i + 0.5) * slot;
     const y = scale(dom[0], dom[1], bottom, top);
-    g = { w, x0: 0, slot, x, y, top, base };
-    const bw = Math.min(24, slot > 4 ? slot - 2 : slot * 0.7);
+    g = { w, x0: 0, slot, x, y, top, base, crossEnd: subBase };
+    const bw = Math.min(24, slot > 4 ? slot - 2 : slot * 0.72);
     const yv = scale(0, vMax || 1, 0, vh);
-    const bar = volume.map((v, i) => (fin(v) && v > 0 ? `M${(x(i) - bw / 2).toFixed(2)} ${r1(base)}v${r1(-Math.max(0.5, yv(v)))}h${bw.toFixed(2)}V${r1(base)}Z` : '')).join('');
-    const pts = close.map((v, i) => [x(i), fin(v) ? y(v) : null]);
-    put(svg, w, base + 18,
-      ticks.map((t) => rule('ch-grid', 0, y(t), w - right, y(t))),
-      s('path', { class: 'ch-wash px', d: areaPath(pts, bottom) }),
-      s('path', { class: 'ch-vol vol', d: bar }),
-      rule('ch-grid', 0, base, w - right, base),
-      ma.map((m) => line(`ch-line ${m.cls}`, linePath(m.v.map((v, i) => [x(i), fin(v) ? y(v) : null])), 1.5)),
-      line('ch-line px', linePath(pts)),
+
+    // Volume bars: VSA-tiered coloring when candle/volMa is active (dry <0.5x, normal, surge 2.2-3.5x, climax >=3.5x)
+    let volEls;
+    if (hasOhlc || volMa) {
+      let upD = '';
+      let dnD = '';
+      let upSurge = '';
+      let dnSurge = '';
+      let dryD = '';
+      let climaxD = '';
+      for (let i = 0; i < n; i++) {
+        const v = volume[i];
+        if (!fin(v) || v <= 0) continue;
+        const up = hasOhlc && fin(open[i]) ? close[i] >= open[i] : (i > 0 && fin(close[i - 1]) ? close[i] >= close[i - 1] : true);
+        const seg = `M${(x(i) - bw / 2).toFixed(2)} ${r1(base)}v${r1(-Math.max(0.5, yv(v)))}h${bw.toFixed(2)}V${r1(base)}Z`;
+        const maV = volMaArr ? volMaArr[i] : null;
+        const ratio = fin(maV) && maV > 0 ? v / maV : null;
+        if (fin(ratio) && ratio >= 3.5) climaxD += seg;
+        else if (fin(ratio) && ratio >= 2.2) { if (up) upSurge += seg; else dnSurge += seg; }
+        else if (fin(ratio) && ratio < 0.5) dryD += seg;
+        else if (up) upD += seg;
+        else dnD += seg;
+      }
+      volEls = [
+        dryD ? s('path', { class: 'ch-vol dry', d: dryD }) : null,
+        upD ? s('path', { class: 'ch-vol up', d: upD }) : null,
+        dnD ? s('path', { class: 'ch-vol down', d: dnD }) : null,
+        upSurge ? s('path', { class: 'ch-vol up surge', d: upSurge }) : null,
+        dnSurge ? s('path', { class: 'ch-vol down surge', d: dnSurge }) : null,
+        climaxD ? s('path', { class: 'ch-vol climax', d: climaxD }) : null,
+        volMaArr ? line('ch-line volma', linePath(volMaArr.map((v, i) => [x(i), fin(v) ? base - yv(v) : null])), 1.2) : null,
+      ];
+    } else {
+      const bar = volume.map((v, i) => (fin(v) && v > 0 ? `M${(x(i) - bw / 2).toFixed(2)} ${r1(base)}v${r1(-Math.max(0.5, yv(v)))}h${bw.toFixed(2)}V${r1(base)}Z` : '')).join('');
+      volEls = [s('path', { class: 'ch-vol vol', d: bar })];
+    }
+
+    // Price series: candles or line
+    let priceEls;
+    if (hasOhlc) {
+      let upWick = '';
+      let dnWick = '';
+      let upBody = '';
+      let dnBody = '';
+      const cw = Math.max(1.2, Math.min(10, slot * 0.68));
+      for (let i = 0; i < n; i++) {
+        const o = open[i]; const hi = high[i]; const lo = low[i]; const c = close[i];
+        if (!fin(o) || !fin(hi) || !fin(lo) || !fin(c)) continue;
+        const cx = x(i);
+        const yHi = y(hi); const yLo = y(lo);
+        const yTop = y(Math.max(o, c));
+        const yBot = y(Math.min(o, c));
+        const bh = Math.max(1, yBot - yTop);
+        const up = c >= o;
+        const wSeg = `M${r1(cx)} ${r1(yHi)}V${r1(yLo)}`;
+        const bSeg = `M${(cx - cw / 2).toFixed(2)} ${r1(yTop)}h${cw.toFixed(2)}v${r1(bh)}h${(-cw).toFixed(2)}Z`;
+        if (up) { upWick += wSeg; upBody += bSeg; } else { dnWick += wSeg; dnBody += bSeg; }
+      }
+      priceEls = [
+        upWick ? s('path', { class: 'ch-wick up', d: upWick, fill: 'none', 'stroke-width': 1 }) : null,
+        dnWick ? s('path', { class: 'ch-wick down', d: dnWick, fill: 'none', 'stroke-width': 1 }) : null,
+        upBody ? s('path', { class: 'ch-body up', d: upBody }) : null,
+        dnBody ? s('path', { class: 'ch-body down', d: dnBody }) : null,
+      ];
+    } else {
+      const pts = close.map((v, i) => [x(i), fin(v) ? y(v) : null]);
+      priceEls = [
+        s('path', { class: 'ch-wash px', d: areaPath(pts, bottom) }),
+        line('ch-line px', linePath(pts)),
+      ];
+    }
+
+    // Optional overlays: hierarchical horizontal S/R + diagonal trendlines
+    const ovEls = [];
+    if (overlays) {
+      const usedY = [];
+      const addHoriz = (list, side) => {
+        for (const lv of arr(list)) {
+          if (!fin(lv?.price) || lv.price < dom[0] || lv.price > dom[1]) continue;
+          const yy = y(lv.price);
+          const isMaj = lv.strength === 'major';
+          ovEls.push(s('line', {
+            class: `ch-lv ${side} ${isMaj ? 'major' : 'minor'}`,
+            x1: 0, y1: r1(yy), x2: r1(plotW), y2: r1(yy),
+            'stroke-width': isMaj ? 1.5 : 1,
+          }));
+          if (usedY.every((uy) => Math.abs(uy - yy) >= 12)) {
+            usedY.push(yy);
+            ovEls.push(text(plotW - 2, clamp(yy - 3, top + 9, bottom - 2), 'end', fmtNum(lv.price, digits), `ch-lv-lbl ${side} ${isMaj ? 'major' : 'minor'}`));
+          }
+        }
+      };
+      addHoriz(overlays.resistances, 'res');
+      addHoriz(overlays.supports, 'sup');
+
+      const ovWin = overlays.window || n;
+      const shift = n - ovWin;
+      for (const tl of arr(overlays.trendlines)) {
+        if (!fin(tl?.v1) || !fin(tl?.v2)) continue;
+        const idx1 = tl.i1 + shift;
+        const idx2 = tl.i2 + shift;
+        if (idx2 <= 0 || idx1 >= n - 1) continue;
+        // Clip start index to visible [0, n - 1]
+        const slope = (tl.v2 - tl.v1) / Math.max(1, idx2 - idx1);
+        const c1 = Math.max(0, idx1);
+        const c2 = Math.min(n - 1, idx2);
+        const v1 = tl.v1 + slope * (c1 - idx1);
+        const v2 = tl.v1 + slope * (c2 - idx1);
+        const y1 = clamp(y(v1), top, bottom);
+        const y2 = clamp(y(v2), top, bottom);
+        const isMaj = tl.strength === 'major';
+        const roleCls = tl.role === 'broken_support' || tl.role === 'broken_resistance' ? 'broken' : tl.kind === 'res' ? 'res' : 'sup';
+        ovEls.push(s('line', {
+          class: `ch-tl ${roleCls} ${isMaj ? 'major' : 'minor'}`,
+          x1: r1(x(c1)), y1: r1(y1), x2: r1(x(c2)), y2: r1(y2),
+          'stroke-width': isMaj ? 1.8 : 1.15,
+        }));
+      }
+    }
+
+    // Optional sub-pane: MACD or RSI
+    const subEls = [];
+    if (sub === 'macd' && macdData) {
+      const mDom = domainOf([...macdData.macd, ...macdData.signal, ...macdData.hist], { zero: true, pad: 0.1 }) ?? [-1, 1];
+      const ym = scale(mDom[0], mDom[1], subBase, subTop);
+      const y0 = ym(0);
+      let posD = '';
+      let negD = '';
+      for (let i = 0; i < n; i++) {
+        const hv = macdData.hist[i];
+        if (!fin(hv) || hv === 0) continue;
+        const yh = ym(hv);
+        const topY = Math.min(y0, yh);
+        const bh = Math.max(0.5, Math.abs(yh - y0));
+        const seg = `M${(x(i) - bw / 2).toFixed(2)} ${r1(topY)}h${bw.toFixed(2)}v${r1(bh)}h${(-bw).toFixed(2)}Z`;
+        if (hv > 0) posD += seg; else negD += seg;
+      }
+      subEls.push(
+        rule('ch-zero', 0, y0, plotW, y0),
+        posD ? s('path', { class: 'ch-hist pos', d: posD }) : null,
+        negD ? s('path', { class: 'ch-hist neg', d: negD }) : null,
+        line('ch-line macd', linePath(macdData.macd.map((v, i) => [x(i), fin(v) ? ym(v) : null])), 1.4),
+        line('ch-line sig', linePath(macdData.signal.map((v, i) => [x(i), fin(v) ? ym(v) : null])), 1.2),
+        rule('ch-grid', 0, subBase, plotW, subBase),
+        text(w, clamp(y0 + 3, subTop + 9, subBase - 2), 'end', '0'),
+      );
+    } else if (sub === 'rsi' && rsiData) {
+      const yr = scale(0, 100, subBase, subTop);
+      subEls.push(
+        rule('ch-mid', 0, yr(70), plotW, yr(70)),
+        rule('ch-grid', 0, yr(50), plotW, yr(50)),
+        rule('ch-mid', 0, yr(30), plotW, yr(30)),
+        line('ch-line rsi', linePath(rsiData.map((v, i) => [x(i), fin(v) ? yr(v) : null])), 1.5),
+        rule('ch-grid', 0, subBase, plotW, subBase),
+        text(w, clamp(yr(70) + 3, subTop + 9, subBase - 2), 'end', '70'),
+        text(w, clamp(yr(30) + 3, subTop + 9, subBase - 2), 'end', '30'),
+      );
+    }
+
+    put(svg, w, subBase + 18,
+      ticks.map((t) => rule('ch-grid', 0, y(t), plotW, y(t))),
+      volEls,
+      rule('ch-grid', 0, base, plotW, base),
+      ovEls,
+      ma.map((m) => line(`ch-line ${m.cls}`, linePath(m.v.map((v, i) => [x(i), fin(v) ? y(v) : null])), 1.4)),
+      priceEls,
       ticks.map((t, i) => text(w, clamp(y(t) + 4, 10, bottom), 'end', names[i])),
-      xTicks(dateTicks(dates, w < 600 ? 4 : 8), x, base + 14, w - right),
+      subEls,
+      xTicks(dateTicks(dates, w < 600 ? 4 : 8), x, subBase + 14, plotW),
       cross);
     show(at());
   });

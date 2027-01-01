@@ -65,7 +65,7 @@ git switch -c <ten-nhanh>
 npm test
 ```
 
-Đúng: `# fail 0`, và `# pass` từ **1312** trở lên.
+Đúng: `# fail 0`, và `# pass` từ **1320** trở lên.
 
 Lần đầu trên máy, cài trình duyệt để chạy e2e:
 
@@ -82,7 +82,7 @@ Rồi chạy, vài phút:
 npm run e2e -- --trace off
 ```
 
-Đúng: mọi kịch bản đạt, từ **94** trở lên. Dữ liệu trong e2e là dữ liệu giả, không cần mật khẩu.
+Đúng: mọi kịch bản đạt, từ **95** trở lên. Dữ liệu trong e2e là dữ liệu giả, không cần mật khẩu.
 
 Đổi giao diện thì chụp và **tự xem** ảnh khổ 390 × 844, cả nền sáng lẫn nền tối.
 
