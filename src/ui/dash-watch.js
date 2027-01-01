@@ -190,6 +190,8 @@ export function mount(el, ctx) {
     return h('div', { class: 'watch-more' },
       r.flags?.length ? h('div', { class: 'watch-flags' },
         r.flags.map((x) => h('span', { class: BAD_FLAGS.has(x.id) ? 'chip bad' : 'chip warn', title: x.text }, x.label))) : null,
+      r.missing ? null : h('div', { class: 'watch-actions' },
+        h('button', { class: 'btn primary', type: 'button', 'data-key': `go:${r.t}`, onclick: () => openPage(r.t) }, 'Mở trang phân tích')),
       r.missing ? null : h('div', { class: 'kpis' },
         pct('5 phiên', r.c5), pct('20 phiên', r.c20), kpi('RSI (14)', fmtNum(r.rsi, 1)),
         kpi('P/E', fmtNum(r.pe, 1)), kpi('P/B', fmtNum(r.pb, 2)), kpi('ROE %', fmtNum(r.roe, 1)),
@@ -205,7 +207,6 @@ export function mount(el, ctx) {
         price('above', 'Báo khi giá từ (đ)', r.above),
         price('below', 'Báo khi giá xuống (đ)', r.below)),
       h('div', { class: 'watch-actions' },
-        r.missing ? null : h('button', { class: 'btn primary', type: 'button', 'data-key': `go:${r.t}`, onclick: () => openPage(r.t) }, 'Mở trang phân tích'),
         h('button', { class: 'btn ghost', type: 'button', 'data-key': `del:${r.t}`, onclick: () => remove(r.t) }, 'Bỏ theo dõi')));
   }
 

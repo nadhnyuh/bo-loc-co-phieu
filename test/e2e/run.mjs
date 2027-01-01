@@ -2371,7 +2371,7 @@ try {
       await page.waitForFunction(() => (JSON.parse(localStorage.getItem('bo-loc:personal:v1') || '{}').settings?.cash ?? 0) === 50000000);
       await box.locator('input[name="capital"]').fill('');
       await page.reload();
-      await page.locator('#tab-danh-muc input[data-key="cash"]').waitFor();
+      await page.locator('#tab-danh-muc [data-key="cash-summary"]').waitFor();
       await box.locator('summary').click();
       assert.equal(await box.locator('input[name="capital"]').inputValue(), '50.000.000');
       await done();

@@ -541,3 +541,74 @@ test('dash-watch quick filter bar filters all/hit/fresh with counts and empty re
     dom.restore();
   }
 });
+
+test('dash-watch details places "Mở trang phân tích" after .watch-flags and before .kpis while keeping form and unwatch', async () => {
+  const { mount } = await import('../../src/ui/dash-watch.js');
+  const dom = createFakeDom();
+  try {
+    const el = new dom.N('div');
+    const ds = {
+      session: { date: '2026-12-24' },
+      stocks: [
+        { t: 'AAA', f: { indId: '1000', pe: 12.4, pb: 1.85, roe: 18.2, cfo: -50, newCap: 15 } },
+        { t: 'BBB', f: { indId: '8300', pe: 8.1, pb: 1.2, roe: 16.5 } },
+      ],
+    };
+    const opened = [];
+    const state = { data: { v: 1, watch: [w('AAA'), w('BBB'), w('ZZZ')], positions: [], trades: [], settings: { feePct: 0.5 } } };
+    const ctx = {
+      dataset: () => ds,
+      quotes: () => quotes,
+      personal: () => state.data,
+      passing: () => ({ names: new Map(), skipped: [] }),
+      savePersonal: (d) => { state.data = d; return true; },
+      toggleWatch: () => true,
+      storageNote: () => new dom.N('p'),
+      openTicker: (t, opts) => opened.push({ t, opts }),
+    };
+    const tab = mount(el, ctx);
+    tab.render();
+
+    // 1. Ticker with risk flags: .watch-flags -> "Mở trang phân tích" -> .kpis -> .form -> "Bỏ theo dõi"
+    dom.allNodes(el).find((n) => n.getAttribute('data-key') === 'row:AAA').fire('click');
+    const moreA = el.querySelectorAll('.watch-item').find((n) => n.getAttribute('data-ticker') === 'AAA').querySelector('.watch-more');
+    const nodesA = dom.allNodes(moreA);
+    const flagsA = moreA.querySelector('.watch-flags');
+    const goA = nodesA.find((n) => n.getAttribute('data-key') === 'go:AAA');
+    const kpisA = moreA.querySelector('.kpis');
+    const formA = moreA.querySelector('.form');
+    const delA = nodesA.find((n) => n.getAttribute('data-key') === 'del:AAA');
+
+    assert.ok(flagsA && goA && kpisA && formA && delA);
+    assert.equal(goA.textContentOf(), 'Mở trang phân tích');
+    assert.ok(nodesA.indexOf(flagsA) < nodesA.indexOf(goA), 'go button should appear after .watch-flags');
+    assert.ok(nodesA.indexOf(goA) < nodesA.indexOf(kpisA), 'go button should appear before .kpis');
+    assert.ok(nodesA.indexOf(kpisA) < nodesA.indexOf(formA), '.form should stay after .kpis');
+    assert.ok(nodesA.indexOf(formA) < nodesA.indexOf(delA), 'unwatch button should stay after .form');
+
+    goA.fire('click');
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0].t, 'AAA');
+
+    // 2. Ticker without risk flags: "Mở trang phân tích" still before .kpis
+    dom.allNodes(el).find((n) => n.getAttribute('data-key') === 'row:BBB').fire('click');
+    const moreB = el.querySelectorAll('.watch-item').find((n) => n.getAttribute('data-ticker') === 'BBB').querySelector('.watch-more');
+    const nodesB = dom.allNodes(moreB);
+    const goB = nodesB.find((n) => n.getAttribute('data-key') === 'go:BBB');
+    const kpisB = moreB.querySelector('.kpis');
+    assert.ok(goB && kpisB);
+    assert.ok(nodesB.indexOf(goB) < nodesB.indexOf(kpisB), 'go button should appear before .kpis when no flags');
+
+    // 3. Missing ticker: no go button and no .kpis, form and unwatch remain
+    dom.allNodes(el).find((n) => n.getAttribute('data-key') === 'row:ZZZ').fire('click');
+    const moreZ = el.querySelectorAll('.watch-item').find((n) => n.getAttribute('data-ticker') === 'ZZZ').querySelector('.watch-more');
+    const nodesZ = dom.allNodes(moreZ);
+    assert.equal(nodesZ.find((n) => n.getAttribute('data-key') === 'go:ZZZ'), undefined);
+    assert.equal(moreZ.querySelector('.kpis'), null);
+    assert.ok(moreZ.querySelector('.form'));
+    assert.ok(nodesZ.find((n) => n.getAttribute('data-key') === 'del:ZZZ'));
+  } finally {
+    dom.restore();
+  }
+});
+

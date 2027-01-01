@@ -498,3 +498,64 @@ test('foreignCard: empty state, 1/5/20 switch, net total, buys/sells, openTicker
   assert.equal(find(card(), 'seg').length, 1);
 });
 
+test('foreignCard: caps default list at 5 buys / 5 sells with Xem thêm / Thu gọn toggle, hides button when <= 5', () => {
+  fakeDom();
+  const el = document.createElement('div');
+  const d = 20260120;
+  const mk = (t, v) => ({ ...S(t, 'A', 1, 1), fgn: [[d, v]] });
+  const makeDs = (nBuy, nSell) => ({
+    stocks: [
+      ...Array.from({ length: nBuy }, (_, i) => mk(`B${i + 1}`, (nBuy - i) * 10)),
+      ...Array.from({ length: nSell }, (_, i) => mk(`S${i + 1}`, -(nSell - i) * 10)),
+    ],
+    session: { date: '2026-01-20', closed: true },
+    market: { vnindex: series(closes()) },
+  });
+
+  let dataset = makeDs(8, 7);
+  const tab = mount(el, { dataset: () => dataset, openTicker() {}, filterIndustry() {} });
+  tab.render();
+
+  const card = () => find(el, 'fgn')[0];
+  const cols = () => find(card(), 'fgn-col');
+  const toggleBtn = () => find(card(), 'ghost')[0];
+
+  // Default: capped at 5 buys and 5 sells, with "Xem thêm" button.
+  assert.equal(find(cols()[0], 'fgn-row').length, 5);
+  assert.equal(find(cols()[1], 'fgn-row').length, 5);
+  assert.ok(toggleBtn(), 'toggle button shown when > 5 items');
+  assert.equal(toggleBtn().className, 'btn ghost');
+  assert.equal(textOf(toggleBtn()), 'Xem thêm');
+  assert.equal(toggleBtn().attrs['aria-expanded'], 'false');
+
+  // Click "Xem thêm": expands to full list (8 buys, 7 sells) and switches to "Thu gọn".
+  toggleBtn().on.click();
+  assert.equal(find(cols()[0], 'fgn-row').length, 8);
+  assert.equal(find(cols()[1], 'fgn-row').length, 7);
+  assert.equal(textOf(toggleBtn()), 'Thu gọn');
+  assert.equal(toggleBtn().attrs['aria-expanded'], 'true');
+
+  // Click "Thu gọn": collapses back to 5 buys and 5 sells.
+  toggleBtn().on.click();
+  assert.equal(find(cols()[0], 'fgn-row').length, 5);
+  assert.equal(find(cols()[1], 'fgn-row').length, 5);
+  assert.equal(textOf(toggleBtn()), 'Xem thêm');
+  assert.equal(toggleBtn().attrs['aria-expanded'], 'false');
+
+  // Only one side > 5: still shows toggle and expands that side.
+  dataset = makeDs(6, 2);
+  tab.render();
+  assert.equal(find(cols()[0], 'fgn-row').length, 5);
+  assert.equal(find(cols()[1], 'fgn-row').length, 2);
+  assert.ok(toggleBtn());
+  toggleBtn().on.click();
+  assert.equal(find(cols()[0], 'fgn-row').length, 6);
+  assert.equal(find(cols()[1], 'fgn-row').length, 2);
+
+  // <= 5 on both sides: no toggle button rendered.
+  dataset = makeDs(5, 4);
+  tab.render();
+  assert.equal(find(cols()[0], 'fgn-row').length, 5);
+  assert.equal(find(cols()[1], 'fgn-row').length, 4);
+  assert.equal(find(card(), 'ghost').length, 0);
+});

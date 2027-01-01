@@ -111,6 +111,7 @@ export function mount(el, ctx) {
   let period = 'all'; // of the sold trades
   let unwritten = null; // backup times that storage refused: kept for this page only
   let adding = false; // the add form was asked for, or is being used
+  let editingCash = false;
 
   const quotes = () => ctx.quotes() ?? new Map();
   const quoteFor = (t) => quotes().get(t) ?? null;
@@ -134,10 +135,15 @@ export function mount(el, ctx) {
   // ---- (1) totals ----
   const totals = h('div', { class: 'card' });
   const cashErr = h('span', { class: 'err', role: 'alert' });
+  const clearCashErr = () => {
+    cashErr.textContent = '';
+    cashInput.classList.toggle('bad', false);
+    cashInput.removeAttribute('aria-invalid');
+  };
   const cashInput = h('input', {
     type: 'text', inputmode: 'decimal', autocomplete: 'off', name: 'cash', 'data-key': 'cash',
     placeholder: '0', 'aria-label': 'Tiền mặt chờ mua (đồng)',
-    oninput: () => { cashErr.textContent = ''; cashInput.classList.toggle('bad', false); cashInput.removeAttribute('aria-invalid'); },
+    oninput: clearCashErr,
   });
   groupWhileTyping(cashInput);
   function saveCash() {
@@ -153,28 +159,56 @@ export function mount(el, ctx) {
     const nextCash = Math.round(parsed.value);
     const data = ctx.personal();
     if (!ctx.savePersonal({ ...data, settings: { ...data.settings, cash: nextCash } })) return;
+    editingCash = false;
     cashInput.value = nextCash > 0 ? formatVnInput(nextCash) : '';
     draw();
     ctx.message(nextCash > 0 ? `Đã lưu tiền mặt chờ mua: ${fmtNum(nextCash)} đ.` : 'Đã xoá tiền mặt chờ mua.');
   }
+  const cashLabel = h('label', { class: 'pf-cash-label' }, 'Tiền mặt chờ mua (đ)', cashInput);
+  const cashSave = h('button', { class: 'btn', type: 'submit', 'data-key': 'cash-save' }, 'Lưu');
+  const cashCancel = button('Huỷ', () => {
+    editingCash = false;
+    clearCashErr();
+    const curCash = fees().cash ?? 0;
+    cashInput.value = curCash > 0 ? formatVnInput(curCash) : '';
+    draw('cash-edit');
+  }, 'ghost', { 'data-key': 'cash-cancel' });
   const cashRow = h('form', {
     class: 'pf-cash-row', novalidate: true,
     onsubmit: (e) => { e.preventDefault(); saveCash(); },
-  },
-  h('label', { class: 'pf-cash-label' }, 'Tiền mặt chờ mua (đ)', cashInput),
-  h('button', { class: 'btn', type: 'submit', 'data-key': 'cash-save' }, 'Lưu'),
-  cashErr);
+  }, cashLabel, cashSave, cashErr);
+  function cashBlock(curCash) {
+    if (curCash > 0 && !editingCash) {
+      return h('div', {
+        class: 'pf-cash-row', 'data-key': 'cash-summary',
+        style: 'align-items:center;justify-content:space-between',
+      },
+      h('span', { class: 'pf-cash-label' }, `Tiền mặt chờ mua: ${fmtNum(curCash)} đ`),
+      button('Sửa', () => {
+        editingCash = true;
+        clearCashErr();
+        cashInput.value = formatVnInput(curCash);
+        draw('cash');
+      }, 'ghost', { 'data-key': 'cash-edit' }));
+    }
+    const wantCancel = curCash > 0;
+    if (cashRow.contains(cashCancel) !== wantCancel) {
+      cashRow.replaceChildren(...[cashLabel, cashSave, wantCancel ? cashCancel : null, cashErr].filter(Boolean));
+    }
+    return cashRow;
+  }
 
   function drawTotals(sum) {
     const dataset = ctx.dataset();
     totals.hidden = false;
+    const cashNode = cashBlock(sum.cash);
     if (!dataset) {
       totals.replaceChildren(h('div', { class: 'empty' }, h('h3', null, 'Chưa có dữ liệu giá'),
-        h('p', null, 'Mở khoá dữ liệu bằng mật khẩu để tính lãi/lỗ. Vẫn thêm, sửa và sao lưu được.')), cashRow);
+        h('p', null, 'Mở khoá dữ liệu bằng mật khẩu để tính lãi/lỗ. Vẫn thêm, sửa và sao lưu được.')), cashNode);
       return;
     }
     if (sum.count === 0 && !(sum.cash > 0)) {
-      totals.replaceChildren(cashRow);
+      totals.replaceChildren(cashNode);
       return;
     }
     const session = dataset.session?.date;
@@ -227,7 +261,7 @@ export function mount(el, ctx) {
           sum.noStop ? `chưa tính ${fmtNum(sum.noStop)} mã chưa đặt cắt lỗ` : null,
         ]))),
       riskBox,
-      cashRow,
+      cashNode,
       notes.length ? h('div', { class: 'pf-warn' }, notes.map((x) => h('p', null, x))) : null,
     ].filter(Boolean));
   }
@@ -824,6 +858,7 @@ export function mount(el, ctx) {
     if (!ctx.savePersonal(data)) return;
     open.clear();
     forms.clear();
+    editingCash = false;
     feeForm.reset(feeInputs(data.settings));
     draw();
     ctx.message(`Đã nhập ${count(data)}.${lost}`);
