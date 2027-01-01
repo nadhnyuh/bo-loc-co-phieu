@@ -207,7 +207,8 @@ test('one ticker: sections in order, data stays text, follow, growth choice is k
   sound(el);
   const gotTitles = titles(el);
   assert.match(gotTitles[2], /^Sức mạnh tương đối \(RRG\) · \d{2}\/\d{2}\/\d{4}$/);
-  assert.deepEqual(gotTitles.map((t, i) => (i === 2 ? 'Sức mạnh tương đối (RRG)' : t)), ['Giá 250 phiên', 'Nhận xét', 'Sức mạnh tương đối (RRG)', 'Tăng trưởng và ROE theo quý', 'Mã cùng ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
+  assert.match(gotTitles[5], /^Khối ngoại ròng cộng dồn 60 phiên · đến \d{2}\/\d{2}\/\d{4}$/);
+  assert.deepEqual(gotTitles.map((t, i) => (i === 2 ? 'Sức mạnh tương đối (RRG)' : i === 5 ? 'Khối ngoại ròng cộng dồn 60 phiên' : t)), ['Giá 250 phiên', 'Nhận xét', 'Sức mạnh tương đối (RRG)', 'Tăng trưởng và ROE theo quý', 'Mã cùng ngành', 'Khối ngoại ròng cộng dồn 60 phiên', 'Chỉ số cơ bản', 'Sở hữu', 'Cổ tức']);
   assert.match(el.textContent, /<b>x<\/b>/);
   assert.match(el.textContent, /So với trung vị ngành/);
   assert.match(el.textContent, /Trung vị tính trên 4 mã cùng ngành đã quét, gồm cả FPT/);

@@ -19,10 +19,12 @@ test('parseForeign: sap xep lai, bo gio, nam 2 so, v/1e9 lam tron 2 so le', () =
   assert.deepEqual(r, [[20251231, 2], [20260201, -1.23], [20260202, 5], [20260203, 3]]);
 });
 
-test('parseForeign: trung ngay giu ban sau cung; ban ghi hong bi bo', () => {
+test('parseForeign: trung ngay cong don cac cot trong cung phien; ban ghi hong bi bo', () => {
   const r = parseForeign(pl([
     { v: 1e9, t: '05/03/26' },
     { v: 2e9, t: '05/03/26 10:00' },
+    { v: 290e9, t: '31/12/26' },
+    { v: 131.3e9, t: '31/12/26' },
     { v: 'x', t: '06/03/26' },
     { v: NaN, t: '07/03/26' },
     { v: 1e9, t: '31/02/26' },
@@ -31,7 +33,7 @@ test('parseForeign: trung ngay giu ban sau cung; ban ghi hong bi bo', () => {
     null,
     { v: 4e9, t: '04/03/26' },
   ]));
-  assert.deepEqual(r, [[20260304, 4], [20260305, 2]]);
+  assert.deepEqual(r, [[20260304, 4], [20260305, 3], [20261231, 421.3]]);
 });
 
 test('parseForeign: chi giu 120 phien moi nhat; payload hong -> []', () => {

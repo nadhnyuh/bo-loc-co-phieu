@@ -464,3 +464,72 @@ export function aiBriefText(stock, dataset, { scores = null, flags = null, notes
   return lines.join('\n');
 }
 
+// Instant on-device 4-part structured summary built strictly from verified dataset numbers (no buy/sell advice).
+export function quickAssessment(stock, dataset, { scores = null, flags = null, history = null } = {}) {
+  if (!stock || !stock.t) return null;
+  const f = stock.f ?? {};
+  const session = dataset?.session?.date ?? null;
+  const q = quoteOf(stock, session);
+  const ix = dataset?.market?.vnindex ?? null;
+  const rrgD = ix ? rrgForStock(stock, ix, { timeframe: 'd', trail: 1 }) : null;
+  const fList = Array.isArray(flags) ? flags : riskFlags(stock);
+  const fgn20 = Array.isArray(stock.fgn) ? sumLast(stock.fgn, 20) : null;
+  const bank = kindOf(f) === 'bank';
+
+  const scoreParts = [];
+  if (scores) {
+    for (const [k, label] of [['valuation', 'Định giá'], ['quality', 'Chất lượng'], ['technical', 'Kỹ thuật']]) {
+      const s = scores[k];
+      if (s && fin(s.score)) scoreParts.push(`${label} ${s.label.toLowerCase()} (${fmtNum(s.score, 1)}/10)`);
+    }
+  }
+  const overviewBits = [];
+  if (scoreParts.length) overviewBits.push(`${stock.t}: ${scoreParts.join(' · ')}.`);
+  else overviewBits.push(`${stock.t}: chưa đủ số liệu cơ bản để chấm đủ 3 nhóm điểm.`);
+  if (rrgD?.label) overviewBits.push(`Xu hướng so VN-Index (RRG ngày) đang ở pha ${rrgD.label}.`);
+  overviewBits.push(fList.length > 0 ? `Đang bật ${fList.length} cờ rủi ro cần kiểm kỹ.` : 'Chưa ghi nhận cờ rủi ro tự động nào.');
+
+  const strengths = [];
+  const cautions = [];
+  if (scores) {
+    for (const k of ['quality', 'valuation', 'technical']) {
+      for (const r of scores[k]?.reasons ?? []) {
+        if (!r?.text) continue;
+        if (r.ok === true && strengths.length < 3) strengths.push(r.text);
+        else if (r.ok === false && cautions.length < 3) cautions.push(r.text);
+      }
+    }
+  }
+  if (fin(fgn20) && fgn20 >= 10 && strengths.length < 4) {
+    strengths.push(`Khối ngoại mua ròng 20 phiên gần nhất ước tính +${fmtNum(fgn20, 1)} tỉ đồng.`);
+  }
+  if (history?.entries?.length > 0 && strengths.length < 4) {
+    const latest = history.entries[0];
+    strengths.push(`Gần đây lọt bộ lọc ${latest.sets.slice(0, 2).join(', ')} (${fmtDate(latest.date)}).`);
+  }
+
+  for (const fl of fList) {
+    if (cautions.length >= 4) break;
+    cautions.unshift(`${fl.label}: ${fl.text}`);
+  }
+  if (fin(fgn20) && fgn20 <= -10 && cautions.length < 4) {
+    cautions.push(`Khối ngoại bán ròng 20 phiên gần nhất ước tính ${fmtNum(fgn20, 1)} tỉ đồng.`);
+  }
+
+  const checks = [];
+  if (q?.stale) checks.push('Kiểm tra lý do mã chưa có giao dịch ở phiên mới nhất (tạm ngừng, thanh khoản thấp hay đang chuyển sàn).');
+  if (fList.length > 0) checks.push('Đọc thuyết minh BCTC gần nhất để kiểm chứng trực tiếp các cờ rủi ro đang bật.');
+  if (bank) checks.push('Soi thêm chất lượng nợ nhóm 2–5, bộ đệm dự phòng và tốc độ tăng trưởng tín dụng theo quý.');
+  else if (!stock.f) checks.push('Bổ sung thông tin kết quả kinh doanh và dòng tiền vì mã này chưa có dữ liệu cơ bản.');
+  else checks.push('Đối chiếu kế hoạch lợi nhuận, dòng tiền kinh doanh (CFO) và câu chuyện ngành trong các quý tới.');
+  if (checks.length < 2) checks.push('So sánh định giá P/E, P/B với các mã cùng ngành và kiểm tra lịch cổ tức/phát hành sắp tới.');
+
+  return {
+    overview: overviewBits.join(' '),
+    strengths: strengths.length ? strengths.slice(0, 4) : ['Chưa có điểm nổi bật rõ rệt theo các tiêu chí đang chấm.'],
+    cautions: cautions.length ? cautions.slice(0, 4) : ['Chưa ghi nhận cờ rủi ro hay điểm yếu lớn trong dữ liệu hiện có.'],
+    checks: checks.slice(0, 3),
+  };
+}
+
+
