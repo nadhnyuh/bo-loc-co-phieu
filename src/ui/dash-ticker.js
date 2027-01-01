@@ -4,7 +4,6 @@ import { priceChart, barChart, areaChart, signedNum } from './charts.js';
 import { hasWatch } from './personal.js';
 import { fin, last, quoteOf, pricePosition } from '../dash/stats.js';
 import { searchTickers, industryPeers, filterSortPeers, tickerFlow, usableMetric, peerMedians, peerGap, returnsVsIndex, cumulative, growthBars, hasQuarters, GROWTH_KEYS, LEVEL_KEYS, MONEY_KEYS, MARGIN_KEYS, BANK_KEYS, MIN_PEERS, peakProfitNote, compareTickers, aiBriefText, quickAssessment } from '../dash/ticker.js';
-import { GEMINI_MODELS, normalizeModel, askGemini, loadGeminiConfig, saveGeminiConfig, clearGeminiKey } from './ai-gemini.js';
 import { tickerJournalHistory } from '../dash/journal.js';
 import { rrgForStock, rrgForSectors } from '../dash/rrg.js';
 import { rrgChart } from './rrg-chart.js';
@@ -118,7 +117,6 @@ export function mount(el, ctx) {
   let cmpTargets = [];
   let cmpErr = '';
   let aiOpen = false;
-  const aiCache = new Map(); // ticker -> { text, model }
 
   const error = h('p', { class: 'err', role: 'alert', id: 'ticker-err' });
   error.hidden = true;
@@ -722,164 +720,59 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     }, 'So sánh');
     let paintAi;
     const aiToggle = h('button', {
-      class: 'btn ghost ai-toggle', type: 'button', 'data-key': 'ai-toggle', 'aria-expanded': String(aiOpen),
+      class: 'btn ai-toggle', type: 'button', 'data-key': 'ai-toggle', 'aria-expanded': String(aiOpen),
       onclick: () => { aiOpen = !aiOpen; paintAi?.(); },
-    }, 'Phân tích AI');
+    }, 'Nhận định');
 
     const aiSection = () => {
       const qa = quickAssessment(stock, dataset, { scores, flags, history });
-      let cfg = loadGeminiConfig();
-      let loading = false;
-      let aiErr = '';
-      let cfgNotice = '';
-      const cached = aiCache.get(stock.t);
-      let replyText = cached?.text ?? '';
-      let replyModel = cached?.model ?? '';
-
-      const errEl = h('p', { class: 'err', role: 'alert' });
-      const noticeEl = h('p', { class: 'sub ai-notice', role: 'status' });
-      const replyEl = h('div', { class: 'ai-reply' });
-      const askBtn = h('button', { class: 'btn primary', type: 'button', 'data-key': 'ask-gemini' }, 'Phân tích bằng Gemini');
+      let copyTimer = null;
+      const defaultCopyLabel = 'Chép hồ sơ cho AI';
       const copyBtn = h('button', {
-        class: 'btn ghost', type: 'button', 'data-key': 'copy-ai',
+        class: 'btn primary', type: 'button', 'data-key': 'copy-ai',
         'aria-label': `Chép hồ sơ ${stock.t} cho AI`,
         onclick: async () => {
           const text = aiBriefText(stock, dataset, { scores, flags, notes, history });
           try {
             await navigator.clipboard.writeText(text);
+            copyBtn.textContent = 'Đã chép — dán vào ChatGPT / Gemini';
+            if (copyTimer) clearTimeout(copyTimer);
+            copyTimer = setTimeout(() => { copyBtn.textContent = defaultCopyLabel; copyTimer = null; }, 2200);
             ctx.message?.(`Đã chép hồ sơ ${stock.t} cho AI — dán vào ChatGPT/Gemini để phân tích.`);
           } catch {
             ctx.message?.('Trình duyệt không cho chép. Thử lại sau.');
           }
         },
-      }, 'Chép cho AI');
-
-      const keyInp = h('input', {
-        type: 'password', autocomplete: 'off', spellcheck: 'false',
-        placeholder: 'Dán Gemini API key miễn phí (Google AI Studio)...',
-        'aria-label': 'Gemini API key',
-        value: cfg.apiKey,
-      });
-      const isPreset = (m) => GEMINI_MODELS.some((x) => x.id === m);
-      const modelSel = h('select', { 'aria-label': 'Chọn model Gemini' },
-        ...GEMINI_MODELS.map((m) => h('option', { value: m.id }, m.label)),
-        h('option', { value: '__custom__' }, 'Model khác (tự nhập tên)...'));
-      const modelInp = h('input', {
-        type: 'text', autocomplete: 'off', spellcheck: 'false',
-        placeholder: 'Tên model Gemini (vd: gemini-4-neon)',
-        'aria-label': 'Tên model Gemini tuỳ chỉnh',
-        value: cfg.model,
-      });
-      modelSel.value = isPreset(cfg.model) ? cfg.model : '__custom__';
-      modelSel.addEventListener('change', () => {
-        if (modelSel.value !== '__custom__') modelInp.value = modelSel.value;
-      });
-      modelInp.addEventListener('input', () => {
-        const v = modelInp.value.trim();
-        modelSel.value = isPreset(v) ? v : '__custom__';
-      });
-
-      const cfgSummary = h('summary', null, `Cài đặt Gemini (model: ${cfg.model})`);
-      const cfgDetails = h('details', { class: 'fold ai-cfg' },
-        cfgSummary,
-        h('div', { class: 'ai-cfg-body' },
-          h('label', { class: 'fld' }, h('span', null, 'API key Gemini (chỉ lưu trên máy bạn)'), keyInp),
-          h('label', { class: 'fld' }, h('span', null, 'Model Gemini'), modelSel),
-          h('label', { class: 'fld' }, h('span', null, 'Tên model dùng thực tế (sửa được khi Google ra bản mới)'), modelInp),
-          h('div', { class: 'ai-cfg-act' },
-            h('button', {
-              class: 'btn primary', type: 'button', 'data-key': 'save-gemini',
-              onclick: () => {
-                const nextModel = normalizeModel(modelInp.value);
-                saveGeminiConfig({ apiKey: keyInp.value, model: nextModel });
-                cfg = loadGeminiConfig();
-                keyInp.value = cfg.apiKey;
-                modelInp.value = cfg.model;
-                modelSel.value = isPreset(cfg.model) ? cfg.model : '__custom__';
-                aiErr = '';
-                cfgNotice = cfg.apiKey ? `Đã lưu API key và model ${cfg.model} trên máy này.` : `Đã lưu model ${cfg.model} (chưa có API key).`;
-                paint();
-              },
-            }, 'Lưu cài đặt'),
-            h('button', {
-              class: 'btn ghost', type: 'button', 'data-key': 'clear-gemini',
-              onclick: () => {
-                clearGeminiKey();
-                cfg = loadGeminiConfig();
-                keyInp.value = '';
-                aiErr = '';
-                cfgNotice = 'Đã xoá API key khỏi máy này.';
-                paint();
-              },
-            }, 'Xoá key')),
-          noticeEl,
-          foot('Lấy key miễn phí tại aistudio.google.com/apikey. Key chỉ lưu trong trình duyệt của bạn, không gửi lên GitHub.')));
-
-      askBtn.addEventListener('click', async () => {
-        if (loading) return;
-        cfg = loadGeminiConfig();
-        if (!cfg.apiKey) {
-          cfgDetails.open = true;
-          aiErr = 'Chưa có API key Gemini. Dán key miễn phí ở mục Cài đặt Gemini bên dưới (lưu 1 lần trên máy), hoặc dùng nút Chép cho AI.';
-          paint();
-          keyInp.focus();
-          return;
-        }
-        loading = true;
-        aiErr = '';
-        paint();
-        try {
-          const prompt = aiBriefText(stock, dataset, { scores, flags, notes, history });
-          const res = await askGemini({ apiKey: cfg.apiKey, model: cfg.model, prompt });
-          replyText = res.text;
-          replyModel = res.model;
-          aiCache.set(stock.t, { text: replyText, model: replyModel });
-        } catch (e) {
-          aiErr = e?.message || 'Không gọi được Gemini. Thử lại sau.';
-        } finally {
-          loading = false;
-          paint();
-        }
-      });
+      }, defaultCopyLabel);
 
       const listBlock = (title, items, cls = '') => h('div', { class: `ai-grp ${cls}`.trim() },
         h('h4', { class: 'ai-sub' }, title),
         h('ul', { class: 'ai-list' }, items.map((t) => h('li', null, t))));
 
-      const box = h('section', { class: 'card ai-box', 'aria-label': `Nhận định nhanh và phân tích AI cho ${stock.t}` },
-        h('div', { class: 'ai-h' }, `Nhận định nhanh & AI · ${stock.t}`),
+      const flagBadge = qa
+        ? h('span', { class: `chip ${qa.flagCount > 0 ? 'bad' : 'good'}` }, qa.flagCount > 0 ? `${qa.flagCount} cờ rủi ro` : '0 cờ rủi ro')
+        : null;
+      const chipStrip = qa?.chips?.length
+        ? h('div', { class: 'chips ai-chips' }, qa.chips.map((c) => h('span', { class: `chip ${c.tone || ''}`.trim() }, c.text)))
+        : null;
+
+      const box = h('section', { class: 'card ai-box', 'aria-label': `Nhận định nhanh cho ${stock.t}` },
+        h('div', { class: 'ai-head' },
+          h('div', { class: 'ai-h' }, `Nhận định nhanh · ${stock.t}`),
+          flagBadge),
+        chipStrip,
         qa ? h('div', { class: 'ai-local' },
           h('p', { class: 'ai-overview' }, qa.overview),
-          listBlock('Điểm tựa', qa.strengths, 'ai-good'),
-          listBlock('Điểm cần dè chừng', qa.cautions, 'ai-warn'),
-          listBlock('Việc cần soi thêm', qa.checks)) : null,
-        h('div', { class: 'ai-actions' }, askBtn, copyBtn),
-        errEl,
-        replyEl,
-        cfgDetails,
-        foot('Chỉ tổng hợp & phản biện theo số liệu hiện có, không phải lời khuyên mua bán hay giá mục tiêu.'));
+          listBlock('Lợi thế & Chất lượng kinh doanh', qa.moat, 'ai-moat'),
+          listBlock('Biên an toàn & Định giá', qa.valuation, 'ai-val'),
+          listBlock('Phản biện ngược — Rủi ro nằm ở đâu?', qa.risks, 'ai-risk'),
+          listBlock('Câu hỏi cần tự kiểm trước khi hành động', qa.checks, 'ai-check')) : null,
+        h('div', { class: 'ai-actions' }, copyBtn),
+        foot('Tổng hợp tự động từ số liệu hiện có, không phải lời khuyên mua bán hay giá mục tiêu.'));
 
       const paint = () => {
         box.hidden = !aiOpen;
         aiToggle.setAttribute('aria-expanded', String(aiOpen));
-        askBtn.disabled = loading;
-        askBtn.textContent = loading ? `Đang hỏi ${cfg.model}…` : (replyText ? 'Phân tích lại bằng Gemini' : 'Phân tích bằng Gemini');
-        cfgSummary.textContent = `Cài đặt Gemini (model: ${cfg.model}${cfg.apiKey ? ' · đã lưu key' : ''})`;
-        errEl.hidden = !aiErr;
-        errEl.textContent = aiErr;
-        noticeEl.hidden = !cfgNotice;
-        noticeEl.textContent = cfgNotice;
-        replyEl.hidden = !replyText;
-        if (replyText) {
-          const lines = replyText.split(/\n+/).map((l) => l.trim()).filter(Boolean);
-          replyEl.replaceChildren(
-            h('div', { class: 'ai-reply-h' },
-              h('b', null, 'Phản biện từ Gemini'),
-              h('span', { class: 'chip' }, replyModel || cfg.model)),
-            h('div', { class: 'ai-reply-body' }, lines.map((l) => h('p', null, l))));
-        } else {
-          replyEl.replaceChildren();
-        }
       };
       paint();
       return { box, paint };
