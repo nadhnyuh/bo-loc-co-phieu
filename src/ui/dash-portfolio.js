@@ -190,11 +190,21 @@ export function mount(el, ctx) {
       sum.boughtInSession ? `${fmtNum(sum.boughtInSession)} mã có mua trong phiên` : null,
       sum.dayUnknown ? `chưa tính ${fmtNum(sum.dayUnknown)} mã` : null,
     ];
-    const line = (parts) => parts.filter(Boolean).join(' · ');
     const joinLine = (parts) => {
       const list = parts.filter(Boolean);
       return list.length ? list.flatMap((x, i) => (i ? [' · ', x] : [x])) : null;
     };
+    const riskBox = sum.count > 0 && fin(sum.value) && (sum.belowMa200Count !== null || sum.flaggedCount !== null)
+      ? h('div', { class: 'kv' },
+        sum.belowMa200Count !== null ? h('div', { 'data-key': 'risk-ma200' },
+          h('b', null, 'Dưới MA200'),
+          h('span', sum.belowMa200Count > 0 ? { class: 'bad' } : null,
+            `${fmtNum(sum.belowMa200Count)} mã · ${fmtNum(sum.belowMa200Pct, 1)}% giá trị CP`)) : null,
+        sum.flaggedCount !== null ? h('div', { 'data-key': 'risk-flags' },
+          h('b', null, 'Có cờ rủi ro'),
+          h('span', sum.flaggedCount > 0 ? { class: 'bad' } : null,
+            `${fmtNum(sum.flaggedCount)} mã · ${fmtNum(sum.flaggedPct, 1)}% giá trị CP`)) : null)
+      : null;
     const notes = [
       sum.missing.length ? `Không có giá: ${sum.missing.join(', ')}. Chưa tính vào các con số trên.` : null,
       sum.stale ? `${fmtNum(sum.stale)} mã đang dùng giá phiên cũ.` : null,
@@ -211,10 +221,12 @@ export function mount(el, ctx) {
           fin(sum.pnl) ? `bán hết lúc này còn ${signed(sum.pnl)} đ` : null,
         ])),
         kpi(session ? `Lãi/lỗ phiên ${fmtDate(session).slice(0, 5)}` : 'Lãi/lỗ trong phiên', signed(sum.dayPnl, short), joinLine(dayNotes)),
-        kpi('Nếu chạm mọi cắt lỗ', signed(sum.atStops, short), line([
+        kpi('Nếu chạm mọi cắt lỗ', signed(sum.atStops, short), joinLine([
           fin(sum.atStops) ? `${signed(sum.atStops)} đ so với vốn` : null,
+          fin(sum.atStopsPct) ? h('span', { class: 'nw' }, pctSpan(sum.atStopsPct), ' tổng vốn') : null,
           sum.noStop ? `chưa tính ${fmtNum(sum.noStop)} mã chưa đặt cắt lỗ` : null,
         ]))),
+      riskBox,
       cashRow,
       notes.length ? h('div', { class: 'pf-warn' }, notes.map((x) => h('p', null, x))) : null,
     ].filter(Boolean));
@@ -856,7 +868,7 @@ export function mount(el, ctx) {
     const cards = formOnTop ? [totals, backupCard, holdings, addCard, weights, sold, sizeCard, setCard, foot]
       : [totals, backupCard, holdings, weights, sold, sizeCard, addCard, setCard, foot];
     if (cards.some((c, i) => el.children[i] !== c)) el.replaceChildren(...cards);
-    const sum = summarize(positions, quotes(), fees());
+    const sum = summarize(positions, quotes(), fees(), ctx.dataset());
     drawTotals(sum);
     addCard.hidden = !adding;
     drawBackup();

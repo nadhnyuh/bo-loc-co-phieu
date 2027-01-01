@@ -1,7 +1,8 @@
 // "Danh mục" tab: money maths and form parsing. Pure: no DOM, no storage, inputs are never mutated.
 // Unknown is null (shown as "—"), never 0. Prices and amounts are in đồng, fees in %.
 // A fee is one number for both sides, or { feePct, sellPct }: feePct when buying, sellPct (fee + tax) when selling. No sellPct = same as feePct.
-import { fin } from './stats.js';
+import { fin, pricePosition } from './stats.js';
+import { riskFlags } from './flags.js';
 
 export const TICKER_LIMIT_PCT = 30;
 export const INDUSTRY_LIMIT_PCT = 50;
@@ -289,7 +290,7 @@ export function valuePosition(p, quote, fees) {
 // Totals cover the lots that have a price; `missing` lists the tickers left out.
 // `atStops` covers priced lots with a stop: `noStop` and `stopsMissing` count what it leaves out,
 // `stopsHit` the lots already at or under their stop (selling now may lose more than atStops says).
-export function summarize(positions, quotes, settings) {
+export function summarize(positions, quotes, settings, dataset = null) {
   const lots = positions.map((p) => ({ p, q: quotes.get(p.t) ?? null, v: valuePosition(p, quotes.get(p.t) ?? null, settings) }));
   const priced = lots.filter((l) => !l.v.missing);
   const value = sumAll(priced, (l) => l.v.value);
@@ -321,12 +322,38 @@ export function summarize(positions, quotes, settings) {
       tickers: byTicker.filter((x) => (x.ind ?? UNKNOWN_INDUSTRY) === g.name).map((x) => x.t),
     }));
 
+  const atStops = sumAll(withStop, (l) => l.v.pnlAtStop);
+  const atStopsPct = fin(atStops) && totalCapital > 0 ? (atStops / totalCapital) * 100 : null;
+  const stocks = Array.isArray(dataset?.stocks) ? new Map(dataset.stocks.map((s) => [s.t, s])) : null;
+  let belowMa200Count = null;
+  let belowMa200Pct = null;
+  let flaggedCount = null;
+  let flaggedPct = null;
+  if (stocks !== null) {
+    let belowVal = 0;
+    let flagVal = 0;
+    belowMa200Count = 0;
+    flaggedCount = 0;
+    for (const g of byTicker) {
+      const stock = stocks.get(g.t);
+      if (!stock) continue;
+      const ma200 = pricePosition(stock)?.ma200Pct;
+      if (fin(ma200) && ma200 < 0) { belowMa200Count += 1; belowVal += g.value; }
+      if (riskFlags(stock).length > 0) { flaggedCount += 1; flagVal += g.value; }
+    }
+    if (value > 0) {
+      belowMa200Pct = (belowVal / value) * 100;
+      flaggedPct = (flagVal / value) * 100;
+    }
+  }
+
   return {
     count: positions.length, value, cash, totalCapital, cashPct, cost, gain, gainPct: gain !== null && cost > 0 ? (gain / cost) * 100 : null, pnl, pnlPct: pnl !== null && cost > 0 ? (pnl / cost) * 100 : null,
     dayPnl, dayPct: dayPnl !== null && dayBase > 0 ? (dayPnl / dayBase) * 100 : null,
     dayUnknown: priced.length - day.length, boughtInSession: day.filter((l) => l.v.boughtInSession).length,
     byTicker, byIndustry,
-    atStops: sumAll(withStop, (l) => l.v.pnlAtStop),
+    atStops, atStopsPct,
+    belowMa200Count, belowMa200Pct, flaggedCount, flaggedPct,
     noStop: positions.filter((p) => !positive(p.stop)).length,
     stopsHit: withStop.filter((l) => l.v.stopHit).length,
     stopsMissing: lots.filter((l) => l.v.missing && positive(l.p.stop)).length,

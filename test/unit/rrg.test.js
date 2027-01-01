@@ -308,3 +308,77 @@ test('rrgForSectors groups by indId, skips stale/unknown/small sectors, builds m
   assert.deepEqual(rrgForSectors({ stocks: [] }), []);
   assert.deepEqual(rrgForSectors({ stocks: flat, market: {} }), []);
 });
+
+test('rrgForSectors caches by dataset and options, returns shallow copy, and handles non-object datasets', () => {
+  const vnDaily = makeDaily(280, () => 1000, '2025-01-06');
+  const sessionDate = vnDaily.date.at(-1);
+  let fReads = 0;
+
+  const mkStock = (t, indId, ind, closeFn) => {
+    const f = { indId, ind };
+    const d = { date: vnDaily.date, close: vnDaily.date.map((_, i) => closeFn(i)) };
+    return {
+      t,
+      get f() {
+        fReads++;
+        return f;
+      },
+      d,
+    };
+  };
+
+  const stocks = [
+    ...['A1', 'A2', 'A3'].map((t) => mkStock(t, 'SEC_A', 'Ngành A', () => 50)),
+    ...['B1', 'B2'].map((t) => mkStock(t, 'SEC_B', 'Ngành B', (i) => 100 + 10 * Math.sin(i / 6))),
+  ];
+  const dataset = { session: { date: sessionDate }, market: { vnindex: vnDaily }, stocks };
+
+  // First call computes and populates cache
+  const r1 = rrgForSectors(dataset);
+  const readsAfterFirst = fReads;
+  assert.equal(r1.length, 1);
+  assert.ok(readsAfterFirst > 0);
+
+  // Second call with equivalent default options hits cache without re-iterating stocks
+  const r2 = rrgForSectors(dataset, { timeframe: 'd', trail: 5, minStocks: 3 });
+  assert.equal(fReads, readsAfterFirst);
+  assert.notEqual(r2, r1); // shallow copy protects cached array
+  assert.equal(r2[0], r1[0]); // same cached item object
+
+  // Mutating returned array does not corrupt cache
+  r1.pop();
+  const r3 = rrgForSectors(dataset);
+  assert.equal(r3.length, 1);
+  assert.equal(r3[0], r2[0]);
+  assert.equal(fReads, readsAfterFirst);
+
+  // Different options compute fresh results and cache separately
+  const rMin2 = rrgForSectors(dataset, { timeframe: 'd', trail: 5, minStocks: 2 });
+  assert.equal(rMin2.length, 2);
+  assert.ok(fReads > readsAfterFirst);
+  const readsAfterMin2 = fReads;
+  const rMin2Again = rrgForSectors(dataset, { timeframe: 'd', trail: 5, minStocks: 2 });
+  assert.equal(fReads, readsAfterMin2);
+  assert.equal(rMin2Again[0], rMin2[0]);
+
+  const rTrail4 = rrgForSectors(dataset, { timeframe: 'd', trail: 4, minStocks: 3 });
+  assert.equal(rTrail4[0].points.length, 4);
+  assert.notEqual(rTrail4[0], r2[0]);
+
+  const rWeekly = rrgForSectors(dataset, { timeframe: 'w', trail: 5, minStocks: 3 });
+  assert.equal(rWeekly.length, 1);
+  assert.notEqual(rWeekly[0], r2[0]);
+
+  // Different dataset object computes fresh result
+  const dataset2 = { session: { date: sessionDate }, market: { vnindex: vnDaily }, stocks };
+  const readsBeforeDs2 = fReads;
+  const rDs2 = rrgForSectors(dataset2);
+  assert.ok(fReads > readsBeforeDs2);
+  assert.notEqual(rDs2[0], r2[0]);
+
+  // Null / undefined / primitive datasets safely return [] without touching WeakMap
+  for (const bad of [null, undefined, 0, 123, '', 'abc', false, true]) {
+    assert.deepEqual(rrgForSectors(bad), []);
+  }
+});
+

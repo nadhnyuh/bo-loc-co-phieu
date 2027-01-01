@@ -80,10 +80,17 @@ function multiple(f, metric, name, digits, med) {
 }
 
 // A low P/B next to a poor ROE is usually a fair price, not a bargain: it can no longer count for the stock.
-function pbCriterion(f, med) {
+function pbCriterion(f, med, kind) {
   if (fin(f.pb) && f.pb < 0) return hit(0, `Vốn chủ âm nên P/B (${num(f.pb, 2)}) không có nghĩa`);
   const c = multiple(f, 'pb', 'P/B', 2, med);
-  return fin(c.pts) && c.pts > 0.4 && fin(f.roe) && f.roe < LOW_ROE ? hit(0.4, `${c.text}, nhưng ROE chỉ ${num(f.roe)}% nên chưa chắc là rẻ`) : c;
+  if (!fin(c.pts)) return c;
+  if (c.pts > 0.4 && fin(f.roe) && f.roe < LOW_ROE) {
+    return hit(0.4, `${c.text}, nhưng ROE chỉ ${num(f.roe)}% nên chưa chắc là rẻ`);
+  }
+  if (kind === 'bank' && c.pts < 0.6 && fin(f.roe) && f.roe >= 15) {
+    return hit(0.6, `${c.text}, nhưng ROE cao (${num(f.roe)}%) nên P/B cao hơn được bù đắp`);
+  }
+  return c;
 }
 
 function peCriterion(f, med, loss, { value: factor, why }) {
@@ -119,7 +126,7 @@ function valuationCriteria(stock, session, kind, med, factor) {
   const loss = lossOf(f);
   return [
     peCriterion(f, med.pe, loss, factor),
-    pbCriterion(f, med.pb),
+    pbCriterion(f, med.pb, kind),
     ...(kind === 'company' ? [multiple(f, 'evEbitda', 'EV/EBITDA', 1, med.evEbitda)] : []), // no meaning for lenders, insurers, brokers
     pegCriterion(f, loss, factor),
     dividendCriterion(stock, session),
