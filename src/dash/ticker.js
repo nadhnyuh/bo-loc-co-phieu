@@ -412,7 +412,7 @@ function scoreTone(score) {
 
 function rrgTone(phase) {
   if (phase === 'lead') return 'good';
-  if (phase === 'improve') return 'good';
+  if (phase === 'improve') return 'accent';
   if (phase === 'weaken') return 'warn';
   if (phase === 'lag') return 'bad';
   return '';

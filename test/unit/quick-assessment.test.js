@@ -314,3 +314,22 @@ test('aiBriefText: co du boi canh VN-Index, nganh, so huu, co tuc tung nam, chuo
   assert.match(md, /4\.\s+\*\*Phân tích các mâu thuẫn/);
   assert.doesNotMatch(md, /\bNaN\b|\bundefined\b|Buffett|Munger|Graham/i);
 });
+
+test('quickAssessment: chip RRG Tang nhiet (improve) dung tone accent (xanh ngoc) khac Dan song (good)', () => {
+  // VN-Index di ngang; co phieu giam sau roi bat tang manh 12 phien cuoi -> RS-Ratio < 100, RS-Momentum >= 100 (improve)
+  const n = 220;
+  const vni = mkSeries(n, 1200, 0, 500000);
+  const s = mkSeries(n, 50000, 0, 500000);
+  for (let i = 0; i < n; i++) {
+    const px = i < 140 ? 50000 : i < 215 ? 50000 - (i - 140) * 300 : 27500 + (i - 215) * 450;
+    s.open[i] = px; s.high[i] = px + 200; s.low[i] = px - 200; s.close[i] = px;
+  }
+  const stock = { t: 'IMP', ex: 'HOSE', mc: 20e12, d: s, f: { name: 'Improve Co', ind: 'Ngân hàng', indId: '8300' } };
+  const ds = { session: { date: s.date.at(-1), closed: true }, market: { vnindex: vni }, stocks: [stock] };
+  const qa = quickAssessment(stock, ds, {});
+  const rrgChip = qa.chips.find((c) => /^RRG ngày:/.test(c.text));
+  assert.ok(rrgChip, 'phai co chip RRG ngay');
+  assert.equal(rrgChip.text, 'RRG ngày: Tăng nhiệt');
+  assert.equal(rrgChip.tone, 'accent');
+});
+

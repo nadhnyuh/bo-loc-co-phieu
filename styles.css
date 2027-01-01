@@ -126,6 +126,7 @@ input.bad,input[aria-invalid="true"]{border-color:var(--err);box-shadow:0 0 0 1p
 .chip.good{background:var(--up-soft);color:var(--up)}
 .chip.bad{background:var(--down-soft);color:var(--down)}
 .chip.warn{background:var(--warn-soft);color:var(--warn)}
+.chip.accent{background:var(--accent-soft);color:var(--accent)}
 .chips{display:flex;flex-wrap:wrap;gap:var(--s2)}
 button.chip{border:0;min-height:var(--tap);padding:0 var(--s4);cursor:pointer;font-size:14px}
 button.chip:hover{background:var(--accent-soft);color:var(--accent)}
