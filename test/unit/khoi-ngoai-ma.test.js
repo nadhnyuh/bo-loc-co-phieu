@@ -21,8 +21,8 @@ test('parseTickerForeign: don vi ti dong = KL x gia (dong) / 1e9, lam tron 2 so 
   assert.deepEqual(parseTickerForeign(pl(rec('02/03/2026', 2e6), rec('03/03/2026', -1234567)), dseries), [[20260302, 100], [20260303, -62.96]]);
 });
 
-test('parseTickerForeign: thu tu lon, trung ngay ban sau thang', () => {
-  const r = parseTickerForeign(pl(rec('04/03/2026', 1e6), rec('02/03/2026', 1e6), rec('03/03/2026', 1e6), rec('03/03/2026', 2e6)), dseries);
+test('parseTickerForeign: thu tu lon, trung ngay ban sau thang, chap nhan ngay kem gio', () => {
+  const r = parseTickerForeign(pl(rec('04/03/2026 15:00', 1e6), rec('02/03/2026', 1e6), rec('03/03/2026', 1e6), rec('03/03/2026', 2e6)), dseries);
   assert.deepEqual(r, [[20260302, 50], [20260303, 102], [20260304, 52]]);
 });
 

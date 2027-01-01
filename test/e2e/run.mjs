@@ -822,11 +822,12 @@ try {
       await page.waitForFunction(() => document.querySelector('#tab-ma h2')?.textContent === 'AAA');
       const divSec = page.locator('#tab-ma [data-sec="co-tuc"]');
       const Y = new Date(fx.dataset.session.date).getUTCFullYear();
+      const C = Number(fx.dataset.session.date.slice(5, 7)) >= 7 ? Y - 1 : Y - 2;
       assert.match(await divSec.textContent(), /Cổ tức/);
       assert.equal(await divSec.locator('table.divy tbody tr').count(), 5);
       assert.equal(await divSec.locator('table.divy tbody tr').first().locator('td').first().textContent(), `${Y} (đang chia)`);
-      const second = await divSec.locator('table.divy tbody tr').nth(1).locator('td').allTextContents();
-      assert.deepEqual(second, [String(Y - 1), '12', '10']);
+      const closedRow = await divSec.locator('table.divy tbody tr').nth(Y - C).locator('td').allTextContents();
+      assert.deepEqual(closedRow, [String(C), '12', '10']);
       assert.match(await divSec.textContent(), /Theo năm tài chính được chia, % mệnh giá 10\.000đ/);
       assert.ok(!/CT cổ phiếu 3 năm/.test(await divSec.textContent()));
       await done();
@@ -3197,11 +3198,22 @@ try {
       assert.ok(overflow <= 1, `no horizontal overflow at 390px (${overflow})`);
       await done();
     }],
-    ['Ma at 390 px: nút Chép cho AI xuất hồ sơ chuẩn và tiêu đề RRG có ngày phiên', async () => {
+    ['Ma at 390 px: bảng Phân tích AI (nhận định nhanh, Chép cho AI, gọi Gemini BYOK) và ngày trên RRG/Khối ngoại', async () => {
       const { page, done } = await newPage({ hash: '#ma/AAA', viewport: { width: 390, height: 844 } });
       await unlockOk(page);
-      await page.waitForSelector('#tab-ma .ticker-head button[data-key="copy-ai"]');
+      await page.waitForSelector('#tab-ma .ticker-head button[data-key="ai-toggle"]');
       assert.match(await page.locator('[data-sec="rrg"] .card-h').textContent(), /^Sức mạnh tương đối \(RRG\) · \d{2}\/\d{2}\/\d{4}$/);
+      assert.match(await page.locator('[data-sec="khoi-ngoai"] .card-h').textContent(), /^Khối ngoại ròng cộng dồn \d+ phiên · đến \d{2}\/\d{2}\/\d{4}$/);
+
+      // 1. Open Phân tích AI panel -> instant 4-part local assessment visible
+      await page.click('#tab-ma .ticker-head button[data-key="ai-toggle"]');
+      await page.waitForSelector('#tab-ma .ai-box:not([hidden])');
+      const localText = await page.locator('#tab-ma .ai-local').textContent();
+      assert.match(localText, /Điểm tựa/);
+      assert.match(localText, /Điểm cần dè chừng/);
+      assert.match(localText, /Việc cần soi thêm/);
+
+      // 2. Chép cho AI still exports clean Markdown dossier
       await page.evaluate(() => {
         window.__copiedText = '';
         Object.defineProperty(navigator, 'clipboard', {
@@ -3209,13 +3221,39 @@ try {
           configurable: true,
         });
       });
-      await page.click('#tab-ma .ticker-head button[data-key="copy-ai"]');
+      await page.click('#tab-ma .ai-box button[data-key="copy-ai"]');
       await page.waitForFunction(() => Boolean(window.__copiedText));
       const copied = await page.evaluate(() => window.__copiedText);
       assert.match(copied, /# Hồ sơ cổ phiếu AAA/);
       assert.match(copied, /Yêu cầu phân tích phản biện/);
       assert.doesNotMatch(copied, /\bundefined\b|\bNaN\b/);
       assert.match(await page.locator('#toast').textContent(), /Đã chép hồ sơ AAA cho AI/);
+
+      // 3. Configure Gemini BYOK key + model and verify mocked Gemini Interactions API call
+      await page.route('https://generativelanguage.googleapis.com/v1/interactions', async (route) => {
+        const req = route.request();
+        const body = JSON.parse(req.postData() || '{}');
+        assert.equal(req.headers()['x-goog-api-key'], 'test-gemini-key');
+        assert.equal(body.model, 'gemini-4-neon');
+        assert.equal(body.store, false);
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            steps: [{ type: 'model_output', content: [{ type: 'text', text: '1. Điểm sáng: Biên lãi ổn định.\n2. Rủi ro: Cần soi dòng tiền.' }] }],
+          }),
+        });
+      });
+      await page.click('#tab-ma .ai-cfg summary');
+      await page.fill('#tab-ma .ai-cfg input[type="password"]', 'test-gemini-key');
+      await page.click('#tab-ma .ai-cfg button[data-key="save-gemini"]');
+      await page.click('#tab-ma .ai-box button[data-key="ask-gemini"]');
+      await page.waitForSelector('#tab-ma .ai-reply:not([hidden])');
+      const replyText = await page.locator('#tab-ma .ai-reply').textContent();
+      assert.match(replyText, /Phản biện từ Gemini/);
+      assert.match(replyText, /gemini-4-neon/);
+      assert.match(replyText, /Biên lãi ổn định/);
+
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(overflow <= 1, `no horizontal overflow at 390px (${overflow})`);
       await done();

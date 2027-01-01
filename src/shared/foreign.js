@@ -21,7 +21,7 @@ function ymdOf(t) {
 }
 
 // payload { data: [{ v, t }] } (any order, `av` ignored) -> [[yyyymmdd, v in billions VND (2 decimals)], ...] ascending,
-// one entry per day (the later record wins), broken records dropped, the newest 120 sessions only.
+// same-day records are summed (TCBS can split one session into multiple bars on the same date), broken records dropped, the newest 120 sessions only.
 export function parseForeign(payload) {
   const data = payload && Array.isArray(payload.data) ? payload.data : [];
   const byDay = new Map();
@@ -29,9 +29,12 @@ export function parseForeign(payload) {
     if (!r || typeof r !== 'object') continue;
     const ymd = ymdOf(r.t);
     if (ymd === null || typeof r.v !== 'number' || !Number.isFinite(r.v)) continue;
-    byDay.set(ymd, Math.round(r.v / 1e9 * 100) / 100 + 0); // + 0 turns -0 into 0
+    byDay.set(ymd, (byDay.get(ymd) ?? 0) + r.v);
   }
-  return [...byDay].sort((a, b) => a[0] - b[0]).slice(-FOREIGN_KEEP);
+  return [...byDay]
+    .sort((a, b) => a[0] - b[0])
+    .slice(-FOREIGN_KEEP)
+    .map(([ymd, v]) => [ymd, Math.round(v / 1e9 * 100) / 100 + 0]); // + 0 turns -0 into 0
 }
 
 // Sum of the last n sessions; null when the series is shorter than n.
@@ -53,9 +56,9 @@ export function countPositiveLast(series, n) {
   return count;
 }
 
-// "dd/MM/yyyy" -> yyyymmdd (number) or null.
+// "dd/MM/yyyy" or "dd/MM/yyyy hh:mm" -> yyyymmdd (number) or null.
 function ymdOfFull(t) {
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(typeof t === 'string' ? t.trim() : '');
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s.*)?$/.exec(typeof t === 'string' ? t.trim() : '');
   if (!m) return null;
   const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const dt = new Date(Date.UTC(y, mo - 1, d));
