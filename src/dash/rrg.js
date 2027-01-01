@@ -189,10 +189,9 @@ function closeMap(series, useWeek) {
   return m;
 }
 
-export function rrgForSectors(dataset, { timeframe = 'd', trail = 5, minStocks = 3 } = {}) {
-  const index = dataset?.market?.vnindex;
-  if (!Array.isArray(dataset?.stocks) || !hasSeries(index)) return [];
+const sectorRrgCache = new WeakMap();
 
+function computeRrgForSectors(dataset, index, timeframe, trail, minStocks) {
   const isW = timeframe === 'w';
   const ixSeries = isW ? resampleWeekly(index) : index;
   if (!hasSeries(ixSeries)) return [];
@@ -242,4 +241,23 @@ export function rrgForSectors(dataset, { timeframe = 'd', trail = 5, minStocks =
     out.push({ id, name: name ?? String(id), count: stocks.length, ...rrg });
   }
   return out;
+}
+
+export function rrgForSectors(dataset, { timeframe = 'd', trail = 5, minStocks = 3 } = {}) {
+  if (!dataset || typeof dataset !== 'object') return [];
+  const index = dataset.market?.vnindex;
+  if (!Array.isArray(dataset.stocks) || !hasSeries(index)) return [];
+
+  const key = `${timeframe}|${trail}|${minStocks}`;
+  let byKey = sectorRrgCache.get(dataset);
+  const cached = byKey?.get(key);
+  if (cached) return cached.slice();
+
+  const out = computeRrgForSectors(dataset, index, timeframe, trail, minStocks);
+  if (!byKey) {
+    byKey = new Map();
+    sectorRrgCache.set(dataset, byKey);
+  }
+  byKey.set(key, out);
+  return out.slice();
 }

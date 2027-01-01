@@ -235,8 +235,32 @@ export function evalCondition(raw, stock, ctx = {}, opts = {}) {
   if (c.type === 'foreignPct') {
     // Foreign net of the last n sessions over the ticker's own traded value of the same n daily bars (both in billions VND), in %.
     const net = sumLast(stock.fgn, c.n);
-    const d = stock.d;
-    const avg = fin(net) && d && Array.isArray(d.close) && Array.isArray(d.volume) ? avgTradedValue(d.close, d.volume, c.n) : null;
+    if (!fin(net)) return miss(wv);
+    const lastFgn = Array.isArray(stock.fgn) && stock.fgn.length > 0 ? stock.fgn.at(-1) : null;
+    const fgnYmd = lastFgn ? String(lastFgn[0]).replace(/\D/g, '') : null;
+    let d = stock.d;
+    if (fgnYmd && d && Array.isArray(d.date) && Array.isArray(d.close) && Array.isArray(d.volume)) {
+      let cutLen = 0;
+      for (let i = 0; i < d.date.length; i++) {
+        const dYmd = String(d.date[i]).replace(/\D/g, '');
+        if (dYmd <= fgnYmd) {
+          cutLen = i + 1;
+        } else {
+          break;
+        }
+      }
+      if (cutLen < d.date.length) {
+        d = {
+          date: d.date.slice(0, cutLen),
+          open: d.open?.slice(0, cutLen),
+          high: d.high?.slice(0, cutLen),
+          low: d.low?.slice(0, cutLen),
+          close: d.close.slice(0, cutLen),
+          volume: d.volume.slice(0, cutLen),
+        };
+      }
+    }
+    const avg = d && Array.isArray(d.close) && Array.isArray(d.volume) ? avgTradedValue(d.close, d.volume, c.n) : null;
     if (!fin(avg) || avg <= 0) return miss(wv);
     const v = net / (avg * c.n / 1e9) * 100;
     return fin(v) ? res(c.op === '<=' ? v <= c.value : v >= c.value, wv, v) : miss(wv);

@@ -11,6 +11,9 @@ export const NEW_CAPITAL_PCT = 10; // new capital in 4 quarters, % of the equity
 export const CORE_PCT = 50; // core business, % of the profit before tax
 export const BANK_NPL_PCT = 3; // bank non-performing loan ratio, %
 export const BANK_COV_PCT = 60; // bank NPL coverage ratio, %
+export const BANK_LDR_PCT = 85; // bank loan-to-deposit ratio threshold, %
+export const BANK_PROV_PCT = 60; // bank provision rate threshold, %
+export const FINANCE_DEBT_EQ = 2; // finance (securities/insurance) debt / equity threshold
 export const REC_MIN_DAYS = 90; // receivable days threshold before flagging a surge
 export const REC_SURGE_PCT = 30; // % jump vs prior 4-quarter average
 export const INV_MIN_DAYS = 90; // inventory days threshold before flagging a surge
@@ -74,6 +77,7 @@ export function riskFlags(stock) {
   const kind = kindOf(f);
   const company = kind === 'company';
   const bank = kind === 'bank';
+  const finance = kind === 'finance';
   const peak = peakRatio(f);
   const rec = company ? receivableSurge(f) : null;
   const inv = company ? inventorySurge(f) : null;
@@ -96,5 +100,11 @@ export function riskFlags(stock) {
       text: `Tỷ lệ nợ xấu ở mức ${n1(f.npl)}% (từ ${BANK_NPL_PCT}% trở lên). Chất lượng tài sản yếu làm tăng áp lực trích lập dự phòng và bào mòn lợi nhuận.` },
     bank && fin(f.coverage) && f.coverage < BANK_COV_PCT && { id: 'coverage', label: 'Bao phủ nợ xấu thấp',
       text: `Tỷ lệ bao phủ nợ xấu chỉ còn ${n1(f.coverage)}% (dưới ${BANK_COV_PCT}%). Bộ đệm dự phòng mỏng khiến lợi nhuận dễ biến động mạnh nếu nợ xấu tiếp tục tăng.` },
+    bank && fin(f.ldr) && f.ldr >= BANK_LDR_PCT && { id: 'ldr', label: 'Thanh khoản căng',
+      text: `Tỷ lệ cho vay trên huy động (LDR) ở mức ${n1(f.ldr)}% (từ ${BANK_LDR_PCT}% trở lên). Thanh khoản eo hẹp tạo áp lực lên huy động vốn và chi phí vốn.` },
+    bank && fin(f.provRate) && f.provRate >= BANK_PROV_PCT && { id: 'provRate', label: 'Trích lập dự phòng cao',
+      text: `Tỷ lệ chi phí dự phòng trên LN trước dự phòng (provRate) ở mức ${n1(f.provRate)}% (từ ${BANK_PROV_PCT}% trở lên). Áp lực trích lập dự phòng lớn đang ăn mòn đáng kể lợi nhuận hoạt động.` },
+    finance && fin(f.debtEq) && f.debtEq > FINANCE_DEBT_EQ && { id: 'leverage', label: 'Đòn bẩy tài chính cao',
+      text: `Hệ số nợ vay trên vốn chủ sở hữu (Debt/Equity) ở mức ${n1(f.debtEq)} lần (trên ${FINANCE_DEBT_EQ} lần). Đòn bẩy cao làm tăng tính nhạy cảm với biến động thị trường tài chính và thanh khoản.` },
   ].filter(Boolean);
 }
