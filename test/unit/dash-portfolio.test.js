@@ -760,9 +760,17 @@ test('man hinh: o nhap Tien mat cho mua, hien Tong von va tu dien vao form tinh 
   const tab = mount(el, ctx);
   tab.render();
 
-  const cashInput = all(el).find((n) => n.attrs['data-key'] === 'cash');
-  assert.ok(cashInput, 'phai co o nhap data-key="cash"');
-  assert.equal(cashInput.value, '50.000.000');
+  // Khi đã có tiền mặt > 0: thu gọn thành 1 dòng gọn kèm nút Sửa
+  assert.ok(all(el).find((n) => n.attrs['data-key'] === 'cash-summary'), 'phai thu gon thanh dong tom tat khi cash > 0');
+  const openCashEdit = () => {
+    const editBtn = all(el).find((n) => n.attrs['data-key'] === 'cash-edit');
+    assert.ok(editBtn, 'phai co nut Sua data-key="cash-edit"');
+    editBtn.fire('click');
+    return {
+      input: all(el).find((n) => n.attrs['data-key'] === 'cash'),
+      form: all(el).find((n) => n.tag === 'form' && n.className.includes('pf-cash-row')),
+    };
+  };
 
   // Tổng vốn = 50tr cổ phiếu + 50tr tiền mặt = 100tr; tỉ trọng tiền mặt 50%
   assert.match(textOf(el), /Tổng vốn/);
@@ -774,10 +782,12 @@ test('man hinh: o nhap Tien mat cho mua, hien Tong von va tu dien vao form tinh 
   const capitalInput = all(sizeFormEl).find((n) => n.attrs.name === 'capital');
   assert.equal(capitalInput.value, '100.000.000');
 
-  // Lưu giá trị mới cho tiền mặt
-  const cashForm = find(el, 'pf-cash-row')[0];
-  cashInput.value = '25.000.000';
-  cashForm.fire('submit');
+  // Bấm Sửa rồi lưu giá trị mới cho tiền mặt
+  const edit1 = openCashEdit();
+  assert.ok(edit1.input, 'phai co o nhap data-key="cash" sau khi bam Sua');
+  assert.equal(edit1.input.value, '50.000.000');
+  edit1.input.value = '25.000.000';
+  edit1.form.fire('submit');
   assert.equal(state.data.settings.cash, 25000000);
   // Chưa tự sửa ô capital -> cập nhật theo totalCapital mới (75tr)
   assert.equal(capitalInput.value, '75.000.000');
@@ -785,7 +795,8 @@ test('man hinh: o nhap Tien mat cho mua, hien Tong von va tu dien vao form tinh 
   // Khi người dùng đã tự gõ ô capital -> không ghi đè khi vẽ lại
   capitalInput.value = '200.000.000';
   capitalInput.fire('input');
-  cashInput.value = '10.000.000';
-  cashForm.fire('submit');
+  const edit2 = openCashEdit();
+  edit2.input.value = '10.000.000';
+  edit2.form.fire('submit');
   assert.equal(capitalInput.value, '200.000.000');
 });

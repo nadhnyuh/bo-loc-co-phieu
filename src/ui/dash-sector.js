@@ -11,6 +11,7 @@ import { scroller } from './scroller.js';
 
 const HORIZONS = [1, 5, 20, 60];
 const FGN_WINS = [1, 5, 20, 60];
+const FGN_PREVIEW = 5;
 const RRG_TFS = [['d', 'Ngày'], ['w', 'Tuần']];
 const RRG_LABEL = Object.fromEntries(RRG_PHASES);
 const WEIGHT_NOTE = {
@@ -42,6 +43,7 @@ export function mount(el, ctx) {
   let fromSummary = null;
   let showAll = false;
   let fgnWin = 1;
+  let fgnAll = false;
   let rrgTf = 'd';
   let rrgPick = null;
   const openSector = (id, source = null) => {
@@ -115,12 +117,21 @@ export function mount(el, ctx) {
           })
           : h('p', { class: 'foot' }, '—'));
     };
+    const hasMore = f.buys.length > FGN_PREVIEW || f.sells.length > FGN_PREVIEW;
+    const buys = fgnAll ? f.buys : f.buys.slice(0, FGN_PREVIEW);
+    const sells = fgnAll ? f.sells : f.sells.slice(0, FGN_PREVIEW);
     return h('div', { class: 'card fgn' },
       title,
       bar,
       h('div', { class: 'fgn-grid' },
-        col('Mua ròng nhiều nhất', f.buys, 'up', 'Khối ngoại mua ròng'),
-        col('Bán ròng nhiều nhất', f.sells, 'down', 'Khối ngoại bán ròng')),
+        col('Mua ròng nhiều nhất', buys, 'up', 'Khối ngoại mua ròng'),
+        col('Bán ròng nhiều nhất', sells, 'down', 'Khối ngoại bán ròng')),
+      hasMore
+        ? (refs.fgnMore = h('button', {
+          type: 'button', class: 'btn ghost', 'aria-expanded': String(fgnAll),
+          onclick: () => { fgnAll = !fgnAll; draw('fgnMore'); },
+        }, fgnAll ? 'Thu gọn' : 'Xem thêm'))
+        : null,
       h('p', { class: 'foot' }, `Ước tính = KL ròng × giá đóng cửa trên ${fmtNum(f.n)}/${fmtNum(f.total)} mã đang quét, không phải toàn sàn. Chưa có dữ liệu tự doanh.`));
   };
 
