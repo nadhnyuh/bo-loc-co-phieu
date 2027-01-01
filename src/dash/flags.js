@@ -13,8 +13,13 @@ export const BANK_NPL_PCT = 3; // bank non-performing loan ratio, %
 export const BANK_COV_PCT = 60; // bank NPL coverage ratio, %
 export const REC_MIN_DAYS = 90; // receivable days threshold before flagging a surge
 export const REC_SURGE_PCT = 30; // % jump vs prior 4-quarter average
+export const INV_MIN_DAYS = 90; // inventory days threshold before flagging a surge
+export const INV_SURGE_PCT = 30; // % jump vs prior 4-quarter average
+export const INT_COVER_MIN = 2; // EBIT / interest expense threshold
+export const INT_DEBT_EQ_MIN = 1; // debt / equity threshold to apply interest coverage flag
 export const MAX_FLAGS = 2; // chips shown beside a ticker
 const BANK = '8300';
+const REAL_ESTATE = '8600'; // real estate: project cycles span years, inventory days say little
 
 export const kindOf = (f) => (f.indId === BANK || [f.npl, f.coverage, f.nim, f.cir, f.ldr].some(fin) ? 'bank' : FINANCE.has(f.indId) ? 'finance' : 'company');
 
@@ -48,6 +53,19 @@ export function receivableSurge(f) {
   return pct >= REC_SURGE_PCT ? { now: list[0], base, pct } : null;
 }
 
+// Inventory days jump: newest quarter >= INV_MIN_DAYS and >= INV_SURGE_PCT% above the average of the prior 4 quarters (at least 2 valid).
+// Excludes banks, finance, and real estate (8600) where multi-year project cycles distort inventory days.
+export function inventorySurge(f) {
+  if (!f || kindOf(f) !== 'company' || f.indId === REAL_ESTATE) return null;
+  const list = Array.isArray(f?.gq?.dInv) ? f.gq.dInv : null;
+  if (!list || !fin(list[0]) || list[0] < INV_MIN_DAYS) return null;
+  const prior = list.slice(1, 5).filter((v) => fin(v) && v > 0);
+  if (prior.length < 2) return null;
+  const base = mean(prior);
+  const pct = ((list[0] - base) / base) * 100;
+  return pct >= INV_SURGE_PCT ? { now: list[0], base, pct } : null;
+}
+
 const n1 = (v) => fmtNum(v, 1).replace('-', '−');
 
 export function riskFlags(stock) {
@@ -58,6 +76,7 @@ export function riskFlags(stock) {
   const bank = kind === 'bank';
   const peak = peakRatio(f);
   const rec = company ? receivableSurge(f) : null;
+  const inv = company ? inventorySurge(f) : null;
   return [
     company && fin(f.cfo) && f.cfo < 0 && { id: 'cash', label: 'Dòng tiền âm',
       text: 'Kinh doanh 12 tháng qua chi ra nhiều hơn tiền thu về. Hay gặp ở công ty đang tăng tồn kho hoặc bán chịu nhiều; kéo dài thì phải vay thêm hoặc gọi thêm vốn.' },
@@ -69,6 +88,10 @@ export function riskFlags(stock) {
       text: `Kinh doanh chính góp ${f.coreShare <= 0 ? 'không đáng kể' : `${n1(f.coreShare)}%`} lợi nhuận trước thuế 12 tháng qua. Xem phần còn lại từ đâu và có lặp lại được không.` },
     rec && { id: 'rec', label: 'Phải thu tăng nhanh',
       text: `Số ngày phải thu quý mới nhất lên ${fmtNum(rec.now, 0)} ngày (tăng ${fmtNum(rec.pct, 0)}% so với bình quân ${fmtNum(rec.base, 0)} ngày của 4 quý trước). Cần kiểm tra xem công ty có bán chịu nhiều hoặc khó thu tiền không.` },
+    inv && { id: 'inv', label: 'Tồn kho tăng đột biến',
+      text: `Số ngày tồn kho quý mới nhất lên ${fmtNum(inv.now, 0)} ngày (tăng ${fmtNum(inv.pct, 0)}% so với bình quân ${fmtNum(inv.base, 0)} ngày của 4 quý trước). Hàng nằm kho lâu có thể cho thấy tiêu thụ chậm hoặc rủi ro phải trích lập giảm giá tồn kho.` },
+    company && fin(f.ebitInt) && f.ebitInt < INT_COVER_MIN && fin(f.debtEq) && f.debtEq >= INT_DEBT_EQ_MIN && { id: 'interest', label: 'Khả năng trả lãi vay mỏng',
+      text: `Hệ số EBIT/lãi vay chỉ ở mức ${n1(f.ebitInt)} lần (dưới ${INT_COVER_MIN} lần) trong khi Nợ vay/VCSH ở mức ${fmtNum(f.debtEq, 2)} lần (từ ${INT_DEBT_EQ_MIN} lần trở lên). Chi phí lãi vay cao dễ bào mòn lợi nhuận khi doanh thu chững hoặc lãi suất tăng.` },
     bank && fin(f.npl) && f.npl >= BANK_NPL_PCT && { id: 'npl', label: 'Nợ xấu cao',
       text: `Tỷ lệ nợ xấu ở mức ${n1(f.npl)}% (từ ${BANK_NPL_PCT}% trở lên). Chất lượng tài sản yếu làm tăng áp lực trích lập dự phòng và bào mòn lợi nhuận.` },
     bank && fin(f.coverage) && f.coverage < BANK_COV_PCT && { id: 'coverage', label: 'Bao phủ nợ xấu thấp',

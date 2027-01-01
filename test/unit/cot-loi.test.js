@@ -41,13 +41,13 @@ test('core: thieu mot quy LN HDKD -> null ca ba; ngan hang -> null', () => {
   assert.deepEqual([c.coreProfit, c.coreShare, c.corePe], [null, null, null]);
 });
 
-test('core: LN truoc thue <= 0 -> khong co ti trong/P/E; cot loi am -> P/E cot loi am; P/E am -> null', () => {
+test('core: LN truoc thue <= 0 -> khong co ti trong/P/E; cot loi am -> P/E cot loi null; P/E am -> null', () => {
   const lossPre = computeFund({ ratio: NB, inc: quarters(4, () => ({ operationProfit: 50, preTaxProfit: -10 })) }, NOW);
   assert.equal(lossPre.coreProfit, 200);
   assert.deepEqual([lossPre.coreShare, lossPre.corePe], [null, null]);
   const negCore = computeFund({ ratio: NB, inc: quarters(4, () => ({ operationProfit: -50, preTaxProfit: 100 })) }, NOW);
   assert.equal(negCore.coreShare, -50);
-  assert.equal(negCore.corePe, -20);
+  assert.equal(negCore.corePe, null);
   const negPe = computeFund({ ratio: { ticker: 'AAA', priceToEarning: -3 }, inc: quarters(4, () => ({ operationProfit: 50, preTaxProfit: 100 })) }, NOW);
   assert.equal(negPe.corePe, null);
 });

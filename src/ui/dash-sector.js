@@ -140,7 +140,7 @@ export function mount(el, ctx) {
       }),
       h('p', { class: 'foot' }, `Xét ${horizon} và ${FAR[horizon]} phiên.`),
       unranked ? h('p', { class: 'foot' }, `${fmtNum(unranked)} ngành chưa đủ số để xếp nhóm.`) : null,
-      howTo('groups', `Dẫn dắt: hơn VN-Index cả hai. Đang lên: chỉ hơn ${horizon} phiên. Suy yếu: chỉ hơn ${FAR[horizon]} phiên. Tụt lại: thua cả hai.`));
+      howTo('groups', `Dẫn dắt: hơn VN-Index cả hai. Đang lên: chỉ hơn ${horizon} phiên. Hạ nhiệt: chỉ hơn ${FAR[horizon]} phiên. Tụt lại: thua cả hai.`));
     refs.summary = card;
     return card;
   };

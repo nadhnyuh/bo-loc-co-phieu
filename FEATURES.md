@@ -155,7 +155,7 @@ Năm tab: Lọc, Mã, Theo dõi, Danh mục, Ngành. Số nhỏ trên tab Theo d
 - Lời giải thích dài nằm trong "Cách đọc" ở từng thẻ (`howTo`), giữ trạng thái mở khi vẽ lại; số mã được tính và lưu ý quan trọng vẫn hiện.
 - Thẻ "Thị trường chung" (`src/dash/market.js`): P/E gộp HOSE + HNX (tổng vốn hoá / tổng lợi nhuận, không tính UPCOM), P/E trung vị và biểu đồ Lịch sử P/E thị trường (đã bỏ mục % số mã trên đường trung bình 31/12/2026).
 - Mỗi ngành: % 1/5/20/60 phiên, chọn cách tính "Mã điển hình" (trung vị) hoặc "Theo vốn hoá"; chênh VN-Index, % mã trên MA50, GTGD 5 phiên / 20 phiên, khối ngoại. Tiêu đề thẻ Sức mạnh so VN-Index, Biểu đồ RRG ngành, RRG Tab Mã và bảng Khối ngoại sàn/ngành đều ghi rõ ngày phiên.
-- Nhóm theo chênh VN-Index ở khung đang chọn và khung dài hơn (1→5, 5→20, 20→60, 60→120 phiên): Dẫn dắt (hơn cả hai), Đang lên (chỉ hơn khung ngắn), Suy yếu (chỉ hơn khung dài), Tụt lại (thua cả hai). Dưới 3 mã thì không xếp. Tính trên ~400 mã đang quét.
+- Nhóm theo chênh VN-Index ở khung đang chọn và khung dài hơn (1→5, 5→20, 20→60, 60→120 phiên): Dẫn dắt (hơn cả hai), Đang lên (chỉ hơn khung ngắn), Hạ nhiệt (chỉ hơn khung dài), Tụt lại (thua cả hai). Dưới 3 mã thì không xếp. Tính trên ~400 mã đang quét.
 - % tính từ cùng một ngày theo lịch VN-Index; mã không có giá phiên này không tính vào số của ngành và được báo số lượng.
 
 ## 6. Telegram (`scanner/telegram.mjs`)

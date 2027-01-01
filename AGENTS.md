@@ -14,7 +14,7 @@ Trả lời chủ dự án bằng **tiếng Việt, ngắn, không thuật ngữ
 
 ## 2. Không được làm
 
-1. **Không gộp hay đẩy vào `main`, không chạy workflow** khi chủ dự án chưa đồng ý cho đúng lần đó. Đồng ý một lần chỉ dùng cho một lần. Không force push.
+1. **Không tự gộp/đẩy vào `main` khi chưa duyệt kế hoạch, không tự chạy workflow** khi chủ dự án chưa đồng ý cho đúng lần đó. Khi chủ dự án **đã duyệt kế hoạch triển khai** và làm xong (unit + e2e + CI GitHub xanh, `git log HEAD..origin/main` rỗng), **tự tạo PR và gộp thẳng vào `main`** (`gh pr merge --rebase --delete-branch`), không hỏi duyệt gộp lần hai. Không force push.
 2. **Không đụng nhánh `data`**: không commit vào, không xoá file nào, nhất là `journal*.bin` (nhật ký tín hiệu, mất là không dựng lại được).
 3. **Không hỏi, không tìm, không ghi ra** mật khẩu dữ liệu, token TCBS, GitHub, Gist, Telegram. Không giải mã file `.bin`. Repo và log Actions đều công khai, nên cũng không in dữ liệu TCBS hay mã chủ dự án đang nắm giữ ra log, test hay tài liệu.
 4. **Không sửa test cho xanh.** Test đỏ là code sai, trừ khi chủ dự án vừa duyệt đổi đúng hành vi đó.
@@ -65,7 +65,7 @@ git switch -c <ten-nhanh>
 npm test
 ```
 
-Đúng: `# fail 0`, và `# pass` từ **1278** trở lên.
+Đúng: `# fail 0`, và `# pass` từ **1294** trở lên.
 
 Lần đầu trên máy, cài trình duyệt để chạy e2e:
 

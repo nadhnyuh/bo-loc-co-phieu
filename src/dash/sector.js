@@ -4,7 +4,7 @@ import { fin, pctChange, changeSince, isStaleSeries, median, overMa } from './st
 import { sumLast } from '../shared/foreign.js';
 import { avgTradedValue } from '../indicators/indicators.js';
 
-export const GROUPS = [['lead', 'Dẫn dắt'], ['improve', 'Đang lên'], ['weaken', 'Suy yếu'], ['lag', 'Tụt lại']];
+export const GROUPS = [['lead', 'Dẫn dắt'], ['improve', 'Đang lên'], ['weaken', 'Hạ nhiệt'], ['lag', 'Tụt lại']];
 
 // Stocks with no industry id: left out of sectorRows, counted here.
 export const unknownCount = (dataset) => (dataset?.stocks ?? []).filter((s) => !s.f?.indId).length;

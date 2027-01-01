@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runDaily } from '../../scanner/daily.mjs';
+import { runDaily, runForeign } from '../../scanner/daily.mjs';
 import { createMcp, createTcbsClient } from '../../scanner/tcbs.mjs';
 import { startFakeTcbs } from '../helpers/fake-tcbs.mjs';
 
@@ -110,4 +110,84 @@ test('25 loi lien tiep -> dung som', async () => {
   assert.equal(calls.length, 25);
   assert.equal(r.complete, false);
 });
+
+test('khoi ngoai san/nganh: loi toan bo -> giu nguyen prev.market.foreign', async () => {
+  const prevForeign = {
+    ex: { HOSE: [[20261215, 100]], HNX: [[20261215, -20]] },
+    ind: { '8300': [[20261215, 50]] },
+  };
+  const client = {
+    async snapshot() { return [row('AAA', 1e9)]; },
+    async candles(t) { return { date: [SESSION], open: [1], high: [2], low: [1], close: [2], volume: [100] }; },
+    async foreignVal() { throw Object.assign(new Error('net'), { code: 'http_error' }); },
+  };
+  const r = await runDaily({ client, prev: { session: '2026-12-15', stocks: [], market: { foreign: prevForeign } }, nowMs: NOW, sleep: noSleep });
+  assert.deepEqual(r.market.foreign, prevForeign);
+  assert.equal(r.foreignOk, 0);
+});
+
+test('khoi ngoai san/nganh: co phan moi va phan loi -> gop tung san/nganh, khong ghi de mat du lieu cu', async () => {
+  const prevForeign = {
+    ex: { HOSE: [[20261215, 100]], HNX: [[20261215, -20]] },
+    ind: { '8300': [[20261215, 50]], '0500': [[20261215, 10]] },
+  };
+  const client = {
+    async snapshot() { return [row('AAA', 1e9)]; },
+    async candles() { return { date: [SESSION], open: [1], high: [2], low: [1], close: [2], volume: [100] }; },
+    async foreignVal(ex, ind) {
+      if (ex === 'HOSE') return { data: [{ t: '16/12/26', v: 250e9 }] };
+      if (ind === '8300') return { data: [{ t: '16/12/26', v: 80e9 }] };
+      return { data: [] };
+    },
+  };
+  const r = await runDaily({ client, prev: { session: '2026-12-15', stocks: [], market: { foreign: prevForeign } }, nowMs: NOW, sleep: noSleep });
+  assert.deepEqual(r.market.foreign, {
+    ex: { HOSE: [[20261216, 250]], HNX: [[20261215, -20]] },
+    ind: { '8300': [[20261216, 80]], '0500': [[20261215, 10]] },
+  });
+  assert.equal(r.foreignOk, 2);
+});
+
+test('khoi ngoai san/nganh: prev null va loi -> khong crash, market.foreign undefined', async () => {
+  const client = {
+    async snapshot() { return [row('AAA', 1e9)]; },
+    async candles() { return { date: [SESSION], open: [1], high: [2], low: [1], close: [2], volume: [100] }; },
+    async foreignVal() { return { data: [] }; },
+  };
+  const r = await runDaily({ client, prev: null, nowMs: NOW, sleep: noSleep });
+  assert.equal(r.market.foreign, undefined);
+});
+
+test('khoi ngoai san/nganh: bi ngat (aborted) van giu prev.market.foreign', async () => {
+  const prevForeign = { ex: { HOSE: [[20261215, 100]] }, ind: {} };
+  const client = {
+    async snapshot() { return [row('AAA', 1e9)]; },
+    async candles() { return { date: [SESSION], open: [1], high: [2], low: [1], close: [2], volume: [100] }; },
+    async foreignVal() { throw new Error('should not be called'); },
+  };
+  const r = await runDaily({ client, prev: { session: '2026-12-15', stocks: [], market: { foreign: prevForeign } }, nowMs: NOW, deadlineMs: 1, sleep: noSleep });
+  assert.equal(r.aborted, true);
+  assert.deepEqual(r.market.foreign, prevForeign);
+});
+
+test('runForeign: mot phan san/nganh loi -> giu phan cu tu prev.market.foreign', async () => {
+  const prevForeign = {
+    ex: { HOSE: [[20261215, 100]], HNX: [[20261215, -20]] },
+    ind: { '8300': [[20261215, 50]] },
+  };
+  const client = {
+    async foreignVal(ex) {
+      if (ex === 'HOSE') return { data: [{ t: '16/12/26', v: 300e9 }] };
+      return { data: [] };
+    },
+  };
+  const d = { date: [SESSION], open: [1], high: [2], low: [1], close: [2], volume: [100] };
+  const r = await runForeign({ client, prev: { stocks: [{ t: 'AAA', ex: 'HOSE', d }], market: { foreign: prevForeign } }, sleep: noSleep });
+  assert.equal(r.updated, true);
+  assert.deepEqual(r.market.foreign, {
+    ex: { HOSE: [[20261216, 300]], HNX: [[20261215, -20]] },
+    ind: { '8300': [[20261215, 50]] },
+  });
+});
+
 
