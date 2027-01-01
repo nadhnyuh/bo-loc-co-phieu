@@ -3198,22 +3198,29 @@ try {
       assert.ok(overflow <= 1, `no horizontal overflow at 390px (${overflow})`);
       await done();
     }],
-    ['Ma at 390 px: bảng Phân tích AI (nhận định nhanh, Chép cho AI, gọi Gemini BYOK) và ngày trên RRG/Khối ngoại', async () => {
+    ['Ma at 390 px: bảng Nhận định nhanh 4 lăng kính, Chép hồ sơ cho AI và ngày trên RRG/Khối ngoại', async () => {
       const { page, done } = await newPage({ hash: '#ma/AAA', viewport: { width: 390, height: 844 } });
       await unlockOk(page);
-      await page.waitForSelector('#tab-ma .ticker-head button[data-key="ai-toggle"]');
+      const toggle = page.locator('#tab-ma .ticker-head button[data-key="ai-toggle"]');
+      await toggle.waitFor();
+      assert.equal((await toggle.textContent()).trim(), 'Nhận định');
       assert.match(await page.locator('[data-sec="rrg"] .card-h').textContent(), /^Sức mạnh tương đối \(RRG\) · \d{2}\/\d{2}\/\d{4}$/);
       assert.match(await page.locator('[data-sec="khoi-ngoai"] .card-h').textContent(), /^Khối ngoại ròng cộng dồn \d+ phiên · đến \d{2}\/\d{2}\/\d{4}$/);
 
-      // 1. Open Phân tích AI panel -> instant 4-part local assessment visible
-      await page.click('#tab-ma .ticker-head button[data-key="ai-toggle"]');
+      // 1. Open Nhận định panel -> 4 deep lenses visible, no Gemini API controls
+      await toggle.click();
       await page.waitForSelector('#tab-ma .ai-box:not([hidden])');
+      assert.equal(await page.locator('#tab-ma button[data-key="ask-gemini"]').count(), 0);
+      assert.equal(await page.locator('#tab-ma .ai-cfg').count(), 0);
       const localText = await page.locator('#tab-ma .ai-local').textContent();
-      assert.match(localText, /Điểm tựa/);
-      assert.match(localText, /Điểm cần dè chừng/);
-      assert.match(localText, /Việc cần soi thêm/);
+      assert.match(localText, /Lợi thế & Chất lượng kinh doanh/);
+      assert.match(localText, /Biên an toàn & Định giá/);
+      assert.match(localText, /Phản biện ngược/);
+      assert.match(localText, /Câu hỏi cần tự kiểm/);
 
-      // 2. Chép cho AI still exports clean Markdown dossier
+      // 2. Chép hồ sơ cho AI exports clean Markdown dossier + tap target >= 44px
+      const copyBtn = page.locator('#tab-ma .ai-box button[data-key="copy-ai"]');
+      assert.ok((await copyBtn.boundingBox()).height >= 43.5, 'copy-ai tap target >= 44px');
       await page.evaluate(() => {
         window.__copiedText = '';
         Object.defineProperty(navigator, 'clipboard', {
@@ -3221,38 +3228,14 @@ try {
           configurable: true,
         });
       });
-      await page.click('#tab-ma .ai-box button[data-key="copy-ai"]');
+      await copyBtn.click();
       await page.waitForFunction(() => Boolean(window.__copiedText));
       const copied = await page.evaluate(() => window.__copiedText);
       assert.match(copied, /# Hồ sơ cổ phiếu AAA/);
+      assert.match(copied, /Bối cảnh thị trường & ngành/);
       assert.match(copied, /Yêu cầu phân tích phản biện/);
       assert.doesNotMatch(copied, /\bundefined\b|\bNaN\b/);
       assert.match(await page.locator('#toast').textContent(), /Đã chép hồ sơ AAA cho AI/);
-
-      // 3. Configure Gemini BYOK key + model and verify mocked Gemini Interactions API call
-      await page.route('https://generativelanguage.googleapis.com/v1/interactions', async (route) => {
-        const req = route.request();
-        const body = JSON.parse(req.postData() || '{}');
-        assert.equal(req.headers()['x-goog-api-key'], 'test-gemini-key');
-        assert.equal(body.model, 'gemini-4-neon');
-        assert.equal(body.store, false);
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            steps: [{ type: 'model_output', content: [{ type: 'text', text: '1. Điểm sáng: Biên lãi ổn định.\n2. Rủi ro: Cần soi dòng tiền.' }] }],
-          }),
-        });
-      });
-      await page.click('#tab-ma .ai-cfg summary');
-      await page.fill('#tab-ma .ai-cfg input[type="password"]', 'test-gemini-key');
-      await page.click('#tab-ma .ai-cfg button[data-key="save-gemini"]');
-      await page.click('#tab-ma .ai-box button[data-key="ask-gemini"]');
-      await page.waitForSelector('#tab-ma .ai-reply:not([hidden])');
-      const replyText = await page.locator('#tab-ma .ai-reply').textContent();
-      assert.match(replyText, /Phản biện từ Gemini/);
-      assert.match(replyText, /gemini-4-neon/);
-      assert.match(replyText, /Biên lãi ổn định/);
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(overflow <= 1, `no horizontal overflow at 390px (${overflow})`);

@@ -783,29 +783,26 @@ button.chip.sec-chip-btn:active{transform:scale(.97)}
 .cmp-tbl tbody tr.cmp-group-row:first-child th.cmp-group-h{border-top:0}
 .cmp-tbl tbody tr:last-child th,.cmp-tbl tbody tr:last-child td{border-bottom:0}
 
-/* Phân tích nhanh & Gemini AI (Tab Mã) */
+/* Nhận định nhanh & Chép hồ sơ cho AI (Tab Mã) */
 .ai-toggle[aria-expanded="true"]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
-.ai-box{display:grid;gap:var(--s2)}
+.ai-box{display:grid;gap:12px}
+.ai-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .ai-h{font-size:15px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
+.ai-chips{margin-top:0}
 .ai-local{display:grid;gap:10px}
 .ai-overview{margin:0;font-size:14px;line-height:1.5;color:var(--ink)}
-.ai-grp{padding:8px 10px;border-radius:var(--r-sm);background:var(--zebra);border:1px solid var(--line)}
-.ai-sub{margin:0 0 4px;font-size:12.5px;font-weight:700;letter-spacing:.01em;color:var(--muted)}
-.ai-grp.ai-good .ai-sub{color:var(--good)}
-.ai-grp.ai-warn .ai-sub{color:var(--bad)}
-.ai-list{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13.5px;line-height:1.45;color:var(--ink)}
-.ai-actions{display:flex;flex-wrap:wrap;gap:8px}
-.ai-actions .btn{flex:1 1 140px;min-height:40px;font-size:13.5px}
-.ai-reply{display:grid;gap:8px;padding:10px 12px;border-radius:var(--r-sm);background:var(--zebra);border:1px solid var(--line)}
-.ai-reply-h{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px;color:var(--ink)}
-.ai-reply-body{display:grid;gap:6px;font-size:14px;line-height:1.55;color:var(--ink)}
-.ai-reply-body p{margin:0;white-space:pre-wrap;word-break:break-word}
-.ai-cfg-body{display:grid;gap:8px;margin-top:8px}
-.ai-cfg-body .fld{display:grid;gap:4px}
-.ai-cfg-body .fld span{font-size:12.5px;color:var(--muted)}
-.ai-cfg-body input,.ai-cfg-body select{width:100%;min-height:38px;padding:0 10px;font-size:14px}
-.ai-cfg-act{display:flex;flex-wrap:wrap;gap:8px}
-.ai-cfg-act .btn{min-height:38px;font-size:13px}
-.ai-notice{margin:0;font-size:12.5px;color:var(--good)}
+.ai-grp{padding:10px 12px;border-radius:var(--radius-sm);background:var(--zebra);border:1px solid var(--line);border-left:3px solid var(--line)}
+.ai-grp.ai-moat{border-left-color:var(--up)}
+.ai-grp.ai-val{border-left-color:var(--accent)}
+.ai-grp.ai-risk{border-left-color:var(--down)}
+.ai-grp.ai-check{border-left-color:var(--muted)}
+.ai-sub{margin:0 0 6px;font-size:13px;font-weight:700;letter-spacing:.01em;color:var(--ink)}
+.ai-grp.ai-moat .ai-sub{color:var(--up)}
+.ai-grp.ai-val .ai-sub{color:var(--accent)}
+.ai-grp.ai-risk .ai-sub{color:var(--down)}
+.ai-list{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.48;color:var(--ink)}
+.ai-actions{display:flex}
+.ai-actions .btn{width:100%;min-height:var(--tap);font-size:14px}
+
 
 

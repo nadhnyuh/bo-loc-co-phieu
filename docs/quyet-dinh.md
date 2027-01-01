@@ -22,7 +22,7 @@ File này thay cho lịch sử trò chuyện giữa chủ dự án và các AI t
 | Quét 15:05, quét bù 19:07 | Giá đã chốt; lượt sau bù khi lượt đầu thiếu |
 | Mục tiêu bộ mẫu là **kỳ vọng dương**: thắng khoảng 45–60%, lãi trung bình từ 1,5 lần lỗ trung bình | Mục tiêu ban đầu là thắng 80%, không thực tế nên đã đổi |
 | Ba điểm riêng (định giá, chất lượng, kỹ thuật) kèm lý do, **không cộng thành tổng** | Tổng điểm che mất chỗ yếu và dễ bị hiểu thành lời khuyên mua |
-| Chấm điểm bằng quy tắc viết sẵn; phân tích phản biện bằng Gemini là tuỳ chọn dùng API key miễn phí lưu riêng trên máy người dùng (01/01/2027) | Chấm điểm vẫn minh bạch, 0 đồng, không cần mạng; người dùng có key Gemini riêng có thể hỏi phản biện ngay trong tab Mã mà không đưa key lên GitHub và không khuyến nghị mua/bán |
+| Chấm điểm và Nhận định nhanh 4 lăng kính chạy hoàn toàn trên máy; AI ngoài dùng qua nút "Chép hồ sơ cho AI" (bỏ gọi Gemini API trực tiếp 01/01/2027) | Key miễn phí Google AI Studio không gọi được model mạnh và cài key trên điện thoại rườm rà; nhận định 4 lăng kính trên máy minh bạch, 0 đồng, không cần mạng, còn khi muốn AI ngoài phản biện sâu thì bấm Chép hồ sơ dán thẳng vào app AI sẵn có |
 | Nhật ký tín hiệu chỉ ghi, không kết luận; chỉ ghi bộ mẫu | Cần dữ liệu thật nhiều tháng. Bộ tự tạo nằm trên máy người dùng nên máy quét không thấy |
 | Telegram chỉ báo sự cố máy quét | Chủ dự án đã bỏ cả tin kết quả lọc lẫn phần cấu hình |
 | Danh mục, theo dõi lưu trên máy; đồng bộ là tuỳ chọn, mã hoá trước khi gửi lên Gist, có mật khẩu riêng | Gist "bí mật" vẫn đọc được nếu biết đường dẫn; mật khẩu dữ liệu có thể đã chia sẻ cho người khác |
