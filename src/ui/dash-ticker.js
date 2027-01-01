@@ -416,7 +416,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
     const n = Number(s);
     return fin(n) ? n : null;
   };
-  const RRG_CHIP = { lead: 'chip good', improve: 'chip', weaken: 'chip warn', lag: 'chip bad' };
+  const RRG_CHIP = { lead: 'chip good', improve: 'chip accent', weaken: 'chip warn', lag: 'chip bad' };
 
   // Same industry, all scanned tickers. An order by size (or chosen column), not a ranking of quality.
   function sameIndustryCard(stock, dataset) {

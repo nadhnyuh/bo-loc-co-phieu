@@ -18,7 +18,7 @@ const WEIGHT_NOTE = {
   cap: 'Theo vốn hoá = mã càng lớn càng nặng, giống cách tính VN-Index. Vài mã lớn có thể quyết định cả ngành.',
 };
 const FIRST_TICKERS = 15;
-const CHIP = { lead: 'chip good', improve: 'chip', weaken: 'chip warn', lag: 'chip bad' };
+const CHIP = { lead: 'chip good', improve: 'chip accent', weaken: 'chip warn', lag: 'chip bad' };
 const LABEL = Object.fromEntries(GROUPS);
 
 // Colour follows the printed sign, so a value that rounds to 0 stays neutral.
