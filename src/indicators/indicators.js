@@ -103,6 +103,30 @@ export function rsiWilder(closes, period = 14) {
   return out;
 }
 
+// MACD(12, 26, 9): arrays aligned with closes; null where undefined or after a non-finite bar.
+export function macd(closes, fast = 12, slow = 26, signalPeriod = 9) {
+  const n = Array.isArray(closes) ? closes.length : 0;
+  const line = new Array(n).fill(null);
+  const signal = new Array(n).fill(null);
+  const hist = new Array(n).fill(null);
+  if (!(fast > 0) || !(slow > fast) || !(signalPeriod > 0) || n < slow) return { macd: line, signal, hist };
+  const ef = ema(closes, fast);
+  const es = ema(closes, slow);
+  for (let i = slow - 1; i < n; i++) {
+    if (fin(ef[i]) && fin(es[i])) line[i] = ef[i] - es[i];
+  }
+  const tail = line.slice(slow - 1);
+  const sigTail = ema(tail, signalPeriod);
+  for (let i = 0; i < sigTail.length; i++) {
+    const idx = slow - 1 + i;
+    if (fin(sigTail[i]) && fin(line[idx])) {
+      signal[idx] = sigTail[i];
+      hist[idx] = line[idx] - sigTail[i];
+    }
+  }
+  return { macd: line, signal, hist };
+}
+
 const isNum = (x) => typeof x === 'number' && !Number.isNaN(x);
 
 function crossed(len, k, test) {
