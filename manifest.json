@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "kdf": {
+    "salt": "5RYQDagbeACSqtu/HUZuxw==",
+    "iter": 600000
+  },
+  "files": {
+    "d": {
+      "bytes": 1576841,
+      "sha256": "45eeaf5f47f126a0573add583a0211d142474fbc1b263a410deaf55336ca0366"
+    },
+    "wm": {
+      "bytes": 8190571,
+      "sha256": "24239b825b104d3caa7c0158a27ef039027d2e8cf030c0bba0bc7a1b006147b9"
+    },
+    "f": {
+      "bytes": 439731,
+      "sha256": "d39733f4b5e875c1d011ae43d3984e44cdefe74ac14af3e5a14c6d6a116476a4"
+    },
+    "hist": {
+      "bytes": 3504058
+    },
+    "signals": {
+      "bytes": 156
+    },
+    "stats": {
+      "bytes": 3821
+    }
+  },
+  "session": "2026-12-31",
+  "closed": true,
+  "scannedAt": 1798908255542,
+  "universe": 782,
+  "loaded": 782,
+  "fundLoaded": 782,
+  "fundAt": 1798881652460,
+  "histMax": 750,
+  "statsAt": 1797735536805,
+  "check": "AQJ9Sp80/qMuFTSsmBG0VpBJzj+4Qz4RetjBGyK3njmnVdlFytY=",
+  "statsSentFor": "2026-12-18",
+  "fresh": 782,
+  "fgnOk": 782,
+  "fgnTotal": 782,
+  "fgnFresh": 782,
+  "checkedAt": 1798832698887,
+  "checkedSession": "2026-12-31"
+}
