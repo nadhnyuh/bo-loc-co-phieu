@@ -108,16 +108,18 @@ export async function runDaily({
   // 1. Phien tu VNINDEX (cung la chuoi cho market.vnindex), them khung Tuan/Thang (loi khong chan phien quet).
   const vn = await retryOnce(() => client.candles('VNINDEX', 'D', ictToday(nowMs), COUNT_BACK, 'index'), sleep);
   const session = sessionIn || resolveSession(vn, nowMs);
-  const fetchVniTf = async (res, fallback) => {
+  const fetchVniTf = async (res, maxCalls, fallback) => {
     try {
-      const s = await retryOnce(() => client.candles('VNINDEX', res, session.date, COUNT_BACK, 'index'), sleep);
+      const s = await retryOnce(() => (typeof client.candlesFull === 'function'
+        ? client.candlesFull('VNINDEX', res, session.date, 'index', { maxCalls, countBack: COUNT_BACK })
+        : client.candles('VNINDEX', res, session.date, COUNT_BACK, 'index')), sleep);
       return hasBars(s) ? s : fallback;
     } catch {
       return fallback;
     }
   };
-  const vnW = await fetchVniTf('W', hasBars(prev?.market?.vnindexW) ? prev.market.vnindexW : null);
-  const vnM = await fetchVniTf('M', hasBars(prev?.market?.vnindexM) ? prev.market.vnindexM : null);
+  const vnW = await fetchVniTf('W', 8, hasBars(prev?.market?.vnindexW) ? prev.market.vnindexW : null);
+  const vnM = await fetchVniTf('M', 3, hasBars(prev?.market?.vnindexM) ? prev.market.vnindexM : null);
 
   // 2. Snapshot ba san. Loi mot san khong chan san khac; loi nghiem trong thi dung.
   const snapshotErrors = [];
@@ -178,7 +180,9 @@ export async function runDaily({
       if (h[u]) continue;
       if (clock() >= deadlineMs) return; // het gio: giu phan da co
       try {
-        const series = await client.candles(t, res, session.date, COUNT_BACK, 'stock');
+        const series = u === 'm' && typeof client.candlesFull === 'function'
+          ? await client.candlesFull(t, res, session.date, 'stock', { maxCalls: 3, countBack: COUNT_BACK })
+          : await client.candles(t, res, session.date, COUNT_BACK, 'stock');
         if (!hasBars(series)) throw emptyError(`${t} ${res}`);
         h[u] = series;
       } catch (e) {

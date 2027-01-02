@@ -82,3 +82,25 @@ test('packStocks/unpackStocks giu nguyen market.peHist va tuong thich goi cu thi
   assert.equal(Object.hasOwn(unpackStocks(old).market, 'peHist'), false);
 });
 
+test('packStocks/unpackStocks giu nguyen market.vnindexW va vnindexM, tuong thich goi cu', () => {
+  const stocks = [{ t: 'FPT', ex: 'HOSE', avgrs: 80, mc: 7e13, d: FPT }];
+  const wSeries = {
+    date: ['2025-12-05', '2025-12-12'],
+    open: [1200, 1210], high: [1230, 1240], low: [1190, 1205], close: [1215, 1235], volume: [1000, 1100],
+  };
+  const mSeries = {
+    date: ['2025-11-28', '2025-12-31'],
+    open: [1180, 1215], high: [1240, 1260], low: [1170, 1200], close: [1215, 1250], volume: [5000, 5500],
+  };
+  const dj = JSON.parse(JSON.stringify(packStocks(stocks, ['d'], { vnindex: FPT, vnindexW: wSeries, vnindexM: mSeries })));
+  assert.ok(dj.market.vnindexW && dj.market.vnindexM);
+  const du = unpackStocks(dj);
+  assert.deepEqual(du.market.vnindexW, wSeries);
+  assert.deepEqual(du.market.vnindexM, mSeries);
+  const old = JSON.parse(JSON.stringify(packStocks(stocks, ['d'], { vnindex: FPT })));
+  const oldU = unpackStocks(old);
+  assert.equal(Object.hasOwn(oldU.market, 'vnindexW'), false);
+  assert.equal(Object.hasOwn(oldU.market, 'vnindexM'), false);
+});
+
+

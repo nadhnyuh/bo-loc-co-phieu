@@ -943,13 +943,28 @@ async function main() {
   loadState();
   buildStaticUi();
   updateNear = mountNear({ box: $('near-box'), sum: $('near-sum'), body: $('near'), pick });
-  shell = createShell({ getDataset: () => dataset, getPresets: shownSets, getJournal: () => { if (!journal && dataset && !loading && !journalAsked) { journalAsked = true; loadJournal(); } return journal; }, store: safeStore, persistent: store !== null, personalSync, onPersonalSaved: () => { if (personalSync.markLocal()) syncer.schedule(); }, openSync: () => syncUi.show(), filterIndustry: (id) => setIndustries([id]), onTab: (tab) => { activeTab = tab; if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); if ((tab === 'ma' || tab === 'theo-doi') && dataset && !haveWM && !wmUnavailable && !loading) doLoad(); } });
+  const updateLocBack = () => {
+    const btn = $('loc-back');
+    if (!btn) return;
+    const place = activeTab === 'loc' ? shell?.ctx?.backName?.() : null;
+    const show = Boolean(place && place !== 'Lọc');
+    btn.hidden = !show;
+    btn.textContent = show ? `‹ ${place}` : '';
+    if (show) btn.setAttribute('aria-label', place === 'Quay lại' ? place : `Quay lại ${place}`);
+  };
+  shell = createShell({ getDataset: () => dataset, getPresets: shownSets, getJournal: () => { if (!journal && dataset && !loading && !journalAsked) { journalAsked = true; loadJournal(); } return journal; }, store: safeStore, persistent: store !== null, personalSync, onPersonalSaved: () => { if (personalSync.markLocal()) syncer.schedule(); }, openSync: () => syncUi.show(), filterIndustry: (id) => setIndustries([id]), onTab: (tab) => { activeTab = tab; if (!$('detail').hidden) closeDetail(); detailEntry = false; renderMarketCard(); updateLocBack(); if ((tab === 'ma' || tab === 'theo-doi') && dataset && !haveWM && !wmUnavailable && !loading) doLoad(); } });
+  $('loc-back')?.addEventListener('click', () => shell?.ctx?.back?.());
+  $('btn-to-filter')?.addEventListener('click', () => {
+    const behavior = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
+    scroller().scrollTo({ top: 0, behavior });
+  });
   addEventListener('popstate', () => { if (detailEntry && !history.state?.detail) { detailEntry = false; closeDetail(); } });
   addEventListener('storage', (e) => { if (e.key === null || e.key === PRESETS_KEY) refreshPresetUi(); }); // another browser tab saved a filter
   updateJump = mountJump({ btn: $('jump'), target: $('results'), root: $('page') });
   $('btn-copy').addEventListener('click', copyResults);
   journalBox = mountJournal({ box: $('journal-box'), body: $('journal'), load: loadJournal, ctx: shell.ctx });
   shell.start();
+  updateLocBack();
   renderOpenBar();
   renderConds();
   render();

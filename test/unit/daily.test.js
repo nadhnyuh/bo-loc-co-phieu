@@ -190,4 +190,31 @@ test('runForeign: mot phan san/nganh loi -> giu phan cu tu prev.market.foreign',
   });
 });
 
+test('runDaily: goi candlesFull cho VNINDEX W/M va co phieu M, giu 250 cho D va co phieu W', async () => {
+  const fullCalls = [];
+  const plainCalls = [];
+  const mk = (d) => ({ date: [d], open: [10], high: [12], low: [9], close: [11], volume: [1000] });
+  const client = {
+    async snapshot() { return [row('AAA', 1e9)]; },
+    async candles(t, res, to, n, type) {
+      plainCalls.push({ t, res, n, type });
+      return mk(SESSION);
+    },
+    async candlesFull(t, res, to, type, opts) {
+      fullCalls.push({ t, res, type, maxCalls: opts?.maxCalls });
+      return mk(SESSION);
+    },
+  };
+  const r = await runDaily({ client, nowMs: NOW, sleep: noSleep });
+  assert.equal(r.complete, true);
+  assert.deepEqual(fullCalls, [
+    { t: 'VNINDEX', res: 'W', type: 'index', maxCalls: 8 },
+    { t: 'VNINDEX', res: 'M', type: 'index', maxCalls: 3 },
+    { t: 'AAA', res: 'M', type: 'stock', maxCalls: 3 },
+  ]);
+  assert.deepEqual(plainCalls.map((c) => `${c.t}:${c.res}:${c.n}`), ['VNINDEX:D:250', 'AAA:D:250', 'AAA:W:250']);
+  assert.ok(r.market.vnindexW && r.market.vnindexM);
+});
+
+
 

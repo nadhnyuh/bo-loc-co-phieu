@@ -462,7 +462,7 @@ export function analyzePriceVolume(series) {
 }
 
 // Detect regular & hidden bullish/bearish divergence between price pivots and indicator pivots.
-export function detectDivergence(series, indValues, { lookback = 60, k = 3 } = {}) {
+export function detectDivergence(series, indValues, { lookback = 60, k = 3, maxTail = 15 } = {}) {
   const close = arr(series?.close);
   const n = Math.min(close.length, arr(indValues).length);
   if (n < 25) return null;
@@ -479,7 +479,7 @@ export function detectDivergence(series, indValues, { lookback = 60, k = 3 } = {
     if (piv.lows.length < 2) return null;
     const p2 = piv.lows.at(-1);
     const p1 = piv.lows.at(-2);
-    if (sub.close.length - 1 - p2.i > 15 || p2.i - p1.i < 5) return null;
+    if (sub.close.length - 1 - p2.i > maxTail || p2.i - p1.i < 5) return null;
     const i1 = ind[p1.i];
     const i2 = ind[p2.i];
     if (!fin(i1) || !fin(i2)) return null;
@@ -499,7 +499,7 @@ export function detectDivergence(series, indValues, { lookback = 60, k = 3 } = {
     if (piv.highs.length < 2) return null;
     const p2 = piv.highs.at(-1);
     const p1 = piv.highs.at(-2);
-    if (sub.close.length - 1 - p2.i > 15 || p2.i - p1.i < 5) return null;
+    if (sub.close.length - 1 - p2.i > maxTail || p2.i - p1.i < 5) return null;
     const i1 = ind[p1.i];
     const i2 = ind[p2.i];
     if (!fin(i1) || !fin(i2)) return null;
@@ -522,6 +522,29 @@ export function detectDivergence(series, indValues, { lookback = 60, k = 3 } = {
   if (hiDiv?.kind === 'regular' && loDiv?.kind !== 'regular') return hiDiv;
   if (loDiv && hiDiv) return loDiv.i2 >= hiDiv.i2 ? loDiv : hiDiv;
   return loDiv || hiDiv;
+}
+
+// Detect divergence strictly within visible viewport [start .. start + count), returning absolute indices.
+export function detectDivergenceRange(series, indValues, start = 0, count = null, opts = {}) {
+  const close = arr(series?.close);
+  const total = Math.min(close.length, arr(indValues).length);
+  if (total < 25) return null;
+  const s0 = Math.max(0, Math.min(total, Math.floor(start)));
+  const e0 = count === null ? total : Math.max(s0, Math.min(total, s0 + Math.floor(count)));
+  const len = e0 - s0;
+  if (len < 25) return null;
+  const slice = (a) => (arr(a).length === close.length ? a.slice(s0, e0) : close.slice(s0, e0));
+  const sub = {
+    high: slice(series?.high),
+    low: slice(series?.low),
+    close: close.slice(s0, e0),
+  };
+  const subInd = indValues.slice(s0, e0);
+  const k = opts.k ?? (len < 40 ? 2 : 3);
+  const maxTail = opts.maxTail ?? Math.max(15, Math.floor(len * 0.35));
+  const div = detectDivergence(sub, subInd, { lookback: len, k, maxTail });
+  if (!div) return null;
+  return { ...div, i1: s0 + div.i1, i2: s0 + div.i2 };
 }
 
 // Evaluate trend state on a series given MA periods.
@@ -583,6 +606,34 @@ export function buildOverlays(series, window) {
     supports: horiz.supports,
     trendlines: tl.lines,
     window,
+  };
+}
+
+// Build S/R and trendlines strictly for the visible slice [start .. start + count).
+export function buildOverlaysRange(series, start = 0, count = null) {
+  const close = arr(series?.close);
+  const total = close.length;
+  const s0 = Math.max(0, Math.min(total, Math.floor(start)));
+  const e0 = count === null ? total : Math.max(s0, Math.min(total, s0 + Math.floor(count)));
+  const len = e0 - s0;
+  if (len < 15) return { resistances: [], supports: [], trendlines: [], start: s0, window: len };
+  const cut = (a) => (arr(a).length === total ? a.slice(s0, e0) : close.slice(s0, e0));
+  const sub = {
+    date: arr(series?.date).length === total ? series.date.slice(s0, e0) : [],
+    open: cut(series?.open),
+    high: cut(series?.high),
+    low: cut(series?.low),
+    close: close.slice(s0, e0),
+    volume: arr(series?.volume).length === total ? series.volume.slice(s0, e0) : new Array(len).fill(null),
+  };
+  const horiz = horizontalLevels(sub, len);
+  const tl = trendLines(sub, len);
+  return {
+    resistances: horiz.resistances,
+    supports: horiz.supports,
+    trendlines: tl.lines,
+    start: s0,
+    window: len,
   };
 }
 

@@ -138,6 +138,52 @@ export function createTcbsClient(mcp) {
       if (series.close.length === 0) throw empty(`Không có dữ liệu nến cho ${ticker}`);
       return series;
     },
+    async candlesFull(ticker, res, toDate, type = 'stock', { maxCalls = 4, countBack = 250 } = {}) {
+      const prevDay = (iso) => {
+        const ms = Date.parse(`${iso}T00:00:00Z`);
+        return Number.isFinite(ms) ? new Date(ms - 86400000).toISOString().slice(0, 10) : null;
+      };
+      const byDate = new Map();
+      const ingest = (s) => {
+        let added = 0;
+        for (let i = 0; i < s.date.length; i++) {
+          const d = s.date[i];
+          if (!byDate.has(d)) {
+            byDate.set(d, { date: d, open: s.open[i], high: s.high[i], low: s.low[i], close: s.close[i], volume: s.volume[i] });
+            added++;
+          }
+        }
+        return added;
+      };
+      let curTo = toDate;
+      let prevOldest = null;
+      const limit = Math.max(1, Math.floor(maxCalls));
+      for (let step = 0; step < limit; step++) {
+        let chunk;
+        try {
+          const p = await call('getLongTermCandleChart', { type, ticker, resolution: res, to: toUnixDay(curTo), countBack });
+          chunk = toSeries(p);
+        } catch (e) {
+          if (step > 0 && e?.code === 'empty') break;
+          throw e;
+        }
+        if (chunk.close.length === 0) {
+          if (step === 0) throw empty(`Không có dữ liệu nến cho ${ticker}`);
+          break;
+        }
+        const added = ingest(chunk);
+        const oldest = chunk.date[0];
+        if (chunk.close.length < countBack || added === 0 || (prevOldest !== null && oldest >= prevOldest)) break;
+        prevOldest = oldest;
+        const nextTo = prevDay(oldest);
+        if (!nextTo || nextTo >= curTo) break;
+        curTo = nextTo;
+      }
+      const rows = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      const out = { date: [], open: [], high: [], low: [], close: [], volume: [] };
+      for (const b of rows) for (const k of Object.keys(out)) out[k].push(b[k]);
+      return out;
+    },
     async ratio(t) {
       const p = await call('getStockRatio', { ticker: t });
       if (Array.isArray(p) || typeof p.ticker !== 'string') throw empty(`Không có dữ liệu cơ bản cho ${t}`);

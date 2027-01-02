@@ -298,6 +298,7 @@ export function mount(el, ctx) {
     const rows = sectorRows(dataset);
     const refs = {};
     const vni = vnindexAssessment(dataset);
+    const marketEl = marketCard();
     const vnindexCard = vni ? interactiveChartCard({
       ticker: 'VN-Index',
       daily: vni.stock.d,
@@ -307,9 +308,62 @@ export function mount(el, ctx) {
       isIndex: true,
       titlePrefix: 'VN-Index',
     }) : null;
-    const overview = [marketCard(), foreignCard(refs), vnindexCard].filter(Boolean);
+    const foreignEl = foreignCard(refs);
+    const secMap = new Map();
+    const at = (key, node) => { if (node) { node.setAttribute?.('data-sec', key); secMap.set(key, node); } return node; };
+    const scrollBehavior = () => (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth');
+
+    let jumpBar = null;
+    let activeBack = null;
+    const removeBack = () => {
+      if (!activeBack) return;
+      const { node, parent } = activeBack;
+      if (typeof node.remove === 'function') node.remove();
+      else if (Array.isArray(parent?.children)) {
+        const idx = parent.children.indexOf(node);
+        if (idx >= 0) parent.children.splice(idx, 1);
+      }
+      activeBack = null;
+    };
+    const buildJump = (sections) => {
+      const go = (key) => {
+        const target = secMap.get(key);
+        if (!target) return;
+        removeBack();
+        const back = h('button', {
+          type: 'button', class: 'btn sec-back-btn jump-back',
+          'aria-label': 'Quay lại thanh mục lục đầu trang',
+          onclick: () => {
+            removeBack();
+            jumpBar?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() });
+            (jumpBar?.querySelector?.('button') ?? jumpBar?.children?.[0])?.focus?.({ preventScroll: true });
+          },
+        }, '‹ Lên đầu');
+        if (typeof target.insertBefore === 'function') target.insertBefore(back, target.firstChild ?? null);
+        else if (Array.isArray(target.children)) target.children.unshift(back);
+        activeBack = { node: back, parent: target };
+        target.setAttribute?.('tabindex', '-1');
+        target.focus?.({ preventScroll: true });
+        target.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() });
+      };
+      jumpBar = h('div', { class: 'jump', role: 'group', 'aria-label': 'Đi nhanh tới mục' },
+        sections.map(([key, label]) => h('button', { class: 'chip', type: 'button', 'data-jump': key, onclick: () => go(key) }, label)));
+      return jumpBar;
+    };
+
+    const overview = [
+      at('thi-truong', marketEl),
+      vnindexCard ? at('vnindex', vnindexCard) : null,
+      at('khoi-ngoai', foreignEl),
+    ].filter(Boolean);
+    const baseSections = [
+      ['thi-truong', 'Thị trường'],
+      ...(vnindexCard ? [['vnindex', 'VN-Index']] : []),
+      ['khoi-ngoai', 'Khối ngoại'],
+    ];
+
     if (!rows.length) {
-      el.replaceChildren(...overview, empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
+      el.replaceChildren(buildJump(baseSections), ...overview, empty('Chưa có dữ liệu ngành', 'Sẽ có sau lần quét cơ bản tiếp theo.'));
       if (s && y !== undefined) s.scrollTop = y;
       if (focus) refs[focus]?.focus?.({ preventScroll: true });
       return;
@@ -322,13 +376,23 @@ export function mount(el, ctx) {
     const weights = weightBar();
     HORIZONS.forEach((n, i) => { refs[`h${n}`] = bar.children[i]; });
     WEIGHTS.forEach(([w], i) => { refs[`w${w}`] = weights.children[i]; });
+    const sumEl = at('suc-manh', summaryCard(sorted, refs, dataset.session?.date));
+    const rrgEl = at('rrg', rrgCard(dataset, refs));
+    const listEl = at('danh-sach', h('div', { class: 'card' }, h('div', { class: 'rows' }, sorted.map((r) => item(r, max, refs)))));
+    const allSections = [
+      ...baseSections,
+      ['suc-manh', 'Sức mạnh'],
+      ['rrg', 'RRG'],
+      ['danh-sach', 'Danh sách'],
+    ];
     el.replaceChildren(
+      buildJump(allSections),
       ...overview,
       bar,
       weights,
-      summaryCard(sorted, refs, dataset.session?.date),
-      rrgCard(dataset, refs),
-      h('div', { class: 'card' }, h('div', { class: 'rows' }, sorted.map((r) => item(r, max, refs)))),
+      sumEl,
+      rrgEl,
+      listEl,
       h('p', { class: 'foot' },
         `Tính trên ${fmtNum(dataset.stocks.length)} mã đang quét, chia theo ngành, không phải toàn thị trường.`,
         unknown ? ` ${fmtNum(unknown)} mã chưa rõ ngành, không tính.` : null),
@@ -336,8 +400,7 @@ export function mount(el, ctx) {
     if (s && y !== undefined) s.scrollTop = y;
     if (focus) refs[focus]?.focus?.({ preventScroll: true });
     if (opts?.scrollTo) {
-      const behavior = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
-      refs[opts.scrollTo]?.scrollIntoView?.({ block: 'start', behavior });
+      refs[opts.scrollTo]?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() });
     }
   }
 

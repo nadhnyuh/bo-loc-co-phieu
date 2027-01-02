@@ -292,3 +292,52 @@ test('priceChart: hollow candles, Heikin Ashi, clickable MA toggle, last-price t
   assert.equal(elDiv.all(cls('ch-div')).length, 1);
 });
 
+test('hollow candles: rau nen rong tach 2 doan tren/duoi than, khong xuyen qua than nen', () => {
+  // 1 nen tang rong (open=100, close=120, high=130, low=90) -> phai co 2 doan M...V... trong ch-wick.up
+  const s = {
+    date: ['2026-01-02', '2026-01-05'],
+    open: [100, 100],
+    high: [110, 130],
+    low: [95, 90],
+    close: [105, 120],
+    volume: [1000, 1000],
+  };
+  const el = sound(priceChart(s, { bars: 2, mas: [], mode: 'hollow', label: 'Giá FPT' }));
+  const upWick = el.all((n) => n.tag === 'path' && cls('ch-wick')(n) && cls('up')(n))[0];
+  assert.ok(upWick, 'phai co rau nen xanh');
+  // 2 nen rong co ca rau tren va rau duoi -> 4 doan M...V... (thay vi 2 doan xuyen suot)
+  const segments = (upWick.attrs.d.match(/M/g) || []).length;
+  assert.equal(segments, 4, `rau nen rong phai tach tren/duoi than (tim thay ${segments} doan trong ${upWick.attrs.d})`);
+});
+
+test('priceChart dynamicOverlays & dynamicDivergence: tu cap nhat khi keo lich su va ve duong phan ky tren ca gia + RSI', () => {
+  // 120 nen: 60 nen dau quanh gia 50, 60 nen sau quanh gia 120
+  const c = Array.from({ length: 120 }, (_, i) => (i < 60
+    ? 50 + Math.sin(i / 3) * 5
+    : 120 + Math.sin(i / 3) * 8));
+  const s = {
+    date: days(120),
+    open: c.map((v) => v - 0.5),
+    high: c.map((v) => v + 1.5),
+    low: c.map((v) => v - 1.5),
+    close: c,
+    volume: c.map(() => 1000),
+  };
+  const el = sound(priceChart(s, { bars: 60, mas: [], mode: 'candle', dynamicOverlays: true, label: 'Giá FPT' }));
+  const readLvPrices = () => el.all(cls('ch-lv-lbl')).map((n) => Number(n.textContent.replace(/\./g, '').replace(',', '.')));
+  const lateLvs = readLvPrices();
+  assert.ok(lateLvs.length > 0 && lateLvs.every((p) => p > 90), 'ban dau moc S/R o vung 120');
+  // Keo sang trai 60 nen ve vung gia 50
+  el._chartCtrl.pan(-60);
+  const earlyLvs = readLvPrices();
+  assert.ok(earlyLvs.length > 0 && earlyLvs.every((p) => p < 80), 'sau khi keo trai moc S/R phai doi ve vung 50');
+
+  // Ve phan ky tren ca khung gia (ch-div-px) va khung RSI (ch-div) + nhan (ch-div-lbl)
+  const divBoth = { rsi: { type: 'bullish', kind: 'regular', i1: 70, i2: 100, p1: 112, p2: 110, ind1: 30, ind2: 45 } };
+  const elDiv = sound(priceChart(s, { bars: 60, mas: [], mode: 'candle', sub: 'rsi', divergences: divBoth, label: 'Giá FPT' }));
+  assert.equal(elDiv.all(cls('ch-div')).length, 1);
+  assert.equal(elDiv.all(cls('ch-div-px')).length, 1);
+  assert.ok(elDiv.all(cls('ch-div-lbl')).some((n) => /Phân kỳ tăng/.test(n.textContent)));
+});
+
+

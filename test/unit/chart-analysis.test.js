@@ -7,6 +7,8 @@ import {
   trendLines,
   analyzePriceVolume,
   detectDivergence,
+  detectDivergenceRange,
+  buildOverlaysRange,
   heikinAshiSeries,
   resampleMonthly,
   chartAssessment,
@@ -312,3 +314,53 @@ test('chartAssessment: co khung Thang, bao doc lap ca phan ky va vnindexAssessme
   assert.equal(vni.stock.w.close.length, 120);
   assert.equal(vni.stock.m.close.length, 60);
 });
+
+test('buildOverlaysRange: tinh lai S/R va duong xu huong theo dung vung dang keo/zoom, an toan khi < 15 nen', () => {
+  // 200 nen: nua dau quanh vung gia 50, nua sau tang len vung gia 120
+  const closes = Array.from({ length: 200 }, (_, i) => (i < 100
+    ? 50 + Math.sin(i / 4) * 5
+    : 120 + Math.sin(i / 4) * 8));
+  const s = mkSeries(closes);
+  const early = buildOverlaysRange(s, 0, 90);
+  const late = buildOverlaysRange(s, 110, 90);
+  assert.equal(early.start, 0);
+  assert.equal(late.start, 110);
+  const earlyPrices = [...early.supports, ...early.resistances].map((x) => x.price);
+  const latePrices = [...late.supports, ...late.resistances].map((x) => x.price);
+  assert.ok(earlyPrices.length > 0 && earlyPrices.every((p) => p < 80), 'vung cu phai nam quanh gia 50');
+  assert.ok(latePrices.length > 0 && latePrices.every((p) => p > 90), 'vung moi phai nam quanh gia 120');
+
+  // Vung qua hep (< 15 nen) tra rong an toan
+  const tiny = buildOverlaysRange(s, 10, 10);
+  assert.deepEqual(tiny.supports, []);
+  assert.deepEqual(tiny.resistances, []);
+  assert.deepEqual(tiny.trendlines, []);
+});
+
+test('detectDivergenceRange: bat phan ky theo dung vung dang xem va tra chi so tuyet doi', () => {
+  // 100 nen: doan [10..55] co phan ky tang, doan [55..99] di ngang
+  const closes = Array.from({ length: 100 }, (_, i) => {
+    if (i < 10) return 25;
+    const j = i - 10;
+    if (j < 15) return 24 - j * 0.4;
+    if (j < 25) return 18 + (j - 15) * 0.35;
+    if (j < 35) return 21.5 - (j - 25) * 0.55;
+    if (j < 45) return 16 + (j - 35) * 0.25;
+    return 18.5;
+  });
+  const ind = Array.from({ length: 100 }, (_, i) => {
+    if (i < 10) return 50;
+    const j = i - 10;
+    if (j < 15) return 0 - j * 0.15;
+    if (j < 25) return -2.25 + (j - 15) * 0.2;
+    if (j < 35) return -0.25 - (j - 25) * 0.06;
+    if (j < 45) return -0.85 + (j - 35) * 0.1;
+    return 0.1;
+  });
+  const s = mkSeries(closes, { spread: 0.003 });
+  const divEarly = detectDivergenceRange(s, ind, 10, 45);
+  assert.equal(divEarly?.type, 'bullish');
+  assert.ok(divEarly.i1 >= 10 && divEarly.i2 < 55, 'chi so phai duoc dich ve chi so tuyet doi');
+  assert.equal(detectDivergenceRange(s, ind, 0, 10), null);
+});
+
