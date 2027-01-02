@@ -3355,6 +3355,7 @@ try {
       // Clicking shortcut chip inserts ‹ Lên đầu back button; clicking it removes it
       await page.locator('#tab-nganh .jump button[data-jump="khoi-ngoai"]').click();
       const nganhBack = page.locator('#tab-nganh .fgn .jump-back');
+      await nganhBack.waitFor({ state: 'visible' });
       assert.equal(await nganhBack.textContent(), '‹ Lên đầu');
       await nganhBack.click();
       assert.equal(await page.locator('#tab-nganh .jump-back').count(), 0);
@@ -3362,11 +3363,10 @@ try {
       // Open a sector -> "Lọc trong ngành này" -> Tab Lọc shows ‹ Ngành & ↑ Bộ lọc, and ‹ Ngành returns to #nganh
       await page.locator('#tab-nganh .sec-row').first().click();
       await page.locator('#tab-nganh .sec-detail button.primary').click();
-      await page.waitForFunction(() => (location.hash || '#loc') === '#loc');
       const locBack = page.locator('#loc-back');
-      assert.equal(await locBack.isVisible(), true);
+      await locBack.waitFor({ state: 'visible' });
       assert.equal(await locBack.textContent(), '‹ Ngành');
-      assert.equal(await page.locator('#btn-to-filter').isVisible(), true);
+      await page.locator('#btn-to-filter').waitFor({ state: 'visible' });
       await locBack.click();
       await page.waitForFunction(() => location.hash === '#nganh');
 
@@ -3375,6 +3375,7 @@ try {
       await page.waitForSelector('#tab-ma .jump button');
       await page.locator('#tab-ma .jump button').last().click();
       const maJumpBack = page.locator('#tab-ma .jump-back');
+      await maJumpBack.waitFor({ state: 'visible' });
       assert.equal(await maJumpBack.textContent(), '‹ Mục lục');
       await maJumpBack.click();
       assert.equal(await page.locator('#tab-ma .jump-back').count(), 0);
