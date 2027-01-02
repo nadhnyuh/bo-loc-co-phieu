@@ -105,9 +105,19 @@ export async function runDaily({
   client, prev = null, session: sessionIn = null, nowMs, deadlineMs = Infinity, concurrency = 4,
   sleep = defaultSleep, clock = Date.now,
 }) {
-  // 1. Phien tu VNINDEX (cung la chuoi cho market.vnindex).
+  // 1. Phien tu VNINDEX (cung la chuoi cho market.vnindex), them khung Tuan/Thang (loi khong chan phien quet).
   const vn = await retryOnce(() => client.candles('VNINDEX', 'D', ictToday(nowMs), COUNT_BACK, 'index'), sleep);
   const session = sessionIn || resolveSession(vn, nowMs);
+  const fetchVniTf = async (res, fallback) => {
+    try {
+      const s = await retryOnce(() => client.candles('VNINDEX', res, session.date, COUNT_BACK, 'index'), sleep);
+      return hasBars(s) ? s : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const vnW = await fetchVniTf('W', hasBars(prev?.market?.vnindexW) ? prev.market.vnindexW : null);
+  const vnM = await fetchVniTf('M', hasBars(prev?.market?.vnindexM) ? prev.market.vnindexM : null);
 
   // 2. Snapshot ba san. Loi mot san khong chan san khac; loi nghiem trong thi dung.
   const snapshotErrors = [];
@@ -236,7 +246,13 @@ export async function runDaily({
   const gaps = snapshotErrors.filter((e) => !prev || (e.code !== 'empty' && ![...prevAll.values()].some((p) => p.ex === e.ex)));
   const complete = universe > 0 && loaded === universe && failed.length === 0 && gaps.length === 0 && !aborted;
   const foreign = mergeForeign(fv.foreign, prev?.market?.foreign);
-  const market = { vnindex: vn, ...(foreign ? { foreign } : {}), ...(Array.isArray(prev?.market?.peHist) && prev.market.peHist.length > 0 ? { peHist: prev.market.peHist } : {}) };
+  const market = {
+    vnindex: vn,
+    ...(vnW ? { vnindexW: vnW } : {}),
+    ...(vnM ? { vnindexM: vnM } : {}),
+    ...(foreign ? { foreign } : {}),
+    ...(Array.isArray(prev?.market?.peHist) && prev.market.peHist.length > 0 ? { peHist: prev.market.peHist } : {}),
+  };
   return { session, stocks, market, foreignOk: fv.ok, foreignTotal: fv.total, tickerForeignOk: tf.ok, tickerForeignFresh: tf.fresh, tickerForeignTotal: tf.total, universe, loaded, fresh, kept: keptRows.length, oldBars: oldBars.size, failed, complete, snapshotErrors, fatal, aborted };
 }
 const lastBarYmd = (d) => {

@@ -705,6 +705,7 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
         ticker: stock.t,
         daily: stock.d,
         weekly: stock.w,
+        monthly: stock.m,
         assessment: chartAssess,
         middleEls: [flowStrip(stock), pricePositionBox(stock, bars)],
       })],

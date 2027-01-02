@@ -7,6 +7,8 @@ import {
   trendLines,
   analyzePriceVolume,
   detectDivergence,
+  heikinAshiSeries,
+  resampleMonthly,
   chartAssessment,
   vnindexAssessment,
 } from '../../src/dash/chart-analysis.js';
@@ -218,8 +220,95 @@ test('chartAssessment: tong hop day du da khung + VSA + RS + dong luong, an toan
   const brief = aiBriefText(stock, ds);
   assert.match(brief, /## Phân tích biểu đồ kỹ thuật/);
 
-  // vnindexAssessment: tu dong gom nen tuan + do rong thi truong (% ma tren MA50)
+  // vnindexAssessment: tu dong gom nen tuan/thang + do rong thi truong (% ma tren MA50)
   const vniRes = vnindexAssessment(ds);
   assert.ok(vniRes?.stock?.w?.close?.length >= 20);
+  assert.ok(vniRes?.stock?.m?.close?.length >= 6);
   assert.ok(vniRes?.assessment?.momentum?.some((t) => /Độ rộng thị trường/i.test(t)));
+});
+
+test('heikinAshiSeries: tinh dung OHLC Heikin Ashi va khong sua mang goc', () => {
+  const s = {
+    date: ['2026-01-01', '2026-01-02', '2026-01-03'],
+    open: [10, 12, 13],
+    high: [14, 15, 16],
+    low: [9, 11, 12],
+    close: [12, 14, 15],
+    volume: [100, 200, 300],
+  };
+  const ha = heikinAshiSeries(s);
+  assert.equal(ha.close.length, 3);
+  assert.equal(ha.open[0], 11); // (10+12)/2
+  assert.equal(ha.close[0], 11.25); // (10+14+9+12)/4
+  assert.equal(ha.high[0], 14);
+  assert.equal(ha.low[0], 9);
+  assert.equal(ha.open[1], 11.125); // (11+11.25)/2
+  assert.equal(ha.close[1], 13); // (12+15+11+14)/4
+  assert.deepEqual(s.open, [10, 12, 13]);
+});
+
+test('resampleMonthly: gom nen ngay theo thang va giu dung OHLCV', () => {
+  const d = {
+    date: ['2026-01-05', '2026-01-20', '2026-02-02', '2026-02-18'],
+    open: [100, 105, 110, 108],
+    high: [108, 112, 115, 120],
+    low: [98, 102, 106, 105],
+    close: [105, 110, 109, 118],
+    volume: [10, 20, 30, 40],
+  };
+  const m = resampleMonthly(d);
+  assert.equal(m.close.length, 2);
+  assert.deepEqual(m.open, [100, 110]);
+  assert.deepEqual(m.high, [112, 120]);
+  assert.deepEqual(m.low, [98, 105]);
+  assert.deepEqual(m.close, [110, 118]);
+  assert.deepEqual(m.volume, [30, 70]);
+});
+
+test('detectDivergence: bat phan ky an (tiep dien) va tra ve toa do de ve duong noi', () => {
+  // Hidden bullish: day gia sau cao hon (18 -> 19.5), nhung chi bao tao day sau thap hon (42 -> 32)
+  const closes = Array.from({ length: 45 }, (_, i) => {
+    if (i < 15) return 24 - i * 0.4;
+    if (i < 25) return 18 + (i - 15) * 0.5;
+    if (i < 35) return 23 - (i - 25) * 0.35;
+    return 19.5 + (i - 35) * 0.3;
+  });
+  const ind = Array.from({ length: 45 }, (_, i) => {
+    if (i < 15) return 60 - i * 1.2;
+    if (i < 25) return 42 + (i - 15) * 1.5;
+    if (i < 35) return 57 - (i - 25) * 2.5;
+    return 32 + (i - 35) * 1.4;
+  });
+  const s = mkSeries(closes, { spread: 0.002 });
+  const div = detectDivergence(s, ind, { lookback: 45 });
+  assert.equal(div?.type, 'bullish');
+  assert.equal(div?.kind, 'hidden');
+  assert.ok(Number.isFinite(div.i1) && Number.isFinite(div.i2) && Number.isFinite(div.ind1) && Number.isFinite(div.ind2));
+});
+
+test('chartAssessment: co khung Thang, bao doc lap ca phan ky va vnindexAssessment uu tien vnindexW/vnindexM', () => {
+  const dCloses = Array.from({ length: 240 }, (_, i) => 100 + i * 0.3);
+  const wCloses = Array.from({ length: 120 }, (_, i) => 80 + i * 0.6);
+  const mCloses = Array.from({ length: 60 }, (_, i) => 50 + i * 1.5);
+  const stock = {
+    t: 'FPT',
+    d: mkSeries(dCloses),
+    w: mkSeries(wCloses, { stepDays: 7 }),
+    m: mkSeries(mCloses, { stepDays: 30 }),
+  };
+  const ds = {
+    market: {
+      vnindex: mkSeries(dCloses),
+      vnindexW: mkSeries(wCloses, { stepDays: 7 }),
+      vnindexM: mkSeries(mCloses, { stepDays: 30 }),
+    },
+    stocks: [],
+  };
+  const ca = chartAssessment(stock, ds);
+  assert.ok(ca.trend.some((t) => /Khung tháng/i.test(t)), 'phai co nhan dinh khung thang');
+  assert.ok(ca.divergences && 'd' in ca.divergences && 'w' in ca.divergences);
+
+  const vni = vnindexAssessment(ds);
+  assert.equal(vni.stock.w.close.length, 120);
+  assert.equal(vni.stock.m.close.length, 60);
 });

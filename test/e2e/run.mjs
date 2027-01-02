@@ -3286,6 +3286,51 @@ try {
       assert.ok(ov2 <= 1, `vnindex chart no horizontal overflow at 390px (${ov2})`);
       await done();
     }],
+    ['chart monthly, 1-year/reset zoom, hollow/HA candles, MA toggle, 4 assessment colors and RRG back button (390px)', async () => {
+      const { page, done } = await newPage({ hash: '#ma/AAA', viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      await page.waitForSelector('#tab-ma .ch-card');
+
+      // 1-year full toggle & reset
+      await page.locator('#tab-ma .ch-card button[data-key="vp-full"]').click();
+      assert.match(await page.locator('#tab-ma .ch-card .card-h').textContent(), /^Giá 2\d\d phiên$/);
+      await page.locator('#tab-ma .ch-card button[data-key="vp-reset"]').click();
+      assert.match(await page.locator('#tab-ma .ch-card .card-h').textContent(), /^Giá 120 phiên$/);
+
+      // Hollow & Heikin Ashi candles + Monthly timeframe
+      await page.locator('#tab-ma .ch-card button[data-key="mode-hollow"]').click();
+      assert.ok(await page.locator('#tab-ma .ch-card .ch-body.hollow').count() >= 1, 'hollow candles rendered');
+      await page.locator('#tab-ma .ch-card button[data-key="mode-ha"]').click();
+      assert.ok(await page.locator('#tab-ma .ch-card .ch-body').count() >= 1, 'heikin ashi candles rendered');
+      await page.locator('#tab-ma .ch-card button[data-key="tf-m"]').click();
+      assert.match(await page.locator('#tab-ma .ch-card .card-h').textContent(), /^Giá \d+ tháng$/);
+
+      // Click MA legend button to hide/show line
+      const maBtn = page.locator('#tab-ma .ch-card .ch-ma-btn').first();
+      assert.equal(await maBtn.getAttribute('aria-pressed'), 'true');
+      await maBtn.click();
+      assert.equal(await maBtn.getAttribute('aria-pressed'), 'false');
+      await maBtn.click();
+      assert.equal(await maBtn.getAttribute('aria-pressed'), 'true');
+
+      // 4 distinct assessment color classes
+      for (const clsName of ['ai-moat', 'ai-val', 'ai-struct', 'ai-mom']) {
+        assert.equal(await page.locator(`#tab-ma .ch-assess .${clsName}`).count(), 1, `missing ${clsName}`);
+      }
+
+      // Sector tab: RRG pick -> Xem chi tiết ngành -> ‹ Biểu đồ RRG back button
+      await page.locator('a[href="#nganh"]').click();
+      await page.waitForSelector('#tab-nganh .rrg .rrg-hit');
+      await page.locator('#tab-nganh .rrg .rrg-hit').first().click();
+      await page.locator('#tab-nganh .rrg-pick button').click();
+      const rrgBack = page.locator('#tab-nganh .sec-back-btn');
+      assert.equal(await rrgBack.textContent(), '‹ Biểu đồ RRG');
+      await rrgBack.click();
+
+      const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(ov <= 1, `no horizontal overflow at 390px (${ov})`);
+      await done();
+    }],
   ];
 
   // E2E_SHARD=2/4 runs every 4th scenario starting with the 2nd, so several processes can share the suite.

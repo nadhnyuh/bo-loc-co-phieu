@@ -73,6 +73,10 @@ const PAIRS = [
   ['accent', 'panel', L, 'vòng tiêu điểm / ô tích / thanh tiến trình trên thẻ'], ['accent', 'bg', L, 'vòng tiêu điểm trên nền trang'],
   ['accent', 'field', L, 'vòng tiêu điểm trong ô nhập'],
   ['ma20', 'panel', L, 'đường MA20'], ['ma50', 'panel', L, 'đường MA50'], ['ma200', 'panel', L, 'đường MA200'],
+  ['ch-volma', 'panel', L, 'đường KL TB20'], ['ch-sup', 'panel', L, 'hỗ trợ biểu đồ'], ['ch-res', 'panel', L, 'kháng cự biểu đồ'],
+  ['ch-broken', 'panel', L, 'đường xiên phá vỡ'], ['ch-macd', 'panel', L, 'đường MACD'], ['ch-sig', 'panel', L, 'đường Signal'],
+  ['ch-rsi', 'panel', L, 'đường RSI'],
+  ['ai-struct', 'zebra', T, 'tiêu đề mục Hỗ trợ/Kháng cự'], ['ai-mom', 'zebra', T, 'tiêu đề mục Động lượng'],
 ];
 
 for (const theme of ['light', 'dark']) {

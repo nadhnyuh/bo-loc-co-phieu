@@ -3,12 +3,14 @@
 // The geometry helpers are pure and exported for the tests. Data text goes in through text nodes only.
 import { h } from './view.js';
 import { sma, rsiWilder, macd } from '../indicators/indicators.js';
+import { heikinAshiSeries } from '../dash/chart-analysis.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const BASE_W = 360;
 const MIN_W = 280;
 const MAX_W = 1100;
+const MIN_BARS = 24;
 const FONT = 11;
 const CHAR_W = 6.8; // average glyph width at FONT px, only used to reserve room
 const DASH = '—';
@@ -20,6 +22,30 @@ const r1 = (x) => Math.round(x * 10) / 10 + 0;
 const arr = (x) => (Array.isArray(x) ? x : []);
 
 // ---------- pure geometry ----------
+// Viewport helpers for interactive zoom/pan over a series of `total` bars.
+export function clampViewport(total, start, count, minBars = MIN_BARS) {
+  if (!(total > 0)) return { start: 0, count: 0 };
+  const minC = Math.min(total, Math.max(1, Math.round(minBars)));
+  const c = clamp(Math.round(count), minC, total);
+  const s = clamp(Math.round(start), 0, total - c);
+  return { start: s, count: c };
+}
+
+export function zoomViewport(total, vp, factor, anchorRatio = 0.5, minBars = MIN_BARS) {
+  if (!(total > 0) || !vp || !(vp.count > 0)) return clampViewport(total, 0, total, minBars);
+  const r = clamp(anchorRatio, 0, 1);
+  const minC = Math.min(total, Math.max(1, Math.round(minBars)));
+  const nextCount = clamp(Math.round(vp.count * factor), minC, total);
+  const anchor = vp.start + vp.count * r;
+  const nextStart = Math.round(anchor - nextCount * r);
+  return clampViewport(total, nextStart, nextCount, minBars);
+}
+
+export function panViewport(total, vp, deltaBars) {
+  if (!(total > 0) || !vp || !(vp.count > 0)) return clampViewport(total, 0, total, 1);
+  return clampViewport(total, vp.start + Math.round(deltaBars), vp.count, 1);
+}
+
 // Linear scale; a flat domain maps everything to the middle of the range.
 export function scale(d0, d1, r0, r1_) {
   const span = d1 - d0;
@@ -205,49 +231,82 @@ export function sparkline(values, { label = '' } = {}) {
   return svg;
 }
 
-// Close (or OHLC candles) + moving averages over volume bars, optional S/R & trendline overlays and MACD/RSI sub-pane.
+// Close (or OHLC / Hollow / Heikin Ashi candles) + clickable MA toggles over volume bars,
+// optional S/R & trendline overlays, MACD/RSI sub-pane with divergence lines, and interactive zoom/pan.
 // series = { date, open?, high?, low?, close, volume }, oldest first.
 export function priceChart(series, {
   bars = 250, mas = [20, 50, 200], label = 'Giá', mode = 'line', overlays = null, sub = 'none', volMa = false,
+  divergences = null, hiddenMas = null, onToggleMa = null, onViewportChange = null,
 } = {}) {
-  const all = arr(series?.close);
-  const n = Math.min(bars, all.length);
-  const close = n > 0 ? all.slice(-n) : [];
-  const dates = arr(series?.date).slice(-all.length).slice(-n);
-  if (n === 0 || dates.length !== n || !close.some(fin)) return emptyChart(label);
-  const hasOhlc = mode === 'candle'
-    && arr(series?.open).length === all.length
-    && arr(series?.high).length === all.length
-    && arr(series?.low).length === all.length;
-  const open = hasOhlc ? series.open.slice(-n) : null;
-  const high = hasOhlc ? series.high.slice(-n) : null;
-  const low = hasOhlc ? series.low.slice(-n) : null;
-  const allVol = arr(series.volume).length === all.length ? series.volume : Array(all.length).fill(null);
-  const volume = allVol.slice(-n);
-  const volMaArr = volMa ? maSeries(allVol, 20).slice(-n) : null;
-  const ma = mas.map((k, j) => ({ name: `MA${k}`, cls: `ma${j + 1}`, v: maSeries(all, k).slice(-n) }));
+  const allClose = arr(series?.close);
+  const total = allClose.length;
+  const allDates = arr(series?.date).slice(-total);
+  if (total === 0 || allDates.length !== total || !allClose.some(fin)) return emptyChart(label);
 
-  const macdData = sub === 'macd' ? (() => {
-    const m = macd(all, 12, 26, 9);
-    return { macd: m.macd.slice(-n), signal: m.signal.slice(-n), hist: m.hist.slice(-n) };
-  })() : null;
-  const rsiData = sub === 'rsi' ? rsiWilder(all, 14).slice(-n) : null;
+  const isCandleMode = mode === 'candle' || mode === 'hollow' || mode === 'ha';
+  const rawHasOhlc = arr(series?.open).length === total
+    && arr(series?.high).length === total
+    && arr(series?.low).length === total;
+  const hasOhlc = isCandleMode && rawHasOhlc;
 
-  const good = close.filter(fin);
-  const [a, z] = [good[0], good[good.length - 1]];
-  const aria = `${label}: ${n} phiên đến ${fmtDate(dates[n - 1])}, giá ${fmtNum(z)}`
-    + `${good.length > 1 && a > 0 ? `, ${fmtPct((z / a - 1) * 100)} cả kỳ` : ''}, cao nhất ${fmtNum(Math.max(...good))}, thấp nhất ${fmtNum(Math.min(...good))}`;
+  const allOpen = rawHasOhlc ? series.open : allClose;
+  const allHigh = rawHasOhlc ? series.high : allClose;
+  const allLow = rawHasOhlc ? series.low : allClose;
+  const ha = (mode === 'ha' && hasOhlc) ? heikinAshiSeries(series) : null;
+  const drawOpen = ha ? ha.open : allOpen;
+  const drawHigh = ha ? ha.high : allHigh;
+  const drawLow = ha ? ha.low : allLow;
+  const drawClose = ha ? ha.close : allClose;
+
+  const allVol = arr(series.volume).length === total ? series.volume : Array(total).fill(null);
+  const allVolMa = volMa ? maSeries(allVol, 20) : null;
+  const allMa = mas.map((k, j) => ({ period: k, name: `MA${k}`, cls: `ma${j + 1}`, v: maSeries(allClose, k) }));
+  const hiddenSet = new Set(hiddenMas ?? []);
+
+  const allMacd = sub === 'macd' ? macd(allClose, 12, 26, 9) : null;
+  const allRsi = sub === 'rsi' ? rsiWilder(allClose, 14) : null;
+
+  const defaultVp = clampViewport(total, total - Math.min(bars, total), Math.min(bars, total), Math.min(MIN_BARS, total));
+  let vp = { ...defaultVp };
+
+  const initGood = allClose.slice(vp.start, vp.start + vp.count).filter(fin);
+  const [a0, z0] = [initGood[0], initGood[initGood.length - 1]];
+  const aria = `${label}: ${vp.count} phiên đến ${fmtDate(allDates[vp.start + vp.count - 1])}, giá ${fmtNum(z0)}`
+    + `${initGood.length > 1 && a0 > 0 ? `, ${fmtPct((z0 / a0 - 1) * 100)} cả kỳ` : ''}, cao nhất ${fmtNum(Math.max(...initGood))}, thấp nhất ${fmtNum(Math.min(...initGood))}`;
   const svg = svgRoot('ch-svg ch-touch', aria, { tabindex: 0 });
 
-  // Readout and legend: the newest session by default, the session under the crosshair otherwise.
-  const cell = (key, name) => { const b = h('b', null); return { b, el: h('span', { class: 'ch-item' }, key && h('i', { class: `ch-key ${key}`, 'aria-hidden': 'true' }), `${name} `, b) }; };
+  // Readout and legend: newest visible session by default, or the session under the crosshair.
+  const cell = (key, name) => {
+    const b = h('b', null);
+    return { b, el: h('span', { class: 'ch-item' }, key && h('i', { class: `ch-key ${key}`, 'aria-hidden': 'true' }), `${name} `, b) };
+  };
+  const maCell = (m) => {
+    const b = h('b', null);
+    const btn = h('button', {
+      type: 'button',
+      class: `ch-item ch-ma-btn${hiddenSet.has(m.period) ? ' is-off' : ''}`,
+      'aria-pressed': String(!hiddenSet.has(m.period)),
+      title: `Bấm để ẩn/hiện ${m.name}`,
+      onclick: () => {
+        if (hiddenSet.has(m.period)) hiddenSet.delete(m.period);
+        else hiddenSet.add(m.period);
+        const on = !hiddenSet.has(m.period);
+        btn.setAttribute('aria-pressed', String(on));
+        btn.className = `ch-item ch-ma-btn${on ? '' : ' is-off'}`;
+        onToggleMa?.(m.period, on);
+        redraw();
+      },
+    }, h('i', { class: `ch-key ${m.cls}`, 'aria-hidden': 'true' }), `${m.name} `, b);
+    return { b, el: btn, period: m.period };
+  };
+
   const date = h('span', { class: 'ch-date' });
   const px = cell(hasOhlc ? null : 'px', hasOhlc ? 'Đ' : 'Giá');
   const oCell = hasOhlc ? cell(null, 'M') : null;
   const hCell = hasOhlc ? cell(null, 'C') : null;
   const lCell = hasOhlc ? cell(null, 'T') : null;
   const vol = cell('vol', 'KL');
-  const legend = ma.map((m) => cell(m.cls, m.name));
+  const legend = allMa.map((m) => maCell(m));
   const subCell1 = sub === 'macd' ? cell('macd', 'MACD') : sub === 'rsi' ? cell('rsi', 'RSI') : null;
   const subCell2 = sub === 'macd' ? cell('sig', 'Sig') : null;
 
@@ -256,62 +315,244 @@ export function priceChart(series, {
     : h('div', { class: 'ch-row' }, date, px.el, vol.el);
   const row2Items = [...legend.map((l) => l.el), ...(subCell1 ? [subCell1.el] : []), ...(subCell2 ? [subCell2.el] : [])];
   const read = h('div', { class: 'ch-read' }, row1, h('div', { class: 'ch-row ch-legend' }, row2Items));
-  const fill = (i) => {
-    date.textContent = fmtDate(dates[i]);
+
+  const root = h('div', { class: 'chart' }, read, svg);
+  const cross = s('g', { class: 'ch-cross' });
+  let curW = BASE_W;
+  let g = null;
+  let crossAt = null; // local index inside [0..vp.count - 1] or null
+
+  const fill = (localI) => {
+    const idx = clamp(vp.start + localI, 0, total - 1);
+    date.textContent = fmtDate(allDates[idx]);
     if (hasOhlc) {
-      oCell.b.textContent = fmtNum(open[i]);
-      hCell.b.textContent = fmtNum(high[i]);
-      lCell.b.textContent = fmtNum(low[i]);
+      oCell.b.textContent = fmtNum(allOpen[idx]);
+      hCell.b.textContent = fmtNum(allHigh[idx]);
+      lCell.b.textContent = fmtNum(allLow[idx]);
     }
-    px.b.textContent = fmtNum(close[i]);
-    vol.b.textContent = fmtVol(volume[i]);
-    ma.forEach((m, j) => { legend[j].b.textContent = fmtNum(m.v[i]); });
-    if (sub === 'macd' && macdData) {
-      subCell1.b.textContent = fin(macdData.macd[i]) ? fmtNum(macdData.macd[i], 2) : DASH;
-      subCell2.b.textContent = fin(macdData.signal[i]) ? fmtNum(macdData.signal[i], 2) : DASH;
-    } else if (sub === 'rsi' && rsiData) {
-      subCell1.b.textContent = fin(rsiData[i]) ? fmtNum(rsiData[i], 1) : DASH;
+    px.b.textContent = fmtNum(allClose[idx]);
+    vol.b.textContent = fmtVol(allVol[idx]);
+    allMa.forEach((m, j) => { legend[j].b.textContent = fmtNum(m.v[idx]); });
+    if (sub === 'macd' && allMacd) {
+      subCell1.b.textContent = fin(allMacd.macd[idx]) ? fmtNum(allMacd.macd[idx], 2) : DASH;
+      subCell2.b.textContent = fin(allMacd.signal[idx]) ? fmtNum(allMacd.signal[idx], 2) : DASH;
+    } else if (sub === 'rsi' && allRsi) {
+      subCell1.b.textContent = fin(allRsi[idx]) ? fmtNum(allRsi[idx], 1) : DASH;
     }
   };
 
-  const root = h('div', { class: 'chart' }, read, svg);
-  const domVals = hasOhlc
-    ? [...high, ...low, ...close, ...ma.flatMap((m) => m.v)]
-    : [...close, ...ma.flatMap((m) => m.v)];
-  const dom = domainOf(domVals);
-  const ticks = niceTicks(dom[0], dom[1]);
-  const digits = stepDigits(ticks);
-  const names = ticks.map((t) => fmtNum(t, digits));
-  const right = Math.max(0, ...names.map((t) => t.length)) * CHAR_W + 10;
-  const vMax = Math.max(0, ...volume.filter(fin), ...(volMaArr ? volMaArr.filter(fin) : []));
-  let g = null;
-  const cross = s('g', { class: 'ch-cross' });
-  const show = (i) => {
+  const show = (localI) => {
+    if (!g) return;
+    const n = vp.count;
+    const i = localI === null ? null : clamp(localI, 0, n - 1);
     fill(i ?? n - 1);
     if (i === null) { cross.replaceChildren(); return; }
-    cross.replaceChildren(rule('ch-hair', g.x(i), g.top, g.x(i), g.crossEnd),
-      ...[...ma.map((m) => [m.v[i], m.cls]), [close[i], 'px']].filter(([v]) => fin(v))
-        .map(([v, cls]) => s('circle', { class: `ch-pt ${cls}`, cx: r1(g.x(i)), cy: r1(g.y(v)), r: 3.5, 'stroke-width': 2 })));
+    const absI = vp.start + i;
+    const pts = [
+      ...allMa.filter((m) => !hiddenSet.has(m.period)).map((m) => [m.v[absI], m.cls]),
+      [drawClose[absI], 'px'],
+    ].filter(([v]) => fin(v));
+    cross.replaceChildren(
+      rule('ch-hair', g.x(i), g.top, g.x(i), g.crossEnd),
+      ...pts.map(([v, cls]) => s('circle', { class: `ch-pt ${cls}`, cx: r1(g.x(i)), cy: r1(g.y(v)), r: 3.5, 'stroke-width': 2 })),
+    );
   };
-  const at = cursor(svg, n, () => g, show, read);
-  responsive(root, (w) => {
+
+  const setCross = (i, byKey) => {
+    if (i === crossAt) return;
+    crossAt = i;
+    read.setAttribute('aria-live', byKey ? 'polite' : 'off');
+    show(i);
+  };
+
+  const setViewport = (nextVp) => {
+    if (nextVp.start === vp.start && nextVp.count === vp.count) return;
+    vp = nextVp;
+    crossAt = null;
+    redraw();
+    onViewportChange?.({
+      ...vp,
+      total,
+      isDefault: vp.start === defaultVp.start && vp.count === defaultVp.count,
+      isFull: vp.start === 0 && vp.count === total,
+    });
+  };
+
+  // Expose imperative controls on root element so chart-card toolbar can reset / zoom full cleanly.
+  root._chartCtrl = {
+    reset: () => setViewport({ ...defaultVp }),
+    showAll: () => setViewport(clampViewport(total, 0, total, 1)),
+    zoomIn: () => setViewport(zoomViewport(total, vp, 0.72, 1, Math.min(MIN_BARS, total))),
+    zoomOut: () => setViewport(zoomViewport(total, vp, 1.38, 1, Math.min(MIN_BARS, total))),
+  };
+
+  // Pointer & keyboard crosshair + desktop wheel zoom + touch pinch/pan (FireAnt / TradingView style)
+  const localIndexFromClientX = (clientX) => {
+    const box = svg.getBoundingClientRect();
+    if (!(box.width > 0) || !g) return 0;
+    return clamp(Math.floor((((clientX - box.left) / box.width) * g.w - g.x0) / g.slot), 0, vp.count - 1);
+  };
+  const ratioFromClientX = (clientX) => {
+    const box = svg.getBoundingClientRect();
+    if (!(box.width > 0) || !g || !(g.plotW > 0)) return 0.5;
+    return clamp((((clientX - box.left) / box.width) * g.w) / g.plotW, 0, 1);
+  };
+
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return; // touch handled by dedicated pinch/pan/tap listeners
+    setCross(localIndexFromClientX(e.clientX), false);
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    setCross(localIndexFromClientX(e.clientX), false);
+  });
+  svg.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') setCross(null, false); });
+  svg.addEventListener('blur', () => setCross(null, false));
+  svg.addEventListener('keydown', (e) => {
+    const n = vp.count;
+    const from = crossAt ?? n;
+    const to = { ArrowLeft: from - 1, ArrowRight: from + 1, PageUp: from - 20, PageDown: from + 20, Home: 0, End: n - 1 }[e.key];
+    if (e.key === 'Escape') { setCross(null, true); return; }
+    if (to === undefined || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    setCross(clamp(to, 0, n - 1), true);
+  });
+  svg.addEventListener('wheel', (e) => {
+    if (total <= MIN_BARS) return;
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 1.18 : 0.85;
+    setViewport(zoomViewport(total, vp, factor, ratioFromClientX(e.clientX), Math.min(MIN_BARS, total)));
+  }, { passive: false });
+
+  // Touch gestures: 2-finger pinch zoom, 1-finger horizontal pan (vertical swipe scrolls #page), tap crosshair, double-tap reset
+  let touchState = null;
+  let lastTapAt = 0;
+  svg.addEventListener('touchstart', (e) => {
+    const ts = e.touches;
+    if (!ts || ts.length === 0) return;
+    if (ts.length >= 2) {
+      const dx = ts[1].clientX - ts[0].clientX;
+      const dy = ts[1].clientY - ts[0].clientY;
+      const midX = (ts[0].clientX + ts[1].clientX) / 2;
+      touchState = {
+        kind: 'pinch',
+        dist0: Math.hypot(dx, dy) || 1,
+        anchor: ratioFromClientX(midX),
+        vp0: { ...vp },
+      };
+    } else if (ts.length === 1) {
+      touchState = {
+        kind: 'pending',
+        x0: ts[0].clientX,
+        y0: ts[0].clientY,
+        vp0: { ...vp },
+        moved: false,
+      };
+    }
+  }, { passive: true });
+
+  svg.addEventListener('touchmove', (e) => {
+    const ts = e.touches;
+    if (!touchState || !ts || ts.length === 0) return;
+    if (ts.length >= 2) {
+      if (touchState.kind !== 'pinch') {
+        const dx = ts[1].clientX - ts[0].clientX;
+        const dy = ts[1].clientY - ts[0].clientY;
+        touchState = {
+          kind: 'pinch',
+          dist0: Math.hypot(dx, dy) || 1,
+          anchor: ratioFromClientX((ts[0].clientX + ts[1].clientX) / 2),
+          vp0: { ...vp },
+        };
+      }
+      const dist = Math.hypot(ts[1].clientX - ts[0].clientX, ts[1].clientY - ts[0].clientY) || 1;
+      e.preventDefault();
+      const factor = touchState.dist0 / dist;
+      setViewport(zoomViewport(total, touchState.vp0, factor, touchState.anchor, Math.min(MIN_BARS, total)));
+      return;
+    }
+    if (touchState.kind === 'pending') {
+      const dx = ts[0].clientX - touchState.x0;
+      const dy = ts[0].clientY - touchState.y0;
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+        touchState.moved = true;
+        touchState.kind = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'pan' : 'scroll';
+      }
+    }
+    if (touchState.kind === 'pan' && g && g.slot > 0) {
+      const box = svg.getBoundingClientRect();
+      if (!(box.width > 0)) return;
+      e.preventDefault();
+      const dxCss = ts[0].clientX - touchState.x0;
+      const dxSvg = (dxCss / box.width) * g.w;
+      const deltaBars = -Math.round(dxSvg / g.slot);
+      setViewport(panViewport(total, touchState.vp0, deltaBars));
+    }
+  }, { passive: false });
+
+  svg.addEventListener('touchend', (e) => {
+    if (!touchState) return;
+    const st = touchState;
+    if (!e.touches || e.touches.length === 0) touchState = null;
+    if (st.kind === 'pending' && !st.moved) {
+      const now = Date.now();
+      if (now - lastTapAt <= 300) {
+        lastTapAt = 0;
+        setCross(null, false);
+        setViewport({ ...defaultVp });
+      } else {
+        lastTapAt = now;
+        setCross(localIndexFromClientX(st.x0), false);
+      }
+    }
+  }, { passive: true });
+
+  function redraw(width = curW) {
+    curW = width;
+    const w = curW;
+    const { start, count: n } = vp;
+    const end = start + n;
+    const close = drawClose.slice(start, end);
+    const open = hasOhlc ? drawOpen.slice(start, end) : null;
+    const high = hasOhlc ? drawHigh.slice(start, end) : null;
+    const low = hasOhlc ? drawLow.slice(start, end) : null;
+    const rawCloseSlice = allClose.slice(start, end);
+    const dates = allDates.slice(start, end);
+    const volume = allVol.slice(start, end);
+    const volMaArr = allVolMa ? allVolMa.slice(start, end) : null;
+    const ma = allMa.map((m) => ({ ...m, v: m.v.slice(start, end), on: !hiddenSet.has(m.period) }));
+
+    const activeMaVals = ma.filter((m) => m.on).flatMap((m) => m.v);
+    const domVals = hasOhlc
+      ? [...high, ...low, ...close, ...activeMaVals]
+      : [...close, ...activeMaVals];
+    const dom = domainOf(domVals) ?? [0, 1];
+    const ticks = niceTicks(dom[0], dom[1]);
+    const digits = stepDigits(ticks);
+    const names = ticks.map((t) => fmtNum(t, digits));
+    const lastRealClose = rawCloseSlice[n - 1];
+    const lastTagTxt = fin(lastRealClose) ? fmtNum(lastRealClose, digits) : '';
+    const maxLblLen = Math.max(0, ...names.map((t) => t.length), lastTagTxt.length);
+    const right = maxLblLen * CHAR_W + 14;
+    const vMax = Math.max(0, ...volume.filter(fin), ...(volMaArr ? volMaArr.filter(fin) : []));
+
     const top = 8;
     const ph = w < 600 ? 196 : 260;
     const vh = w < 600 ? 42 : 56;
     const bottom = top + ph;
     const base = bottom + 10 + vh;
-    const sh = sub !== 'none' ? (w < 600 ? 64 : 78) : 0;
+    const sh = sub !== 'none' ? (w < 600 ? 68 : 82) : 0;
     const subTop = base + 12;
     const subBase = sh > 0 ? subTop + sh : base;
     const plotW = w - right;
     const slot = plotW / n;
     const x = (i) => (i + 0.5) * slot;
     const y = scale(dom[0], dom[1], bottom, top);
-    g = { w, x0: 0, slot, x, y, top, base, crossEnd: subBase };
+    g = { w, x0: 0, plotW, slot, x, y, top, base, crossEnd: subBase };
     const bw = Math.min(24, slot > 4 ? slot - 2 : slot * 0.72);
     const yv = scale(0, vMax || 1, 0, vh);
 
-    // Volume bars: VSA-tiered coloring when candle/volMa is active (dry <0.5x, normal, surge 2.2-3.5x, climax >=3.5x)
+    // Volume bars: VSA-tiered coloring
     let volEls;
     if (hasOhlc || volMa) {
       let upD = '';
@@ -323,7 +564,9 @@ export function priceChart(series, {
       for (let i = 0; i < n; i++) {
         const v = volume[i];
         if (!fin(v) || v <= 0) continue;
-        const up = hasOhlc && fin(open[i]) ? close[i] >= open[i] : (i > 0 && fin(close[i - 1]) ? close[i] >= close[i - 1] : true);
+        const absI = start + i;
+        const up = hasOhlc && fin(allOpen[absI]) ? allClose[absI] >= allOpen[absI]
+          : (absI > 0 && fin(allClose[absI - 1]) ? allClose[absI] >= allClose[absI - 1] : true);
         const seg = `M${(x(i) - bw / 2).toFixed(2)} ${r1(base)}v${r1(-Math.max(0.5, yv(v)))}h${bw.toFixed(2)}V${r1(base)}Z`;
         const maV = volMaArr ? volMaArr[i] : null;
         const ratio = fin(maV) && maV > 0 ? v / maV : null;
@@ -347,13 +590,15 @@ export function priceChart(series, {
       volEls = [s('path', { class: 'ch-vol vol', d: bar })];
     }
 
-    // Price series: candles or line
+    // Price series: solid candles, hollow candles, Heikin Ashi, or line
     let priceEls;
     if (hasOhlc) {
       let upWick = '';
       let dnWick = '';
-      let upBody = '';
-      let dnBody = '';
+      let upSolid = '';
+      let dnSolid = '';
+      let upHollow = '';
+      let dnHollow = '';
       const cw = Math.max(1.2, Math.min(10, slot * 0.68));
       for (let i = 0; i < n; i++) {
         const o = open[i]; const hi = high[i]; const lo = low[i]; const c = close[i];
@@ -363,16 +608,32 @@ export function priceChart(series, {
         const yTop = y(Math.max(o, c));
         const yBot = y(Math.min(o, c));
         const bh = Math.max(1, yBot - yTop);
-        const up = c >= o;
         const wSeg = `M${r1(cx)} ${r1(yHi)}V${r1(yLo)}`;
         const bSeg = `M${(cx - cw / 2).toFixed(2)} ${r1(yTop)}h${cw.toFixed(2)}v${r1(bh)}h${(-cw).toFixed(2)}Z`;
-        if (up) { upWick += wSeg; upBody += bSeg; } else { dnWick += wSeg; dnBody += bSeg; }
+        if (mode === 'hollow') {
+          const absI = start + i;
+          const prevC = absI > 0 && fin(allClose[absI - 1]) ? allClose[absI - 1] : o;
+          const isUpColor = c >= prevC;
+          const isHollow = c >= o;
+          if (isUpColor) {
+            upWick += wSeg;
+            if (isHollow) upHollow += bSeg; else upSolid += bSeg;
+          } else {
+            dnWick += wSeg;
+            if (isHollow) dnHollow += bSeg; else dnSolid += bSeg;
+          }
+        } else {
+          const up = c >= o;
+          if (up) { upWick += wSeg; upSolid += bSeg; } else { dnWick += wSeg; dnSolid += bSeg; }
+        }
       }
       priceEls = [
         upWick ? s('path', { class: 'ch-wick up', d: upWick, fill: 'none', 'stroke-width': 1 }) : null,
         dnWick ? s('path', { class: 'ch-wick down', d: dnWick, fill: 'none', 'stroke-width': 1 }) : null,
-        upBody ? s('path', { class: 'ch-body up', d: upBody }) : null,
-        dnBody ? s('path', { class: 'ch-body down', d: dnBody }) : null,
+        upSolid ? s('path', { class: 'ch-body up', d: upSolid }) : null,
+        dnSolid ? s('path', { class: 'ch-body down', d: dnSolid }) : null,
+        upHollow ? s('path', { class: 'ch-body hollow up', d: upHollow, fill: 'none', 'stroke-width': 1.25 }) : null,
+        dnHollow ? s('path', { class: 'ch-body hollow down', d: dnHollow, fill: 'none', 'stroke-width': 1.25 }) : null,
       ];
     } else {
       const pts = close.map((v, i) => [x(i), fin(v) ? y(v) : null]);
@@ -382,7 +643,7 @@ export function priceChart(series, {
       ];
     }
 
-    // Optional overlays: hierarchical horizontal S/R + diagonal trendlines
+    // Optional overlays: hierarchical horizontal S/R + diagonal trendlines mapped to current viewport
     const ovEls = [];
     if (overlays) {
       const usedY = [];
@@ -405,14 +666,13 @@ export function priceChart(series, {
       addHoriz(overlays.resistances, 'res');
       addHoriz(overlays.supports, 'sup');
 
-      const ovWin = overlays.window || n;
-      const shift = n - ovWin;
+      const ovWin = overlays.window || total;
+      const ovBase = total - ovWin;
       for (const tl of arr(overlays.trendlines)) {
         if (!fin(tl?.v1) || !fin(tl?.v2)) continue;
-        const idx1 = tl.i1 + shift;
-        const idx2 = tl.i2 + shift;
+        const idx1 = ovBase + tl.i1 - start;
+        const idx2 = ovBase + tl.i2 - start;
         if (idx2 <= 0 || idx1 >= n - 1) continue;
-        // Clip start index to visible [0, n - 1]
         const slope = (tl.v2 - tl.v1) / Math.max(1, idx2 - idx1);
         const c1 = Math.max(0, idx1);
         const c2 = Math.min(n - 1, idx2);
@@ -430,16 +690,51 @@ export function priceChart(series, {
       }
     }
 
-    // Optional sub-pane: MACD or RSI
+    // Last price tag on Y-axis (like FireAnt / TradingView)
+    const lastPriceEls = [];
+    if (fin(lastRealClose) && lastRealClose >= dom[0] && lastRealClose <= dom[1] && end === total) {
+      const yLast = clamp(y(lastRealClose), top + 7, bottom - 7);
+      const prevC = total >= 2 && fin(allClose[total - 2]) ? allClose[total - 2] : lastRealClose;
+      const toneCls = lastRealClose >= prevC ? 'up' : 'down';
+      const tagW = Math.max(32, right - 2);
+      const tagH = 15;
+      lastPriceEls.push(
+        s('line', { class: `ch-last-line ${toneCls}`, x1: 0, y1: r1(yLast), x2: r1(plotW), y2: r1(yLast), 'stroke-width': 1 }),
+        s('g', { class: `ch-last-tag ${toneCls}` },
+          s('rect', { class: `ch-last-bg ${toneCls}`, x: r1(plotW + 2), y: r1(yLast - tagH / 2), width: r1(tagW), height: tagH, rx: 3 }),
+          text(w - 2, r1(yLast + 3.5), 'end', lastTagTxt, 'ch-last-txt')),
+      );
+    }
+
+    // Optional sub-pane: MACD or RSI + divergence connector line
     const subEls = [];
-    if (sub === 'macd' && macdData) {
-      const mDom = domainOf([...macdData.macd, ...macdData.signal, ...macdData.hist], { zero: true, pad: 0.1 }) ?? [-1, 1];
+    const drawDivLine = (div, yScale) => {
+      if (!div || !fin(div.i1) || !fin(div.i2) || !fin(div.ind1) || !fin(div.ind2)) return null;
+      const l1 = div.i1 - start;
+      const l2 = div.i2 - start;
+      if (l2 < 0 || l1 > n - 1) return null;
+      const x1 = x(clamp(l1, 0, n - 1));
+      const x2 = x(clamp(l2, 0, n - 1));
+      const y1 = clamp(yScale(div.ind1), subTop + 2, subBase - 2);
+      const y2 = clamp(yScale(div.ind2), subTop + 2, subBase - 2);
+      const cls = `ch-div ${div.type === 'bullish' ? 'bull' : 'bear'}${div.kind === 'hidden' ? ' hidden' : ''}`;
+      return s('g', { class: 'ch-div-grp' },
+        s('line', { class: cls, x1: r1(x1), y1: r1(y1), x2: r1(x2), y2: r1(y2), 'stroke-width': 1.6 }),
+        s('circle', { class: `ch-div-pt ${div.type === 'bullish' ? 'bull' : 'bear'}`, cx: r1(x1), cy: r1(y1), r: 2.6 }),
+        s('circle', { class: `ch-div-pt ${div.type === 'bullish' ? 'bull' : 'bear'}`, cx: r1(x2), cy: r1(y2), r: 2.6 }));
+    };
+
+    if (sub === 'macd' && allMacd) {
+      const mM = allMacd.macd.slice(start, end);
+      const mS = allMacd.signal.slice(start, end);
+      const mH = allMacd.hist.slice(start, end);
+      const mDom = domainOf([...mM, ...mS, ...mH], { zero: true, pad: 0.1 }) ?? [-1, 1];
       const ym = scale(mDom[0], mDom[1], subBase, subTop);
       const y0 = ym(0);
       let posD = '';
       let negD = '';
       for (let i = 0; i < n; i++) {
-        const hv = macdData.hist[i];
+        const hv = mH[i];
         if (!fin(hv) || hv === 0) continue;
         const yh = ym(hv);
         const topY = Math.min(y0, yh);
@@ -451,18 +746,21 @@ export function priceChart(series, {
         rule('ch-zero', 0, y0, plotW, y0),
         posD ? s('path', { class: 'ch-hist pos', d: posD }) : null,
         negD ? s('path', { class: 'ch-hist neg', d: negD }) : null,
-        line('ch-line macd', linePath(macdData.macd.map((v, i) => [x(i), fin(v) ? ym(v) : null])), 1.4),
-        line('ch-line sig', linePath(macdData.signal.map((v, i) => [x(i), fin(v) ? ym(v) : null])), 1.2),
+        line('ch-line macd', linePath(mM.map((v, i) => [x(i), fin(v) ? ym(v) : null])), 1.4),
+        line('ch-line sig', linePath(mS.map((v, i) => [x(i), fin(v) ? ym(v) : null])), 1.2),
+        drawDivLine(divergences?.macd, ym),
         rule('ch-grid', 0, subBase, plotW, subBase),
         text(w, clamp(y0 + 3, subTop + 9, subBase - 2), 'end', '0'),
       );
-    } else if (sub === 'rsi' && rsiData) {
+    } else if (sub === 'rsi' && allRsi) {
+      const rSlice = allRsi.slice(start, end);
       const yr = scale(0, 100, subBase, subTop);
       subEls.push(
         rule('ch-mid', 0, yr(70), plotW, yr(70)),
         rule('ch-grid', 0, yr(50), plotW, yr(50)),
         rule('ch-mid', 0, yr(30), plotW, yr(30)),
-        line('ch-line rsi', linePath(rsiData.map((v, i) => [x(i), fin(v) ? yr(v) : null])), 1.5),
+        line('ch-line rsi', linePath(rSlice.map((v, i) => [x(i), fin(v) ? yr(v) : null])), 1.5),
+        drawDivLine(divergences?.rsi, yr),
         rule('ch-grid', 0, subBase, plotW, subBase),
         text(w, clamp(yr(70) + 3, subTop + 9, subBase - 2), 'end', '70'),
         text(w, clamp(yr(30) + 3, subTop + 9, subBase - 2), 'end', '30'),
@@ -474,14 +772,17 @@ export function priceChart(series, {
       volEls,
       rule('ch-grid', 0, base, plotW, base),
       ovEls,
-      ma.map((m) => line(`ch-line ${m.cls}`, linePath(m.v.map((v, i) => [x(i), fin(v) ? y(v) : null])), 1.4)),
+      ma.filter((m) => m.on).map((m) => line(`ch-line ${m.cls}`, linePath(m.v.map((v, i) => [x(i), fin(v) ? y(v) : null])), 1.4)),
       priceEls,
       ticks.map((t, i) => text(w, clamp(y(t) + 4, 10, bottom), 'end', names[i])),
+      lastPriceEls,
       subEls,
       xTicks(dateTicks(dates, w < 600 ? 4 : 8), x, subBase + 14, plotW),
       cross);
-    show(at());
-  });
+    show(crossAt);
+  }
+
+  responsive(root, (w) => redraw(w));
   return root;
 }
 
