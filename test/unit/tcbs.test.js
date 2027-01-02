@@ -265,4 +265,31 @@ test('candlesFull: noi nhieu chang 250 nen, khu trung ngay, dung khi het lich su
   } finally { await fake.close(); }
 });
 
+test('candlesFull: khong dung som khi TCBS tra 248 nen (< 250 do loc trung/rong)', async () => {
+  const all = [];
+  for (let i = 0; i < 310; i++) {
+    const y = 2001 + Math.floor(i / 12);
+    const m = (i % 12) + 1;
+    all.push({ open: 100, high: 110, low: 90, close: 105, volume: 1000, tradingDate: `${y}-${String(m).padStart(2, '0')}-28T00:00:00.000Z` });
+  }
+  const { fake, client } = await setup({
+    fixtures: {
+      getLongTermCandleChart: (a) => {
+        const toIso = new Date(a.to * 1000).toISOString().slice(0, 10);
+        const eligible = all.filter((b) => b.tradingDate.slice(0, 10) <= toIso);
+        // Gia lap TCBS chi tra 248 nen thay vi 250 nen
+        const chunk = eligible.slice(-Math.min(248, a.countBack));
+        return { ticker: a.ticker, data: chunk };
+      },
+    },
+  });
+  try {
+    const s = await client.candlesFull('REE', 'M', '2026-12-31', 'stock', { maxCalls: 3, countBack: 250 });
+    assert.equal(s.close.length, 310);
+    assert.equal(s.date[0], '2001-01-28');
+    assert.equal(fake.calls.length, 2);
+  } finally { await fake.close(); }
+});
+
+
 

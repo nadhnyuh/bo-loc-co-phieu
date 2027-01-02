@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   sma, ema, wma, vwma, maSeries, rsiWilder, crossedUp, crossedDown, crossedAboveLevel,
   highest, lowest, avgTradedValue, avgVolumeBefore,
-  brokeHigh, brokeLow, allTimePrior,
+  brokeHigh, brokeLow, allTimePrior, cmf, obv,
 } from '../../src/indicators/indicators.js';
 
 const load = (name) => {
@@ -213,3 +213,21 @@ test('maSeries picks the function by kind', () => {
   closeArr(maSeries('vwma', s, 2), vwma(s.close, s.volume, 2));
   assert.throws(() => maSeries('bogus', s, 2));
 });
+
+test('cmf: +1 khi dong cua o dinh, -1 khi dong cua o day, 0 khi high === low, null khi volume = 0', () => {
+  const h = [12, 12, 12];
+  const l = [10, 10, 10];
+  const cTop = [12, 12, 12];
+  const cBot = [10, 10, 10];
+  const v = [100, 200, 300];
+  closeArr(cmf(h, l, cTop, v, 2), [null, 1, 1]);
+  closeArr(cmf(h, l, cBot, v, 2), [null, -1, -1]);
+  closeArr(cmf([10, 10], [10, 10], [10, 10], [100, 100], 2), [null, 0]);
+  assert.equal(cmf(h, l, cTop, [0, 0, 0], 2)[2], null);
+});
+
+test('obv: cong KL khi gia tang, tru KL khi gia giam, giu nguyen khi di ngang', () => {
+  assert.deepEqual(obv([10, 11, 11, 9, 12], [100, 200, 150, 300, 400]), [0, 200, 200, -100, 300]);
+  assert.deepEqual(obv([], []), []);
+});
+

@@ -3,7 +3,7 @@
 // The geometry helpers are pure and exported for the tests. Data text goes in through text nodes only.
 import { h } from './view.js';
 import { sma, rsiWilder, macd } from '../indicators/indicators.js';
-import { heikinAshiSeries, buildOverlaysRange, detectDivergenceRange } from '../dash/chart-analysis.js';
+import { heikinAshiSeries, buildOverlaysRange, detectDivergenceRange, detectMoneyFlowSignals } from '../dash/chart-analysis.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -236,7 +236,8 @@ export function sparkline(values, { label = '' } = {}) {
 // series = { date, open?, high?, low?, close, volume }, oldest first.
 export function priceChart(series, {
   bars = 250, mas = [20, 50, 200], label = 'Giá', mode = 'line', overlays = null, sub = 'none', volMa = false,
-  divergences = null, dynamicOverlays = false, dynamicDivergence = false, hiddenMas = null, onToggleMa = null, onViewportChange = null,
+  divergences = null, dynamicOverlays = false, dynamicDivergence = false, hiddenMas = null, onToggleMa = null,
+  onViewportChange = null, inspectMode = false,
 } = {}) {
   const allClose = arr(series?.close);
   const total = allClose.length;
@@ -265,15 +266,17 @@ export function priceChart(series, {
 
   const allMacd = sub === 'macd' ? macd(allClose, 12, 26, 9) : null;
   const allRsi = sub === 'rsi' ? rsiWilder(allClose, 14) : null;
+  const allFlow = sub === 'flow' ? detectMoneyFlowSignals(series) : null;
 
   const defaultVp = clampViewport(total, total - Math.min(bars, total), Math.min(bars, total), Math.min(MIN_BARS, total));
   let vp = { ...defaultVp };
+  let inspect = Boolean(inspectMode);
 
   const initGood = allClose.slice(vp.start, vp.start + vp.count).filter(fin);
   const [a0, z0] = [initGood[0], initGood[initGood.length - 1]];
   const aria = `${label}: ${vp.count} phiên đến ${fmtDate(allDates[vp.start + vp.count - 1])}, giá ${fmtNum(z0)}`
     + `${initGood.length > 1 && a0 > 0 ? `, ${fmtPct((z0 / a0 - 1) * 100)} cả kỳ` : ''}, cao nhất ${fmtNum(Math.max(...initGood))}, thấp nhất ${fmtNum(Math.min(...initGood))}`;
-  const svg = svgRoot('ch-svg ch-touch', aria, { tabindex: 0 });
+  const svg = svgRoot(`ch-svg ch-touch${inspect ? ' is-inspect' : ''}`, aria, { tabindex: 0 });
 
   // Readout and legend: newest visible session by default, or the session under the crosshair.
   const cell = (key, name) => {
@@ -301,18 +304,22 @@ export function priceChart(series, {
   };
 
   const date = h('span', { class: 'ch-date' });
+  const chgEl = h('span', { class: 'ch-chg' });
   const px = cell(hasOhlc ? null : 'px', hasOhlc ? 'Đ' : 'Giá');
   const oCell = hasOhlc ? cell(null, 'M') : null;
   const hCell = hasOhlc ? cell(null, 'C') : null;
   const lCell = hasOhlc ? cell(null, 'T') : null;
   const vol = cell('vol', 'KL');
   const legend = allMa.map((m) => maCell(m));
-  const subCell1 = sub === 'macd' ? cell('macd', 'MACD') : sub === 'rsi' ? cell('rsi', 'RSI') : null;
-  const subCell2 = sub === 'macd' ? cell('sig', 'Sig') : null;
+  const subCell1 = sub === 'macd' ? cell('macd', 'MACD')
+    : sub === 'rsi' ? cell('rsi', 'RSI')
+      : sub === 'flow' ? cell('cmf', 'CMF') : null;
+  const subCell2 = sub === 'macd' ? cell('sig', 'Sig')
+    : sub === 'flow' ? cell('obv', 'OBV') : null;
 
   const row1 = hasOhlc
-    ? h('div', { class: 'ch-row' }, date, oCell.el, hCell.el, lCell.el, px.el, vol.el)
-    : h('div', { class: 'ch-row' }, date, px.el, vol.el);
+    ? h('div', { class: 'ch-row' }, date, chgEl, oCell.el, hCell.el, lCell.el, px.el, vol.el)
+    : h('div', { class: 'ch-row' }, date, chgEl, px.el, vol.el);
   const row2Items = [...legend.map((l) => l.el), ...(subCell1 ? [subCell1.el] : []), ...(subCell2 ? [subCell2.el] : [])];
   const read = h('div', { class: 'ch-read' }, row1, h('div', { class: 'ch-row ch-legend' }, row2Items));
 
@@ -325,12 +332,22 @@ export function priceChart(series, {
   const fill = (localI) => {
     const idx = clamp(vp.start + localI, 0, total - 1);
     date.textContent = fmtDate(allDates[idx]);
+    const cCur = allClose[idx];
+    const cPrev = idx > 0 ? allClose[idx - 1] : null;
+    if (fin(cCur) && fin(cPrev) && cPrev > 0) {
+      const pct = ((cCur - cPrev) / cPrev) * 100;
+      chgEl.textContent = fmtPct(pct);
+      chgEl.className = `ch-chg ${pct > 0 ? 'up' : pct < 0 ? 'down' : ''}`.trim();
+    } else {
+      chgEl.textContent = '';
+      chgEl.className = 'ch-chg';
+    }
     if (hasOhlc) {
       oCell.b.textContent = fmtNum(allOpen[idx]);
       hCell.b.textContent = fmtNum(allHigh[idx]);
       lCell.b.textContent = fmtNum(allLow[idx]);
     }
-    px.b.textContent = fmtNum(allClose[idx]);
+    px.b.textContent = fmtNum(cCur);
     vol.b.textContent = fmtVol(allVol[idx]);
     allMa.forEach((m, j) => { legend[j].b.textContent = fmtNum(m.v[idx]); });
     if (sub === 'macd' && allMacd) {
@@ -338,6 +355,11 @@ export function priceChart(series, {
       subCell2.b.textContent = fin(allMacd.signal[idx]) ? fmtNum(allMacd.signal[idx], 2) : DASH;
     } else if (sub === 'rsi' && allRsi) {
       subCell1.b.textContent = fin(allRsi[idx]) ? fmtNum(allRsi[idx], 1) : DASH;
+    } else if (sub === 'flow' && allFlow) {
+      const cv = allFlow.cmf[idx];
+      const ov = allFlow.obv[idx];
+      subCell1.b.textContent = fin(cv) ? `${cv >= 0 ? '+' : '−'}${fmtNum(Math.abs(cv), 2)}` : DASH;
+      subCell2.b.textContent = fin(ov) ? `${ov < 0 ? '−' : ''}${fmtVol(Math.abs(ov))}` : DASH;
     }
   };
 
@@ -352,8 +374,21 @@ export function priceChart(series, {
       ...allMa.filter((m) => !hiddenSet.has(m.period)).map((m) => [m.v[absI], m.cls]),
       [drawClose[absI], 'px'],
     ].filter(([v]) => fin(v));
+    const cVal = drawClose[absI];
+    const hLineEls = [];
+    if (fin(cVal) && fin(allClose[absI])) {
+      const yc = clamp(g.y(cVal), g.top + 7, g.bottom - 7);
+      const tagW = Math.max(32, g.right - 2);
+      const tagH = 15;
+      hLineEls.push(
+        s('line', { class: 'ch-hair-h', x1: 0, y1: r1(yc), x2: r1(g.plotW), y2: r1(yc), 'stroke-width': 1 }),
+        s('rect', { class: 'ch-cross-bg', x: r1(g.plotW + 2), y: r1(yc - tagH / 2), width: r1(tagW), height: tagH, rx: 3 }),
+        text(g.w - 2, r1(yc + 3.5), 'end', fmtNum(allClose[absI], g.digits), 'ch-cross-txt'),
+      );
+    }
     cross.replaceChildren(
       rule('ch-hair', g.x(i), g.top, g.x(i), g.crossEnd),
+      ...hLineEls,
       ...pts.map(([v, cls]) => s('circle', { class: `ch-pt ${cls}`, cx: r1(g.x(i)), cy: r1(g.y(v)), r: 3.5, 'stroke-width': 2 })),
     );
   };
@@ -378,10 +413,19 @@ export function priceChart(series, {
     });
   };
 
-  // Expose imperative controls on root element so chart-card toolbar can reset / zoom full cleanly.
+  // Expose imperative controls on root element so chart-card toolbar can reset / zoom / toggle inspect cleanly.
   root._chartCtrl = {
     reset: () => setViewport({ ...defaultVp }),
     showAll: () => setViewport(clampViewport(total, 0, total, 1)),
+    showCount: (n) => {
+      const cnt = Math.min(total, Math.max(Math.min(MIN_BARS, total), Math.floor(n)));
+      setViewport(clampViewport(total, total - cnt, cnt, 1));
+    },
+    setInspect: (on) => {
+      inspect = Boolean(on);
+      svg.setAttribute('class', `ch-svg ch-touch${inspect ? ' is-inspect' : ''}`);
+      if (!inspect) setCross(null, false);
+    },
     zoomIn: () => setViewport(zoomViewport(total, vp, 0.72, 1, Math.min(MIN_BARS, total))),
     zoomOut: () => setViewport(zoomViewport(total, vp, 1.38, 1, Math.min(MIN_BARS, total))),
     pan: (deltaBars) => setViewport(panViewport(total, vp, deltaBars)),
@@ -425,10 +469,14 @@ export function priceChart(series, {
     setViewport(zoomViewport(total, vp, factor, ratioFromClientX(e.clientX), Math.min(MIN_BARS, total)));
   }, { passive: false });
 
-  // Touch gestures: 2-finger pinch zoom, 1-finger horizontal pan (vertical swipe scrolls #page), tap crosshair, double-tap reset
+  // Touch gestures: 2-finger pinch zoom, 1-finger pan (or smooth crosshair scrub when inspect mode or long-press ~250ms), tap crosshair, double-tap reset
   let touchState = null;
   let lastTapAt = 0;
+  let holdTimer = null;
+  const clearHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
+
   svg.addEventListener('touchstart', (e) => {
+    clearHold();
     const ts = e.touches;
     if (!ts || ts.length === 0) return;
     if (ts.length >= 2) {
@@ -442,13 +490,22 @@ export function priceChart(series, {
         vp0: { ...vp },
       };
     } else if (ts.length === 1) {
-      touchState = {
-        kind: 'pending',
-        x0: ts[0].clientX,
-        y0: ts[0].clientY,
-        vp0: { ...vp },
-        moved: false,
-      };
+      const x0 = ts[0].clientX;
+      const y0 = ts[0].clientY;
+      if (inspect) {
+        touchState = { kind: 'inspect', x0, y0, vp0: { ...vp }, moved: false, viaHold: false };
+        setCross(localIndexFromClientX(x0), false);
+      } else {
+        const st = { kind: 'pending', x0, y0, vp0: { ...vp }, moved: false, viaHold: false };
+        touchState = st;
+        holdTimer = setTimeout(() => {
+          if (touchState === st && st.kind === 'pending' && !st.moved) {
+            st.kind = 'inspect';
+            st.viaHold = true;
+            setCross(localIndexFromClientX(st.x0), false);
+          }
+        }, 250);
+      }
     }
   }, { passive: true });
 
@@ -456,6 +513,7 @@ export function priceChart(series, {
     const ts = e.touches;
     if (!touchState || !ts || ts.length === 0) return;
     if (ts.length >= 2) {
+      clearHold();
       if (touchState.kind !== 'pinch') {
         const dx = ts[1].clientX - ts[0].clientX;
         const dy = ts[1].clientY - ts[0].clientY;
@@ -472,10 +530,17 @@ export function priceChart(series, {
       setViewport(zoomViewport(total, touchState.vp0, factor, touchState.anchor, Math.min(MIN_BARS, total)));
       return;
     }
+    if (touchState.kind === 'inspect') {
+      touchState.moved = true;
+      e.preventDefault();
+      setCross(localIndexFromClientX(ts[0].clientX), false);
+      return;
+    }
     if (touchState.kind === 'pending') {
       const dx = ts[0].clientX - touchState.x0;
       const dy = ts[0].clientY - touchState.y0;
       if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+        clearHold();
         touchState.moved = true;
         touchState.kind = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'pan' : 'scroll';
       }
@@ -492,6 +557,7 @@ export function priceChart(series, {
   }, { passive: false });
 
   svg.addEventListener('touchend', (e) => {
+    clearHold();
     if (!touchState) return;
     const st = touchState;
     if (!e.touches || e.touches.length === 0) touchState = null;
@@ -507,6 +573,8 @@ export function priceChart(series, {
       }
     }
   }, { passive: true });
+
+  svg.addEventListener('touchcancel', () => { clearHold(); touchState = null; }, { passive: true });
 
   function redraw(width = curW) {
     curW = width;
@@ -549,7 +617,7 @@ export function priceChart(series, {
     const slot = plotW / n;
     const x = (i) => (i + 0.5) * slot;
     const y = scale(dom[0], dom[1], bottom, top);
-    g = { w, x0: 0, plotW, slot, x, y, top, base, crossEnd: subBase };
+    g = { w, x0: 0, plotW, right, digits, slot, x, y, top, bottom, base, crossEnd: subBase };
     const bw = Math.min(24, slot > 4 ? slot - 2 : slot * 0.72);
     const yv = scale(0, vMax || 1, 0, vh);
 
@@ -646,11 +714,17 @@ export function priceChart(series, {
       ];
     }
 
+    // Last price tag Y coordinate (computed early so S/R labels avoid colliding with it)
+    const hasLastTag = fin(lastRealClose) && lastRealClose >= dom[0] && lastRealClose <= dom[1] && end === total;
+    const yLast = hasLastTag ? clamp(y(lastRealClose), top + 7, bottom - 7) : null;
+
     // Optional overlays: hierarchical horizontal S/R + diagonal trendlines mapped to current viewport
     const activeOv = dynamicOverlays ? buildOverlaysRange(series, start, n) : overlays;
     const ovEls = [];
+    const ovLblEls = [];
     if (activeOv) {
       const usedY = [];
+      if (yLast !== null) usedY.push(yLast);
       const addHoriz = (list, side) => {
         for (const lv of arr(list)) {
           if (!fin(lv?.price) || lv.price < dom[0] || lv.price > dom[1]) continue;
@@ -661,10 +735,20 @@ export function priceChart(series, {
             x1: 0, y1: r1(yy), x2: r1(plotW), y2: r1(yy),
             'stroke-width': isMaj ? 1.5 : 1,
           }));
-          if (usedY.every((uy) => Math.abs(uy - yy) >= 12)) {
-            usedY.push(yy);
-            ovEls.push(text(plotW - 2, clamp(yy - 3, top + 9, bottom - 2), 'end', fmtNum(lv.price, digits), `ch-lv-lbl ${side} ${isMaj ? 'major' : 'minor'}`));
+          let ly = clamp(yy - 3, top + 10, bottom - 3);
+          if (usedY.some((uy) => Math.abs(uy - ly) < 14)) {
+            const alt = clamp(yy + 11, top + 10, bottom - 3);
+            if (usedY.every((uy) => Math.abs(uy - alt) >= 14)) ly = alt;
+            else continue;
           }
+          usedY.push(ly);
+          const txt = fmtNum(lv.price, digits);
+          const bgW = Math.max(24, txt.length * 6.2 + 6);
+          const bgH = 12;
+          ovLblEls.push(
+            s('rect', { class: 'ch-lv-bg', x: r1(plotW - bgW - 1), y: r1(ly - bgH + 2.5), width: r1(bgW), height: bgH, rx: 2.5 }),
+            text(plotW - 4, ly, 'end', txt, `ch-lv-lbl ${side} ${isMaj ? 'major' : 'minor'}`),
+          );
         }
       };
       addHoriz(activeOv.resistances, 'res');
@@ -695,8 +779,7 @@ export function priceChart(series, {
 
     // Last price tag on Y-axis (like FireAnt / TradingView)
     const lastPriceEls = [];
-    if (fin(lastRealClose) && lastRealClose >= dom[0] && lastRealClose <= dom[1] && end === total) {
-      const yLast = clamp(y(lastRealClose), top + 7, bottom - 7);
+    if (hasLastTag && yLast !== null) {
       const prevC = total >= 2 && fin(allClose[total - 2]) ? allClose[total - 2] : lastRealClose;
       const toneCls = lastRealClose >= prevC ? 'up' : 'down';
       const tagW = Math.max(32, right - 2);
@@ -709,9 +792,27 @@ export function priceChart(series, {
       );
     }
 
-    // Optional sub-pane: MACD or RSI + divergence connector line (on both price pane & sub-pane)
+    // Smart-money inflow diamond markers on price pane when "Dòng tiền" sub-pane is active
+    const flowMarkerEls = [];
+    if (sub === 'flow' && allFlow?.signals?.length) {
+      for (const sig of allFlow.signals) {
+        const li = sig.i - start;
+        if (li < 0 || li >= n) continue;
+        const baseVal = hasOhlc && fin(low[li]) ? low[li] : close[li];
+        if (!fin(baseVal)) continue;
+        const cx = x(li);
+        const cy = clamp(y(baseVal) + 7, top + 5, bottom - 4);
+        const r = 3.6;
+        flowMarkerEls.push(s('polygon', {
+          class: `ch-flow-mk ${sig.kind}`,
+          points: `${r1(cx)},${r1(cy - r)} ${r1(cx + r)},${r1(cy)} ${r1(cx)},${r1(cy + r)} ${r1(cx - r)},${r1(cy)}`,
+        }));
+      }
+    }
+
+    // Optional sub-pane: MACD, RSI (with prominent divergence lines) or Money Flow (CMF 20 + OBV)
     const activeDiv = dynamicDivergence
-      ? (sub === 'macd' && allMacd ? detectDivergenceRange(series, allMacd.macd, start, n)
+      ? (sub === 'macd' && allMacd ? (detectDivergenceRange(series, allMacd.macd, start, n) ?? detectDivergenceRange(series, allMacd.hist, start, n))
         : sub === 'rsi' && allRsi ? detectDivergenceRange(series, allRsi, start, n) : null)
       : (sub === 'macd' ? divergences?.macd : sub === 'rsi' ? divergences?.rsi : null);
 
@@ -732,9 +833,9 @@ export function priceChart(series, {
         const py2 = clamp(y(activeDiv.p2), top + 2, bottom - 2);
         const tone = activeDiv.type === 'bullish' ? 'bull' : 'bear';
         divPriceEls.push(s('g', { class: 'ch-div-px-grp' },
-          s('line', { class: `ch-div-px ${tone}${activeDiv.kind === 'hidden' ? ' hidden' : ''}`, x1: r1(px1), y1: r1(py1), x2: r1(px2), y2: r1(py2), 'stroke-width': 1.6 }),
-          s('circle', { class: `ch-div-pt ${tone}`, cx: r1(px1), cy: r1(py1), r: 2.6 }),
-          s('circle', { class: `ch-div-pt ${tone}`, cx: r1(px2), cy: r1(py2), r: 2.6 })));
+          s('line', { class: `ch-div-px ${tone}${activeDiv.kind === 'hidden' ? ' hidden' : ''}`, x1: r1(px1), y1: r1(py1), x2: r1(px2), y2: r1(py2), 'stroke-width': 2.4 }),
+          s('circle', { class: `ch-div-pt ${tone}`, cx: r1(px1), cy: r1(py1), r: 3.3 }),
+          s('circle', { class: `ch-div-pt ${tone}`, cx: r1(px2), cy: r1(py2), r: 3.3 })));
       }
     }
 
@@ -750,11 +851,14 @@ export function priceChart(series, {
       const y2 = clamp(yScale(div.ind2), subTop + 2, subBase - 2);
       const tone = div.type === 'bullish' ? 'bull' : 'bear';
       const cls = `ch-div ${tone}${div.kind === 'hidden' ? ' hidden' : ''}`;
+      const lbl = divLabelText(div);
+      const pillW = Math.max(54, lbl.length * 6.2 + 10);
       return s('g', { class: 'ch-div-grp' },
-        s('line', { class: cls, x1: r1(x1), y1: r1(y1), x2: r1(x2), y2: r1(y2), 'stroke-width': 1.6 }),
-        s('circle', { class: `ch-div-pt ${tone}`, cx: r1(x1), cy: r1(y1), r: 2.6 }),
-        s('circle', { class: `ch-div-pt ${tone}`, cx: r1(x2), cy: r1(y2), r: 2.6 }),
-        text(4, subTop + 10, 'start', divLabelText(div), `ch-div-lbl ${tone}`));
+        s('line', { class: cls, x1: r1(x1), y1: r1(y1), x2: r1(x2), y2: r1(y2), 'stroke-width': 2.4 }),
+        s('circle', { class: `ch-div-pt ${tone}`, cx: r1(x1), cy: r1(y1), r: 3.3 }),
+        s('circle', { class: `ch-div-pt ${tone}`, cx: r1(x2), cy: r1(y2), r: 3.3 }),
+        s('rect', { class: `ch-div-pill ${tone}`, x: 2, y: r1(subTop + 1), width: r1(pillW), height: 15, rx: 4 }),
+        text(7, r1(subTop + 11.5), 'start', lbl, `ch-div-lbl ${tone}`));
     };
 
     if (sub === 'macd' && allMacd) {
@@ -798,6 +902,33 @@ export function priceChart(series, {
         text(w, clamp(yr(70) + 3, subTop + 9, subBase - 2), 'end', '70'),
         text(w, clamp(yr(30) + 3, subTop + 9, subBase - 2), 'end', '30'),
       );
+    } else if (sub === 'flow' && allFlow) {
+      const cSlice = allFlow.cmf.slice(start, end);
+      const oSlice = allFlow.obv.slice(start, end);
+      const maxCmf = Math.max(0.25, ...cSlice.filter(fin).map((v) => Math.abs(v)));
+      const yc = scale(-maxCmf, maxCmf, subBase, subTop);
+      const y0 = yc(0);
+      let posD = '';
+      let negD = '';
+      for (let i = 0; i < n; i++) {
+        const cv = cSlice[i];
+        if (!fin(cv) || cv === 0) continue;
+        const yh = yc(cv);
+        const topY = Math.min(y0, yh);
+        const bh = Math.max(0.5, Math.abs(yh - y0));
+        const seg = `M${(x(i) - bw / 2).toFixed(2)} ${r1(topY)}h${bw.toFixed(2)}v${r1(bh)}h${(-bw).toFixed(2)}Z`;
+        if (cv > 0) posD += seg; else negD += seg;
+      }
+      const oDom = domainOf(oSlice, { pad: 0.08 });
+      const yo = oDom ? scale(oDom[0], oDom[1], subBase - 3, subTop + 3) : null;
+      subEls.push(
+        rule('ch-zero', 0, y0, plotW, y0),
+        posD ? s('path', { class: 'ch-cmf pos', d: posD }) : null,
+        negD ? s('path', { class: 'ch-cmf neg', d: negD }) : null,
+        yo ? line('ch-line obv', linePath(oSlice.map((v, i) => [x(i), fin(v) ? yo(v) : null])), 1.5) : null,
+        rule('ch-grid', 0, subBase, plotW, subBase),
+        text(w, clamp(y0 + 3, subTop + 9, subBase - 2), 'end', '0'),
+      );
     }
 
     put(svg, w, subBase + 18,
@@ -807,7 +938,9 @@ export function priceChart(series, {
       ovEls,
       ma.filter((m) => m.on).map((m) => line(`ch-line ${m.cls}`, linePath(m.v.map((v, i) => [x(i), fin(v) ? y(v) : null])), 1.4)),
       priceEls,
+      flowMarkerEls,
       divPriceEls,
+      ovLblEls,
       ticks.map((t, i) => text(w, clamp(y(t) + 4, 10, bottom), 'end', names[i])),
       lastPriceEls,
       subEls,
