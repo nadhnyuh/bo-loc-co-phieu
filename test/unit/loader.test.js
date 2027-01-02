@@ -522,3 +522,28 @@ test('sha256: lech hash du cung kich thuoc bytes -> status hash_mismatch va giu 
   assert.equal(r.dataset.stocks.length, 3);
   assert.equal(r.manifest.scannedAt, 1000);
 });
+
+test('buildDataset: giu nguyen vnindexW va vnindexM tu d.bin vao dataset.market', async () => {
+  const vnW = series(11, 140);
+  const vnM = series(12, 80);
+  const salt = newSalt();
+  const key = await deriveKey(PASS, salt, ITER);
+  const files = {
+    d: await encryptJson(key, packStocks(STOCKS, ['d'], { vnindex: VN, vnindexW: vnW, vnindexM: vnM })),
+    wm: await encryptJson(key, packStocks(STOCKS, ['w', 'm'])),
+    f: await encryptJson(key, FUND),
+  };
+  const manifest = {
+    v: 1, kdf: { salt, iter: ITER }, check: await makeCheck(key),
+    session: SESSION, closed: true, scannedAt: 1000, universe: 3, loaded: 3, fundAt: 900,
+    files: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, { bytes: v.length }])),
+  };
+  const { indexedDB } = fakeIndexedDB();
+  const loader = createLoader({ fetchImpl: fakeFetch({ manifest, files, key }).impl, idb: indexedDB });
+  await loader.unlock(PASS);
+  const { status, dataset } = await loader.load({ needWM: false });
+  assert.equal(status, 'ok');
+  assert.equal(dataset.market.vnindexW?.close?.length, 140);
+  assert.equal(dataset.market.vnindexM?.close?.length, 80);
+});
+

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { scale, domainOf, niceTicks, linePath, areaPath, barPath, maSeries, dateTicks, isoOf, signedNum, fmtVol,
   clampViewport, zoomViewport, panViewport,
   sparkline, priceChart, barChart, areaChart, shareChart, peHistoryChart } from '../../src/ui/charts.js';
+import { loadChartPrefs, saveChartPrefs } from '../../src/ui/chart-card.js';
 
 // ---- a small DOM: enough for h() and the SVG builder ----
 class N {
@@ -339,5 +340,49 @@ test('priceChart dynamicOverlays & dynamicDivergence: tu cap nhat khi keo lich s
   assert.equal(elDiv.all(cls('ch-div-px')).length, 1);
   assert.ok(elDiv.all(cls('ch-div-lbl')).some((n) => /Phân kỳ tăng/.test(n.textContent)));
 });
+
+test('priceChart: khung phu Dong tien (CMF + OBV + dau tien lon), vach giong ngang, % phien, setInspect va showCount', () => {
+  const n = 45;
+  const c = Array.from({ length: n }, (_, i) => (i < 42 ? 20 + (i % 3 === 0 ? -0.2 : 0.1) : 20 + (i - 41) * 0.7));
+  const o = c.map((v, i) => (i === 42 ? v - 0.6 : v - 0.05));
+  const h = c.map((v, i) => (i === 42 ? v + 0.05 : v + 0.2));
+  const l = o.map((v, i) => (i === 42 ? v - 0.05 : v - 0.2));
+  const vol = Array.from({ length: n }, (_, i) => (i === 42 ? 350000 : 100000));
+  const s = { date: days(n), open: o, high: h, low: l, close: c, volume: vol };
+  const el = sound(priceChart(s, { bars: 45, mas: [20], mode: 'candle', sub: 'flow', label: 'Giá REE' }));
+  assert.ok(el.all(cls('ch-cmf')).length >= 1, 'phai ve cot CMF');
+  assert.ok(el.all(cls('obv')).length >= 1, 'phai ve duong OBV');
+  assert.ok(el.all(cls('ch-flow-mk')).length >= 1, 'phai co dau kim cuong tien lon tren khung gia');
+  assert.match(el.all(cls('ch-read'))[0].textContent, /CMF.*OBV/);
+  assert.ok(el.all(cls('ch-chg'))[0].textContent.includes('%'), 'phai hien % thay doi phien');
+
+  // Crosshair ngang + hop gia truc Y + che do Soi nen + showCount
+  const svg = svgOf(el);
+  svg.on.pointermove({ clientX: 200 });
+  assert.equal(el.all(cls('ch-hair-h')).length, 1);
+  assert.equal(el.all(cls('ch-cross-txt')).length, 1);
+
+  el._chartCtrl.setInspect(true);
+  assert.match(svg.attrs.class, /is-inspect/);
+  el._chartCtrl.setInspect(false);
+  assert.doesNotMatch(svg.attrs.class, /is-inspect/);
+
+  let lastCount = null;
+  const el2 = sound(priceChart(s, { bars: 45, mas: [], mode: 'candle', onViewportChange: (vp) => { lastCount = vp.count; } }));
+  el2._chartCtrl.showCount(30);
+  assert.equal(lastCount, 30);
+});
+
+test('chart-card prefs: luu va khoi phuc cai dat bieu do an toan qua storage', () => {
+  const mem = new Map();
+  const store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  assert.deepEqual(loadChartPrefs(store), { mode: 'candle', showOv: true, sub: 'none', hiddenMas: [] });
+  saveChartPrefs({ mode: 'hollow', showOv: false, sub: 'flow', hiddenMas: new Set([20, 50, 200]) }, store);
+  assert.deepEqual(loadChartPrefs(store), { mode: 'hollow', showOv: false, sub: 'flow', hiddenMas: [20, 50, 200] });
+  // Du lieu hong -> fallback mac dinh khong nem loi
+  store.setItem('bo-loc:chart-prefs:v1', '{bad-json');
+  assert.deepEqual(loadChartPrefs(store), { mode: 'candle', showOv: true, sub: 'none', hiddenMas: [] });
+});
+
 
 

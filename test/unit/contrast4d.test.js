@@ -76,6 +76,8 @@ const PAIRS = [
   ['ch-volma', 'panel', L, 'đường KL TB20'], ['ch-sup', 'panel', L, 'hỗ trợ biểu đồ'], ['ch-res', 'panel', L, 'kháng cự biểu đồ'],
   ['ch-broken', 'panel', L, 'đường xiên phá vỡ'], ['ch-macd', 'panel', L, 'đường MACD'], ['ch-sig', 'panel', L, 'đường Signal'],
   ['ch-rsi', 'panel', L, 'đường RSI'],
+  ['ch-div-bull', 'panel', T, 'phân kỳ tăng'], ['ch-div-bear', 'panel', T, 'phân kỳ giảm'],
+  ['ch-flow-in', 'panel', T, 'dòng tiền lớn / OBV'], ['ch-cmf-pos', 'panel', T, 'CMF dương'], ['ch-cmf-neg', 'panel', T, 'CMF âm'],
   ['ai-struct', 'zebra', T, 'tiêu đề mục Hỗ trợ/Kháng cự'], ['ai-mom', 'zebra', T, 'tiêu đề mục Động lượng'],
 ];
 

@@ -1,7 +1,7 @@
 // Pure technical chart analysis engine (Price & Volume / VSA, multi-timeframe Daily+Weekly MA,
 // hierarchical horizontal S/R, major/minor trendlines with role-reversal detection, RS, RSI/MACD & divergence).
 // Strictly objective: no price targets, no win probabilities, no buy/sell advice.
-import { sma, rsiWilder, macd, avgVolumeBefore } from '../indicators/indicators.js';
+import { sma, rsiWilder, macd, avgVolumeBefore, cmf, obv } from '../indicators/indicators.js';
 import { last, pctChange, vsIndex } from './stats.js';
 import { fmtNum, fmtPct } from '../shared/format.js';
 
@@ -461,11 +461,28 @@ export function analyzePriceVolume(series) {
   return { signal, chip, chgPct, ret5, volRatio, tradedValBn, closePos, lines };
 }
 
+// Pick local indicator extreme within +/- radius around a price pivot (RSI/MACD often leads or lags price by 1-2 bars).
+function indExtremeNear(ind, idx, wantMin, radius = 2) {
+  let best = null;
+  let bestI = idx;
+  const lo = Math.max(0, idx - radius);
+  const hi = Math.min(ind.length - 1, idx + radius);
+  for (let j = lo; j <= hi; j++) {
+    const v = ind[j];
+    if (!fin(v)) continue;
+    if (best === null || (wantMin ? v < best : v > best)) {
+      best = v;
+      bestI = j;
+    }
+  }
+  return best === null ? null : { v: best, i: bestI };
+}
+
 // Detect regular & hidden bullish/bearish divergence between price pivots and indicator pivots.
-export function detectDivergence(series, indValues, { lookback = 60, k = 3, maxTail = 15 } = {}) {
+export function detectDivergence(series, indValues, { lookback = 60, k = 3, maxTail = 18 } = {}) {
   const close = arr(series?.close);
   const n = Math.min(close.length, arr(indValues).length);
-  if (n < 25) return null;
+  if (n < 20) return null;
   const start = Math.max(0, n - lookback);
   const sub = {
     high: (arr(series?.high).length === close.length ? series.high : close).slice(start, n),
@@ -473,50 +490,88 @@ export function detectDivergence(series, indValues, { lookback = 60, k = 3, maxT
     close: close.slice(start, n),
   };
   const ind = indValues.slice(start, n);
+  const validInd = ind.filter(fin);
+  if (validInd.length < 10) return null;
+  const minInd = Math.min(...validInd);
+  const maxInd = Math.max(...validInd);
+  const indSpan = maxInd - minInd;
+  // Detect RSI-like 0..100 bounded oscillator vs unbounded oscillator (MACD)
+  const isBoundedOsc = minInd >= 0 && maxInd <= 100 && indSpan >= 5;
+  const tol = isBoundedOsc ? 1.0 : Math.max(0.02, indSpan * 0.04);
+
   const piv = findPivots(sub, k);
+  const len = sub.close.length;
 
-  const checkLows = () => {
-    if (piv.lows.length < 2) return null;
-    const p2 = piv.lows.at(-1);
-    const p1 = piv.lows.at(-2);
-    if (sub.close.length - 1 - p2.i > maxTail || p2.i - p1.i < 5) return null;
-    const i1 = ind[p1.i];
-    const i2 = ind[p2.i];
-    if (!fin(i1) || !fin(i2)) return null;
-    const tol = Math.max(0.05, Math.abs(i1) * 0.08);
-    // Regular bullish: lower low in price, higher low in indicator
-    if (p2.v < p1.v * 0.99 && i2 > i1 + tol) {
-      return { type: 'bullish', kind: 'regular', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: i1, ind2: i2 };
+  // Include a newly formed right-edge trough/peak (1..k bars from right edge with at least 1 reversal bar)
+  const addEdgePivot = (list, vals, wantMin) => {
+    const out = list.slice();
+    if (len < 6) return out;
+    const tailFrom = Math.max(2, len - Math.max(k + 2, 5));
+    let bestI = -1;
+    let bestV = wantMin ? Infinity : -Infinity;
+    for (let i = tailFrom; i < len - 1; i++) {
+      const v = vals[i];
+      if (!fin(v)) continue;
+      if (wantMin ? v < bestV : v > bestV) { bestV = v; bestI = i; }
     }
-    // Hidden bullish (trend continuation): higher low in price, lower low in indicator
-    if (p2.v > p1.v * 1.01 && i2 < i1 - tol) {
-      return { type: 'bullish', kind: 'hidden', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: i1, ind2: i2 };
+    if (bestI >= tailFrom && !out.some((p) => Math.abs(p.i - bestI) <= 2)) {
+      const revOk = wantMin ? sub.close[len - 1] > sub.low[bestI] : sub.close[len - 1] < sub.high[bestI];
+      const leftOk = wantMin
+        ? (fin(vals[bestI - 1]) && bestV <= vals[bestI - 1])
+        : (fin(vals[bestI - 1]) && bestV >= vals[bestI - 1]);
+      if (revOk && leftOk) out.push({ i: bestI, v: bestV });
     }
-    return null;
+    return out;
   };
 
-  const checkHighs = () => {
-    if (piv.highs.length < 2) return null;
-    const p2 = piv.highs.at(-1);
-    const p1 = piv.highs.at(-2);
-    if (sub.close.length - 1 - p2.i > maxTail || p2.i - p1.i < 5) return null;
-    const i1 = ind[p1.i];
-    const i2 = ind[p2.i];
-    if (!fin(i1) || !fin(i2)) return null;
-    const tol = Math.max(0.05, Math.abs(i1) * 0.08);
-    // Regular bearish: higher high in price, lower high in indicator
-    if (p2.v > p1.v * 1.01 && i2 < i1 - tol) {
-      return { type: 'bearish', kind: 'regular', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: i1, ind2: i2 };
+  const lows = addEdgePivot(piv.lows, sub.low, true);
+  const highs = addEdgePivot(piv.highs, sub.high, false);
+
+  const scanPairs = (list, isLow) => {
+    if (list.length < 2) return null;
+    const recent = list.slice(-5);
+    let bestReg = null;
+    let bestHid = null;
+    for (let b = recent.length - 1; b >= 1; b--) {
+      const p2 = recent[b];
+      if (len - 1 - p2.i > maxTail) continue;
+      const ind2 = indExtremeNear(ind, p2.i, isLow, 2);
+      if (!ind2) continue;
+      for (let a = b - 1; a >= 0; a--) {
+        const p1 = recent[a];
+        if (p2.i - p1.i < 4) continue;
+        const ind1 = indExtremeNear(ind, p1.i, isLow, 2);
+        if (!ind1) continue;
+        const diffRatio = p1.v > 0 ? (p2.v - p1.v) / p1.v : 0;
+        const nearEqual = Math.abs(diffRatio) <= 0.005;
+        if (isLow) {
+          // Regular bullish: lower low (or double bottom) in price, higher low in indicator
+          if ((diffRatio <= -0.003 && ind2.v >= ind1.v + tol) || (nearEqual && ind2.v >= ind1.v + tol * 1.5)) {
+            const cand = { type: 'bullish', kind: 'regular', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: ind1.v, ind2: ind2.v };
+            if (!bestReg || cand.i2 > bestReg.i2) bestReg = cand;
+          } else if (diffRatio >= 0.005 && ind2.v <= ind1.v - tol) {
+            // Hidden bullish: higher low in price, lower low in indicator
+            const cand = { type: 'bullish', kind: 'hidden', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: ind1.v, ind2: ind2.v };
+            if (!bestHid || cand.i2 > bestHid.i2) bestHid = cand;
+          }
+        } else {
+          // Regular bearish: higher high (or double top) in price, lower high in indicator
+          if ((diffRatio >= 0.003 && ind2.v <= ind1.v - tol) || (nearEqual && ind2.v <= ind1.v - tol * 1.5)) {
+            const cand = { type: 'bearish', kind: 'regular', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: ind1.v, ind2: ind2.v };
+            if (!bestReg || cand.i2 > bestReg.i2) bestReg = cand;
+          } else if (diffRatio <= -0.005 && ind2.v >= ind1.v + tol) {
+            // Hidden bearish: lower high in price, higher high in indicator
+            const cand = { type: 'bearish', kind: 'hidden', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: ind1.v, ind2: ind2.v };
+            if (!bestHid || cand.i2 > bestHid.i2) bestHid = cand;
+          }
+        }
+      }
     }
-    // Hidden bearish (trend continuation): lower high in price, higher high in indicator
-    if (p2.v < p1.v * 0.99 && i2 > i1 + tol) {
-      return { type: 'bearish', kind: 'hidden', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: i1, ind2: i2 };
-    }
-    return null;
+    return bestReg || bestHid;
   };
 
-  const loDiv = checkLows();
-  const hiDiv = checkHighs();
+  const loDiv = scanPairs(lows, true);
+  const hiDiv = scanPairs(highs, false);
   // Prefer regular divergence; if both or neither regular, prefer the more recent pivot pair
   if (loDiv?.kind === 'regular' && hiDiv?.kind !== 'regular') return loDiv;
   if (hiDiv?.kind === 'regular' && loDiv?.kind !== 'regular') return hiDiv;
@@ -528,11 +583,11 @@ export function detectDivergence(series, indValues, { lookback = 60, k = 3, maxT
 export function detectDivergenceRange(series, indValues, start = 0, count = null, opts = {}) {
   const close = arr(series?.close);
   const total = Math.min(close.length, arr(indValues).length);
-  if (total < 25) return null;
+  if (total < 20) return null;
   const s0 = Math.max(0, Math.min(total, Math.floor(start)));
   const e0 = count === null ? total : Math.max(s0, Math.min(total, s0 + Math.floor(count)));
   const len = e0 - s0;
-  if (len < 25) return null;
+  if (len < 20) return null;
   const slice = (a) => (arr(a).length === close.length ? a.slice(s0, e0) : close.slice(s0, e0));
   const sub = {
     high: slice(series?.high),
@@ -540,11 +595,100 @@ export function detectDivergenceRange(series, indValues, start = 0, count = null
     close: close.slice(s0, e0),
   };
   const subInd = indValues.slice(s0, e0);
-  const k = opts.k ?? (len < 40 ? 2 : 3);
-  const maxTail = opts.maxTail ?? Math.max(15, Math.floor(len * 0.35));
+  const k = opts.k ?? (len < 45 ? 2 : 3);
+  const maxTail = opts.maxTail ?? Math.max(18, Math.floor(len * 0.45));
   const div = detectDivergence(sub, subInd, { lookback: len, k, maxTail });
   if (!div) return null;
   return { ...div, i1: s0 + div.i1, i2: s0 + div.i2 };
+}
+
+// Detect institutional / smart-money inflow footprints (CMF 20, OBV breakout, Pocket Pivot, Breakout Vol, Shakeout).
+export function detectMoneyFlowSignals(series) {
+  const close = arr(series?.close);
+  const n = close.length;
+  if (n < 21) return { cmf: [], obv: [], signals: [], lastCmf: null, obvBreak20: false, summaryLine: null };
+  const open = arr(series?.open).length === n ? series.open : close;
+  const high = arr(series?.high).length === n ? series.high : close;
+  const low = arr(series?.low).length === n ? series.low : close;
+  const volume = arr(series?.volume).length === n ? series.volume : [];
+  if (volume.length !== n) return { cmf: [], obv: [], signals: [], lastCmf: null, obvBreak20: false, summaryLine: null };
+
+  const cmfArr = cmf(high, low, close, volume, 20);
+  const obvArr = obv(close, volume);
+  const signals = [];
+
+  for (let i = 20; i < n; i++) {
+    const c = close[i]; const prevC = close[i - 1]; const o = fin(open[i]) ? open[i] : prevC;
+    const h = fin(high[i]) ? high[i] : Math.max(c, o);
+    const l = fin(low[i]) ? low[i] : Math.min(c, o);
+    const v = volume[i];
+    if (!fin(c) || !fin(prevC) || prevC <= 0 || !fin(v) || v <= 0) continue;
+
+    let sumV = 0;
+    let cntV = 0;
+    for (let j = i - 20; j < i; j++) {
+      if (fin(volume[j]) && volume[j] > 0) { sumV += volume[j]; cntV++; }
+    }
+    if (cntV < 15 || !(sumV > 0)) continue;
+    const avgV = sumV / cntV;
+    const volRatio = v / avgV;
+    const chgPct = ((c - prevC) / prevC) * 100;
+    const rng = h - l;
+    const closePos = rng > 0 ? (c - l) / rng : 0.5;
+    const lowerWick = rng > 0 ? (Math.min(o, c) - l) / rng : 0;
+
+    // 1. Pocket Pivot: up bar closing in upper half, vol > every down-day vol in last 10 bars & >= 1.3x avg20
+    let maxDownVol = 0;
+    let hasDown = false;
+    for (let j = Math.max(1, i - 10); j < i; j++) {
+      if (fin(close[j]) && fin(close[j - 1]) && close[j] < close[j - 1] && fin(volume[j])) {
+        hasDown = true;
+        if (volume[j] > maxDownVol) maxDownVol = volume[j];
+      }
+    }
+    const isPocketPivot = c > prevC && c >= o && closePos >= 0.55 && volRatio >= 1.3 && hasDown && v > maxDownVol;
+
+    // 2. Breakout Volume: strong up close + high volume
+    const isBreakout = chgPct >= 1.8 && closePos >= 0.65 && volRatio >= 1.8;
+
+    // 3. Shakeout / Spring: undercut 5-bar low then snapped back with strong volume
+    let minLow5 = Infinity;
+    for (let j = Math.max(0, i - 5); j < i; j++) if (fin(low[j]) && low[j] < minLow5) minLow5 = low[j];
+    const isShakeout = fin(minLow5) && l < minLow5 && lowerWick >= 0.45 && closePos >= 0.55 && volRatio >= 1.5;
+
+    if (isBreakout) signals.push({ i, kind: 'breakout', volRatio, chgPct });
+    else if (isPocketPivot) signals.push({ i, kind: 'pocket', volRatio, chgPct });
+    else if (isShakeout) signals.push({ i, kind: 'shakeout', volRatio, chgPct });
+  }
+
+  const lastCmf = last(cmfArr);
+  const lastObv = last(obvArr);
+  let obvBreak20 = false;
+  if (fin(lastObv) && obvArr.length >= 21) {
+    let maxPrevObv = -Infinity;
+    for (let j = obvArr.length - 21; j < obvArr.length - 1; j++) {
+      if (fin(obvArr[j]) && obvArr[j] > maxPrevObv) maxPrevObv = obvArr[j];
+    }
+    if (fin(maxPrevObv) && lastObv > maxPrevObv) obvBreak20 = true;
+  }
+
+  const recentSig = signals.filter((s) => s.i >= n - 5).at(-1) ?? null;
+  let summaryLine = null;
+  if (fin(lastCmf)) {
+    const cmfTxt = `${lastCmf >= 0 ? '+' : '−'}${fmtNum(Math.abs(lastCmf), 2)}`;
+    const cmfState = lastCmf >= 0.1 ? 'dòng tiền vào ròng rõ' : lastCmf >= 0.03 ? 'nghiêng gom ròng'
+      : lastCmf <= -0.1 ? 'dòng tiền rút ròng rõ' : lastCmf <= -0.03 ? 'nghiêng xả ròng' : 'cân bằng';
+    const extras = [];
+    if (obvBreak20) extras.push('OBV vừa vượt đỉnh 20 phiên');
+    if (recentSig) {
+      const kLabel = recentSig.kind === 'breakout' ? 'bùng nổ cầu' : recentSig.kind === 'pocket' ? 'Pocket Pivot' : 'rũ bỏ rút chân';
+      const ago = n - 1 - recentSig.i;
+      extras.push(`có dấu hiệu tiền lớn (${kLabel}${ago === 0 ? ' phiên gần nhất' : ` cách đây ${ago} phiên`})`);
+    }
+    summaryLine = `Dòng tiền CMF(20) ${cmfTxt} (${cmfState})${extras.length ? ` · ${extras.join(', ')}` : ''}.`;
+  }
+
+  return { cmf: cmfArr, obv: obvArr, signals, lastCmf, obvBreak20, summaryLine };
 }
 
 // Evaluate trend state on a series given MA periods.
@@ -863,8 +1007,10 @@ export function chartAssessment(stock, dataset, { isIndex = false } = {}) {
   if (brokenSup) ovParts.push(`Đáng chú ý: giá vừa gãy hỗ trợ xiên quanh ${fmtNum(brokenSup.v2)}, đường này chuyển vai thành kháng cự.`);
   else if (brokenRes) ovParts.push(`Đáng chú ý: giá vừa vượt kháng cự xiên quanh ${fmtNum(brokenRes.v2)}.`);
 
-  // 3. Price & Volume (VSA — Priority #1)
+  // 3. Price & Volume (VSA — Priority #1) + Institutional Money Flow (CMF 20 / OBV / Pocket Pivot)
   const priceVol = pv ? [...pv.lines] : ['Chưa đủ dữ liệu khối lượng để đọc tương quan giá – khối lượng.'];
+  const mf = detectMoneyFlowSignals(d);
+  if (mf?.summaryLine) priceVol.push(mf.summaryLine);
 
   // 4. Multi-timeframe Trend (Daily MA20/50/200 + Weekly MA50/200 + Monthly MA20/50)
   const trend = [];

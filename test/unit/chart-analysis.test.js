@@ -8,6 +8,7 @@ import {
   analyzePriceVolume,
   detectDivergence,
   detectDivergenceRange,
+  detectMoneyFlowSignals,
   buildOverlaysRange,
   heikinAshiSeries,
   resampleMonthly,
@@ -363,4 +364,42 @@ test('detectDivergenceRange: bat phan ky theo dung vung dang xem va tra chi so t
   assert.ok(divEarly.i1 >= 10 && divEarly.i2 < 55, 'chi so phai duoc dich ve chi so tuyet doi');
   assert.equal(detectDivergenceRange(s, ind, 0, 10), null);
 });
+
+test('detectDivergence: bat hoi tu RSI nhay (chenh 1.5 diem, lech 1 nen va day moi o ria phai)', () => {
+  // Day 1 o i=18 (gia 1650, RSI ~28.0 tai i=19), day 2 o i=34 (gia 1585, RSI ~29.6 tai i=33), ria phai o i=36
+  const closes = Array.from({ length: 37 }, (_, i) => {
+    if (i <= 18) return 1850 - i * 11;
+    if (i <= 26) return 1652 + (i - 18) * 14;
+    if (i <= 34) return 1764 - (i - 26) * 22.3;
+    return 1586 + (i - 34) * 18;
+  });
+  const rsi = Array.from({ length: 37 }, (_, i) => {
+    if (i < 19) return 55 - i * 1.4;
+    if (i === 19) return 28.0; // lech 1 nen so voi day gia i=18
+    if (i <= 26) return 28.0 + (i - 19) * 2.5;
+    if (i < 33) return 45.5 - (i - 26) * 2.1;
+    if (i === 33) return 29.6; // chi cao hon 1.6 diem so voi 28.0, lech 1 nen so voi day gia i=34
+    return 29.6 + (i - 33) * 3.0;
+  });
+  const s = mkSeries(closes, { spread: 0.002 });
+  const div = detectDivergence(s, rsi, { lookback: 37 });
+  assert.equal(div?.type, 'bullish');
+  assert.equal(div?.kind, 'regular');
+});
+
+test('detectMoneyFlowSignals: phat hien Pocket Pivot, Breakout KL va tinh CMF/OBV dung', () => {
+  const n = 35;
+  const closes = Array.from({ length: n }, (_, i) => (i < 32 ? 20 + (i % 3 === 0 ? -0.2 : 0.1) : 20 + (i - 31) * 0.6));
+  const opens = closes.map((c, i) => (i === 32 ? c - 0.5 : c - 0.05));
+  const highs = closes.map((c, i) => (i === 32 ? c + 0.05 : c + 0.2));
+  const lows = opens.map((o, i) => (i === 32 ? o - 0.05 : o - 0.2));
+  const volumes = Array.from({ length: n }, (_, i) => (i === 32 ? 320000 : 100000));
+  const s = mkSeries(closes, { opens, highs, lows, volumes });
+  const mf = detectMoneyFlowSignals(s);
+  assert.ok(mf.signals.some((x) => x.i === 32 && (x.kind === 'breakout' || x.kind === 'pocket')));
+  assert.ok(Number.isFinite(mf.lastCmf) && mf.lastCmf > 0);
+  assert.equal(mf.obvBreak20, true);
+  assert.match(mf.summaryLine, /CMF\(20\)/);
+});
+
 

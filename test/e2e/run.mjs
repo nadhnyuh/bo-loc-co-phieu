@@ -3384,6 +3384,54 @@ try {
       assert.ok(ov <= 1, `no horizontal overflow at 390px (${ov})`);
       await done();
     }],
+    ['chart 10/10: persist prefs across reload/ticker, Soi nen toggle, Dong tien (CMF+OBV) sub-pane and quick zoom strip (390px)', async () => {
+      const { page, done } = await newPage({ hash: '#ma/AAA', viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      await page.waitForSelector('#tab-ma .ch-card');
+
+      // Chon Nen Rong, khung phu Dong tien, tat MA20
+      await page.locator('#tab-ma .ch-card button[data-key="mode-hollow"]').click();
+      await page.locator('#tab-ma .ch-card button[data-key="sub-flow"]').click();
+      assert.ok(await page.locator('#tab-ma .ch-card .ch-cmf').count() >= 1, 'CMF bars rendered');
+      assert.ok(await page.locator('#tab-ma .ch-card .obv').count() >= 1, 'OBV line rendered');
+      assert.match(await page.locator('#tab-ma .ch-assess').textContent(), /CMF\(20\)/);
+      const ma20Btn = page.locator('#tab-ma .ch-card .ch-ma-btn').first();
+      await ma20Btn.click();
+      assert.equal(await ma20Btn.getAttribute('aria-pressed'), 'false');
+
+      // Bat/tat nut Soi nen
+      const inspectBtn = page.locator('#tab-ma .ch-card button[data-key="inspect-toggle"]');
+      assert.equal(await inspectBtn.getAttribute('aria-pressed'), 'false');
+      await inspectBtn.click();
+      assert.equal(await inspectBtn.getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#tab-ma .ch-card svg.is-inspect').count(), 1);
+      await inspectBtn.click();
+      assert.equal(await inspectBtn.getAttribute('aria-pressed'), 'false');
+
+      // Dai nut zoom nhanh (3T -> Tat ca -> Dat lai)
+      await page.locator('#tab-ma .ch-card button[data-key="vp-3t"]').click();
+      assert.match(await page.locator('#tab-ma .ch-card .card-h').textContent(), /^Giá 63 phiên$/);
+      await page.locator('#tab-ma .ch-card button[data-key="vp-full"]').click();
+      assert.match(await page.locator('#tab-ma .ch-card .card-h').textContent(), /^Giá 2\d\d phiên$/);
+      await page.locator('#tab-ma .ch-card button[data-key="vp-reset"]').click();
+      assert.match(await page.locator('#tab-ma .ch-card .card-h').textContent(), /^Giá 120 phiên$/);
+
+      // Doi sang ma BBB va reload -> cai dat bieu do van duoc giu nguyen
+      await page.evaluate(() => { location.hash = '#ma/BBB'; });
+      await page.waitForSelector('#tab-ma .ch-card .ch-body.hollow');
+      assert.equal(await page.locator('#tab-ma .ch-card button[data-key="mode-hollow"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#tab-ma .ch-card button[data-key="sub-flow"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#tab-ma .ch-card .ch-ma-btn').first().getAttribute('aria-pressed'), 'false');
+
+      await page.reload();
+      await page.waitForSelector('#tab-ma .ch-card .ch-body.hollow');
+      assert.equal(await page.locator('#tab-ma .ch-card button[data-key="sub-flow"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#tab-ma .ch-card .ch-ma-btn').first().getAttribute('aria-pressed'), 'false');
+
+      const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(ov <= 1, `no horizontal overflow at 390px (${ov})`);
+      await done();
+    }],
   ];
 
   // E2E_SHARD=2/4 runs every 4th scenario starting with the 2nd, so several processes can share the suite.

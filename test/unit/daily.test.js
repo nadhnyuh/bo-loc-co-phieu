@@ -190,7 +190,7 @@ test('runForeign: mot phan san/nganh loi -> giu phan cu tu prev.market.foreign',
   });
 });
 
-test('runDaily: goi candlesFull cho VNINDEX W/M va co phieu M, giu 250 cho D va co phieu W', async () => {
+test('runDaily: goi candlesFull cho VNINDEX W/M va co phieu W/M, giu 250 cho D', async () => {
   const fullCalls = [];
   const plainCalls = [];
   const mk = (d) => ({ date: [d], open: [10], high: [12], low: [9], close: [11], volume: [1000] });
@@ -210,11 +210,46 @@ test('runDaily: goi candlesFull cho VNINDEX W/M va co phieu M, giu 250 cho D va 
   assert.deepEqual(fullCalls, [
     { t: 'VNINDEX', res: 'W', type: 'index', maxCalls: 8 },
     { t: 'VNINDEX', res: 'M', type: 'index', maxCalls: 3 },
+    { t: 'AAA', res: 'W', type: 'stock', maxCalls: 6 },
     { t: 'AAA', res: 'M', type: 'stock', maxCalls: 3 },
   ]);
-  assert.deepEqual(plainCalls.map((c) => `${c.t}:${c.res}:${c.n}`), ['VNINDEX:D:250', 'AAA:D:250', 'AAA:W:250']);
+  assert.deepEqual(plainCalls.map((c) => `${c.t}:${c.res}:${c.n}`), ['VNINDEX:D:250', 'AAA:D:250']);
   assert.ok(r.market.vnindexW && r.market.vnindexM);
 });
+
+test('runDaily: quet lai cung phien tu dong goi candlesFull cho ma co w/m bi cat dung 250 nen', async () => {
+  const mkN = (n) => {
+    const out = { date: [], open: [], high: [], low: [], close: [], volume: [] };
+    for (let i = 0; i < n; i++) {
+      out.date.push(SESSION);
+      out.open.push(10); out.high.push(12); out.low.push(9); out.close.push(11); out.volume.push(1000);
+    }
+    return out;
+  };
+  const fullCalls = [];
+  const client = {
+    async snapshot() { return [row('REE', 1e9), row('NEW', 1e9)]; },
+    async candles() { return mkN(1); },
+    async candlesFull(t, res) {
+      fullCalls.push(`${t}:${res}`);
+      return mkN(res === 'W' ? 600 : 310);
+    },
+  };
+  const prev = {
+    session: SESSION,
+    stocks: [
+      { t: 'REE', ex: 'HOSE', d: mkN(250), w: mkN(250), m: mkN(250) }, // bi cat cu 250 -> phai nang cap
+      { t: 'NEW', ex: 'HOSE', d: mkN(250), w: mkN(80), m: mkN(18) },   // ma moi niem yet < 250 -> giu nguyen
+    ],
+  };
+  const r = await runDaily({ client, prev, nowMs: NOW, sleep: noSleep });
+  assert.equal(r.complete, true);
+  assert.deepEqual(fullCalls, ['VNINDEX:W', 'VNINDEX:M', 'REE:W', 'REE:M']);
+  const ree = r.stocks.find((s) => s.t === 'REE');
+  assert.equal(ree.w.close.length, 600);
+  assert.equal(ree.m.close.length, 310);
+});
+
 
 
 

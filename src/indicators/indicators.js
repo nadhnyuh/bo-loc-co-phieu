@@ -225,3 +225,61 @@ export function allTimePrior(monthly, daily, dir) {
   for (let i = t - 1; i >= 0 && daily.date[i].slice(0, 7) === month; i--) lvl = pick(lvl, daily[key][i]);
   return Number.isFinite(lvl) ? lvl : null;
 }
+
+// Chaikin Money Flow (CMF): measures buying/selling pressure over `period` bars in [-1, 1].
+export function cmf(high, low, close, volume, period = 20) {
+  const len = Math.min(high.length, low.length, close.length, volume.length);
+  const out = new Array(close.length).fill(null);
+  if (!(period > 0) || len < period) return out;
+  const mfv = new Array(len).fill(null);
+  const vol = new Array(len).fill(null);
+  for (let i = 0; i < len; i++) {
+    const h = high[i]; const l = low[i]; const c = close[i]; const v = volume[i];
+    if (!fin(h) || !fin(l) || !fin(c) || !fin(v) || v < 0) continue;
+    const rng = h - l;
+    const mfm = rng > 0 ? ((c - l) - (h - c)) / rng : 0;
+    mfv[i] = mfm * v;
+    vol[i] = v;
+  }
+  for (let i = period - 1; i < len; i++) {
+    let sumMfv = 0;
+    let sumVol = 0;
+    let ok = true;
+    for (let j = i - period + 1; j <= i; j++) {
+      if (mfv[j] === null || vol[j] === null) { ok = false; break; }
+      sumMfv += mfv[j];
+      sumVol += vol[j];
+    }
+    if (ok && sumVol > 0) out[i] = sumMfv / sumVol;
+  }
+  return out;
+}
+
+// On-Balance Volume (OBV): cumulative volume signed by close-to-close direction.
+export function obv(close, volume) {
+  const len = Math.min(close.length, volume.length);
+  const out = new Array(close.length).fill(null);
+  if (len === 0) return out;
+  let acc = 0;
+  let started = false;
+  for (let i = 0; i < len; i++) {
+    const c = close[i]; const v = volume[i];
+    if (!fin(c) || !fin(v)) {
+      if (started) out[i] = acc;
+      continue;
+    }
+    if (!started) {
+      started = true;
+      out[i] = 0;
+      continue;
+    }
+    const prev = close[i - 1];
+    if (fin(prev)) {
+      if (c > prev) acc += v;
+      else if (c < prev) acc -= v;
+    }
+    out[i] = acc;
+  }
+  return out;
+}
+

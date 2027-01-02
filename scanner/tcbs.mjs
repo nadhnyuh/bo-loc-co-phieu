@@ -173,7 +173,8 @@ export function createTcbsClient(mcp) {
         }
         const added = ingest(chunk);
         const oldest = chunk.date[0];
-        if (chunk.close.length < countBack || added === 0 || (prevOldest !== null && oldest >= prevOldest)) break;
+        const minContinue = Math.max(1, Math.floor(countBack * 0.8));
+        if (chunk.close.length < minContinue || added === 0 || (prevOldest !== null && oldest >= prevOldest)) break;
         prevOldest = oldest;
         const nextTo = prevDay(oldest);
         if (!nextTo || nextTo >= curTo) break;

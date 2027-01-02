@@ -164,9 +164,15 @@ export async function runDaily({
     return recent(r.t) && (!listed.has(r.t) || r.ex !== p.ex || isStaleSeries(p.d, prevKey?.slice(0, 10)));
   }).map((r) => r.t));
   const prevBy = prevKey === session.key ? prevAll : new Map();
+  const canExpand = typeof client.candlesFull === 'function';
+  const needExpand = (s) => canExpand && hasBars(s) && s.close.length === COUNT_BACK;
   const have = new Map(universeRows.map((r) => {
     const p = moving.has(r.t) && isStaleSeries(prevAll.get(r.t).d, session.date) ? {} : prevBy.get(r.t) || {};
-    return [r.t, { d: hasBars(p.d) ? p.d : null, w: hasBars(p.w) ? p.w : null, m: hasBars(p.m) ? p.m : null }];
+    return [r.t, {
+      d: hasBars(p.d) ? p.d : null,
+      w: hasBars(p.w) && !needExpand(p.w) ? p.w : null,
+      m: hasBars(p.m) && !needExpand(p.m) ? p.m : null,
+    }];
   }));
   // Ma de hong hang loat ngoai y muon (dang doi san, hoac con mang nhan HNX nen co the ngung giao dich bat cu luc nao): hoi sau cung,
   // o hang doi rieng, de loi lien tiep cua nhom nay khong lam bo ca goi cua HOSE va UPCOM.
@@ -180,8 +186,8 @@ export async function runDaily({
       if (h[u]) continue;
       if (clock() >= deadlineMs) return; // het gio: giu phan da co
       try {
-        const series = u === 'm' && typeof client.candlesFull === 'function'
-          ? await client.candlesFull(t, res, session.date, 'stock', { maxCalls: 3, countBack: COUNT_BACK })
+        const series = (u === 'w' || u === 'm') && canExpand
+          ? await client.candlesFull(t, res, session.date, 'stock', { maxCalls: u === 'w' ? 6 : 3, countBack: COUNT_BACK })
           : await client.candles(t, res, session.date, COUNT_BACK, 'stock');
         if (!hasBars(series)) throw emptyError(`${t} ${res}`);
         h[u] = series;
