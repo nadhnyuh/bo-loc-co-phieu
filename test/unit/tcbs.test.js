@@ -232,3 +232,37 @@ test('finRatio: tra du trong 1 lan thi khong goi them; ma ngung bao cao dung sac
   } finally { await fake.close(); }
 });
 
+test('candlesFull: noi nhieu chang 250 nen, khu trung ngay, dung khi het lich su va ton trong maxCalls', async () => {
+  // Tao 320 thang lien tiep (2000-05 -> 2026-12)
+  const all = [];
+  for (let i = 0; i < 320; i++) {
+    const y = 2000 + Math.floor((4 + i) / 12);
+    const m = ((4 + i) % 12) + 1;
+    const d = `${y}-${String(m).padStart(2, '0')}-28`;
+    all.push({ open: 100 + i, high: 110 + i, low: 90 + i, close: 105 + i, volume: 1000 + i, tradingDate: `${d}T00:00:00.000Z` });
+  }
+  const { fake, client } = await setup({
+    fixtures: {
+      getLongTermCandleChart: (a) => {
+        const toIso = new Date(a.to * 1000).toISOString().slice(0, 10);
+        const eligible = all.filter((b) => b.tradingDate.slice(0, 10) <= toIso);
+        // Gia lap TCBS co the tra du 250 nen va cham 1 ngay trung o ranh gioi
+        const chunk = eligible.slice(-a.countBack);
+        return { ticker: a.ticker, data: chunk };
+      },
+    },
+  });
+  try {
+    const s = await client.candlesFull('VNINDEX', 'M', '2026-12-31', 'index', { maxCalls: 3 });
+    assert.equal(s.close.length, 320);
+    assert.equal(s.date[0], '2000-05-28');
+    assert.equal(s.date.at(-1), '2026-12-28');
+    assert.equal(fake.calls.length, 2); // 250 + 70 -> dung vi chang 2 < 250
+
+    // Khi maxCalls = 1 thi chi goi 1 lan (250 nen)
+    const capped = await client.candlesFull('VNINDEX', 'M', '2026-12-31', 'index', { maxCalls: 1 });
+    assert.equal(capped.close.length, 250);
+  } finally { await fake.close(); }
+});
+
+

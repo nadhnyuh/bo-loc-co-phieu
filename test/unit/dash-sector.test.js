@@ -227,7 +227,9 @@ test('render: the market card sits first, shows P/E with its coverage and "—" 
   let dataset = DS(stocks);
   const tab = mount(el, { dataset: () => dataset, openTicker() {}, filterIndustry() {} });
   tab.render();
-  const card = () => el.children[0];
+  const card = () => find(el, 'mkt')[0];
+  assert.equal(el.children[0].className, 'jump');
+  assert.equal(el.children[1], card());
   assert.match(textOf(card()), /^Thị trường chung/);
   assert.match(textOf(card()), /P\/E thị trường10,0.*2\/2 mã HOSE và HNX/);
   assert.doesNotMatch(textOf(card()), /Số mã trên đường trung bình/);
@@ -236,7 +238,7 @@ test('render: the market card sits first, shows P/E with its coverage and "—" 
   tab.render();
   assert.match(textOf(card()), /P\/E thị trường—P\/E trung vị \(mã đứng giữa\)—/);
   assert.match(textOf(card()), /Đã ghi 0 phiên — cần ít nhất 2 phiên để vẽ biểu đồ lịch sử P\/E/);
-  assert.doesNotMatch(textOf(el.children[1]), /^Dòng tiền/);
+  assert.doesNotMatch(textOf(el.children[2]), /^Dòng tiền/);
 });
 
 test('render: marketCard draws peHistoryChart when >= 2 sessions, note when < 2 sessions', () => {
@@ -251,7 +253,7 @@ test('render: marketCard draws peHistoryChart when >= 2 sessions, note when < 2 
   };
   const tab = mount(el, { dataset: () => dataset, openTicker() {}, filterIndustry() {} });
   tab.render();
-  const card = () => el.children[0];
+  const card = () => find(el, 'mkt')[0];
   assert.match(textOf(card()), /Đã ghi 1 phiên — cần ít nhất 2 phiên để vẽ biểu đồ lịch sử P\/E/);
   assert.equal(find(card(), 'ch-mid').length, 0);
 
@@ -442,7 +444,10 @@ test('foreignCard: empty state, 1/5/20 switch, net total, buys/sells, openTicker
   dataset = { stocks, session: { date: '2026-01-20', closed: true }, market: { vnindex: series(closes()) } };
   tab.render();
 
-  assert.equal(el.children[1], card(), 'placed right after marketCard in overview');
+  const mktIdx = el.children.indexOf(find(el, 'mkt')[0]);
+  const vniIdx = el.children.indexOf(find(el, 'ch-card')[0]);
+  const fgnIdx = el.children.indexOf(card());
+  assert.ok(mktIdx >= 1 && vniIdx > mktIdx && fgnIdx > vniIdx, 'thứ tự phải là Thị trường -> VN-Index -> Khối ngoại');
   assert.equal(find(card(), 'fgn-net').length, 0, 'Tổng ròng line removed');
   assert.doesNotMatch(textOf(card()), /Tổng ròng/);
   assert.match(textOf(card()), /Ước tính = KL ròng × giá đóng cửa trên 3\/5 mã đang quét, không phải toàn sàn\. Chưa có dữ liệu tự doanh\./);
@@ -595,3 +600,33 @@ test('RRG: bam nganh -> Xem chi tiet nganh -> hien nut quay lai Bieu do RRG va c
   backBtn.on.click();
   assert.equal(scrolled, true);
 });
+
+test('render: Tab Ngành có thanh shortcut đi nhanh và nút ‹ Lên đầu tại mục vừa nhảy tới', () => {
+  fakeSvgDom();
+  const el = document.createElement('div');
+  const ds = DS([S('A1', '8300', 10, 5), S('A2', '8300', 12, 6), S('A3', '8300', 8, 4)]);
+  mount(el, { dataset: () => ds, openTicker() {}, filterIndustry() {} }).render();
+
+  const jump = find(el, 'jump')[0];
+  assert.ok(jump, 'phải có thanh shortcut .jump');
+  const labels = jump.children.map((b) => textOf(b));
+  assert.deepEqual(labels, ['Thị trường', 'VN-Index', 'Khối ngoại', 'Sức mạnh', 'RRG', 'Danh sách']);
+
+  // Bấm shortcut Khối ngoại -> chèn nút ‹ Lên đầu và cuộn tới thẻ Khối ngoại
+  const fgnCard = find(el, 'fgn')[0];
+  let jumpedToFgn = false;
+  fgnCard.scrollIntoView = () => { jumpedToFgn = true; };
+  let returnedTop = false;
+  jump.scrollIntoView = () => { returnedTop = true; };
+
+  jump.children[2].on.click();
+  assert.equal(jumpedToFgn, true);
+  const backBtn = find(fgnCard, 'jump-back')[0];
+  assert.ok(backBtn, 'mục vừa nhảy tới phải có nút quay lại .jump-back');
+  assert.equal(textOf(backBtn), '‹ Lên đầu');
+
+  backBtn.on.click();
+  assert.equal(returnedTop, true);
+  assert.equal(find(fgnCard, 'jump-back').length, 0, 'sau khi quay lại nút tự ẩn');
+});
+

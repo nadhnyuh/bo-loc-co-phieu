@@ -3,7 +3,7 @@
 // The geometry helpers are pure and exported for the tests. Data text goes in through text nodes only.
 import { h } from './view.js';
 import { sma, rsiWilder, macd } from '../indicators/indicators.js';
-import { heikinAshiSeries } from '../dash/chart-analysis.js';
+import { heikinAshiSeries, buildOverlaysRange, detectDivergenceRange } from '../dash/chart-analysis.js';
 import { fmtNum, fmtPct, fmtDate } from '../shared/format.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -236,7 +236,7 @@ export function sparkline(values, { label = '' } = {}) {
 // series = { date, open?, high?, low?, close, volume }, oldest first.
 export function priceChart(series, {
   bars = 250, mas = [20, 50, 200], label = 'Giá', mode = 'line', overlays = null, sub = 'none', volMa = false,
-  divergences = null, hiddenMas = null, onToggleMa = null, onViewportChange = null,
+  divergences = null, dynamicOverlays = false, dynamicDivergence = false, hiddenMas = null, onToggleMa = null, onViewportChange = null,
 } = {}) {
   const allClose = arr(series?.close);
   const total = allClose.length;
@@ -384,6 +384,7 @@ export function priceChart(series, {
     showAll: () => setViewport(clampViewport(total, 0, total, 1)),
     zoomIn: () => setViewport(zoomViewport(total, vp, 0.72, 1, Math.min(MIN_BARS, total))),
     zoomOut: () => setViewport(zoomViewport(total, vp, 1.38, 1, Math.min(MIN_BARS, total))),
+    pan: (deltaBars) => setViewport(panViewport(total, vp, deltaBars)),
   };
 
   // Pointer & keyboard crosshair + desktop wheel zoom + touch pinch/pan (FireAnt / TradingView style)
@@ -609,17 +610,19 @@ export function priceChart(series, {
         const yBot = y(Math.min(o, c));
         const bh = Math.max(1, yBot - yTop);
         const wSeg = `M${r1(cx)} ${r1(yHi)}V${r1(yLo)}`;
+        const splitWick = () => `${yHi < yTop ? `M${r1(cx)} ${r1(yHi)}V${r1(yTop)}` : ''}${yLo > yBot ? `M${r1(cx)} ${r1(yBot)}V${r1(yLo)}` : ''}`;
         const bSeg = `M${(cx - cw / 2).toFixed(2)} ${r1(yTop)}h${cw.toFixed(2)}v${r1(bh)}h${(-cw).toFixed(2)}Z`;
         if (mode === 'hollow') {
           const absI = start + i;
           const prevC = absI > 0 && fin(allClose[absI - 1]) ? allClose[absI - 1] : o;
           const isUpColor = c >= prevC;
           const isHollow = c >= o;
+          const wk = isHollow ? splitWick() : wSeg;
           if (isUpColor) {
-            upWick += wSeg;
+            upWick += wk;
             if (isHollow) upHollow += bSeg; else upSolid += bSeg;
           } else {
-            dnWick += wSeg;
+            dnWick += wk;
             if (isHollow) dnHollow += bSeg; else dnSolid += bSeg;
           }
         } else {
@@ -644,8 +647,9 @@ export function priceChart(series, {
     }
 
     // Optional overlays: hierarchical horizontal S/R + diagonal trendlines mapped to current viewport
+    const activeOv = dynamicOverlays ? buildOverlaysRange(series, start, n) : overlays;
     const ovEls = [];
-    if (overlays) {
+    if (activeOv) {
       const usedY = [];
       const addHoriz = (list, side) => {
         for (const lv of arr(list)) {
@@ -663,12 +667,11 @@ export function priceChart(series, {
           }
         }
       };
-      addHoriz(overlays.resistances, 'res');
-      addHoriz(overlays.supports, 'sup');
+      addHoriz(activeOv.resistances, 'res');
+      addHoriz(activeOv.supports, 'sup');
 
-      const ovWin = overlays.window || total;
-      const ovBase = total - ovWin;
-      for (const tl of arr(overlays.trendlines)) {
+      const ovBase = Number.isInteger(activeOv.start) ? activeOv.start : (total - (activeOv.window || total));
+      for (const tl of arr(activeOv.trendlines)) {
         if (!fin(tl?.v1) || !fin(tl?.v2)) continue;
         const idx1 = ovBase + tl.i1 - start;
         const idx2 = ovBase + tl.i2 - start;
@@ -706,7 +709,35 @@ export function priceChart(series, {
       );
     }
 
-    // Optional sub-pane: MACD or RSI + divergence connector line
+    // Optional sub-pane: MACD or RSI + divergence connector line (on both price pane & sub-pane)
+    const activeDiv = dynamicDivergence
+      ? (sub === 'macd' && allMacd ? detectDivergenceRange(series, allMacd.macd, start, n)
+        : sub === 'rsi' && allRsi ? detectDivergenceRange(series, allRsi, start, n) : null)
+      : (sub === 'macd' ? divergences?.macd : sub === 'rsi' ? divergences?.rsi : null);
+
+    const divLabelText = (div) => {
+      if (!div) return '';
+      if (div.kind === 'hidden') return div.type === 'bullish' ? 'PK ẩn tăng' : 'PK ẩn giảm';
+      return div.type === 'bullish' ? 'Phân kỳ tăng' : 'Phân kỳ giảm';
+    };
+
+    const divPriceEls = [];
+    if (activeDiv && fin(activeDiv.i1) && fin(activeDiv.i2) && fin(activeDiv.p1) && fin(activeDiv.p2)) {
+      const l1 = activeDiv.i1 - start;
+      const l2 = activeDiv.i2 - start;
+      if (l2 >= 0 && l1 <= n - 1) {
+        const px1 = x(clamp(l1, 0, n - 1));
+        const px2 = x(clamp(l2, 0, n - 1));
+        const py1 = clamp(y(activeDiv.p1), top + 2, bottom - 2);
+        const py2 = clamp(y(activeDiv.p2), top + 2, bottom - 2);
+        const tone = activeDiv.type === 'bullish' ? 'bull' : 'bear';
+        divPriceEls.push(s('g', { class: 'ch-div-px-grp' },
+          s('line', { class: `ch-div-px ${tone}${activeDiv.kind === 'hidden' ? ' hidden' : ''}`, x1: r1(px1), y1: r1(py1), x2: r1(px2), y2: r1(py2), 'stroke-width': 1.6 }),
+          s('circle', { class: `ch-div-pt ${tone}`, cx: r1(px1), cy: r1(py1), r: 2.6 }),
+          s('circle', { class: `ch-div-pt ${tone}`, cx: r1(px2), cy: r1(py2), r: 2.6 })));
+      }
+    }
+
     const subEls = [];
     const drawDivLine = (div, yScale) => {
       if (!div || !fin(div.i1) || !fin(div.i2) || !fin(div.ind1) || !fin(div.ind2)) return null;
@@ -717,11 +748,13 @@ export function priceChart(series, {
       const x2 = x(clamp(l2, 0, n - 1));
       const y1 = clamp(yScale(div.ind1), subTop + 2, subBase - 2);
       const y2 = clamp(yScale(div.ind2), subTop + 2, subBase - 2);
-      const cls = `ch-div ${div.type === 'bullish' ? 'bull' : 'bear'}${div.kind === 'hidden' ? ' hidden' : ''}`;
+      const tone = div.type === 'bullish' ? 'bull' : 'bear';
+      const cls = `ch-div ${tone}${div.kind === 'hidden' ? ' hidden' : ''}`;
       return s('g', { class: 'ch-div-grp' },
         s('line', { class: cls, x1: r1(x1), y1: r1(y1), x2: r1(x2), y2: r1(y2), 'stroke-width': 1.6 }),
-        s('circle', { class: `ch-div-pt ${div.type === 'bullish' ? 'bull' : 'bear'}`, cx: r1(x1), cy: r1(y1), r: 2.6 }),
-        s('circle', { class: `ch-div-pt ${div.type === 'bullish' ? 'bull' : 'bear'}`, cx: r1(x2), cy: r1(y2), r: 2.6 }));
+        s('circle', { class: `ch-div-pt ${tone}`, cx: r1(x1), cy: r1(y1), r: 2.6 }),
+        s('circle', { class: `ch-div-pt ${tone}`, cx: r1(x2), cy: r1(y2), r: 2.6 }),
+        text(4, subTop + 10, 'start', divLabelText(div), `ch-div-lbl ${tone}`));
     };
 
     if (sub === 'macd' && allMacd) {
@@ -748,7 +781,7 @@ export function priceChart(series, {
         negD ? s('path', { class: 'ch-hist neg', d: negD }) : null,
         line('ch-line macd', linePath(mM.map((v, i) => [x(i), fin(v) ? ym(v) : null])), 1.4),
         line('ch-line sig', linePath(mS.map((v, i) => [x(i), fin(v) ? ym(v) : null])), 1.2),
-        drawDivLine(divergences?.macd, ym),
+        drawDivLine(activeDiv, ym),
         rule('ch-grid', 0, subBase, plotW, subBase),
         text(w, clamp(y0 + 3, subTop + 9, subBase - 2), 'end', '0'),
       );
@@ -760,7 +793,7 @@ export function priceChart(series, {
         rule('ch-grid', 0, yr(50), plotW, yr(50)),
         rule('ch-mid', 0, yr(30), plotW, yr(30)),
         line('ch-line rsi', linePath(rSlice.map((v, i) => [x(i), fin(v) ? yr(v) : null])), 1.5),
-        drawDivLine(divergences?.rsi, yr),
+        drawDivLine(activeDiv, yr),
         rule('ch-grid', 0, subBase, plotW, subBase),
         text(w, clamp(yr(70) + 3, subTop + 9, subBase - 2), 'end', '70'),
         text(w, clamp(yr(30) + 3, subTop + 9, subBase - 2), 'end', '30'),
@@ -774,6 +807,7 @@ export function priceChart(series, {
       ovEls,
       ma.filter((m) => m.on).map((m) => line(`ch-line ${m.cls}`, linePath(m.v.map((v, i) => [x(i), fin(v) ? y(v) : null])), 1.4)),
       priceEls,
+      divPriceEls,
       ticks.map((t, i) => text(w, clamp(y(t) + 4, 10, bottom), 'end', names[i])),
       lastPriceEls,
       subEls,

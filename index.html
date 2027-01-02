@@ -60,6 +60,7 @@
   </section>
 
   <div class="tab" id="tab-loc" tabindex="-1">
+    <button class="btn sec-back-btn loc-back" id="loc-back" type="button" hidden></button>
     <div class="col">
       <section class="card" aria-label="Bộ lọc">
         <h2 class="card-h">Bộ lọc mẫu</h2>
@@ -114,7 +115,10 @@
         <div class="res-head">
           <span id="count"></span>
           <p id="invalid-msg" hidden>Sửa điều kiện lỗi để xem kết quả</p>
-          <button class="btn ghost" id="btn-copy" type="button" hidden>Chép danh sách mã</button>
+          <div class="res-acts">
+            <button class="btn ghost res-top-btn" id="btn-to-filter" type="button">↑ Bộ lọc</button>
+            <button class="btn ghost" id="btn-copy" type="button" hidden>Chép danh sách mã</button>
+          </div>
         </div>
         <p class="ind-note" id="ind-note" hidden><span></span><button class="btn" id="btn-ind-off" type="button">Bỏ lọc ngành</button></p>
         <form class="row lookup" id="lookup-form" role="search" aria-label="Soi một mã theo bộ lọc">

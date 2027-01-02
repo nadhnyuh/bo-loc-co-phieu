@@ -592,18 +592,37 @@ const returns = (stock, market) => h('div', { class: 'kpis' }, returnsVsIndex(st
   // Buttons that scroll to a section further down; a folded one opens first.
   const at = (key, el) => { el?.setAttribute('data-sec', key); return el; };
   function jumpRow(sections) {
+    let bar = null;
+    const scrollBehavior = () => (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth');
     const go = (key) => {
       clearSearch(); // a match list left open would cover the section
       const target = el.querySelector(`[data-sec="${key}"]`);
       if (!target) return;
       const folded = target.querySelector('.fold-box');
       if (folded) folded.open = true;
+      for (const old of el.querySelectorAll('.jump-back')) old.remove();
+      const back = h('button', {
+        type: 'button', class: 'btn sec-back-btn jump-back',
+        'aria-label': 'Quay lại thanh mục lục',
+        onclick: () => {
+          back.remove();
+          bar?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() });
+          bar?.querySelector?.('button')?.focus?.({ preventScroll: true });
+        },
+      }, '‹ Mục lục');
+      if (folded) {
+        const sum = folded.querySelector('summary');
+        folded.insertBefore?.(back, sum?.nextSibling ?? null);
+      } else {
+        target.insertBefore?.(back, target.firstChild ?? null);
+      }
       target.setAttribute('tabindex', '-1');
       target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+      target.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
     };
-    return h('div', { class: 'jump', role: 'group', 'aria-label': 'Đi nhanh tới mục' },
+    bar = h('div', { class: 'jump', role: 'group', 'aria-label': 'Đi nhanh tới mục' },
       sections.map(([key, label]) => h('button', { class: 'chip', type: 'button', 'data-jump': key, onclick: () => go(key) }, label)));
+    return bar;
   }
 
   function fundCards(stock, session) {

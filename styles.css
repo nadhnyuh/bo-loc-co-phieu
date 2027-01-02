@@ -574,8 +574,9 @@ td.tk .chip{display:block;width:min-content;min-width:7.6em;margin:0 0 6px;paddi
 .ch-last-bg.up{fill:var(--up)}.ch-last-bg.down{fill:var(--down)}
 .ch-last-txt{font:600 10px var(--num);fill:var(--panel);font-variant-numeric:tabular-nums}
 .ch-hist.pos{fill:var(--ch-sup);opacity:.45}.ch-hist.neg{fill:var(--ch-res);opacity:.45}
-.ch-div.bull{stroke:var(--up)}.ch-div.bear{stroke:var(--down)}.ch-div.hidden{stroke-dasharray:4 3}
+.ch-div.bull,.ch-div-px.bull{stroke:var(--up)}.ch-div.bear,.ch-div-px.bear{stroke:var(--down)}.ch-div.hidden,.ch-div-px.hidden{stroke-dasharray:4 3}
 .ch-div-pt.bull{fill:var(--up)}.ch-div-pt.bear{fill:var(--down)}
+.ch-div-lbl{font:600 10px var(--font)}.ch-div-lbl.bull{fill:var(--up)}.ch-div-lbl.bear{fill:var(--down)}
 .ch-fill{fill:var(--c)}
 .ch-pt{fill:var(--c);stroke:var(--panel)}
 .ch-read{color:var(--muted);font:var(--fs-xs)/1.6 var(--num);font-variant-numeric:tabular-nums;margin-bottom:var(--s1)}
@@ -758,6 +759,9 @@ button.chip.sec-chip-btn{border:0;cursor:pointer;min-height:var(--tap);padding:6
 button.chip.sec-chip-btn:hover{filter:brightness(.94)}
 button.chip.sec-chip-btn:active{transform:scale(.97)}
 .sec-back-btn{justify-self:start;min-height:var(--tap);margin-bottom:10px;padding:6px 12px;font-size:13px;white-space:nowrap}
+.loc-back{grid-column:1/-1;margin-bottom:0}
+.res-acts{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+@media (min-width:960px){.res-top-btn{display:none}}
 .fgn-net{margin:var(--s3) 0 var(--s2);font-size:14px;font-variant-numeric:tabular-nums}
 .fgn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);margin-top:var(--s2)}
 @media (max-width:560px){.fgn-grid{grid-template-columns:minmax(0,1fr)}}

@@ -3331,6 +3331,58 @@ try {
       assert.ok(ov <= 1, `no horizontal overflow at 390px (${ov})`);
       await done();
     }],
+    ['Nganh shortcuts, VN-Index above foreign, contextual back buttons across tabs and split hollow wicks (390px)', async () => {
+      const { page, done } = await newPage({ hash: '#nganh', viewport: { width: 390, height: 844 } });
+      await unlockOk(page);
+      await page.waitForSelector('#tab-nganh .jump');
+
+      // Tab Nganh: shortcut chips present & VN-Index card sits above Foreign card
+      const orderOk = await page.evaluate(() => {
+        const root = document.querySelector('#tab-nganh');
+        const kids = [...root.children];
+        const iJump = kids.findIndex((n) => n.classList.contains('jump'));
+        const iMkt = kids.findIndex((n) => n.classList.contains('mkt'));
+        const iVni = kids.findIndex((n) => n.classList.contains('ch-card'));
+        const iFgn = kids.findIndex((n) => n.classList.contains('fgn'));
+        return iJump === 0 && iMkt > iJump && iVni > iMkt && iFgn > iVni;
+      });
+      assert.equal(orderOk, true, 'Tab Ngành phải xếp Shortcut -> Thị trường -> VN-Index -> Khối ngoại');
+
+      // Hollow candles split wicks on VN-Index chart
+      await page.locator('#tab-nganh .ch-card button[data-key="mode-hollow"]').click();
+      assert.ok(await page.locator('#tab-nganh .ch-card .ch-body.hollow').count() >= 1);
+
+      // Clicking shortcut chip inserts ‹ Lên đầu back button; clicking it removes it
+      await page.locator('#tab-nganh .jump button[data-jump="khoi-ngoai"]').click();
+      const nganhBack = page.locator('#tab-nganh .fgn .jump-back');
+      assert.equal(await nganhBack.textContent(), '‹ Lên đầu');
+      await nganhBack.click();
+      assert.equal(await page.locator('#tab-nganh .jump-back').count(), 0);
+
+      // Open a sector -> "Lọc trong ngành này" -> Tab Lọc shows ‹ Ngành & ↑ Bộ lọc, and ‹ Ngành returns to #nganh
+      await page.locator('#tab-nganh .sec-row').first().click();
+      await page.locator('#tab-nganh .sec-detail button.primary').click();
+      await page.waitForFunction(() => (location.hash || '#loc') === '#loc');
+      const locBack = page.locator('#loc-back');
+      assert.equal(await locBack.isVisible(), true);
+      assert.equal(await locBack.textContent(), '‹ Ngành');
+      assert.equal(await page.locator('#btn-to-filter').isVisible(), true);
+      await locBack.click();
+      await page.waitForFunction(() => location.hash === '#nganh');
+
+      // Tab Ma: shortcut chip inserts ‹ Mục lục back button
+      await page.evaluate(() => { location.hash = '#ma/AAA'; });
+      await page.waitForSelector('#tab-ma .jump button');
+      await page.locator('#tab-ma .jump button').last().click();
+      const maJumpBack = page.locator('#tab-ma .jump-back');
+      assert.equal(await maJumpBack.textContent(), '‹ Mục lục');
+      await maJumpBack.click();
+      assert.equal(await page.locator('#tab-ma .jump-back').count(), 0);
+
+      const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(ov <= 1, `no horizontal overflow at 390px (${ov})`);
+      await done();
+    }],
   ];
 
   // E2E_SHARD=2/4 runs every 4th scenario starting with the 2nd, so several processes can share the suite.

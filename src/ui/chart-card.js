@@ -3,7 +3,6 @@
 // Shared by Ticker tab ("Mã") and VN-Index section on Sector tab ("Ngành").
 import { h } from './view.js';
 import { priceChart } from './charts.js';
-import { buildOverlays } from '../dash/chart-analysis.js';
 import { fmtNum } from '../shared/format.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -74,10 +73,6 @@ export function interactiveChartCard({
         ? (total >= 200 ? [50, 200] : total >= 50 ? [50] : [20])
         : [20, 50, 200];
 
-    const ovWin = tf === 'd' ? Math.min(120, total) : tf === 'w' ? Math.min(80, total) : Math.min(60, total);
-    const overlays = showOv ? buildOverlays(series, ovWin) : null;
-    const divergences = tf === 'd' ? assessment?.divergences?.d : tf === 'w' ? assessment?.divergences?.w : null;
-
     resetBtn = h('button', {
       class: 'ch-btn', type: 'button', 'data-key': 'vp-reset', hidden: true,
       onclick: () => curChart?._chartCtrl?.reset(),
@@ -107,8 +102,9 @@ export function interactiveChartCard({
     ].filter(Boolean));
 
     curChart = priceChart(series, {
-      bars, mas, mode, overlays, sub, volMa: true, label: `${titlePrefix} ${ticker}`,
-      divergences,
+      bars, mas, mode, sub, volMa: true, label: `${titlePrefix} ${ticker}`,
+      dynamicOverlays: showOv,
+      dynamicDivergence: true,
       hiddenMas,
       onToggleMa: (period, on) => { if (on) hiddenMas.delete(period); else hiddenMas.add(period); },
       onViewportChange: (vp) => {
