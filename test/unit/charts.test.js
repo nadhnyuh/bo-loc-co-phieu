@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { scale, domainOf, niceTicks, linePath, areaPath, barPath, maSeries, dateTicks, isoOf, signedNum, fmtVol,
+  clampViewport, zoomViewport, panViewport,
   sparkline, priceChart, barChart, areaChart, shareChart, peHistoryChart } from '../../src/ui/charts.js';
 
 // ---- a small DOM: enough for h() and the SVG builder ----
@@ -238,5 +239,56 @@ test('peHistoryChart: line, wash, dashed average, crosshair readout and odd inpu
   svg.on.keydown({ key: 'Escape', preventDefault() {} });
   assert.equal(el.all(cls('ch-hair')).length, 0);
   for (const v of [[], null, pts.slice(0, 1), [{ s: '2026-12-22', v: 0, n: 1 }]]) sound(peHistoryChart(v));
+});
+
+test('viewport helpers: clamp, zoom around anchor and pan stay within [0..total]', () => {
+  assert.deepEqual(clampViewport(250, 200, 100), { start: 150, count: 100 });
+  assert.deepEqual(clampViewport(250, -10, 10), { start: 0, count: 24 });
+  assert.deepEqual(clampViewport(15, 0, 100), { start: 0, count: 15 });
+  const zIn = zoomViewport(250, { start: 130, count: 120 }, 0.5, 0.5);
+  assert.equal(zIn.count, 60);
+  assert.equal(zIn.start, 160);
+  const zOut = zoomViewport(250, { start: 130, count: 120 }, 3, 1);
+  assert.deepEqual(zOut, { start: 0, count: 250 });
+  assert.deepEqual(panViewport(250, { start: 130, count: 120 }, -30), { start: 100, count: 120 });
+  assert.deepEqual(panViewport(250, { start: 130, count: 120 }, 999), { start: 130, count: 120 });
+});
+
+test('priceChart: hollow candles, Heikin Ashi, clickable MA toggle, last-price tag and divergence line', () => {
+  const c = ramp(90);
+  const s = {
+    date: days(90),
+    open: c.map((v, i) => (i % 2 === 0 ? v - 6 : v + 6)),
+    high: c.map((v) => v + 14),
+    low: c.map((v) => v - 14),
+    close: c,
+    volume: c.map(() => 1000),
+  };
+
+  // Hollow mode: has hollow body class and stays SVG-sound
+  const elHollow = sound(priceChart(s, { bars: 60, mas: [20, 50], mode: 'hollow', label: 'Giá FPT' }));
+  assert.ok(elHollow.all(cls('hollow')).length >= 1);
+  assert.ok(elHollow.all(cls('ch-last-tag')).length >= 1);
+
+  // Heikin Ashi mode: stays SVG-sound and renders candles
+  const elHa = sound(priceChart(s, { bars: 60, mas: [20, 50], mode: 'ha', label: 'Giá FPT' }));
+  assert.ok(elHa.all(cls('ch-body')).length >= 1);
+
+  // MA toggle: click MA20 button hides ma1 line and sets aria-pressed="false"
+  const maBtns = elHollow.all(cls('ch-ma-btn'));
+  assert.equal(maBtns.length, 2);
+  assert.equal(maBtns[0].attrs['aria-pressed'], 'true');
+  assert.equal(elHollow.all((n) => n.tag === 'path' && cls('ma1')(n)).length, 1);
+  maBtns[0].on.click();
+  assert.equal(maBtns[0].attrs['aria-pressed'], 'false');
+  assert.equal(elHollow.all((n) => n.tag === 'path' && cls('ma1')(n)).length, 0);
+  maBtns[0].on.click();
+  assert.equal(maBtns[0].attrs['aria-pressed'], 'true');
+  assert.equal(elHollow.all((n) => n.tag === 'path' && cls('ma1')(n)).length, 1);
+
+  // Divergence line on RSI sub-pane
+  const div = { rsi: { type: 'bullish', kind: 'regular', i1: 50, i2: 75, ind1: 30, ind2: 45 } };
+  const elDiv = sound(priceChart(s, { bars: 60, mas: [20], mode: 'candle', sub: 'rsi', divergences: div, label: 'Giá FPT' }));
+  assert.equal(elDiv.all(cls('ch-div')).length, 1);
 });
 

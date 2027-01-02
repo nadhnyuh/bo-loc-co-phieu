@@ -461,7 +461,7 @@ export function analyzePriceVolume(series) {
   return { signal, chip, chgPct, ret5, volRatio, tradedValBn, closePos, lines };
 }
 
-// Detect regular bullish/bearish divergence between price pivots and indicator pivots.
+// Detect regular & hidden bullish/bearish divergence between price pivots and indicator pivots.
 export function detectDivergence(series, indValues, { lookback = 60, k = 3 } = {}) {
   const close = arr(series?.close);
   const n = Math.min(close.length, arr(indValues).length);
@@ -475,31 +475,53 @@ export function detectDivergence(series, indValues, { lookback = 60, k = 3 } = {
   const ind = indValues.slice(start, n);
   const piv = findPivots(sub, k);
 
-  // Bullish divergence: last 2 swing lows make lower low in price, higher low in indicator
-  if (piv.lows.length >= 2) {
+  const checkLows = () => {
+    if (piv.lows.length < 2) return null;
     const p2 = piv.lows.at(-1);
     const p1 = piv.lows.at(-2);
-    if (sub.close.length - 1 - p2.i <= 15 && p2.i - p1.i >= 5) {
-      const i1 = ind[p1.i];
-      const i2 = ind[p2.i];
-      if (fin(i1) && fin(i2) && p2.v < p1.v * 0.99 && i2 > i1 + Math.abs(i1) * 0.08) {
-        return { type: 'bullish', i1: start + p1.i, i2: start + p2.i };
-      }
+    if (sub.close.length - 1 - p2.i > 15 || p2.i - p1.i < 5) return null;
+    const i1 = ind[p1.i];
+    const i2 = ind[p2.i];
+    if (!fin(i1) || !fin(i2)) return null;
+    const tol = Math.max(0.05, Math.abs(i1) * 0.08);
+    // Regular bullish: lower low in price, higher low in indicator
+    if (p2.v < p1.v * 0.99 && i2 > i1 + tol) {
+      return { type: 'bullish', kind: 'regular', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: i1, ind2: i2 };
     }
-  }
-  // Bearish divergence: last 2 swing highs make higher high in price, lower high in indicator
-  if (piv.highs.length >= 2) {
+    // Hidden bullish (trend continuation): higher low in price, lower low in indicator
+    if (p2.v > p1.v * 1.01 && i2 < i1 - tol) {
+      return { type: 'bullish', kind: 'hidden', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: i1, ind2: i2 };
+    }
+    return null;
+  };
+
+  const checkHighs = () => {
+    if (piv.highs.length < 2) return null;
     const p2 = piv.highs.at(-1);
     const p1 = piv.highs.at(-2);
-    if (sub.close.length - 1 - p2.i <= 15 && p2.i - p1.i >= 5) {
-      const i1 = ind[p1.i];
-      const i2 = ind[p2.i];
-      if (fin(i1) && fin(i2) && p2.v > p1.v * 1.01 && i2 < i1 - Math.abs(i1) * 0.08) {
-        return { type: 'bearish', i1: start + p1.i, i2: start + p2.i };
-      }
+    if (sub.close.length - 1 - p2.i > 15 || p2.i - p1.i < 5) return null;
+    const i1 = ind[p1.i];
+    const i2 = ind[p2.i];
+    if (!fin(i1) || !fin(i2)) return null;
+    const tol = Math.max(0.05, Math.abs(i1) * 0.08);
+    // Regular bearish: higher high in price, lower high in indicator
+    if (p2.v > p1.v * 1.01 && i2 < i1 - tol) {
+      return { type: 'bearish', kind: 'regular', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: i1, ind2: i2 };
     }
-  }
-  return null;
+    // Hidden bearish (trend continuation): lower high in price, higher high in indicator
+    if (p2.v < p1.v * 0.99 && i2 > i1 + tol) {
+      return { type: 'bearish', kind: 'hidden', i1: start + p1.i, i2: start + p2.i, p1: p1.v, p2: p2.v, ind1: i1, ind2: i2 };
+    }
+    return null;
+  };
+
+  const loDiv = checkLows();
+  const hiDiv = checkHighs();
+  // Prefer regular divergence; if both or neither regular, prefer the more recent pivot pair
+  if (loDiv?.kind === 'regular' && hiDiv?.kind !== 'regular') return loDiv;
+  if (hiDiv?.kind === 'regular' && loDiv?.kind !== 'regular') return hiDiv;
+  if (loDiv && hiDiv) return loDiv.i2 >= hiDiv.i2 ? loDiv : hiDiv;
+  return loDiv || hiDiv;
 }
 
 // Evaluate trend state on a series given MA periods.
@@ -605,6 +627,86 @@ export function resampleWeekly(daily) {
   return out.close.length > 0 ? out : null;
 }
 
+// Group daily OHLCV series into calendar months (YYYY-MM) as fallback for indices without monthly candles.
+export function resampleMonthly(daily) {
+  const close = arr(daily?.close);
+  const dates = arr(daily?.date);
+  const n = Math.min(close.length, dates.length);
+  if (n === 0) return null;
+  const open = arr(daily?.open).length === close.length ? daily.open : close;
+  const high = arr(daily?.high).length === close.length ? daily.high : close;
+  const low = arr(daily?.low).length === close.length ? daily.low : close;
+  const vol = arr(daily?.volume).length === close.length ? daily.volume : [];
+  const out = { date: [], open: [], high: [], low: [], close: [], volume: [] };
+  let curKey = null;
+  for (let i = 0; i < n; i++) {
+    const dStr = String(dates[i] ?? '');
+    if (dStr.length < 7 || !fin(close[i])) continue;
+    const ym = dStr.slice(0, 7);
+    const o = fin(open[i]) ? open[i] : close[i];
+    const h = fin(high[i]) ? high[i] : Math.max(o, close[i]);
+    const l = fin(low[i]) ? low[i] : Math.min(o, close[i]);
+    const v = fin(vol[i]) ? vol[i] : 0;
+    if (ym !== curKey) {
+      curKey = ym;
+      out.date.push(dStr);
+      out.open.push(o);
+      out.high.push(h);
+      out.low.push(l);
+      out.close.push(close[i]);
+      out.volume.push(v);
+    } else {
+      const k = out.close.length - 1;
+      out.date[k] = dStr;
+      if (h > out.high[k]) out.high[k] = h;
+      if (l < out.low[k]) out.low[k] = l;
+      out.close[k] = close[i];
+      out.volume[k] += v;
+    }
+  }
+  return out.close.length > 0 ? out : null;
+}
+
+// Compute Heikin Ashi OHLC series without mutating the input.
+export function heikinAshiSeries(series) {
+  const close = arr(series?.close);
+  const n = close.length;
+  if (n === 0) return null;
+  const open = arr(series?.open).length === n ? series.open : close;
+  const high = arr(series?.high).length === n ? series.high : close;
+  const low = arr(series?.low).length === n ? series.low : close;
+  const haO = new Array(n);
+  const haH = new Array(n);
+  const haL = new Array(n);
+  const haC = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = fin(open[i]) ? open[i] : close[i];
+    const h = fin(high[i]) ? high[i] : close[i];
+    const l = fin(low[i]) ? low[i] : close[i];
+    const c = close[i];
+    if (!fin(o) || !fin(h) || !fin(l) || !fin(c)) {
+      haO[i] = haH[i] = haL[i] = haC[i] = null;
+      continue;
+    }
+    const hc = (o + h + l + c) / 4;
+    const ho = (i > 0 && fin(haO[i - 1]) && fin(haC[i - 1]))
+      ? (haO[i - 1] + haC[i - 1]) / 2
+      : (o + c) / 2;
+    haO[i] = ho;
+    haC[i] = hc;
+    haH[i] = Math.max(h, ho, hc);
+    haL[i] = Math.min(l, ho, hc);
+  }
+  return {
+    date: arr(series?.date),
+    open: haO,
+    high: haH,
+    low: haL,
+    close: haC,
+    volume: arr(series?.volume),
+  };
+}
+
 // Market breadth (% stocks above MA50) for VN-Index chart assessment.
 function marketBreadthPct(stocks) {
   let ok = 0;
@@ -621,15 +723,30 @@ function marketBreadthPct(stocks) {
   return ok >= 10 ? { pct: (above / ok) * 100, above, total: ok } : null;
 }
 
+function describeDivergence(div, indName, tfLabel = '') {
+  if (!div) return null;
+  const scope = tfLabel ? ` (${tfLabel})` : '';
+  if (div.kind === 'hidden') {
+    return div.type === 'bullish'
+      ? `Phân kỳ ẩn dương ${indName}${scope}: đáy giá cao hơn nhưng ${indName} lùi sâu hơn — dấu hiệu tiếp diễn xu hướng tăng.`
+      : `Phân kỳ ẩn âm ${indName}${scope}: đỉnh giá thấp hơn nhưng ${indName} bật cao hơn — dấu hiệu tiếp diễn xu hướng giảm.`;
+  }
+  return div.type === 'bullish'
+    ? `Phân kỳ dương ${indName}${scope}: giá tạo đáy thấp hơn nhưng đà giảm trên ${indName} đã suy yếu.`
+    : `Phân kỳ âm ${indName}${scope}: giá tạo đỉnh cao hơn nhưng động lượng ${indName} suy yếu.`;
+}
+
 // Full on-device chart assessment for a stock (or index when isIndex=true).
 export function chartAssessment(stock, dataset, { isIndex = false } = {}) {
   if (!stock || !stock.t || !Array.isArray(stock.d?.close) || stock.d.close.length < 15) return null;
   const d = stock.d;
   const w = Array.isArray(stock.w?.close) && stock.w.close.length >= 15 ? stock.w : null;
+  const m = Array.isArray(stock.m?.close) && stock.m.close.length >= 12 ? stock.m : null;
   const ix = dataset?.market?.vnindex ?? null;
 
   const dTrend = trendState(d, [20, 50, 200]);
   const wTrend = w ? trendState(w, [50, 200]) : null;
+  const mTrend = m ? trendState(m, [20, 50]) : null;
   const pv = analyzePriceVolume(d);
   const dOv = buildOverlays(d, Math.min(120, d.close.length));
   const wOv = w ? buildOverlays(w, Math.min(80, w.close.length)) : { resistances: [], supports: [], trendlines: [], window: 0 };
@@ -644,8 +761,15 @@ export function chartAssessment(stock, dataset, { isIndex = false } = {}) {
   const mHist = last(dMacd.hist);
   const mHistPrev = dMacd.hist.length >= 2 ? dMacd.hist[dMacd.hist.length - 2] : null;
 
-  const macdDiv = detectDivergence(d, dMacd.hist, { lookback: 65, k: 3 }) ?? detectDivergence(d, dMacd.macd, { lookback: 65, k: 3 });
+  const macdDiv = detectDivergence(d, dMacd.macd, { lookback: 65, k: 3 })
+    ?? detectDivergence(d, dMacd.hist, { lookback: 65, k: 3 });
   const rsiDiv = detectDivergence(d, dRsiArr, { lookback: 65, k: 3 });
+
+  const wMacd = w ? macd(w.close, 12, 26, 9) : null;
+  const wMacdDiv = wMacd
+    ? (detectDivergence(w, wMacd.macd, { lookback: 55, k: 3 }) ?? detectDivergence(w, wMacd.hist, { lookback: 55, k: 3 }))
+    : null;
+  const wRsiDiv = w ? detectDivergence(w, wRsiArr, { lookback: 55, k: 3 }) : null;
 
   // 1. Summary chips
   const chips = [];
@@ -691,13 +815,19 @@ export function chartAssessment(stock, dataset, { isIndex = false } = {}) {
   // 3. Price & Volume (VSA — Priority #1)
   const priceVol = pv ? [...pv.lines] : ['Chưa đủ dữ liệu khối lượng để đọc tương quan giá – khối lượng.'];
 
-  // 4. Multi-timeframe Trend (Daily MA20/50/200 + Weekly MA50/200)
+  // 4. Multi-timeframe Trend (Daily MA20/50/200 + Weekly MA50/200 + Monthly MA20/50)
   const trend = [];
   if (dTrend) {
     const bits = [20, 50, 200]
       .filter((p) => dTrend.mas[p])
       .map((p) => `${dTrend.mas[p].pct >= 0 ? 'trên' : 'dưới'} MA${p} (${fmtPct(dTrend.mas[p].pct)})`);
     if (bits.length) trend.push(`Khung ngày: giá ${bits.join(', ')}.`);
+    const ma20Pct = dTrend.mas[20]?.pct;
+    if (fin(ma20Pct) && ma20Pct >= 12) {
+      trend.push(`Giá đang kéo xa trên MA20 (${fmtPct(ma20Pct)}) — dư địa rung lắc ngắn hạn cao hơn bình thường.`);
+    } else if (fin(ma20Pct) && ma20Pct <= -12) {
+      trend.push(`Giá đang cách xa dưới MA20 (${fmtPct(ma20Pct)}) — trạng thái chiết khấu sâu ngắn hạn, dễ xuất hiện nhịp hồi kỹ thuật.`);
+    }
   }
   if (wTrend) {
     const wBits = [50, 200]
@@ -711,6 +841,13 @@ export function chartAssessment(stock, dataset, { isIndex = false } = {}) {
     ].filter(Boolean).join(', ');
     if (wBits.length) trend.push(`Khung tuần: giá ${wBits.join(', ')}${extra ? ` · ${extra}` : ''}.`);
     else if (extra) trend.push(`Khung tuần: chưa đủ nến tính MA50/200 tuần · ${extra}.`);
+  }
+  if (mTrend) {
+    const mBits = [20, 50]
+      .filter((p) => mTrend.mas[p])
+      .map((p) => `${mTrend.mas[p].pct >= 0 ? 'trên' : 'dưới'} MA${p} tháng (${fmtPct(mTrend.mas[p].pct)})`);
+    if (mBits.length) trend.push(`Khung tháng: giá ${mBits.join(', ')} (${mTrend.label.toLowerCase()}).`);
+    else trend.push(`Khung tháng: ${m.close.length} tháng dữ liệu, chưa đủ tính MA20/50 tháng.`);
   }
   const structLine = swingStructure(d, 100);
   if (structLine) trend.push(structLine);
@@ -739,6 +876,11 @@ export function chartAssessment(stock, dataset, { isIndex = false } = {}) {
     else if (l.role === 'broken_resistance') structure.push(`Giá vừa vượt kháng cự xiên ${tier} quanh ${lvlStr} — cần giữ trên mốc này để xác nhận.`);
     else if (l.role === 'resistance') structure.push(`Kháng cự xiên ${tier} (nối đỉnh) đang nằm quanh ${lvlStr}.`);
     else if (l.role === 'support') structure.push(`Hỗ trợ xiên ${tier} (nối đáy) đang đỡ quanh ${lvlStr}.`);
+  }
+  if (nearSup && nearSup.dist <= 0.02) {
+    structure.push(`Giá đang áp sát hỗ trợ gần ${fmtNum(nearSup.price)} (cách ${fmtNum(nearSup.dist * 100, 1)}%) — vùng kiểm định lực cầu quan trọng.`);
+  } else if (nearRes && nearRes.dist <= 0.02) {
+    structure.push(`Giá đang áp sát kháng cự gần ${fmtNum(nearRes.price)} (cách ${fmtNum(nearRes.dist * 100, 1)}%) — cần theo dõi phản ứng cung tại cản.`);
   }
   if (nearSup || nearRes) {
     const parts = [];
@@ -769,7 +911,7 @@ export function chartAssessment(stock, dataset, { isIndex = false } = {}) {
     }
   }
 
-  // RSI + MACD concise line
+  // RSI + MACD concise line + recent crossover check (within last 3 bars)
   const momBits = [];
   if (fin(dRsi)) {
     const zone = dRsi >= 70 ? 'quá mua' : dRsi <= 30 ? 'quá bán' : dRsi >= 55 ? 'nghiêng tăng' : dRsi <= 45 ? 'nghiêng yếu' : 'trung tính';
@@ -779,19 +921,31 @@ export function chartAssessment(stock, dataset, { isIndex = false } = {}) {
     const aboveSig = mVal >= mSig ? 'trên Signal' : 'dưới Signal';
     const aboveZero = mVal >= 0 ? 'trên 0' : 'dưới 0';
     const histSlope = fin(mHist) && fin(mHistPrev) ? (mHist > mHistPrev ? ', histogram đang nở lên' : ', histogram đang thu hẹp') : '';
-    momBits.push(`MACD ${aboveSig} và ${aboveZero}${histSlope}`);
+    let crossTxt = '';
+    const mLen = dMacd.macd.length;
+    if (mLen >= 4) {
+      for (let k = mLen - 3; k < mLen; k++) {
+        const a0 = dMacd.macd[k - 1]; const s0 = dMacd.signal[k - 1];
+        const a1 = dMacd.macd[k]; const s1 = dMacd.signal[k];
+        if (!fin(a0) || !fin(s0) || !fin(a1) || !fin(s1)) continue;
+        if (a0 <= s0 && a1 > s1) crossTxt = ' (vừa cắt lên Signal)';
+        else if (a0 >= s0 && a1 < s1) crossTxt = ' (vừa cắt xuống Signal)';
+      }
+    }
+    momBits.push(`MACD ${aboveSig} và ${aboveZero}${crossTxt}${histSlope}`);
   }
   if (momBits.length) momentum.push(`${momBits.join(' · ')}.`);
 
-  if (macdDiv) {
-    momentum.push(macdDiv.type === 'bullish'
-      ? 'Phân kỳ dương MACD: giá tạo đáy thấp hơn nhưng đà giảm trên MACD đã suy yếu.'
-      : 'Phân kỳ âm MACD: giá tạo đỉnh cao hơn nhưng động lượng MACD suy yếu.');
-  } else if (rsiDiv) {
-    momentum.push(rsiDiv.type === 'bullish'
-      ? 'Phân kỳ dương RSI: áp lực bán đang chậm lại dù giá vừa dò đáy mới.'
-      : 'Phân kỳ âm RSI: đà tăng đang chững lại khi giá lập đỉnh mới.');
-  }
+  // Report MACD and RSI divergences independently (never swallow RSI when MACD fires)
+  const macdDivTxt = describeDivergence(macdDiv, 'MACD');
+  const rsiDivTxt = describeDivergence(rsiDiv, 'RSI');
+  if (macdDivTxt) momentum.push(macdDivTxt);
+  if (rsiDivTxt) momentum.push(rsiDivTxt);
+  const wMacdDivTxt = describeDivergence(wMacdDiv, 'MACD', 'khung tuần');
+  const wRsiDivTxt = describeDivergence(wRsiDiv, 'RSI', 'khung tuần');
+  if (wMacdDivTxt) momentum.push(wMacdDivTxt);
+  if (wRsiDivTxt) momentum.push(wRsiDivTxt);
+
   if (momentum.length === 0) momentum.push('Chưa đủ phiên để tính chỉ báo động lượng.');
 
   return {
@@ -806,16 +960,25 @@ export function chartAssessment(stock, dataset, { isIndex = false } = {}) {
       resistance: nearRes ? nearRes.price : null,
     },
     overlays: { d: dOv, w: wOv },
+    divergences: {
+      d: { rsi: rsiDiv, macd: macdDiv },
+      w: { rsi: wRsiDiv, macd: wMacdDiv },
+    },
   };
 }
 
-// Dedicated chart assessment for VN-Index (resamples daily -> weekly automatically).
+// Dedicated chart assessment for VN-Index (uses scanned weekly/monthly when available, resamples daily otherwise).
 export function vnindexAssessment(dataset) {
   const vn = dataset?.market?.vnindex;
   if (!vn || !Array.isArray(vn.close) || vn.close.length < 15) return null;
-  const w = resampleWeekly(vn);
+  const w = Array.isArray(dataset?.market?.vnindexW?.close) && dataset.market.vnindexW.close.length >= 15
+    ? dataset.market.vnindexW
+    : resampleWeekly(vn);
+  const m = Array.isArray(dataset?.market?.vnindexM?.close) && dataset.market.vnindexM.close.length >= 6
+    ? dataset.market.vnindexM
+    : resampleMonthly(vn);
   return {
-    stock: { t: 'VN-Index', d: vn, w },
-    assessment: chartAssessment({ t: 'VN-Index', d: vn, w }, dataset, { isIndex: true }),
+    stock: { t: 'VN-Index', d: vn, w, m },
+    assessment: chartAssessment({ t: 'VN-Index', d: vn, w, m }, dataset, { isIndex: true }),
   };
 }

@@ -42,7 +42,7 @@ export function mount(el, ctx) {
   let horizon = 20;
   let weight = 'med';
   let openId = null;
-  let fromSummary = null;
+  let backFrom = null;
   let showAll = false;
   let fgnWin = 1;
   let fgnAll = false;
@@ -50,7 +50,7 @@ export function mount(el, ctx) {
   let rrgPick = null;
   const openSector = (id, source = null) => {
     openId = id;
-    fromSummary = source === 'summary' ? id : null;
+    backFrom = source === 'summary' || source === 'rrg' ? { id, source } : null;
     showAll = false;
     draw(`r${id}`, { scrollTo: `r${id}` });
   };
@@ -183,11 +183,11 @@ export function mount(el, ctx) {
           picked.phase ? h('span', { class: CHIP[picked.phase] }, picked.label ?? RRG_LABEL[picked.phase] ?? '—') : null),
         h('div', { class: 'rrg-pick-stats sub' },
           `RS-Ratio ${fin(picked.ratio) ? fmtNum(picked.ratio, 2) : '—'} · RS-Momentum ${fin(picked.mom) ? fmtNum(picked.mom, 2) : '—'}`),
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => openSector(picked.id) }, 'Xem chi tiết ngành'))
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => openSector(picked.id, 'rrg') }, 'Xem chi tiết ngành'))
       : items.length
         ? h('p', { class: 'foot' }, 'Chạm vào một chấm ngành để xem vệt di chuyển và mở nhanh.')
         : null;
-    return h('div', {
+    const card = h('div', {
       class: 'card rrg',
       onclick: (e) => {
         if (rrgPick === null) return;
@@ -207,6 +207,8 @@ export function mount(el, ctx) {
     howTo('rrg',
       'Bản đồ RRG đặt sức mạnh ngành so với VN-Index quanh tâm 100: trục ngang là mức mạnh/yếu hiện tại (RS-Ratio), trục dọc là đà tăng/giảm tốc (RS-Momentum).',
       'Bốn vùng gồm Dẫn sóng (trên phải: khoẻ và còn khoẻ thêm), Hạ nhiệt (dưới phải: khoẻ nhưng chậm lại), Suy yếu (dưới trái: yếu và chưa bật) và Tăng nhiệt (trên trái: đang yếu nhưng hồi lên).'));
+    refs.rrg = card;
+    return card;
   };
 
   const horizonBar = () => h('div', { class: 'seg', role: 'group', 'aria-label': 'Khoảng thời gian' },
@@ -244,12 +246,13 @@ export function mount(el, ctx) {
     const points = (label, x) => { const text = pts(x); return kpi(label, text, tone(text)); };
     const money = (label, x) => { const text = signed(x); return kpi(label, text, tone(text)); };
     const scrollBehavior = () => (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth');
+    const backTarget = backFrom?.id === r.id ? backFrom.source : null;
     return h('div', { class: 'sec-detail' },
-      fromSummary === r.id ? h('button', {
+      backTarget ? h('button', {
         type: 'button', class: 'btn sec-back-btn',
-        'aria-label': 'Quay lại Sức mạnh so VN-Index',
-        onclick: () => { refs.summary?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() }); },
-      }, '‹ Sức mạnh ngành') : null,
+        'aria-label': backTarget === 'rrg' ? 'Quay lại Biểu đồ RRG ngành' : 'Quay lại Sức mạnh so VN-Index',
+        onclick: () => { refs[backTarget]?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() }); },
+      }, backTarget === 'rrg' ? '‹ Biểu đồ RRG' : '‹ Sức mạnh ngành') : null,
       h('div', { class: 'kpis' },
         HORIZONS.map((n) => pct(`${n} phiên`, r.by[weight].c[n])),
         WEIGHTS.map(([w, label]) => points(`So VN-Index ${horizon} phiên, ${label.toLowerCase()}`, r.by[w].rel[horizon])),
@@ -270,7 +273,7 @@ export function mount(el, ctx) {
     const width = fin(value) && max > 0 ? Math.round((Math.abs(value) / max) * 1000) / 10 : 0;
     const button = h('button', {
       type: 'button', class: 'rowi sec-row', 'aria-expanded': String(open),
-      onclick: () => { openId = open ? null : r.id; fromSummary = null; showAll = false; draw(`r${r.id}`); },
+      onclick: () => { openId = open ? null : r.id; backFrom = null; showAll = false; draw(`r${r.id}`); },
     },
     h('span', { class: 'main' },
       h('span', { class: 'sec-name' }, r.name),
@@ -299,6 +302,7 @@ export function mount(el, ctx) {
       ticker: 'VN-Index',
       daily: vni.stock.d,
       weekly: vni.stock.w,
+      monthly: vni.stock.m,
       assessment: vni.assessment,
       isIndex: true,
       titlePrefix: 'VN-Index',

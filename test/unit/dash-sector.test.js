@@ -559,3 +559,39 @@ test('foreignCard: caps default list at 5 buys / 5 sells with Xem thêm / Thu g�
   assert.equal(find(cols()[1], 'fgn-row').length, 4);
   assert.equal(find(card(), 'ghost').length, 0);
 });
+
+test('RRG: bam nganh -> Xem chi tiet nganh -> hien nut quay lai Bieu do RRG va cuon ve card RRG', () => {
+  fakeSvgDom();
+  const el = document.createElement('div');
+  const d60 = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+  const ixC = d60.map((_, i) => 1200 + i * 2);
+  const mkSt = (t, indId, mult) => ({
+    t, f: { indId, ind: `Ngành ${indId}` },
+    d: { date: d60, close: d60.map((_, i) => 20 + i * mult), volume: d60.map(() => 10000) },
+  });
+  const ds = {
+    session: { date: d60.at(-1), closed: true },
+    market: { vnindex: { date: d60, close: ixC, volume: d60.map(() => 1e7) } },
+    stocks: [
+      mkSt('A1', '8300', 0.2), mkSt('A2', '8300', 0.25), mkSt('A3', '8300', 0.22),
+      mkSt('B1', '8600', 0.05), mkSt('B2', '8600', 0.06), mkSt('B3', '8600', 0.04),
+    ],
+  };
+  const tab = mount(el, { dataset: () => ds, openTicker() {}, filterIndustry() {} });
+  tab.render();
+
+  const rrgHits = find(el, 'rrg-hit');
+  assert.ok(rrgHits.length >= 1, 'phai co cham nganh tren RRG');
+  rrgHits[0].on.click({ stopPropagation() {} });
+  const detailBtn = find(find(el, 'rrg-pick')[0], 'ghost')[0];
+  assert.equal(textOf(detailBtn), 'Xem chi tiết ngành');
+  detailBtn.on.click();
+
+  const backBtn = find(el, 'sec-back-btn')[0];
+  assert.ok(backBtn, 'phai co nut quay lai RRG');
+  assert.equal(textOf(backBtn), '‹ Biểu đồ RRG');
+  let scrolled = false;
+  find(el, 'rrg')[0].scrollIntoView = () => { scrolled = true; };
+  backBtn.on.click();
+  assert.equal(scrolled, true);
+});
